@@ -3,8 +3,7 @@ order: 60
 description: A zsh variable holding several flags is one argument, not many
 event: PreToolUse
 tool: Bash
-when: payload-contains $
-when: payload-contains =
+when: always
 run: variable-is-one-argument.sh
 once: match
 ---
