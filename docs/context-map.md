@@ -29,19 +29,19 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|
 | policy | policy/ | system | source | living | 3 |
 | standard | standards/ | system | source | versioned | 32 |
-| contract | contracts/ | system | source | versioned | 48 |
+| contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 96 |
 | hook | hooks/ | component | source | living | 50 |
 | skill | skills/ | component | source | living | 66 |
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 707 |
+| test | tests/ | component | source | living | 708 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 311 |
+| script | bin/ | component | source | living | 312 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 97 |
@@ -56,10 +56,10 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 315 | 32 | 2 |
+| `bin/` | 316 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 70 | 6 | 1 |
-| `contracts/` | 132 | 15 | 2 |
+| `contracts/` | 133 | 15 | 2 |
 | `docs/` | 334 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `hooks/` | 46 | 7 | 1 |
@@ -74,7 +74,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 15 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 707 | 30 | 1 |
+| `tests/` | 708 | 30 | 1 |
 | `tools/` | 10 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -111,7 +111,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
 | standard | policy-function | 18 | 29 | 128 | 16 | 14 | 65 |
-| status | observability | 14 | 34 | 0 | 14 | 0 | 0 |
+| status | observability | 15 | 35 | 0 | 14 | 0 | 0 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
 
@@ -840,6 +840,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/status-subagent-glyph.sh`
 - `bin/status-suggest-scan.sh`
 - `bin/status-suggest.sh`
+- `bin/status-tasks.sh`
 - `bin/status-usage-aggregate.sh`
 - `docs/reference/check-rows/status-disk.txt`
 - `docs/reference/check-rows/status-fleet-snapshot.txt`
@@ -882,7 +883,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 56 |
-| `contracts/` | 98 |
+| `contracts/` | 99 |
 | `docs/` | 136 |
 | `fixtures/` | 271 |
 | `hooks/` | 33 |

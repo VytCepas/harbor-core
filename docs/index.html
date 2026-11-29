@@ -1279,6 +1279,7 @@ build, because a rule that blocks ordinary work gets switched off.</p>
 <tr><td><code>contracts/secret-intake.md</code></td><td>Secret intake — a credential reaches the store without an agent reading it</td></tr>
 <tr><td><code>contracts/subagent.md</code></td><td>Subagent contract: roles, stop rules, the stop check</td></tr>
 <tr><td><code>contracts/suite-cache.md</code></td><td>The suite cache — a suite whose inputs already passed is reported <code>cached</code> (harbor#1288)</td></tr>
+<tr><td><code>contracts/task-plan.md</code></td><td>Task plan — the PLAN.md checklist a deep task carries</td></tr>
 <tr><td><code>contracts/test-contract.md</code></td><td>Test contract — the rules every governed repo's tests follow</td></tr>
 <tr><td><code>contracts/vendoring.md</code></td><td>Vendoring — refuse, depend, vendor, or take the idea (harbor#459)</td></tr>
 </tbody></table>
@@ -1493,11 +1494,12 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/status/statusline/statusline.test.sh</code></td><td><code>bin/status-fleet-glyph.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/statusline/fleet.test.sh</code></td><td><code>bin/* tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/statusline/machine.test.sh</code></td><td><code>bin/status-fleet-glyph.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/status/statusline/row2.test.sh</code></td><td><code>bin/access.sh bin/ci-github-plan.sh bin/ci-governor-hook.sh bin/ci-governor.sh bin/ci-runner-switch.sh bin/ci-runners-fleet-lib.sh bin/ci-runners-github-lib.sh bin/ci-runners-provision-lib.sh bin/ci-runners-watch-lib.sh bin/ci-runners.sh bin/event-bus.sh bin/library-hub.sh bin/library-log.sh bin/scope-roots.sh bin/secret bin/status-fleet-glyph.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/statusline/row2.test.sh</code></td><td><code>bin/access.sh bin/ci-github-plan.sh bin/ci-governor-hook.sh bin/ci-governor.sh bin/ci-runner-switch.sh bin/ci-runners-fleet-lib.sh bin/ci-runners-github-lib.sh bin/ci-runners-provision-lib.sh bin/ci-runners-watch-lib.sh bin/ci-runners.sh bin/event-bus.sh bin/library-hub.sh bin/library-log.sh bin/scope-roots.sh bin/secret bin/status-fleet-glyph.sh bin/status-tasks.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/statusline/subagent.test.sh</code></td><td><code>bin/status-fleet-glyph.sh bin/status-subagent-glyph.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/usage-aggregate/usage-aggregate.test.sh</code></td><td><code>bin/* launchd/* tests/status/usage-aggregate/usage-aggregate.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/network/network.test.sh</code></td><td><code>bin/status-network.sh bin/event-bus.sh bin/library-log.sh tests/status/network/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/disk/disk.test.sh</code></td><td><code>bin/status-disk.sh bin/library-log.sh tests/status/disk/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/tasks/tasks.test.sh</code></td><td><code>bin/status-tasks.sh tests/status/tasks/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/test/suite-select/suite-select.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/ci/verified/verified.test.sh</code></td><td><code>bin/ci-verified.sh tests/ci/verified/verified.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runner/image.test.sh</code></td><td><code>runners/* contracts/suites.txt tests/ci/runner/image.test.sh tests/access/browser/browser.test.sh bin/browser* bin/access-browser* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
@@ -2449,6 +2451,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>status-obligations.sh</code></td><td>status-obligations.sh (harbor#1050) — the obligations ledger: a projection of the event bus.</td></tr>
 <tr><td><code>status-subagent-glyph.sh</code></td><td>L0-5b (harbor#293) — Claude Code SUBAGENT statusline: one row per live agent.</td></tr>
 <tr><td><code>status-suggest.sh</code></td><td>status-suggest.sh (harbor#1485) — the one writer of the suggestion state, and its reader.</td></tr>
+<tr><td><code>status-tasks.sh</code></td><td>status-tasks.sh (harbor#1648) — task plans: one PLAN.md checklist per deep task, read by <code>harbor ui</code> and the statusline.</td></tr>
 <tr><td><code>status-usage-aggregate.sh</code></td><td>M9 · UsageAggregator (harbor#44) — durable per-day token usage, attributed.</td></tr>
 <tr><td><code>test-sandbox-make.sh</code></td><td>SANDBOX (harbor#33) — build a disposable copy of ~/.claude's CONFIG surfaces</td></tr>
 <tr><td><code>ticket-note.sh</code></td><td>ticket-note (harbor#354) — Stop hook. When a session touched a ticket, remind the operator</td></tr>
@@ -2950,6 +2953,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/status-subagent-glyph.sh</code></td><td>L0-5b (harbor#293) — Claude Code SUBAGENT statusline: one row per live agent.</td></tr>
 <tr><td><code>bin/status-suggest-scan.sh</code></td><td>status-suggest-scan.sh (harbor#1485) — repeated work in recent sessions that could become a skill, hook, job or mod.</td></tr>
 <tr><td><code>bin/status-suggest.sh</code></td><td>status-suggest.sh (harbor#1485) — the one writer of the suggestion state, and its reader.</td></tr>
+<tr><td><code>bin/status-tasks.sh</code></td><td>status-tasks.sh (harbor#1648) — task plans: one PLAN.md checklist per deep task, read by <code>harbor ui</code> and the statusline.</td></tr>
 <tr><td><code>bin/status-usage-aggregate.sh</code></td><td>M9 · UsageAggregator (harbor#44) — durable per-day token usage, attributed.</td></tr>
 <tr><td><code>bin/test-sandbox-make.sh</code></td><td>SANDBOX (harbor#33) — build a disposable copy of ~/.claude's CONFIG surfaces</td></tr>
 <tr><td><code>bin/test-suite-cache.sh</code></td><td>test-suite-cache.sh — a suite whose inputs already passed is reported cached, not re-run (harbor#1288)</td></tr>

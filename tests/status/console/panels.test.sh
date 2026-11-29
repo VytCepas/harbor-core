@@ -19,7 +19,7 @@ cmd_of() { case "$1" in # the source command each panel must name
   checks) echo 'cache/checks.log' ;; guards) echo 'bin/admission-observe-report.sh --fp' ;; context) echo 'bin/context-budget.sh --check' ;;
   memory) echo 'bin/memory-route.sh --live' ;; backlog) echo 'bin/standard-issue-label.sh --audit' ;;
   fleet) echo 'projects-orchestrator snapshot --json' ;; sessions) echo 'bin/context-peers.sh --json' ;;
-  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
+  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; tasks) echo 'bin/status-tasks.sh list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
 ob_panel() { ui_panel "$1" obligations; }
 ob_view() { printf '%s' "$1" | sed 's/<div data-view=/\n<div data-view=/g' | grep "^<div data-view=\"$2\""; }
 ob_titles() { printf '%s' "$1" | grep -o '<td>fixture [^<]*</td>' | sed 's/<[^>]*>//g' | tr '\n' ','; }
@@ -53,6 +53,8 @@ t_has "the alerts panel shows the log line" "$(ui_panel "$PAGE" checks)" "fixtur
 t_has "fleet is a table of repos" "$(ui_panel "$PAGE" fleet)" "<td>proj</td>"
 t_has "sessions are a table" "$(ui_panel "$PAGE" sessions)" "<td>s1</td>"
 t_has "pull requests are a table" "$(ui_panel "$PAGE" prs)" "<td>fixture pr</td>"
+t_has "task plans are a table" "$(ui_panel "$PAGE" tasks)" "<td>fixture task</td>"
+t_has "...with done/total" "$(ui_panel "$PAGE" tasks)" "<td>2/5</td>"
 t_has "text sources show their output" "$(ui_panel "$PAGE" backlog)" "fixture standard-issue-label output"
 
 t_section "a page load shows stored results: it runs a source only when none is stored, or it is older than --min-age"
