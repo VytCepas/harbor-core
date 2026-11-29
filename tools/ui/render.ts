@@ -23,19 +23,16 @@ function textBody(r: Result, quiet?: RegExp) {
     ? `<details><summary>${all.length - loud.length} healthy lines</summary><pre>${all.filter((l) => quiet.test(l)).slice(0, MAX_LINES).map(esc).join("\n")}</pre></details>` : "";
   return `<pre>${shown}${more}</pre>${folded}`;
 }
-function tableBody(head: string[], rows: unknown[][], kicks?: (string | undefined)[], claudes?: (string | undefined)[]) {
-  const th = head.map((h) => `<th scope="col">${esc(h)}</th>`).join("") + (kicks ? `<th scope="col"><span class="sr">run</span></th>` : "") +
-    (claudes ? `<th scope="col"><span class="sr">claude</span></th>` : "");
-  const btn = (k?: string) => (k ? `<td><button type="button" class="ghost" data-kick="${esc(k)}">run now</button></td>` : "<td></td>");
-  const cbtn = (d?: string) => (d ? `<td><button type="button" class="ghost" data-claude="${esc(d)}">open claude</button></td>` : "<td></td>");
-  const tr = rows.slice(0, 200).map((r, i) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}${kicks ? btn(kicks[i]) : ""}${claudes ? cbtn(claudes[i]) : ""}</tr>`).join("");
+function tableBody(head: string[], rows: unknown[][]) {
+  const th = head.map((h) => `<th scope="col">${esc(h)}</th>`).join("");
+  const tr = rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
   return `<div class="scroll"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
 }
 function body(p: Panel, r: Result) {
   const v = p.view;
   if (v.kind === "text") return textBody(r, v.quiet);
   if (v.kind === "obligations") return obligationsBody(r.json);
-  if (v.kind === "json-table") { const rows = v.rows(r.json); return tableBody(v.columns.map((c) => c.label), rows.map((row) => v.columns.map((c) => c.get(row))), v.kick ? rows.map(v.kick) : undefined, v.claude ? rows.map(v.claude) : undefined); }
+  if (v.kind === "json-table") return tableBody(v.columns.map((c) => c.label), v.rows(r.json).map((row) => v.columns.map((c) => c.get(row))));
   const rows = r.text.split("\n").filter((l) => l.startsWith("|")).map((l) => l.split("|").slice(1, -1).map((c) => c.trim().replace(/`/g, "")));
   return tableBody(v.columns.map((c) => c.label), rows.map((cells) => v.columns.map((c) => cells[c.col] ?? "")));
 }
@@ -76,7 +73,7 @@ export function pageHtml(panels: readonly Panel[], states: Map<string, PanelStat
     ? `<nav aria-label="Tabs">${TABS.map((t, i) => `<button type="button" data-tab-btn="${esc(t.id)}" aria-pressed="${i === 0}">${esc(t.title)}</button>`).join("")}</nav>` : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="referrer" content="no-referrer"><title>Harbor console</title><style nonce="${nonce}">${CSS}</style></head><body>` +
-    `<main><h1>Harbor <span class="muted">console · ${esc(host)} · read-only but for Run now and Open Claude here</span></h1>` +
+    `<main><h1>Harbor <span class="muted">console · ${esc(host)} · read-only</span></h1>` +
     `<div class="strip" id="strip">${panels.map((p) => tileHtml(p, st(p))).join("")}</div>${nav}` +
     `<div id="panels">${panels.map((p) => panelHtml(p, st(p), root, home)).join("")}</div>` +
     `<p class="foot">Every figure is derived when the page loads and names its source command. Shown only on this Mac.</p></main>` +
@@ -95,8 +92,6 @@ const swap=(id,k,html)=>{const e=document.getElementById(k+"-"+id);if(!e)return;
 const es=new EventSource("/events");
 es.addEventListener("panel",e=>{const d=JSON.parse(e.data);swap(d.id,"p",d.panel);swap(d.id,"t",d.tile)});
 document.addEventListener("click",e=>{const g=e.target.closest("[data-group-btn]");if(g){grp=g.dataset.groupBtn;applyGrp();return}
-const c=e.target.closest("[data-claude]");if(c){c.disabled=true;c.textContent="opening…";fetch("/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({dir:c.dataset.claude})}).then(r=>{c.textContent=r.ok?"opened":"refused";c.disabled=false});return}
-const k=e.target.closest("[data-kick]");if(k){k.disabled=true;k.textContent="starting…";fetch("/kick",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({label:k.dataset.kick})}).then(r=>{k.textContent=r.ok?"started":"refused"});return}
 const b=e.target.closest("[data-run]");if(!b)return;
 fetch("/run",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:b.dataset.run})})});
 })();`;
@@ -145,7 +140,6 @@ td:first-child{white-space:nowrap}td{padding:6px 8px;border-top:1px solid var(--
 .groupnav{display:flex;gap:4px;margin:8px 0}.groupnav .ghost[aria-pressed=true]{color:var(--foreground);border-color:var(--border)}
 h3{font-size:var(--text-sm);margin:12px 0 4px;font-weight:600}
 .sources{list-style:none;margin:0 0 8px;padding:0;font-size:var(--text-xs);color:var(--muted-foreground)}.sources li[data-tone=warn]{color:var(--status-warning-fg)}
-td.age,td.nw{white-space:nowrap}.panel[data-tab=obligations],.panel[data-tab=monitoring],.panel[data-tab=schedules]{grid-column:1/-1}a{color:var(--primary)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+td.age,td.nw{white-space:nowrap}.panel[data-tab=obligations]{grid-column:1/-1}a{color:var(--primary)}
 .foot{margin-top:16px;font-size:var(--text-caption);color:var(--muted-foreground)}
 `;

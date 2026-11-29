@@ -7,8 +7,7 @@ import { headline as obligationsHeadline, shapeProblem as obligationsShape, OB_M
 export interface Column { label: string; get: (row: any) => unknown }
 export type View =
   | { kind: "text"; quiet?: RegExp }                          // quiet: lines that are healthy, folded away
-  | { kind: "json-table"; rows: (json: any) => any[]; columns: Column[]; kick?: (row: any) => string | undefined; // kick: the job label a row may start
-      claude?: (row: any) => string | undefined } // claude: the repo directory a row may open Claude in (harbor#740)
+  | { kind: "json-table"; rows: (json: any) => any[]; columns: Column[] }
   | { kind: "pipe-table"; columns: { label: string; col: number }[] }
   | { kind: "obligations" };                                    // harbor#1053: obligations.ts renders it; its JSON shape is checked on arrival
 export interface Panel {
@@ -32,9 +31,7 @@ export interface Result {
   ranAt: number;
   ms: number;
 }
-// Monitoring first: what is watched and what it last said is the console's main question (operator, 2026-11-22).
-export const TABS = [{ id: "monitoring", title: "Monitoring" }, { id: "schedules", title: "Schedules" }, { id: "state", title: "State" },
-  { id: "work", title: "Work" }, { id: "obligations", title: "Obligations" }] as const;
+export const TABS = [{ id: "state", title: "State" }, { id: "work", title: "Work" }, { id: "obligations", title: "Obligations" }] as const;
 
 const MAX_BYTES = 256 * 1024;
 const lines = (t: string) => t.split("\n");
@@ -47,12 +44,6 @@ const logSummary = (r: Parsed) => {
   return +m[2] > 0 ? `${m[2]} failed · ${m[1]} ok` : +m[3] > 0 ? `${m[1]} ok · ${m[3]} warn` : `${m[1]} ok`; // short: a tile is one line
 };
 const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "unknown" : v);
-const ago = (h: unknown) => (typeof h !== "number" ? "—" : h < 1 ? "<1h ago" : h < 48 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`);
-const tally = (j: any, key: string, order: string[]) => {
-  if (!Array.isArray(j)) return undefined;
-  const n = (v: string) => j.filter((r) => r?.[key] === v).length;
-  return order.filter((v) => n(v) > 0).map((v) => `${n(v)} ${v}`).join(" · ") || "none";
-};
 
 // The fleet CLI's name is a roots.tsv row (HARBOR_SCOPE_FLEET_CONTROLLER_BIN), the same one every bin/ script reads, so a rename of fleet's console script is one row
 // there and not a second edit here. Read once, when the table is built; a row that does not resolve to a plain command name falls back to the shipped name.
@@ -71,21 +62,6 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
   const sh = (script: string, ...args: string[]) => ["sh", `${root}/bin/${script}`, ...args];
   const short = (p: unknown) => (typeof p === "string" && p.startsWith(home) ? "~" + p.slice(home.length) : p);
   return Object.freeze([
-    { id: "monitors", title: "Checks", tab: "monitoring", argv: sh("status-monitors.sh", "checks", "--json"), okExits: [0, 1], timeoutMs: 60_000,
-      note: "every check in the composed register, worst first; a result is the check's own receipt, and \"no receipt\" means it runs at commit or in CI, not that it never ran",
-      view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [
-        { label: "result", get: (r) => dash(r.verdict) }, { label: "check", get: (r) => dash(r.id) }, { label: "from", get: (r) => dash(r.origin) },
-        { label: "schedule", get: (r) => dash(r.schedule) }, { label: "last run", get: (r) => ago(r.age_h) },
-        { label: "subjects", get: (r) => (typeof r.subjects === "number" ? r.subjects : "") }] },
-      headline: (r) => tally(r.json, "verdict", ["red", "unreadable", "stood-down", "stale", "green", "no receipt"]) },
-    { id: "jobs", title: "Scheduled jobs", tab: "schedules", argv: sh("status-monitors.sh", "jobs", "--json"), okExits: [0, 1], timeoutMs: 60_000,
-      note: "every launchd job: the templates harbor, the private layer and each governed repo keep, and what is installed in ~/Library/LaunchAgents; Run now starts a loaded one once",
-      view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [
-        { label: "job", get: (r) => dash(r.label) }, { label: "schedule", get: (r) => dash(r.schedule) },
-        { label: "state", get: (r) => (!r.installed ? "not installed" : r.loaded === true ? "loaded" : r.loaded === false ? "installed, not loaded" : "installed, launchctl did not answer") },
-        { label: "runs", get: (r) => (r.runs ?? "") }, { label: "last exit", get: (r) => (r.last_exit ?? "") }],
-      kick: kickable },
-      headline: (r) => (Array.isArray(r.json) ? `${r.json.filter((x: any) => x?.loaded).length} of ${r.json.length} loaded` : undefined) },
     { id: "floor", title: "Floor", tab: "state", argv: sh("admission-verify.sh", "--live"), okExits: [0, 1], timeoutMs: 120_000,
       view: { kind: "text", quiet: /^\s*ok:/ }, headline: logSummary },
     { id: "findings", title: "Findings", tab: "state", argv: sh("lint-findings.sh", "report"), okExits: [0, 1], timeoutMs: 60_000,
@@ -114,7 +90,7 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
         { label: "branch", get: (r) => dash(r.status?.branch) },
         { label: "tree", get: (r) => (r.status?.dirty === undefined ? "unknown" : r.status.dirty ? "dirty" : "clean") },
         { label: "ahead/behind", get: (r) => (r.status ? `${r.status.ahead ?? "?"}/${r.status.behind ?? "?"}` : "unknown") },
-        { label: "last commit", get: (r) => dash(r.status?.last_commit) }], claude: claudeDir },
+        { label: "last commit", get: (r) => dash(r.status?.last_commit) }] },
       headline: (r) => (Array.isArray(r.json) ? `${r.json.length} repos` : undefined) },
     { id: "sessions", title: "Sessions", tab: "work", argv: sh("context-peers.sh", "--json"), okExits: [0], timeoutMs: 30_000,
       view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [
@@ -189,48 +165,6 @@ export async function runPanel(p: Panel, root: string, capMs = Infinity): Promis
   if (p.view.kind === "obligations") { const bad = obligationsShape(json); if (bad) return unavailable(bad, t0, code); } // not the frozen shape: unavailable, never an empty list
   if (!text.trim()) return unavailable("the command printed nothing", t0, code);
   return { status: code === 0 ? "ok" : "problem", reason: "", exit: code, text, json, ranAt: t0, ms: Date.now() - t0 };
-}
-
-// Run now (harbor#738): a loaded, installed launchd job of the Schedules tab, started once by label. Never one that is always on
-// (a KeepAlive job is already running), never a label whose shape is not com.<system>.<…>. The label is the only input, and it must
-// be a row of the jobs panel's LAST result: the server checks that (guard:kick), this only says which rows offer the button.
-export const JOB_LABEL = /^com\.[a-z0-9]+(\.[a-z0-9-]+)+$/;
-export function kickable(r: any): string | undefined {
-  return r?.installed === true && r?.loaded === true && r?.schedule !== "always on" && typeof r?.label === "string" && JOB_LABEL.test(r.label) ? r.label : undefined;
-}
-// The other place a process is started: `launchctl kickstart gui/<uid>/<label>`, an argument array, no -k (a running job is left alone).
-export async function kickJob(label: string): Promise<{ exit: number | null; reason: string }> {
-  if (!JOB_LABEL.test(label)) return { exit: null, reason: "not a job label" }; // guard:label
-  const uid = typeof process.getuid === "function" ? process.getuid() : 0;
-  try {
-    const proc = Bun.spawn(["launchctl", "kickstart", `gui/${uid}/${label}`], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-    const [err, code] = await Promise.all([new Response(proc.stderr as ReadableStream).text(), proc.exited]);
-    return { exit: code, reason: code === 0 ? "" : firstLine(err) || `exit ${code}` };
-  } catch {
-    return { exit: null, reason: "launchctl is not on this box" };
-  }
-}
-
-// Open Claude here (harbor#740): a Terminal window running `claude` in a repo the Fleet panel listed. The directory is the
-// only input; it must be a row of the fleet panel's LAST result (guard:claude, in server.ts) and an absolute path of plain
-// characters, re-checked here (guard:claude-dir). It reaches the shell only through AppleScript's `quoted form of`, as an
-// osascript argument, never inside a script string. No prompt is passed: a finding's text would become an instruction.
-export const CLAUDE_DIR = /^\/(?!.*\/\.\.?(\/|$))[A-Za-z0-9._\/ -]{1,500}$/;
-export function claudeDir(r: any): string | undefined {
-  const d = r?.descriptor?.path;
-  return typeof d === "string" && CLAUDE_DIR.test(d) ? d : undefined;
-}
-const OPEN_CLAUDE = ["on run argv", "tell application \"Terminal\"", "activate",
-  "do script \"cd \" & quoted form of (item 1 of argv) & \" && claude\"", "end tell", "end run"];
-export async function openClaude(dir: string): Promise<{ exit: number | null; reason: string }> {
-  if (!CLAUDE_DIR.test(dir)) return { exit: null, reason: "not a repo directory" }; // guard:claude-dir
-  try { // where there is no osascript (Linux) the spawn fails and says so: Terminal is macOS only
-    const proc = Bun.spawn(["osascript", ...OPEN_CLAUDE.flatMap((l) => ["-e", l]), dir], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-    const [err, code] = await Promise.all([new Response(proc.stderr as ReadableStream).text(), proc.exited]);
-    return { exit: code, reason: code === 0 ? "" : firstLine(err) || `exit ${code}` };
-  } catch {
-    return { exit: null, reason: "osascript is not on this box" };
-  }
 }
 
 export const displayCmd = (p: Panel, root: string, home: string) =>

@@ -198,12 +198,12 @@ ui_mutant dev '/guard:dev/d;/guard:error/d;/guard:host/d;s/try { url = new URL(r
 t_eq "the error-page mutant differs" changed "$UI_MUT"
 ui_start mdev --idle 60
 t_has "with the original order and Bun's dev page, a malformed Host leaks the file name" "$(curl -s -m 20 -H "Host: 127.0.0.1:$UI_PORT." -H "Cookie: $UI_COOKIE" "$UI_URL/")" "server.ts"; ui_stop
-ui_mutant allow 's/^      const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'  # PANELS[0] is the first panel: status-monitors.sh since the Monitoring tab leads
+ui_mutant allow 's/^      const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'
 t_eq "the allowlist mutant differs" changed "$UI_MUT"
 ui_start mallow --idle 60
-before="$(ui_calls status-monitors)"; R="$(ui_post '{"id":"rm -rf /"}')"
+before="$(ui_calls admission-verify)"; R="$(ui_post '{"id":"rm -rf /"}')"
 t_has "without the allowlist check an unlisted id is not refused" "$R" " 200"
-t_eq "and a source ran for it" $((before + 1)) "$(ui_calls status-monitors)"; ui_stop
+t_eq "and a source ran for it" $((before + 1)) "$(ui_calls admission-verify)"; ui_stop
 ui_mutant idle 's/if (Date.now() - lastActive < IDLE_MS) return;/if (true) return;/'
 t_eq "the idle mutant differs" changed "$UI_MUT"
 ui_start midle --idle 1
@@ -220,77 +220,4 @@ ui_start mpharbor --idle 60; rm -f "$T_TMP/calls.harbor"
 ui_post '{"id":"obligations"}' > /dev/null
 t_eq "with the source resolved through PATH the same probe starts harbor" 1 "$(ui_calls harbor)"; ui_stop
 UI_SCRIPT=""
-
-t_section "Run now: only a job the Schedules tab offers, by its label, started as an argument array"
-BAD='com.harbor.x; true'   # a label of the wrong shape: a shell would run its tail
-ui_tree 0; kick_stub; ui_start kick --idle 60
-ui_get / > /dev/null   # the jobs panel holds a result
-t_has "a listed, loaded job starts" "$(ui_kick '{"label":"com.harbor.alpha-check"}')" " 200"
-t_eq "through launchctl kickstart and its label, nothing else" "kickstart gui/$(id -u)/com.harbor.alpha-check" "$(kick_args)"
-rm -f "$T_TMP/launchctl.args"
-t_has "a label the tab does not list is refused" "$(ui_kick '{"label":"com.harbor.other"}')" " 403"
-t_has "a listed label with a tail is refused" "$(ui_kick '{"label":"com.harbor.alpha-check; true"}')" " 403"
-t_has "a panel id is not a label" "$(ui_kick '{"id":"jobs"}')" " 403"
-t_has "another Host is refused" "$(ui_kick '{"label":"com.harbor.alpha-check"}' -H "Host: evil.example:$UI_PORT")" " 403"
-t_has "no session is refused" "$(curl -s -m 20 -w ' %{http_code}' -H 'Content-Type: application/json' -d '{"label":"com.harbor.alpha-check"}' "$UI_URL/kick")" " 403"
-t_has "a listed job that is not loaded is refused" "$(ui_kick '{"label":"com.harbor.beta-job"}')" " 403"
-t_has "a listed job that is always on is refused" "$(ui_kick '{"label":"com.harbor.gamma-job"}')" " 403"
-t_has "a listed job launchctl did not answer for is refused" "$(ui_kick '{"label":"com.harbor.delta-job"}')" " 403"
-t_has "a form post is 415, never parsed" "$(curl -s -m 20 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -d 'label=com.harbor.alpha-check' "$UI_URL/kick")" " 415"
-t_has "a body that is not JSON is 400" "$(ui_kick 'not json')" " 400"
-t_has "a body over 1024 bytes is 413" "$(ui_kick "{\"label\":\"$(printf '%01100d' 0)\"}")" " 413"
-t_eq "and none of them reached launchctl" "" "$(kick_args)"
-ui_stop
-ui_mutant kick 's/^      const listed = .*guard:kick$/      const listed = typeof label === "string";/'
-t_eq "the kick mutant differs" changed "$UI_MUT"
-ui_start mkick --idle 60; ui_get / > /dev/null; rm -f "$T_TMP/launchctl.args"
-t_has "without the listed check a label the tab does not offer starts" "$(ui_kick '{"label":"com.harbor.other"}')" " 200"
-t_eq "and launchctl ran for it" "kickstart gui/$(id -u)/com.harbor.other" "$(kick_args)"
-rm -f "$T_TMP/launchctl.args"
-t_has "the label guard still refuses a label of the wrong shape" "$(ui_kick "{\"label\":\"$BAD\"}")" " 502"
-t_eq "before launchctl" "" "$(kick_args)"; ui_stop
-ui_mutant kicklabel 's/^  if (!JOB_LABEL.test(label)) return .*guard:label$//' sources.ts
-t_eq "the label mutant differs" changed "$UI_MUT"
-sed 's/^      const listed = .*guard:kick$/      const listed = typeof label === "string";/' "$T_TMP/mut-kicklabel/tools/ui/server.ts" > "$T_TMP/k.ts" && mv "$T_TMP/k.ts" "$T_TMP/mut-kicklabel/tools/ui/server.ts"
-ui_start mkicklabel --idle 60; ui_get / > /dev/null; rm -f "$T_TMP/launchctl.args"
-ui_kick "{\"label\":\"$BAD\"}" > /dev/null
-t_eq "with both guards gone the bad label reaches launchctl, still one argument" "kickstart gui/$(id -u)/$BAD" "$(kick_args)"; ui_stop
-UI_SCRIPT=""
-
-t_section "Open Claude here (harbor#740): only a repo the Fleet panel lists, passed to osascript as its last argument"
-GOOD=/tmp/harbor-fixture/proj; EVIL='/tmp/harbor-fixture/x"; do shell script "id'
-claude_stub() { rm -f "$T_TMP/osa.args"; printf '#!/bin/sh\nfor a; do l="$a"; done; printf "%%s|%%s\\n" "$#" "$l" >> "%s/osa.args"\nexit 0\n' "$T_TMP" > "$T_BIN/osascript"; chmod +x "$T_BIN/osascript"; }
-osa_args() { cat "$T_TMP/osa.args" 2>/dev/null; }
-ui_claude() { _cb="$1"; shift; curl -s -m 60 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -H 'Content-Type: application/json' "$@" -d "$_cb" "$UI_URL/claude"; }
-fleet_paths() { ui_cmd projects-orchestrator 0 "[{\"descriptor\":{\"name\":\"proj\",\"path\":\"$GOOD\"},\"status\":{\"branch\":\"main\"}},{\"descriptor\":{\"name\":\"evil\",\"path\":$(printf '%s' "$EVIL" | jq -Rs .)},\"status\":{}},{\"descriptor\":{\"name\":\"rel\",\"path\":\"../up\"},\"status\":{}}]"; }
-ui_tree 0; fleet_paths; claude_stub; ui_start claude --idle 60
-PAGE="$(ui_get /)"
-t_has "a listed repo offers the button, by its path" "$(ui_panel "$PAGE" fleet)" "data-claude=\"$GOOD\""
-t_hasnt "a path with quotes offers no button" "$(ui_panel "$PAGE" fleet)" 'data-claude="/tmp/harbor-fixture/x'
-t_hasnt "a relative path offers no button" "$(ui_panel "$PAGE" fleet)" 'data-claude="../up"'
-t_has "a listed repo opens" "$(ui_claude "{\"dir\":\"$GOOD\"}")" " 200"
-t_eq "through osascript, the path its last argument and nothing else carrying it" "13|$GOOD" "$(osa_args)"
-rm -f "$T_TMP/osa.args"
-t_has "a repo the panel does not list is refused" "$(ui_claude '{"dir":"/tmp/elsewhere"}')" " 403"
-t_has "the quoted path the panel did not offer is refused" "$(ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')")" " 403"
-t_has "no session is refused" "$(curl -s -m 20 -w ' %{http_code}' -H 'Content-Type: application/json' -d "{\"dir\":\"$GOOD\"}" "$UI_URL/claude")" " 403"
-t_has "another Host is refused" "$(ui_claude "{\"dir\":\"$GOOD\"}" -H "Host: evil.example:$UI_PORT")" " 403"
-t_has "a form post is 415, never parsed" "$(curl -s -m 20 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -d "dir=$GOOD" "$UI_URL/claude")" " 415"
-t_eq "and none of them reached osascript" "" "$(osa_args)"
-ui_stop
-ui_mutant claude 's/^      const listed = .*guard:claude$/      const listed = typeof dir === "string";/'
-t_eq "the claude mutant differs" changed "$UI_MUT"
-ui_start mclaude --idle 60; fleet_paths; ui_get / > /dev/null; rm -f "$T_TMP/osa.args"
-t_has "without the listed check an unlisted repo opens" "$(ui_claude '{"dir":"/tmp/elsewhere"}')" " 200"
-rm -f "$T_TMP/osa.args"
-t_has "the dir guard still refuses a quoted path" "$(ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')")" " 502"
-t_eq "before osascript" "" "$(osa_args)"; ui_stop
-ui_mutant claudedir 's/^  if (!CLAUDE_DIR.test(dir)) return .*guard:claude-dir$//' sources.ts
-t_eq "the claude-dir mutant differs" changed "$UI_MUT"
-sed 's/^      const listed = .*guard:claude$/      const listed = typeof dir === "string";/' "$T_TMP/mut-claudedir/tools/ui/server.ts" > "$T_TMP/c.ts" && mv "$T_TMP/c.ts" "$T_TMP/mut-claudedir/tools/ui/server.ts"
-ui_start mclaudedir --idle 60; fleet_paths; ui_get / > /dev/null; rm -f "$T_TMP/osa.args"
-ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')" > /dev/null
-t_eq "with both guards gone the quoted path reaches osascript, still as one argument" "13|$EVIL" "$(osa_args)"; ui_stop
-UI_SCRIPT=""
 t_done
-

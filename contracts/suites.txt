@@ -286,9 +286,6 @@ tests/access/secret/seam.test.sh
 tests/status/console/guards.test.sh
 tests/status/console/lifecycle.test.sh
 tests/status/console/panels.test.sh
-tests/status/console/monitoring.test.sh
-tests/status/console/operator-turn.test.sh
-tests/status/monitors/monitors.test.sh
 tests/event/producer/hook.test.sh
 tests/event/producer/git.test.sh
 tests/event/producer/failsafe.test.sh

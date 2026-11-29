@@ -1,6 +1,4 @@
-// `harbor ui` (harbor#738): a localhost console of Harbor's live state. One Bun.serve, no framework, no dependencies. It reads, and it
-// writes two things: Run now starts an installed, loaded launchd job that the Schedules tab listed (POST /kick, guard:kick),
-// and Open Claude here opens a Terminal running claude in a repo the Fleet panel listed (POST /claude, guard:claude).
+// `harbor ui` (harbor#738): a localhost console of Harbor's live state, read-only. One Bun.serve, no framework, no dependencies.
 //   bun tools/ui/server.ts [--port N] [--idle SECS] [--wait SECS] [--min-age SECS] [--timeout SECS] [--open]
 // Security: loopback only, a Host and Origin check, a single-use launch code swapped for a session cookie, and a table of commands it may run (sources.ts).
 // Each guard line below carries a `// guard:<name>` mark; tests/status/console/guards.test.sh deletes each in turn and the suite goes red.
@@ -8,7 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { killLive, kickJob, makePanels, openClaude, runPanel, type Panel, type Result } from "./sources.ts";
+import { killLive, makePanels, runPanel, type Panel, type Result } from "./sources.ts";
 import { beginView } from "./obligations.ts";
 import { headline, pageHtml, panelHtml, tileHtml, type PanelState } from "./render.ts";
 
@@ -142,42 +140,13 @@ function serve() { return Bun.serve({
       return new Response(JSON.stringify({ id: panel.id, headline: headline(panel, states.get(panel.id)!) }) + "\n", { headers: { ...noStore, "content-type": "application/json" } });
     }
 
-    if (url.pathname === "/kick" && req.method === "POST") {
-      if (!(req.headers.get("content-type") ?? "").startsWith("application/json")) return new Response("expected application/json\n", { status: 415 });
-      const raw = await req.text();
-      if (raw.length > 1024) return new Response("body too large\n", { status: 413 });
-      let label: unknown;
-      try { label = JSON.parse(raw)?.label; } catch { return new Response("bad json\n", { status: 400 }); }
-      const jobs = BY_ID.get("jobs"); const v = jobs?.view;
-      const rows = jobs && v?.kind === "json-table" && v.kick ? v.rows(states.get(jobs.id)?.result?.json) : [];
-      const listed = typeof label === "string" && v?.kind === "json-table" && rows.some((r) => v.kick!(r) === label); // guard:kick
-      if (!listed) return new Response(JSON.stringify({ error: "not a job the Schedules tab offers to run" }) + "\n", { status: 403, headers: { "content-type": "application/json" } });
-      const out = await kickJob(label as string);
-      if (jobs) void refresh(jobs);
-      return new Response(JSON.stringify({ label, ...out }) + "\n", { status: out.exit === 0 ? 200 : 502, headers: { ...noStore, "content-type": "application/json" } });
-    }
-
-    if (url.pathname === "/claude" && req.method === "POST") {
-      if (!(req.headers.get("content-type") ?? "").startsWith("application/json")) return new Response("expected application/json\n", { status: 415 });
-      const raw = await req.text();
-      if (raw.length > 1024) return new Response("body too large\n", { status: 413 });
-      let dir: unknown;
-      try { dir = JSON.parse(raw)?.dir; } catch { return new Response("bad json\n", { status: 400 }); }
-      const fleetP = BY_ID.get("fleet"); const fv = fleetP?.view;
-      const rows = fleetP && fv?.kind === "json-table" && fv.claude ? fv.rows(states.get(fleetP.id)?.result?.json) : [];
-      const listed = typeof dir === "string" && fv?.kind === "json-table" && rows.some((r) => fv.claude!(r) === dir); // guard:claude
-      if (!listed) return new Response(JSON.stringify({ error: "not a repo the Fleet panel lists" }) + "\n", { status: 403, headers: { "content-type": "application/json" } });
-      const out = await openClaude(dir as string);
-      return new Response(JSON.stringify({ dir, ...out }) + "\n", { status: out.exit === 0 ? 200 : 502, headers: { ...noStore, "content-type": "application/json" } });
-    }
-
     return new Response("not found\n", { status: 404 });
   },
 }); }
 
 const base = `http://127.0.0.1:${server.port}/`;
 console.log(`harbor ui: ${base}?token=${CODE}`);
-console.log(`harbor ui: read-only but for Run now and Open Claude, 127.0.0.1 only, the link opens once, stops after ${Math.round(IDLE_MS / 1000)}s idle; ctrl-c to stop now`);
+console.log(`harbor ui: read-only, 127.0.0.1 only, the link opens once, stops after ${Math.round(IDLE_MS / 1000)}s idle; ctrl-c to stop now`);
 if (process.argv.includes("--open")) {
   const opener = process.platform === "darwin" ? "open" : "xdg-open";
   try { Bun.spawn([opener, `${base}?token=${CODE}`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }); } catch { console.error(`harbor ui: no ${opener} here; open the URL above`); }
