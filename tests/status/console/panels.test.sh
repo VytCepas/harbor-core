@@ -1,7 +1,6 @@
 #!/usr/bin/env sh
 # harbor ui's panels (harbor#738): each names its source and run time, is derived at page load, says
-# `unavailable: <reason>` and never 0, and shows no command output unescaped. Red proofs as in console-guards-test.sh.
-# Skips, loudly, where bun is absent; HARBOR_TEST_REQUIRE_BUN=1 turns that into a failure.
+# `unavailable: <reason>` and never 0, and shows no command output unescaped. Red proofs as in console-guards-test.sh. Skips, loudly, where bun is absent; HARBOR_TEST_REQUIRE_BUN=1 turns that into a failure.
 REAL_HOME="$HOME"; UI_BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"; REQ_BUN="${HARBOR_TEST_REQUIRE_BUN:-0}"  # before t_init clears them
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 . "$T_ROOT/tests/lib/linux-sim.sh"; . "$T_ROOT/tests/cli/console-fixture.sh"
@@ -19,7 +18,7 @@ cmd_of() { case "$1" in # the source command each panel must name
   checks) echo 'cache/checks.log' ;; guards) echo 'bin/admission-observe-report.sh --fp' ;; context) echo 'bin/context-budget.sh --check' ;;
   memory) echo 'bin/memory-route.sh --live' ;; backlog) echo 'bin/standard-issue-label.sh --audit' ;;
   fleet) echo 'projects-orchestrator snapshot --json' ;; sessions) echo 'bin/context-peers.sh --json' ;;
-  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
+  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; tasks) echo 'bin/status-tasks.sh list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
 ob_panel() { ui_panel "$1" obligations; }
 ob_view() { printf '%s' "$1" | sed 's/<div data-view=/\n<div data-view=/g' | grep "^<div data-view=\"$2\""; }
 ob_titles() { printf '%s' "$1" | grep -o '<td>fixture [^<]*</td>' | sed 's/<[^>]*>//g' | tr '\n' ','; }
@@ -53,6 +52,7 @@ t_has "the alerts panel shows the log line" "$(ui_panel "$PAGE" checks)" "fixtur
 t_has "fleet is a table of repos" "$(ui_panel "$PAGE" fleet)" "<td>proj</td>"
 t_has "sessions are a table" "$(ui_panel "$PAGE" sessions)" "<td>s1</td>"
 t_has "pull requests are a table" "$(ui_panel "$PAGE" prs)" "<td>fixture pr</td>"
+t_has "task plans: a row of slug, done/total and title" "$(ui_panel "$PAGE" tasks)" "<td>flow-dlt</td><td>2/5</td><td>fixture task</td>"
 t_has "text sources show their output" "$(ui_panel "$PAGE" backlog)" "fixture standard-issue-label output"
 
 t_section "a page load shows stored results: it runs a source only when none is stored, or it is older than --min-age"

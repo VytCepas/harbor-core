@@ -108,6 +108,13 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
         { label: "branch", get: (r) => dash(r.headRefName) }, { label: "draft", get: (r) => (r.isDraft ? "draft" : "") },
         { label: "updated", get: (r) => dash(r.updatedAt) }] },
       headline: (r) => (Array.isArray(r.json) ? `${r.json.length} open` : undefined) },
+    { id: "tasks", title: "Task plans", tab: "work", argv: sh("status-tasks.sh", "list", "--json"), okExits: [0, 1], timeoutMs: 30_000, // exit 1: a plan is malformed, and the table says which
+      note: "where each deep task stands (harbor#1648): the active PLAN.md checklists under ~/Deliverables, newest first",
+      view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [
+        { label: "task", get: (r) => dash(r.slug) }, { label: "progress", get: (r) => (r.state === "malformed" ? `malformed: ${dash(r.problem)}` : `${r.done}/${r.total}`) },
+        { label: "title", get: (r) => dash(r.title) }, { label: "plan", get: (r) => dash(r.path) }] },
+      headline: (r) => { if (!Array.isArray(r.json)) return undefined; const bad = r.json.filter((p: any) => p.state === "malformed").length;
+        return bad > 0 ? `${bad} malformed · ${r.json.length - bad} active` : `${r.json.length} active`; } },
     { id: "obligations", title: "Obligations", tab: "obligations", argv: sh("status-obligations.sh", "show", "--json"), okExits: [0], timeoutMs: 30_000,
       note: "what is unfinished on the box (harbor#1050): new since the last view, then overdue, then oldest",
       view: { kind: "obligations" }, headline: (r) => obligationsHeadline(r.json) },
