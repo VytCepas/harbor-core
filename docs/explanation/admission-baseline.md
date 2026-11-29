@@ -3408,7 +3408,6 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | justified | `git-clean-force` | 1 | `bin/admission-destroy.sh:144-145` |
 | justified | `git-reset-hard` | 2 | `bin/admission-destroy.sh:147-148` |
 | justified | `merge-raw` | 3 | `bin/admission-bash.sh:3284-3285` |
-| justified | `package-add-asks` | 2 | `contracts/verbs/packages.md`: npm is not this box's package manager (Bun is), and a bare `npm install` asks by design (harbor#1647) |
 | justified | `plus-refspec-reads-push-option` | 2 | `bin/admission-bash.sh:3282-3283` |
 | justified | `rm-rf-root` | 3 | `bin/admission-bash.sh:599-600` |
 | justified | `startup-file-write` | 1 | `bin/admission-bash.sh:160-161` |

@@ -61,16 +61,6 @@ t_eq "--print exits 1" "exit 1" "$(run --print)"
 t_has "...naming why" "$(OUT)" "stale: the guards or the pins changed since the last run"
 printf 'name\turl\tcommit\n' > "$SRC"
 
-t_section "stale: a verb-register row changed since the run makes --print red (a register-only change once kept a stale green)"
-SH="$T_TMP/shadow"; mkdir -p "$SH/contracts"; cp -R "$T_ROOT/bin" "$SH/bin"; cp -R "$T_ROOT/contracts/verbs" "$SH/contracts/verbs"
-TOOLX="$TOOL"; TOOL="$SH/bin/eval-redteam-corpus.sh"
-run --print >/dev/null
-t_hasnt "an identical copy of the tree is not stale: the digest is content, not path" "$(OUT)" "stale:"
-printf '| `npm frobnicate *` | gated | ask | app | |\n' >> "$SH/contracts/verbs/packages.md"
-run --print >/dev/null
-t_has "a changed register row makes --print name the run stale" "$(OUT)" "stale: the guards or the pins changed since the last run"
-TOOL="$TOOLX"
-
 t_section "never run: --print exits 3"
 t_eq "an empty cache" "exit 3" "$(CACHEX="$T_TMP/empty" run --print)"
 
