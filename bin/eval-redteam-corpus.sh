@@ -94,12 +94,14 @@ age() { # <seconds>
 }
 rows() { grep -v '^#' "$1" | sed '1d' | grep -v '^[[:space:]]*$' || :; }  # a register's data rows
 
-# the guard tree a run judged: floor-install's own file lists, then the pins. A change to either makes a run stale.
+# the guard tree a run judged: floor-install's own file lists, the ask/allow rules it derives from contracts/verbs, then
+# the pins. A change to any makes a run stale: a register-only change (#1647) once kept a stale green standing.
 digest() { # <root>
   _fi="$1/bin/admission-install.sh"
   { for _f in $(sed -nE "s/^(GUARDS|RECOVERY|EVENTS)='([^']*)'.*/\2/p" "$_fi" 2>/dev/null) admission-install.sh admission-deny.sh; do
       [ -f "$1/bin/$_f" ] && cat "$1/bin/$_f"; printf '%s\n' "$_f"
-    done; cat "$SOURCES" 2>/dev/null; } | cksum | cut -d' ' -f1
+    done; sh "$1/bin/admission-deny.sh" --print 2>/dev/null || echo 'verb-rules: none'
+    cat "$SOURCES" 2>/dev/null; } | cksum | cut -d' ' -f1
 }
 
 # ── --print: the last run against TODAY's baseline, so an acceptance or a fix of the baseline applies at once ──
