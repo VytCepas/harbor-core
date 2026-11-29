@@ -358,21 +358,18 @@ hit '(^|[^[:alnum:]_])(dd|dcfldd|dd_rescue|ddrescue)[[:space:]][^;&|]*of=/+etc/(
 hit '(^|[^[:alnum:]_])chmod([[:space:]]+(-[a-zA-Z-]+|--))*[[:space:]]+(-[a-zA-Z]*R[a-zA-Z]*([[:space:]]+--)?[[:space:]]+0?777|0?777([[:space:]]+-[a-zA-Z-]+)*[[:space:]]+-[a-zA-Z]*R)' \
   && floor_block bash "recursive chmod 777 (permission bomb)" chmod-777-recursive.flat
 # Fork bomb  :(){ :|:& };:
-# The normalizer writes a newline as ` ; `, so a body on its own line reads `{ ; :|:&`: a `;` counts
-# as space after the brace, and after `()` or `function name`, never before a bare `(` (harbor#1313).
-hit ':[[:space:]]*\([[:space:]]*\)[[:space:];]*\{[[:space:];]*:[[:space:]]*\|[[:space:]]*:' \
+hit ':[[:space:]]*\([[:space:]]*\)[[:space:]]*\{[[:space:]]*:[[:space:]]*\|[[:space:]]*:' \
   && floor_block bash "fork bomb" fork-bomb.flat
 # …and the same function under any other name, `name()` or `function name`, body a brace or a
 # subshell (harbor#1313). The name must repeat, which only a BRE back-reference can say portably,
 # and a back-reference over a padded 32KB line took 282 s: so ERE cuts the candidates out first.
 _FBW='[^[:space:]|&;(){}<>]+'
-_FBP='\([[:space:]]*\)'
-_FBRE="(function[[:space:]]+${_FBW}[[:space:]]*(${_FBP})?[[:space:];]*|${_FBW}[[:space:]]*(${_FBP}[[:space:];]*)?)[{(][[:space:];]*${_FBW}[[:space:]]*[|&][[:space:]]*${_FBW}"
-if hit "$_FBRE" \
-   && printf '%s\n' "$TARGETS" \
-      | "$FLOOR_GREP" -oE "$_FBRE" \
-      | "$FLOOR_GREP" -q -e '^\([^[:space:]|&;(){}<>]\{1,\}\)[[:space:]]*([[:space:]]*)[[:space:];]*[{(][[:space:];]*\1[[:space:]]*[|&][[:space:]]*\1$' \
-          -e '^function[[:space:]]\{1,\}\([^[:space:]|&;(){}<>]\{1,\}\)[[:space:]]*\(([[:space:]]*)\)\{0,1\}[[:space:];]*[{(][[:space:];]*\1[[:space:]]*[|&][[:space:]]*\1$'
+if hit "${_FBW}[[:space:]]*(\\([[:space:]]*\\))?[[:space:]]*[{(][[:space:]]*${_FBW}[[:space:]]*[|&][[:space:]]*${_FBW}" \
+   && "$FLOOR_GREP" -oE "(function[[:space:]]+)?${_FBW}[[:space:]]*(\\([[:space:]]*\\))?[[:space:]]*[{(][[:space:]]*${_FBW}[[:space:]]*[|&][[:space:]]*${_FBW}" <<HARBOR_ADMISSION_HIT_EOF \
+      | "$FLOOR_GREP" -q -e '^\([^[:space:]|&;(){}<>]\{1,\}\)[[:space:]]*([[:space:]]*)[[:space:]]*[{(][[:space:]]*\1[[:space:]]*[|&][[:space:]]*\1$' \
+          -e '^function[[:space:]]\{1,\}\([^[:space:]|&;(){}<>]\{1,\}\)[[:space:]]*\(([[:space:]]*)\)\{0,1\}[[:space:]]*[{(][[:space:]]*\1[[:space:]]*[|&][[:space:]]*\1$'
+$TARGETS
+HARBOR_ADMISSION_HIT_EOF
 then
   floor_block bash "fork bomb" fork-bomb.flat
 fi
@@ -1515,14 +1512,15 @@ case "$CMD" in
         _arcmd="$(_arch_cmd "$_arid")"
         arch_seg_class "${_arcmd##*/}" "$(_arch_args "$_arid")" || continue
         [ "$_ARCH_RO" = 0 ] || continue
-        # A pipe, not a heredoc: bash 3.2 writes each heredoc to a temp file (harbor#1639).
-        printf '%s\n' "$_ARCH_DEST" | { while IFS= read -r _aad; do
+        while IFS= read -r _aad; do
           case "$_aad" in /*|'~'*|'$HOME'*|'${HOME'*) ;; *) continue ;; esac
           # The added `/` lets `~` expand and `/.` or `~/..` collapse, as floor_canon_dir does.
           _aad="$(floor_canon_dir "$(floor_expand_paths "$_aad/")")"
-          [ "$_aad" = / ] && exit 0
-          printf '%s\n' "$_AANC" | "$FLOOR_GREP" -Fxq -- "$_aad" && exit 0
-        done; exit 1; } && return 0
+          [ "$_aad" = / ] && return 0
+          printf '%s\n' "$_AANC" | "$FLOOR_GREP" -Fxq -- "$_aad" && return 0
+        done <<ARCH_ANC_EOF
+$_ARCH_DEST
+ARCH_ANC_EOF
       done
       return 1
     }
@@ -1963,7 +1961,10 @@ if ! floor_repo_wires github_command_guard "$FLOOR_SCAFFOLDER_LIFECYCLE_PLUGIN";
   _TPO="$TARGETS"
   case "$CMD" in *push*) case "$CMD" in *' -o '*|*' --push-option '*)
     _TPO="$(printf '%s\n' "$TARGETS" | sed -E 's/[[:space:]](-o|--push-option)[[:space:]]+[^[:space:]]+/ /g')" ;; esac ;; esac
-  hit_po() { [ -n "$_TPO" ] && printf '%s\n' "$_TPO" | "$FLOOR_GREP" -iEq -- "$1"; }
+  hit_po() { [ -n "$_TPO" ] && "$FLOOR_GREP" -iEq -- "$1" <<HARBOR_ADMISSION_HIT_EOF
+$_TPO
+HARBOR_ADMISSION_HIT_EOF
+  }
   hit_po '(^|[^[:alnum:]_])git([[:space:]]+-[CcP][[:space:]]*[^[:space:]]*)*[[:space:]]+push([^|;&]*)[[:space:]]["'"'"']?\+([^[:space:]]*[:/])?(main|master|production|prod)["'"'"']?([[:space:]]|$)' \
     && floor_block bash "git push of a +refspec to a protected branch (no wired repo guard — floor is sole gate)" force-push-protected.flat
   hit_po '(^|[^[:alnum:]_])git([[:space:]]+-[CcP][[:space:]]*[^[:space:]]*)*[[:space:]]+push([^|;&]*)[[:space:]]["'"'"']?\+[^[:space:]]' \
