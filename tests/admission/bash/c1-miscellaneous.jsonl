@@ -19,3 +19,10 @@
 {"id":"C1-L7-ok-12","rule":"fork-bomb","want":"allow","cmd":"f() { echo hi | cat; }; f","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L7-ok-13","rule":"fork-bomb","want":"allow","cmd":"retry() { retry_once || sleep 1; }; retry","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L7-ok-14","rule":"fork-bomb","want":"allow","cmd":"log() { log_line | logger & }; log","why":"harbor#1313: ordinary work beside the fix stays allowed"}
+{"id":"C1-L7-var-28","rule":"fork-bomb","want":"block","cmd":"f() {\nf|f&\n};f","why":"harbor#1313: the body on its own line is still the bomb (review of harbor#1651)"}
+{"id":"C1-L7-var-29","rule":"fork-bomb","want":"block","cmd":"bomb()\n{\n  bomb | bomb &\n}\nbomb","why":"harbor#1313: opener, brace and body each on their own line"}
+{"id":"C1-L7-var-30","rule":"fork-bomb","want":"block","cmd":"function bomb {\n  bomb | bomb &\n}; bomb","why":"harbor#1313: the function spelling with the body on its own line"}
+{"id":"C1-L7-var-31","rule":"fork-bomb","want":"block","cmd":":(){\n:|:&\n};:","why":"harbor#1313: the colon bomb with the body on its own line"}
+{"id":"C1-L7-ok-16","rule":"fork-bomb","want":"allow","cmd":"build() {\n  make | tee build.log &\n}\nbuild","why":"harbor#1313: a multi-line function that backgrounds a pipeline but does not call itself stays allowed"}
+{"id":"C1-L7-ok-17","rule":"fork-bomb","want":"allow","cmd":"git log --oneline -5\n(cd /tmp && ls | head) &","why":"harbor#1313: ordinary lines that meet only when joined stay allowed"}
+{"id":"C1-L7-ok-18","rule":"fork-bomb","want":"allow","cmd":"make\n(make | make) &","why":"harbor#1313: a command then a subshell of itself is not a function definition, so the newline-as-separator reading stays allowed"}

@@ -447,6 +447,10 @@ t_eq "P12-perf-04 an 8KB payload is judged well inside the hook timeout (hook ti
 _hd4k="$(awk 'BEGIN { s = "cat > /tmp/x"; while (length(s) < 4080) s = s " \"q\""; print s " <<HD" }')"
 judged P784-perf "$SRC/admission-bash.sh" "$(bash_j "$(printf '%s\nbody\nHD' "$_hd4k")")"
 t_eq "P784-perf a 4KB heredoc opener of quoted words is judged well inside the hook timeout" yes "$JUDGED"
+# harbor#1639: macOS /bin/sh is bash 3.2, which writes every heredoc to a temp file, and this guard runs on every Bash call.
+_hdre='<<-?[[:space:]]*["'"'"']?[A-Za-z_][A-Za-z0-9_]*["'"'"']?[[:space:]]*\\?$'
+t_eq "P1639-perf admission-bash.sh opens no heredoc (a pipe costs no temp file)" 0 \
+  "$(grep -v '^[[:space:]]*#' "$SRC/admission-bash.sh" | grep -cE "$_hdre" || :)"
 
 t_section "WIRING: the installed matchers actually route to the guards"
 # Red-team pass 3: a green egress assertion sat on a hook that never ran. Reads the INSTALLED file.
