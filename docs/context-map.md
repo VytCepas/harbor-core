@@ -44,7 +44,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | script | bin/ | component | source | living | 311 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 98 |
+| reference | docs/reference/ | component | generated | generated | 97 |
 | explanation | docs/explanation/ | component | source | living | 106 |
 | (no kind) | - | - | - | - | 292 |
 
@@ -60,7 +60,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 70 | 6 | 1 |
 | `contracts/` | 131 | 15 | 2 |
-| `docs/` | 335 | 26 | 9 |
+| `docs/` | 334 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `hooks/` | 46 | 7 | 1 |
 | `launchd/` | 24 | 11 | 1 |
@@ -89,7 +89,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | alert | observability | 2 | 3 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 9 | 15 | 0 | 27 | 0 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 2 | 5 | 0 | 2 | 65 | 0 |
+| check | observability | 2 | 5 | 0 | 1 | 65 | 0 |
 | ci | coordination | 17 | 48 | 2 | 23 | 1 | 7 |
 | context | control-plane | 6 | 18 | 1 | 4 | 1 | 53 |
 | deploy | control-plane | 16 | 32 | 1 | 4 | 0 | 7 |
@@ -110,7 +110,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
-| standard | policy-function | 18 | 29 | 128 | 16 | 15 | 65 |
+| standard | policy-function | 18 | 29 | 128 | 16 | 14 | 65 |
 | status | observability | 14 | 34 | 0 | 14 | 0 | 0 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
@@ -243,7 +243,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 
 - `bin/check-registry-generate.sh`
 - `bin/check-run.sh`
-- `docs/reference/check-rows/check-posture.txt`
 - `docs/reference/checks.md`
 
 ### ci
