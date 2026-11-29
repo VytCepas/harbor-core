@@ -91,8 +91,3 @@ vendor/naming/doc-shape.sh	*	vendored copy of bin/doc-shape.sh; same exclude pat
 contracts/cli.md.tmpl	*	the source of contracts/cli.md: its table rows describe tools that read a dev path only behind a missing-is-fine check, as the document did before it was generated (harbor#1432)
 tests/standard/id-resolve/resolve.test.sh	registries/coverage-incidents.tsv	the real-tree arm runs only when the incident register exists; the export has no dev layer and skips it
 bin/policy-check.sh	registries/coverage-incidents.tsv	read behind a -f check: the dev layer holds the incident register and a core export derives no incident edge without it
-bin/status-tasks.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
-tests/cli/console-fixture.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
-tests/status/statusline/row2.test.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
-tests/status/tasks/tasks.test.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
-tools/ui/sources.ts	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)

@@ -64,8 +64,6 @@ ctx.1	policy	box	duty	context	skill	-	-	-	skill.book-current	-	a hidden skill th
 ctx.2	policy	box	duty	context	memory	-	-	-	check.memory-route	-	a governed repo whose session loads no memory store: check.memory-route red	The memory index is PARTIAL, and the store is searchable.
 ctx.3	policy	box	duty	context	response	-	-	-	judgment	-	work started on a missing fact only the operator has, with no question asked	Context sufficiency precedes work.
 ctx.4	policy	box	permission	workflow	response	-	-	-	judgment	-	a fork flagged in one line that changed what shipped	Spend what the task deserves.
-ctx.5	policy	box	duty	context	response	-	-	-	judgment	-	a task that is not simple started with no scope offer, read from the transcript	A task that is not simple opens with an offer to scope it.
-ctx.6	policy	box	duty	verification	claim	-	-	-	judgment	-	an investigation reported as solved on an unreproduced cause, or a symptom patch shipped as the fix	An investigation ends at a reproduced mechanism, never at a likely cause.
 fix.1	policy	box	duty	governance	fact	derived-by	1	*	doc.counts-in-status-only	-	a count or path in prose with no derivation: doc.counts-in-status-only red	Don't state a fact that lives somewhere else — derive it.
 fix.2	policy	box	duty	governance	magnitude	derived-by	1	*	policy.magnitude-derived,doc.magnitude-dated	-	a deciding magnitude in prose without its command: policy.magnitude-derived red	And a magnitude that decides something carries the command that derives it.
 fix.3	policy	box	duty	governance	clause	enforced-by	1	*	judgment	-	a clause with no control and no judgment declaration: policy-check.sh --trace	A rule with no mechanism is a wish.

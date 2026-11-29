@@ -352,14 +352,6 @@ case "$TIER" in
 esac
 [ "$HERE" -gt 1 ] && alarm "SHARED TREE $HERE"
 
-# ── task · this session's active task plan (bin/status-tasks.sh, contracts/task-plan.md, harbor#1648) ──
-# The plan file is the one source; this only prints what `token` reads from it. Inventory, so grey on PLACE; the narrow tier drops it.
-TASKTOK=""
-if [ "$TIER" != narrow ] && [ -n "$IN" ] && [ -f "${0%/*}/status-tasks.sh" ] && command -v jq >/dev/null 2>&1; then
-  _tsid="$(printf '%s' "$IN" | jq -r '.session_id // empty' 2>/dev/null || true)"
-  [ -z "$_tsid" ] || TASKTOK="$(sh "${0%/*}/status-tasks.sh" token "$_tsid" 2>/dev/null || true)"
-fi
-
 # ── ⚓ berths · the fleet snapshot ────────────────────────────────────────────
 # Rendering owes the cache AGE: a glyph that cannot say how old it is cannot be told from a current one.
 # Drift is an alarm WORD, not a glyph (⚠ is East-Asian-width N and may not draw). The predicate counts drift.status == "drift", not drift.total,
@@ -846,8 +838,8 @@ fi
 [ -n "$ROW1" ] && printf '%s\n' "$ROW1"
 # ── Rows: PLACE, YOU, BOX ──
 # Alarms lead a row of their own (YOU), so no system notification on the right of a row can clip them. The old alarms-first / alarms-last argument is superseded; see the case document.
-# PLACE: title, repo, branch, PR, the session's task plan, then the live-session count.
-ROW2="$GROUND${TASKTOK:+ $SEP $GREY$TASKTOK$RST}${PEERS:+ $SEP $GREY$PEERS$RST}"
+# PLACE: title, repo, branch, PR, then the live-session count.
+ROW2="$GROUND${PEERS:+ $SEP $GREY$PEERS$RST}"
 printf '%s\n' "$ROW2"
 # YOU: the queue first (things only the operator can do), then every alarm. Absent
 # when empty, so the row appearing at all is the signal. Kept in every tier.

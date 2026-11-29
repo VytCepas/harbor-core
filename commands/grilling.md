@@ -98,38 +98,6 @@ next prepared question. Then say what is still coming.
   it as an open question rather than dropping it. The cap is a limit on the tool,
   not a filter on the design.
 
-## Scope mode: the first round of a task that is not simple
-
-Scope mode applies when the operator accepts the scope offer the constitution requires on such a task, or types this command on a
-task rather than on a design. **Done looks like** an empty frontier on the axes below and a task plan written with the answers
-(`contracts/task-plan.md`). The operator should be able to read the plan and say "yes, that is the job" without reading anything else.
-
-- **Pre-read before the first question.** Go through memory, the repo's own notes, work in flight (worktrees, open PRs and
-  tickets), past incidents, and deployed versus local state. Whatever the operator may not know, or may have forgotten, goes
-  into the question that depends on it, as a finding with its source. Never put it in a separate preamble.
-- **The axes:** purpose (the decision the work feeds), audience and format, the layers and levels in scope, what is out of
-  scope, the source of truth for each layer, depth (breadth against depth, per layer), live spend (billed queries, credentials
-  to fetch), and what "done" means. An axis with a safe default is stated in one line, not asked.
-- **The plan is the output.** This creates it and prints its path. The script sits in the first of these folders that has it:
-
-  ```sh
-  d=""; for c in "${HARBOR_SCOPE_BIN:-}" "${HARBOR_MEMBER_ROOT:+$HARBOR_MEMBER_ROOT/bin}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin" "${PORT_ROOT:-$HOME/port}/harbor/bin"; do
-    [ -n "$c" ] && [ -f "$c/status-tasks.sh" ] && { d="$c"; break; }
-  done
-  if [ -n "$d" ]; then sh "$d/status-tasks.sh" new <slug> "<title>"; else echo "status-tasks.sh is not installed here" >&2; false; fi
-  ```
-
-  The Scope section records each answer and the Checklist holds the steps, each one checkable. Tick the boxes as the work moves, and set `status: done` on delivery.
-  The `harbor ui` Task plans panel and the statusline read only this file.
-- **An investigation adds its own axes and checklist.** For "investigate", "debug", "diagnose" or "why is this wrong",
-  load `casefile` (and `measurement-debug` for tracking) before the first question. The scope round then also settles the
-  symptom as observed, with its source and when it started, the hops the failing thing crosses, and the data each hop must
-  yield. The checklist always ends with: every hop's data collected, the failure reproduced, the mechanism named with its
-  evidence, the fix placed where the defect is born and covering every place the mechanism reaches, and any workaround
-  labelled with its blocker and ticket. A box left unticked is reported as open, and the cause stays a hypothesis.
-- **Here the task, not the design, is the operator's ask.** Once the plan is shown and the operator says go, the work starts
-  under the task's own verb, so a research task still licenses only a report.
-
 ## Read-only until the operator says otherwise
 
 A resolved frontier is not a licence to write. `policy/constitution.md` §5 still governs

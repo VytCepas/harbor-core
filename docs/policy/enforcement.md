@@ -26,7 +26,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | strength | clauses | judgment only | share |
 |---|---|---|---|
 | constitutional | 30 | 25 | 83% |
-| policy | 42 | 32 | 76% |
+| policy | 40 | 30 | 75% |
 
 ## Clause x moment
 
@@ -74,8 +74,6 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | ctx.2 | policy |  |  |  |  |  | warn |  |  |
 | ctx.3 | policy |  |  |  |  |  |  |  | judgment |
 | ctx.4 | policy |  |  |  |  |  |  |  | judgment |
-| ctx.5 | policy |  |  |  |  |  |  |  |  |
-| ctx.6 | policy |  |  |  |  |  |  |  |  |
 | fix.1 | policy |  |  |  | block |  |  |  |  |
 | fix.2 | policy |  |  |  | block |  |  |  |  |
 | fix.3 | policy |  |  |  |  |  |  |  | judgment |
