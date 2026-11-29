@@ -1441,5 +1441,3 @@ rule	1431	status.disk	live	standards/naming/controls.tsv, the id less its family
 rule	1432	ci-runner-tidy	live	standards/naming/controls.tsv, the id less its family
 rule	1433	check.memory.secret-scan	live	standards/naming/controls.tsv
 rule	1434	memory.secret-scan	live	standards/naming/controls.tsv, the id less its family
-rule	1435	check.posture	live	standards/naming/controls.tsv
-rule	1436	posture	live	standards/naming/controls.tsv, the id less its family
