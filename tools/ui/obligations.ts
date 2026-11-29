@@ -72,7 +72,8 @@ export function headline(json: unknown): string {
   if (shapeProblem(json)) return "unavailable";
   const { live } = classify(json);
   const down = Object.values((json as any).sources).filter((s) => !isObj(s) || s.ok !== true).length;
-  const parts = [live.length > 0 ? `${live.length} listed` : down === 0 ? "none open" : "none listed"];
+  const yours = live.filter((x) => isYours(x.r)).length;
+  const parts = [...(yours ? [`${yours} yours`] : []), live.length > 0 ? `${live.length} listed` : down === 0 ? "none open" : "none listed"];
   const od = live.filter((x) => x.overdue).length, nw = live.filter((x) => x.isNew).length;
   if (od) parts.push(`${od} overdue`);
   if (nw) parts.push(`${nw} new`);
@@ -117,6 +118,32 @@ function sourcesHtml(json: any) {
   }).join("")}${more}</ul>`;
 }
 
+// Your turn (harbor#737): what waits on the operator, by the statusline's YOU rule in status-obligations.sh (operator-owned
+// intents and approvals, open or overdue), oldest first. An approval's command is built only from a link that parses as a
+// GitHub PR, every part shape-checked, so a row's text never reaches a command. It is shown, never run.
+const PR_LINK = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/pull\/([1-9][0-9]{0,8})$/;
+const isYours = (r: Record<string, any>) => r.owner === "operator" && (r.kind === "intent" || r.kind === "approval");
+/** The terminal commands that act on an approval row, or "" when the row is not an approval of a parseable PR. */
+export function approvalCommand(r: Record<string, any>): string {
+  if (r.kind !== "approval") return "";
+  const m = PR_LINK.exec(safeLink(r.link));
+  if (!m) return "";
+  const pr = `${m[3]} -R ${m[1]}/${m[2]}`;
+  return `gh pr review ${pr} --approve && gh pr merge ${pr} --merge --auto`;
+}
+function yourTurnHtml(live: Row[]) {
+  const mine = live.filter((x) => isYours(x.r)).sort((a, b) => b.age - a.age).slice(0, MAX_ROWS);
+  if (mine.length === 0) return `<h3>Your turn</h3><p class="status" data-tone="ok">nothing waits on you</p>`;
+  const rows = mine.map((x) => {
+    const cmd = approvalCommand(x.r);
+    return `<tr><td>${badge(x)}</td><td class="age">${esc(ageText(x.r.age_s))}</td><td class="nw">${esc(text(x.r.kind))}</td>` +
+      `<td>${esc(text(x.r.title))}</td><td>${link(x.r)}</td><td>${cmd ? `<code>${esc(cmd)}</code>` : `<span class="muted">see the title</span>`}</td></tr>`;
+  }).join("");
+  return `<h3>Your turn <span class="muted">${mine.length}</span></h3>` +
+    `<p class="note">Run a command in your own terminal: inside Claude Code, <code>! gh</code> acts as the App, not as you. --auto merges only after the required checks pass.</p>` +
+    `<div class="scroll"><table><thead><tr>${["", "age", "kind", "title", "link", "command"].map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 // The seam for harbor#1052. A proposal is SHOWN here, as text, and nothing on this page applies one: no button, no route.
 // #1052 adds its click-to-apply by replacing this one function with a button that POSTs the proposal id to a route that
 // looks the row up in a table of allowlisted argv arrays, exactly as /run does for panels. Until then it returns "".
@@ -146,5 +173,5 @@ export function obligationsBody(json: any): string {
   const anyDown = Object.values(json.sources).some((s) => !isObj(s) || s.ok !== true);
   const warn = anyDown ? `<p class="status" data-tone="warn">A source did not answer, so this list may be incomplete. An empty list here is not a clean bill.</p>` : "";
   return `<p class="note">generated <time datetime="${esc(text(json.generated_ts))}">${esc(text(json.generated_ts))}</time> · ${sinceNote}</p>` +
-    sourcesHtml(json) + warn + capNote + nav + views_ + closed + unknownStates + `<h3>Proposals</h3>` + proposalsHtml(json);
+    sourcesHtml(json) + warn + yourTurnHtml(live) + `<h3>Everything open</h3>` + capNote + nav + views_ + closed + unknownStates + `<h3>Proposals</h3>` + proposalsHtml(json);
 }

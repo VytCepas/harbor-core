@@ -271,12 +271,13 @@ bin/standard-seams-fresh.sh	command	floor	the weekly seam freshness check standa
 bin/standard-shape.sh	command	floor	the shape validator: every instance of a kind carries the relations kinds.tsv requires.	harbor#996
 bin/standard-vendor-scaffolder.sh	command	floor	vendors yard's AGENTS.md and CLAUDE.md templates into vendor/scaffolder/ and holds the copy to yard (check standard.vendor-scaffolder-fresh)	harbor#1278
 bin/standard-vendor.sh	command	floor	vendors the naming package into a repo.	harbor#967
-bin/status-console.sh	command	floor	`harbor ui`: Harbor's live state as read-only panels on a localhost page.	harbor#738
+bin/status-console.sh	command	floor	`harbor ui`: Harbor's live state as panels on a localhost page, read-only but for Run now and Open Claude here on a scheduled job.	harbor#738
 bin/status-dashboard-generate.sh	command	floor	render Harbor's numbers as a local HTML page.	harbor#59
 bin/status-fleet-glyph.sh	command	floor	Claude Code statusline. Deliberately one file (docs/explanation/modularity.md): `lint-module-shape.sh --seam` finds no seam	harbor#21
 bin/status-fleet-snapshot-refresh.sh	command	floor	write the fleet snapshot cache the statusline glyph reads. The glyph NEVER invokes the orchestrator; only this refresher does, on	harbor#21
 bin/status-fleet-watch.sh	command	floor	the hourly fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed on the fleet snapshot tick.	harbor#1437
 bin/status-generate.sh	command	floor	generate docs/generated/status.md, the ONE place Harbor states a number about itself.	harbor#3
+bin/status-monitors.sh	command	floor	the console's Monitoring and Schedules rows: each check joined to its receipt and its launchd job.	harbor#738
 bin/status-obligations.sh	command	floor	the obligations ledger: a projection of the event bus.	harbor#1050
 bin/status-plan-generate.sh	command	floor	which plan tickets are DONE, derived and not stated.	harbor#117
 bin/status-suggest.sh	command	floor	the suggestions stop tool and its state: stop, start, off, on, shown, tick, scan-used, and status --json for the panel; installed to the config bin directory for the rule's hooks.	harbor#1485

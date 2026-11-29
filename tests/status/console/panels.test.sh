@@ -14,7 +14,7 @@ if [ -z "$UI_BUN" ]; then
 fi
 ui_require_listen "the panels"
 cmd_of() { case "$1" in # the source command each panel must name
-  floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
+  monitors) echo 'bin/status-monitors.sh checks --json' ;; jobs) echo 'bin/status-monitors.sh jobs --json' ;; floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
   checks) echo 'cache/checks.log' ;; guards) echo 'bin/admission-observe-report.sh --fp' ;; context) echo 'bin/context-budget.sh --check' ;;
   memory) echo 'bin/memory-route.sh --live' ;; backlog) echo 'bin/standard-issue-label.sh --audit' ;;
   fleet) echo 'projects-orchestrator snapshot --json' ;; sessions) echo 'bin/context-peers.sh --json' ;;
@@ -224,7 +224,7 @@ t_eq "overdue first, then the oldest, then the rest" "fixture overdue agent,fixt
 t_has "a row's age is shown" "$OP1" '>25h<'
 t_has "and its overdue badge" "$OP1" 'data-kind="overdue"'
 t_has "a row links to its PR" "$OP1" '<a href="https://github.com/acme/widgets/pull/7" target="_blank" rel="noopener noreferrer">acme/widgets#7</a>'
-t_has "the tile says how many and how many overdue" "$PG1" 'class="value">3 listed · 1 overdue<'
+t_has "the tile says how many and how many overdue" "$PG1" 'class="value">1 yours · 3 listed · 1 overdue<'
 t_has "the empty proposals list says when it arrives" "$OP1" "No proposals"
 ui_stop
 
@@ -250,7 +250,7 @@ PG2="$(ui_get /)"; OP2="$(ob_panel "$PG2")"
 t_eq "the new row comes first, then the old order" "fixture brand new,fixture overdue agent,fixture oldest intent,fixture open pr," "$(ob_titles "$(ob_view "$OP2" none)")"
 t_eq "exactly one row is new" 1 "$(nbadge "$(ob_view "$OP2" none)")"
 t_has "the tab says what new is relative to" "$OP2" "new = not listed at the previous view"
-t_has "the tile counts it" "$PG2" 'class="value">4 listed · 1 overdue · 1 new<'
+t_has "the tile counts it" "$PG2" 'class="value">1 yours · 4 listed · 1 overdue · 1 new<'
 t_eq "a third view, nothing changed, has nothing new" 0 "$(nbadge "$(ob_panel "$(ui_get /)")")"
 ui_stop
 ob_seq seq
@@ -274,7 +274,7 @@ ob_tree "" "$OB_SRC_EV_DOWN"; ui_start sev --idle 120; PS="$(ui_get /)"; OPS="$(
 t_has "a failed source is named with its reason" "$OPS" '<code>events</code> unavailable: bus unreadable'
 t_has "the source that answered is still ok" "$OPS" '<code>gh</code> ok'
 t_has "the rows are still listed" "$OPS" "fixture open pr"
-t_has "the tile counts the dead source" "$PS" 'class="value">3 listed · 1 overdue · 1 source down<'
+t_has "the tile counts the dead source" "$PS" 'class="value">1 yours · 3 listed · 1 overdue · 1 source down<'
 ui_stop
 ob_tree "" "$OB_SRC_GH_DOWN"; ui_start sgh --idle 120
 t_has "the other source failing is named too" "$(ob_panel "$(ui_get /)")" '<code>gh</code> unavailable: gh not logged in'; ui_stop
