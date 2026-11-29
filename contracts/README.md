@@ -160,6 +160,7 @@ hand-kept account of direction and status; this table is what exists.
 | [suites.txt](./suites.txt) | txt | SUITE MANIFEST (harbor#61) — the list of test suites CI must run. |
 | [support-upterm.tsv](./support-upterm.tsv) | tsv | support-upterm.tsv (harbor#1278) — the upterm a member laptop runs for remote support, the uptermd the hub's own relay runs, and the publi |
 | [systems.tsv](./systems.tsv) | tsv | systems.tsv (harbor#1436, #1423 T18.13) - the systems `harbor <system> <verb>` dispatches, by register and not by code. |
+| [task-plan.md](./task-plan.md) | md | Task plan — the PLAN.md checklist a deep task carries |
 | [test-contract.md](./test-contract.md) | md | Test contract — the rules every governed repo's tests follow |
 | [unwatched.txt](./unwatched.txt) | txt | UNWATCHED (harbor#594) — every property of this repo whose failure is on record |
 | [vendoring.md](./vendoring.md) | md | Vendoring — refuse, depend, vendor, or take the idea (harbor#459) |

@@ -1,6 +1,6 @@
 # tests/cli/console-fixture.sh — what the console's suites share (harbor#738). Source after t_init; it asserts nothing.
 # A fixture tree stands in for the checkout (HARBOR_STATUS_CONSOLE_ROOT), so no panel reads the operator's box.
-PANEL_IDS="floor findings register checks guards context memory backlog fleet sessions worktrees prs obligations"
+PANEL_IDS="floor findings register checks guards context memory backlog fleet sessions worktrees prs tasks obligations"
 UI_BUN="${UI_BUN:-}"
 
 ui_stub() { # <name> <exit> [stdout-text] — a fixture bin script: counts its calls, prints, exits
@@ -37,7 +37,7 @@ ob_json() {
 ui_tree() { # <exit> — every source present and exiting <exit>; a good tree passes 0
   UI_ROOT="$T_TMP/root"; rm -rf "$UI_ROOT" "$T_TMP"/calls.* "$T_BIN/gh" "$T_BIN/projects-orchestrator" "$T_BIN/harbor"
   mkdir -p "$UI_ROOT/bin" "$T_BIN" "$CLAUDE_CONFIG_DIR/cache"; rm -f "$CLAUDE_CONFIG_DIR/cache/checks.log"
-  for s in admission-verify lint-findings context-budget memory-route admission-observe-report standard-issue-label context-peers worktree status-obligations; do
+  for s in admission-verify lint-findings context-budget memory-route admission-observe-report standard-issue-label context-peers worktree status-tasks status-obligations; do
     ui_stub "$s" "$1" "fixture $s output"; done
   if [ "$1" = 0 ]; then
     ui_stub admission-verify 0 '  ok: a
@@ -45,6 +45,7 @@ ui_tree() { # <exit> — every source present and exiting <exit>; a good tree pa
   WARN: c
 floor-verify: 2 ok, 0 failed, 1 warnings'
     ui_stub context-peers 0 '[{"name":"s1","status":"idle","kind":"interactive","tree":"/x","branch":"main"}]'
+    ui_stub status-tasks 0 '[{"updated":1,"state":"ok","done":2,"total":5,"status":"active","session":"s1","title":"fixture task","problem":null,"path":"/d/PLAN.md","slug":"flow-dlt"}]'
     mkdir -p "$UI_ROOT/docs/reference"; printf '| `alpha-check` | w | hourly | desktop | r |\n' > "$UI_ROOT/docs/reference/checks.md"
     printf '[check:alpha-check] 2026-10-06T00:00:00Z fixture line\n' > "$CLAUDE_CONFIG_DIR/cache/checks.log"
     ui_cmd gh 0 '[{"number":7,"title":"fixture pr","headRefName":"b","isDraft":false,"updatedAt":"t"}]'
