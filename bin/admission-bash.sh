@@ -59,16 +59,11 @@ $_TCN"
       fi ;;
     esac ;;
 esac
-# A heredoc, not `printf | grep`: one process per rule instead of two (harbor#264). Empty TARGETS
-# returns 1 first, because grep on no input never matches but on one empty line it could.
-hit() { [ -n "$TARGETS" ] || return 1; "$FLOOR_GREP" -iEq -- "$1" <<HARBOR_ADMISSION_HIT_EOF
-$TARGETS
-HARBOR_ADMISSION_HIT_EOF
-}
-pts_hit() { [ -n "$TARGETS_PTS" ] || return 1; "$FLOOR_GREP" -iEq -- "$1" <<HARBOR_ADMISSION_HIT_EOF
-$TARGETS_PTS
-HARBOR_ADMISSION_HIT_EOF
-}
+# A pipe, not a heredoc (reverses harbor#264): /bin/sh (bash 3.2) writes every heredoc to a
+# /var/tmp file, ~71 per call (#1639). Empty TARGETS returns 1 first, because grep on no input
+# never matches but on one empty line it could.
+hit() { [ -n "$TARGETS" ] || return 1; printf '%s\n' "$TARGETS" | "$FLOOR_GREP" -iEq -- "$1"; }
+pts_hit() { [ -n "$TARGETS_PTS" ] || return 1; printf '%s\n' "$TARGETS_PTS" | "$FLOOR_GREP" -iEq -- "$1"; }
 # The structured table the migrated rules read (B-rewrite). Fail-open: an empty table makes floor_seg_* return "no match", never "block".
 floor_seg_load "$CMD"
 
