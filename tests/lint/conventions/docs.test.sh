@@ -16,17 +16,6 @@ printf '// harbor#6\nimport g from "graphology";\n'            > "$TSR/tools/mem
 printf '// nothing here names a ticket\nconst a = 1;\n'        > "$TSR/tools/memory/no-ticket.ts"
 printf '// harbor#6\nimport {writeFileSync} from "node:fs";\n' > "$TSR/tools/memory/writes.ts"
 printf '// harbor#6\n'                                         > "$TSR/tools/memory/BadName.ts"
-# harbor#737: a tool with a package.json AND a bun.lock may import what it declares, and only that; `bun` is the runtime's own
-mkdir -p "$TSR/tools/withpkg" "$TSR/tools/nolock"
-printf '{"dependencies":{"svelte":"^5"},"devDependencies":{"@types/bun":"^1"}}\n' > "$TSR/tools/withpkg/package.json"; : > "$TSR/tools/withpkg/bun.lock"
-printf '// harbor#737\nimport { render } from "svelte/server";\nimport type { X } from "@types/bun";\nimport { plugin } from "bun";\n' > "$TSR/tools/withpkg/declared.ts"
-printf '// harbor#737\nimport g from "graphology";\n'          > "$TSR/tools/withpkg/undeclared.ts"
-printf '{"dependencies":{"svelte":"^5"}}\n'                     > "$TSR/tools/nolock/package.json"
-printf '// harbor#737\nimport { render } from "svelte/server";\n' > "$TSR/tools/nolock/unlocked.ts"
-# a comment after the specifier decides nothing: not a declared name, not "bun", not a relative path
-printf '// harbor#737\nimport g from "graphology"; // from "svelte"\n' > "$TSR/tools/withpkg/comment-declared.ts"
-printf '// harbor#737\nimport g from "graphology"; // "bun"\n'      > "$TSR/tools/withpkg/comment-bun.ts"
-printf '// harbor#737\nimport g from "graphology"; // "./x"\n'      > "$TSR/tools/nolock/comment-relative.ts"
 # A two-link line whose FIRST link dangles: a greedy sed saw only the last link on a line.
 printf '# probe\nUp-link to [a file that is not there](../NOPE.md).\nTwo on one line: [gone](./ALSO-NOPE.md) then [present](./probe.md).\n' \
   > "$TSR/contracts/probe.md"
@@ -61,12 +50,6 @@ t_has "a .ts with no ticket in the first 4 lines is reported" "$OUT_TS" \
 t_eq "an off-disk import is reported" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/memory/off-disk\.ts')"
 t_has "a filesystem write is reported" "$OUT_TS" 'filesystem write in tools/memory/writes.ts'
 t_hasnt "a well-formed module is silent, process.stdout.write included" "$OUT_TS" 'good-module.ts'
-t_hasnt "a tool with a package.json and a bun.lock may import what it declares, and bun" "$OUT_TS" 'tools/withpkg/declared.ts'
-t_eq "...but not a package it does not declare" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/withpkg/undeclared\.ts')"
-t_eq "with no bun.lock a declared package is still off-disk" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/nolock/unlocked\.ts')"
-t_eq "a declared name in a trailing comment does not clear an undeclared import" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/withpkg/comment-declared\.ts')"
-t_eq "...nor does \"bun\" in one" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/withpkg/comment-bun\.ts')"
-t_eq "...nor a relative path in one" yes "$(hasre "$OUT_TS" 'off-disk import.*tools/nolock/comment-relative\.ts')"
 
 t_section "T3: every ./path a doc cites resolves"
 OUT_T3="$(viol T3 "$TSR")"

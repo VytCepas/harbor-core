@@ -220,11 +220,6 @@ jobs:
           # A missing tool now fails its suite instead of skipping green (tests/status/console, tests/memory/memory, tests/doc/vale).
           echo "HARBOR_TEST_REQUIRE_BUN=1" >> "$GITHUB_ENV"
           echo "HARBOR_TEST_REQUIRE_VALE=1" >> "$GITHUB_ENV"
-      # harbor ui is Svelte under yard's gates (harbor#737): its packages come from tools/ui/bun.lock, exactly, and run no install script.
-      # Where bun is absent the console suites skip (or fail, under HARBOR_TEST_REQUIRE_BUN=1), so there is nothing to install for.
-      - name: Install tools/ui packages
-        run: |
-          if command -v bun >/dev/null 2>&1; then (cd tools/ui && bun install --frozen-lockfile --ignore-scripts); fi
       # Fail LOUDLY and once, rather than letting each suite discover its own
       # missing dependency and degrade differently. Lint C4 reads this list.
       - name: Every binary the suites depend on must exist
