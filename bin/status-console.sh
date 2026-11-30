@@ -9,9 +9,8 @@
 #   --timeout SECS  cap on any one source, which is killed with everything it forked (default: its own)
 #   --open       open the URL in the default browser
 #
-# Prints one URL whose launch code opens the console once, then is swapped for a session cookie. The server is tools/ui/server.ts on Bun, its page
-# Svelte components compiled for the server at import (tools/ui/svelte-plugin.ts), bound to 127.0.0.1, and it runs only the commands in
-# tools/ui/sources.ts. Needs bun, and `bun install` run once in tools/ui (its node_modules is not committed).
+# Prints one URL whose launch code opens the console once, then is swapped for a session cookie. The server is tools/ui/server.ts on Bun: no framework, no
+# dependencies, bound to 127.0.0.1, and it runs only the commands in tools/ui/sources.ts. Needs bun.
 set -eu
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
@@ -33,6 +32,4 @@ BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"
 [ -n "$BUN" ] || { [ ! -x "$HOME/.bun/bin/bun" ] || BUN="$HOME/.bun/bin/bun"; }
 [ -n "$BUN" ] && [ -x "$BUN" ] || _refuse "bun is not installed, and the console runs on it" "$(pkg_hint bun)"
 
-UI="${SERVER%/server.ts}"
-[ -d "$UI/node_modules/svelte" ] || _refuse "tools/ui has no node_modules: the page is Svelte, installed with bun" "cd '$UI' && bun install --frozen-lockfile"
-exec "$BUN" --preload "$UI/svelte-plugin.ts" "$SERVER" "$@"
+exec "$BUN" "$SERVER" "$@"

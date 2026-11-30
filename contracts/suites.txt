@@ -284,7 +284,6 @@ tests/status/fleet-snapshot/detach.test.sh
 tests/status/fleet-snapshot/unchanged.test.sh
 tests/access/secret/seam.test.sh
 tests/status/console/guards.test.sh
-tests/status/console/unit.test.sh
 tests/status/console/lifecycle.test.sh
 tests/status/console/panels.test.sh
 tests/status/console/monitoring.test.sh

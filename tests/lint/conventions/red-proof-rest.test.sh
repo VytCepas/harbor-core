@@ -276,35 +276,4 @@ printf -- '---\nname: giver\ndescription: Gives. USE WHEN giving. NOT FOR taking
 _rp_red N3 'VIOLATION [skill.not-for-target-exists] giver hands off to "casefil"' "a typo of an installed skill while installed skills are listable"
 rm -rf "$HOME/.claude/skills"
 
-t_section "status.ui-gates-copied: tools/ui's gate configs are yard's templates, less harbor's marked blocks (harbor#737)"
-_rp_fresh; mkdir -p "$RP/tools/ui" "$TMP/yardsrc/templates/base"
-_ygsum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -c1-64; else shasum -a 256 | cut -c1-64; fi; }
-printf '{{#if node}}[test]\ncoverage = true\n{{/if node}}\n' > "$TMP/yardsrc/templates/base/bunfig.toml.tmpl"
-printf '[test]\n# harbor: begin\npreload = ["./p.ts"]\n# harbor: end\ncoverage = true\n' > "$RP/tools/ui/bunfig.toml"
-printf '| file | yard template | sha256 |\n|---|---|---|\n| `bunfig.toml` | `templates/base/bunfig.toml.tmpl` | `%s` |\n' "$(printf '[test]\ncoverage = true\n' | _ygsum)" > "$RP/tools/ui/gates-provenance.md"
-PROJECT_INIT_SRC="$TMP/yardsrc"; export PROJECT_INIT_SRC
-_rp_green status.ui-gates-copied "a copy equal to its template outside harbor's marked block"
-printf '[test]\n# harbor: begin\npreload = ["./p.ts"]\n# harbor: end\ncoverage = false\n' > "$RP/tools/ui/bunfig.toml"
-_rp_red status.ui-gates-copied "tools/ui/bunfig.toml differs from yard's templates/base/bunfig.toml.tmpl outside a harbor block" "a local edit outside the marked block"
-printf '[test]\n# harbor: begin\npreload = ["./p.ts"]\n# harbor: end\ncoverage = true\n' > "$RP/tools/ui/bunfig.toml"
-printf '{{#if node}}[test]\ncoverage = true\ncoverageThreshold = 0.8\n{{/if node}}\n' > "$TMP/yardsrc/templates/base/bunfig.toml.tmpl"
-_rp_red status.ui-gates-copied "yard's templates/base/bunfig.toml.tmpl has changed since tools/ui/bunfig.toml was copied" "a yard upgrade that has not reached the copy"
-PROJECT_INIT_SRC="$TMP/no-yard-here"
-t_has "with no yard checkout the copy is still held to its recorded sha256, and the rule says what it could not check" "$(_rp status.ui-gates-copied)" "unchecked against yard"
-mkdir -p "$TMP/yardnotmpl/templates"; PROJECT_INIT_SRC="$TMP/yardnotmpl"
-_rp_red status.ui-gates-copied "has no templates/base/bunfig.toml.tmpl" "a yard checkout that no longer has the template"
-unset PROJECT_INIT_SRC; HARBOR_SCOPE_SCAFFOLDER="$TMP/yardsrc"; export HARBOR_SCOPE_SCAFFOLDER
-_rp_red status.ui-gates-copied "yard's templates/base/bunfig.toml.tmpl has changed" "with PROJECT_INIT_SRC unset, the yard checkout scope-roots names"
-unset HARBOR_SCOPE_SCAFFOLDER; PROJECT_INIT_SRC="$TMP/no-yard-here"; export PROJECT_INIT_SRC
-_ygok="$(cat "$RP/tools/ui/gates-provenance.md")"
-printf '%s\n| `eslint-profile.mjs` | `templates/base/eslint.config.mjs.tmpl` | `%s` |\n' "$_ygok" "$(printf x | _ygsum)" > "$RP/tools/ui/gates-provenance.md"
-_rp_red status.ui-gates-copied "tools/ui/eslint-profile.mjs is in gates-provenance.md and not in tools/ui" "a recorded copy that is gone"
-printf '%s\n| `x.json` | `t/x.tmpl` | `abc` |\n' "$_ygok" > "$RP/tools/ui/gates-provenance.md"
-_rp_red status.ui-gates-copied "2 table rows and 1 readable ones" "a row whose sha256 is malformed"
-printf '| file | yard template | sha256 |\n|---|---|---|\n' > "$RP/tools/ui/gates-provenance.md"
-_rp_red status.ui-gates-copied "lists no copied template" "an empty table"
-rm -f "$RP/tools/ui/gates-provenance.md"
-_rp_red status.ui-gates-copied "tools/ui/gates-provenance.md is missing" "a tools/ui with no provenance record"
-unset PROJECT_INIT_SRC
-
 t_done
