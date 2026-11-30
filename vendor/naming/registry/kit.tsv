@@ -130,6 +130,7 @@ control.git	control	git	control-plane	hub	no	engine lives in harbor; a repo inhe
 control.ci	control	ci	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
 control.event	control	event	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
 control.check	control	check	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
+control.status	control	status	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
 control.module	control	module	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
 control.hub	control	hub	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine
 control.member	control	member	control-plane	hub	no	engine lives in harbor; a repo inherits the verdict through the fleet audit, not the engine

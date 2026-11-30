@@ -1443,3 +1443,5 @@ rule	1433	check.memory.secret-scan	live	standards/naming/controls.tsv
 rule	1434	memory.secret-scan	live	standards/naming/controls.tsv, the id less its family
 bus_kind	1435	ui.kick	live	contracts/event-kinds.tsv
 bus_kind	1436	ui.claude	live	contracts/event-kinds.tsv
+rule	1437	status.ui-gates-copied	live	standards/naming/controls.tsv
+rule	1438	ui-gates-copied	live	standards/naming/controls.tsv, the id less its family
