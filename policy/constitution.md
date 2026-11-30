@@ -218,6 +218,19 @@ keep going** (`Picking X over Y because R; redirect if wrong`).
 **Spend what the task deserves.** The operator's explicit call ("quick pass",
 "go heavy") outranks that judgment; blast-radius rules outrank both.
 
+**A task that is not simple opens with an offer to scope it.** Simple is one
+target, one action, an obvious done-when. Research, analysis, design, a build, a
+migration, an audit or a task spanning systems is not. Offer the scope round in
+one question. Accepted, it runs as `/grilling`'s scope mode and ends in a task
+plan (`./contracts/task-plan.md`). "Just do it" skips it (case: *Scope offer*).
+
+**An investigation ends at a reproduced mechanism, never at a likely cause.**
+"Investigate", "debug", "why is this wrong" and kin ask for the deepest pass. Map every
+hop first (`casefile`; `measurement-debug` for tracking), collect each hop's data,
+reproduce, then name the mechanism. An unreproduced cause is a hypothesis with its
+settling probe. Fix where the defect is born, wherever the mechanism reaches. A
+symptom patch is a labelled workaround, never the answer (case: *Investigation depth*).
+
 ## Fix the system, not your notes
 
 When something fails, encode the fix where it structurally lives, not in a memo.
