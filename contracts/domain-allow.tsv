@@ -126,3 +126,4 @@ skills/skill-catalog/SKILL.md	bigquery	a generated index of harbor's own files: 
 standards/naming/kit.tsv	bq	harbor logic: the kit rows name harbor's own log-schema registers contracts/bq-schema.tsv and bq-values.tsv
 vendor/naming/registry/kit.tsv	bq	the vendored copy of the naming kit rows that name harbor's own log sink registers (harbor#1278)
 docs/reference/citations.md	tiktok	the citation register lists every hostname a private-layer card cites (doc.urls-cited), and this hostname carries the name
+tools/ui/bun.lock	*	generated lockfile (harbor#737): its sha512 integrity hashes are random base64, so a short term such as bq can appear in one; it names no tool

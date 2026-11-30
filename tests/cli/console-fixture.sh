@@ -128,9 +128,12 @@ ui_listen() { # <pid> <port> — the address the server listens on: 127.0.0.1, o
 
 ui_mutant() { # <name> <sed-script> [file] — a copy of the console with one guard changed; sets UI_SCRIPT, UI_MUT=changed|same
   _m="$T_TMP/mut-$1"; rm -rf "$_m"; mkdir -p "$_m/bin" "$_m/tools"
-  cp "$T_ROOT/bin/status-console.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/event-bus.sh" "$_m/bin/"; cp -R "$T_ROOT/tools/ui" "$_m/tools/ui"
+  cp "$T_ROOT/bin/status-console.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/event-bus.sh" "$_m/bin/"; mkdir -p "$_m/tools/ui"
+  # the sources, not node_modules: a copy of the packages per mutant was minutes; a link shares the one install
+  find "$T_ROOT/tools/ui" -maxdepth 1 -type f -exec cp {} "$_m/tools/ui/" \;
+  [ ! -d "$T_ROOT/tools/ui/node_modules" ] || ln -s "$T_ROOT/tools/ui/node_modules" "$_m/tools/ui/node_modules"
   _f="$_m/tools/ui/${3:-server.ts}"
   sed "$2" "$_f" > "$_f.new" && mv "$_f.new" "$_f"
-  if diff -rq "$T_ROOT/tools/ui" "$_m/tools/ui" >/dev/null 2>&1; then UI_MUT=same; else UI_MUT=changed; fi
+  if diff -rq -x node_modules "$T_ROOT/tools/ui" "$_m/tools/ui" >/dev/null 2>&1; then UI_MUT=same; else UI_MUT=changed; fi
   UI_SCRIPT="$_m/bin/status-console.sh"
 }

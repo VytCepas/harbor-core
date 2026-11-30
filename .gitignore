@@ -55,3 +55,6 @@ __pycache__/
 # was touched by 126 of 317 first-parent main commits in 30 days, and every pair of open PRs conflicted on it; merge-stack
 # refuses an HTML conflict, so each one stopped for a person. The export builds it into the core snapshot (bin/deploy-push.sh).
 /docs/index.html
+
+# harbor ui (tools/ui): installed by `bun install` there, never committed
+tools/ui/node_modules/
