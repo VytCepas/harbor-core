@@ -47,5 +47,3 @@ network.paused	point	the launchd label	bin/status-network.sh	a heavy job was pau
 network.resumed	point	the launchd label	bin/status-network.sh	a paused job was resumed: the network is unmetered or the operator allowed it
 network.allowed	point	the launchd label	bin/status-network.sh	the operator allowed one job on this metered network
 network.hog	point	the nettop process name	bin/status-network.sh	a process not on the allow-list pulled more than the limit on mobile data
-ui.kick	point	the launchd job label	tools/ui/server.ts	harbor ui's Run now asked launchd to start a job, started or not; data carries launchctl's exit, and is empty when launchctl did not run (the reason is on harbor ui's line: the bus keeps no free text)
-ui.claude	point	the repo directory	tools/ui/server.ts	harbor ui's Open Claude here asked for a Terminal, opened or not; data carries osascript's exit, and is empty when osascript did not run (the reason is on harbor ui's line: the bus keeps no free text)

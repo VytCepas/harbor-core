@@ -67,10 +67,7 @@ export function fleetCli(root: string): string {
   }
 }
 
-// Each action the page can take has an off switch (contracts/env.tsv): off, its buttons are not drawn and server.ts refuses it.
-export interface Actions { readonly runNow: boolean; readonly openClaude: boolean }
-export const ALL_ACTIONS: Actions = Object.freeze({ runNow: true, openClaude: true });
-export function makePanels(root: string, cfg: string, home: string, fleet: string = fleetCli(root), actions: Actions = ALL_ACTIONS): readonly Panel[] {
+export function makePanels(root: string, cfg: string, home: string, fleet: string = fleetCli(root)): readonly Panel[] {
   const sh = (script: string, ...args: string[]) => ["sh", `${root}/bin/${script}`, ...args];
   const short = (p: unknown) => (typeof p === "string" && p.startsWith(home) ? "~" + p.slice(home.length) : p);
   return Object.freeze([
@@ -82,12 +79,12 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
         { label: "subjects", get: (r) => (typeof r.subjects === "number" ? r.subjects : "") }] },
       headline: (r) => tally(r.json, "verdict", ["red", "unreadable", "stood-down", "stale", "green", "no receipt"]) },
     { id: "jobs", title: "Scheduled jobs", tab: "schedules", argv: sh("status-monitors.sh", "jobs", "--json"), okExits: [0, 1], timeoutMs: 60_000,
-      note: `every launchd job: the templates harbor, the private layer and each governed repo keep, and what is installed in ~/Library/LaunchAgents${actions.runNow ? "; Run now starts a loaded one once" : ""}`,
+      note: "every launchd job: the templates harbor, the private layer and each governed repo keep, and what is installed in ~/Library/LaunchAgents; Run now starts a loaded one once",
       view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [
         { label: "job", get: (r) => dash(r.label) }, { label: "schedule", get: (r) => dash(r.schedule) },
         { label: "state", get: (r) => (!r.installed ? "not installed" : r.loaded === true ? "loaded" : r.loaded === false ? "installed, not loaded" : "installed, launchctl did not answer") },
         { label: "runs", get: (r) => (r.runs ?? "") }, { label: "last exit", get: (r) => (r.last_exit ?? "") }],
-      ...(actions.runNow ? { kick: kickable } : {}) },
+      kick: kickable },
       headline: (r) => (Array.isArray(r.json) ? `${r.json.filter((x: any) => x?.loaded).length} of ${r.json.length} loaded` : undefined) },
     { id: "floor", title: "Floor", tab: "state", argv: sh("admission-verify.sh", "--live"), okExits: [0, 1], timeoutMs: 120_000,
       view: { kind: "text", quiet: /^\s*ok:/ }, headline: logSummary },
@@ -117,7 +114,7 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
         { label: "branch", get: (r) => dash(r.status?.branch) },
         { label: "tree", get: (r) => (r.status?.dirty === undefined ? "unknown" : r.status.dirty ? "dirty" : "clean") },
         { label: "ahead/behind", get: (r) => (r.status ? `${r.status.ahead ?? "?"}/${r.status.behind ?? "?"}` : "unknown") },
-        { label: "last commit", get: (r) => dash(r.status?.last_commit) }], ...(actions.openClaude ? { claude: claudeDir } : {}) },
+        { label: "last commit", get: (r) => dash(r.status?.last_commit) }], claude: claudeDir },
       headline: (r) => (Array.isArray(r.json) ? `${r.json.length} repos` : undefined) },
     { id: "sessions", title: "Sessions", tab: "work", argv: sh("context-peers.sh", "--json"), okExits: [0], timeoutMs: 30_000,
       view: { kind: "json-table", rows: (j) => (Array.isArray(j) ? j : []), columns: [

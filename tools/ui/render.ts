@@ -70,13 +70,13 @@ export function panelHtml(p: Panel, st: PanelState, root: string, home: string) 
     (status !== null ? `<p class="status" data-tone="${t}">${esc(status)}</p>` : body(p, r!)) + `</section>`;
 }
 
-export function pageHtml(panels: readonly Panel[], states: Map<string, PanelState>, root: string, home: string, nonce: string, host: string, mode: string) {
+export function pageHtml(panels: readonly Panel[], states: Map<string, PanelState>, root: string, home: string, nonce: string, host: string) {
   const st = (p: Panel) => states.get(p.id) ?? { running: true };
   const nav = TABS.length > 1
     ? `<nav aria-label="Tabs">${TABS.map((t, i) => `<button type="button" data-tab-btn="${esc(t.id)}" aria-pressed="${i === 0}">${esc(t.title)}</button>`).join("")}</nav>` : "";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="referrer" content="no-referrer"><title>Harbor console</title><style nonce="${nonce}">${CSS}</style></head><body>` +
-    `<main><h1>Harbor <span class="muted">console · ${esc(host)} · ${esc(mode)}</span></h1>` +
+    `<main><h1>Harbor <span class="muted">console · ${esc(host)} · read-only but for Run now and Open Claude here</span></h1>` +
     `<div class="strip" id="strip">${panels.map((p) => tileHtml(p, st(p))).join("")}</div>${nav}` +
     `<div id="panels">${panels.map((p) => panelHtml(p, st(p), root, home)).join("")}</div>` +
     `<p class="foot">Every figure is derived when the page loads and names its source command. Shown only on this Mac.</p></main>` +
