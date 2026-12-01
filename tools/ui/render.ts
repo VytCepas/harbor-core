@@ -1,83 +1,115 @@
-// Server-rendered HTML for the console (harbor#738). Every dynamic string goes through esc(); nothing is built with innerHTML on the client
-// except fragments this file produced. Tokens are flow UI's DESIGN.md (dense dark instrument panel, healthy is silent).
+// Server-rendered console HTML (harbor#738), Svelte since harbor#737: every dynamic string is Svelte text or attribute, escaped
+// on output; svelte/no-at-html-tags refuses {@html}. This file builds the view models; client innerHTML takes only fragments
+// rendered here. Tokens: flow UI's DESIGN.md (dense dark instrument panel, healthy is silent).
+import type { Component } from "svelte";
+import { render } from "svelte/server";
+import { obligationsModel, type ObModel } from "./obligations.ts";
+import PageMain from "./page-main.svelte";
+import PanelSection from "./panel.svelte";
 import { displayCmd, TABS, type Panel, type Result } from "./sources.ts";
-import { obligationsBody } from "./obligations.ts";
+import Tile from "./tile.svelte";
 
-export const esc = (s: unknown) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); // guard:escape
-
-export interface PanelState { running: boolean; result?: Result }
+/** A panel's latest result, and whether a run is in flight. */
+export interface PanelState { readonly running: boolean; readonly result?: Result }
 const stamp = (t: number) => new Date(t).toLocaleString("sv-SE");
 const MAX_LINES = 120;
+const MAX_TABLE_ROWS = 200;
 
-function lineClass(l: string) {
+/** What a panel shows under its header. */
+export type Body =
+  | { readonly kind: "text"; readonly lines: readonly { readonly cls: string; readonly text: string }[]; readonly more: number; readonly folded: readonly string[]; readonly foldedCount: number }
+  | { readonly kind: "table"; readonly head: readonly string[]; readonly rows: readonly TableRow[]; readonly kicks: boolean; readonly claudes: boolean }
+  | { readonly kind: "obligations"; readonly m: ObModel };
+/** One table row: its cells, and the job label or repo directory its button acts on, "" for none. */
+export interface TableRow { readonly cells: readonly string[]; readonly kick: string; readonly claude: string }
+/** Everything one panel section prints. */
+export interface PanelView {
+  readonly id: string; readonly tab: string; readonly tone: string; readonly title: string; readonly chip: string; readonly cmd: string;
+  readonly ran: { readonly iso: string; readonly local: string; readonly after: string } | null; // after: " · 5 ms · exit 0", what follows the time
+  readonly note: string; readonly status: string | null; readonly body: Body | null;
+}
+/** Everything one tile of the strip prints. */
+export interface TileView { readonly id: string; readonly title: string; readonly tone: string; readonly value: string; readonly ctx: string }
+
+// Svelte's server output carries hydration markers (<!--[-->, <!--]-->, <!--[!-->, <!---->). This page never hydrates, so they are
+// dropped: the suites read the HTML byte for byte. Text cannot hold one (Svelte escapes its `<`); an attribute value that did would only lose it.
+const MARKERS = /<!--[[\]!\d-]*-->/g;
+function html<P extends Record<string, unknown>>(c: Component<P>, props: P): string {
+  return render(c, { props }).body.replace(MARKERS, "");
+}
+
+function lineClass(l: string): string {
   if (/^\s*(FAIL|VIOLATION)\b/.test(l)) return "bad";
   if (/^\s*WARN\b/.test(l)) return "warn";
   return "";
 }
-function textBody(r: Result, quiet?: RegExp) {
+function textBody(r: Result, quiet?: RegExp): Body {
   const all = r.text.replace(/\n$/, "").split("\n");
   const loud = quiet ? all.filter((l) => !quiet.test(l)) : all;
-  const shown = loud.slice(0, MAX_LINES).map((l) => `<span class="${lineClass(l)}">${esc(l)}</span>`).join("\n");
-  const more = loud.length > MAX_LINES ? `\n<span class="muted">… ${loud.length - MAX_LINES} more lines</span>` : "";
-  const folded = quiet && all.length > loud.length
-    ? `<details><summary>${all.length - loud.length} healthy lines</summary><pre>${all.filter((l) => quiet.test(l)).slice(0, MAX_LINES).map(esc).join("\n")}</pre></details>` : "";
-  return `<pre>${shown}${more}</pre>${folded}`;
+  const folded = quiet ? all.filter((l) => quiet.test(l)) : [];
+  return { kind: "text", lines: loud.slice(0, MAX_LINES).map((l) => ({ cls: lineClass(l), text: l })), more: Math.max(0, loud.length - MAX_LINES),
+    folded: folded.slice(0, MAX_LINES), foldedCount: folded.length };
 }
-function tableBody(head: string[], rows: unknown[][]) {
-  const th = head.map((h) => `<th scope="col">${esc(h)}</th>`).join("");
-  const tr = rows.slice(0, 200).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
-  return `<div class="scroll"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+function tableBody(head: readonly string[], cells: readonly (readonly string[])[], kicks?: readonly (string | undefined)[], claudes?: readonly (string | undefined)[]): Body {
+  const rows = cells.slice(0, MAX_TABLE_ROWS).map((c, i): TableRow => ({ cells: c, kick: kicks?.[i] ?? "", claude: claudes?.[i] ?? "" }));
+  return { kind: "table", head, rows, kicks: kicks !== undefined, claudes: claudes !== undefined };
 }
-function body(p: Panel, r: Result) {
+function body(p: Panel, r: Result): Body {
   const v = p.view;
   if (v.kind === "text") return textBody(r, v.quiet);
-  if (v.kind === "obligations") return obligationsBody(r.json);
-  if (v.kind === "json-table") return tableBody(v.columns.map((c) => c.label), v.rows(r.json).map((row) => v.columns.map((c) => c.get(row))));
+  if (v.kind === "obligations") return { kind: "obligations", m: obligationsModel(r.json) };
+  if (v.kind === "json-table") {
+    const rows = v.rows(r.json);
+    return tableBody(v.columns.map((c) => c.label), rows.map((row) => v.columns.map((c) => c.get(row))), v.kick ? rows.map(v.kick) : undefined, v.claude ? rows.map(v.claude) : undefined);
+  }
   const rows = r.text.split("\n").filter((l) => l.startsWith("|")).map((l) => l.split("|").slice(1, -1).map((c) => c.trim().replace(/`/g, "")));
   return tableBody(v.columns.map((c) => c.label), rows.map((cells) => v.columns.map((c) => cells[c.col] ?? "")));
 }
 
+/** A panel's one-line headline: running, unavailable, its own headline, or how its command exited. */
 export function headline(p: Panel, st: PanelState): string {
   const r = st.result;
   if (!r) return "running";
   if (r.status === "unavailable") return "unavailable";
   const h = p.headline?.({ text: r.text, json: r.json });
-  return h ?? (r.status === "ok" ? "ran ok" : `exit ${r.exit}`);
+  return h ?? (r.status === "ok" ? "ran ok" : `exit ${String(r.exit)}`);
 }
 const tone = (st: PanelState) => (!st.result ? "idle" : st.result.status === "ok" ? "ok" : st.result.status === "problem" ? "crit" : "warn");
+const displayHint = (p: Panel, st: PanelState) => (st.result ? `${st.result.status} · ${String(st.result.ms)} ms` : p.id);
 
-export function tileHtml(p: Panel, st: PanelState) {
-  const t = tone(st);
-  const ctx = st.result?.status === "unavailable" ? esc(st.result.reason) : esc(displayHint(p, st));
-  return `<a class="tile" id="t-${esc(p.id)}" href="#p-${esc(p.id)}" data-tone="${t}"><span class="label">${esc(p.title)}</span>` +
-    `<span class="value">${esc(headline(p, st))}</span><span class="ctx">${ctx}</span></a>`;
+/** The tile's model. */
+export function tileView(p: Panel, st: PanelState): TileView {
+  return { id: p.id, title: p.title, tone: tone(st), value: headline(p, st), ctx: st.result?.status === "unavailable" ? st.result.reason : displayHint(p, st) };
 }
-const displayHint = (p: Panel, st: PanelState) => (st.result ? `${st.result.status} · ${st.result.ms} ms` : p.id);
-
-export function panelHtml(p: Panel, st: PanelState, root: string, home: string) {
+/** The panel section's model. */
+export function panelView(p: Panel, st: PanelState, root: string, home: string): PanelView {
   const r = st.result;
-  const t = tone(st);
   const status = !r ? "running…" : r.status === "unavailable" ? `unavailable: ${r.reason}` : null;
-  const ran = r ? `ran <time datetime="${new Date(r.ranAt).toISOString()}">${esc(stamp(r.ranAt))}</time> · ${r.ms} ms${r.exit === null ? "" : ` · exit ${r.exit}`}` : "not yet run";
-  return `<section class="panel" id="p-${esc(p.id)}" data-tab="${esc(p.tab)}" data-tone="${t}">` +
-    `<header><h2>${esc(p.title)}</h2><span class="chip" data-tone="${t}">${esc(headline(p, st))}${st.running && r ? " · refreshing" : ""}</span>` +
-    `<button type="button" class="ghost" data-run="${esc(p.id)}" aria-label="Re-run ${esc(p.title)}">re-run</button></header>` +
-    `<p class="src"><code>${esc(displayCmd(p, root, home))}</code><span>${ran}</span></p>` +
-    (p.note ? `<p class="note">${esc(p.note)}</p>` : "") +
-    (status !== null ? `<p class="status" data-tone="${t}">${esc(status)}</p>` : body(p, r!)) + `</section>`;
+  return {
+    id: p.id, tab: p.tab, tone: tone(st), title: p.title, chip: headline(p, st) + (st.running && r ? " · refreshing" : ""), cmd: displayCmd(p, root, home),
+    ran: r ? { iso: new Date(r.ranAt).toISOString(), local: stamp(r.ranAt), after: ` · ${String(r.ms)} ms${r.exit === null ? "" : ` · exit ${String(r.exit)}`}` } : null,
+    note: p.note ?? "", status, body: status === null && r ? body(p, r) : null,
+  };
 }
 
-export function pageHtml(panels: readonly Panel[], states: Map<string, PanelState>, root: string, home: string, nonce: string, host: string) {
+/** One tile of the strip, as HTML. */
+export function tileHtml(p: Panel, st: PanelState): string { return html(Tile, { v: tileView(p, st) }); }
+/** One panel section, as HTML. */
+export function panelHtml(p: Panel, st: PanelState, root: string, home: string): string { return html(PanelSection, { v: panelView(p, st, root, home) }); }
+
+/** What the whole page is drawn from. */
+export interface PageInput {
+  readonly panels: readonly Panel[]; readonly states: ReadonlyMap<string, PanelState>; readonly root: string; readonly home: string;
+  readonly nonce: string; readonly host: string; readonly mode: string;
+}
+/** The whole page. The shell is fixed text; the nonce is the server's random base64, so it needs no escaping, and everything else is Svelte's. */
+export function pageHtml(input: PageInput): string {
+  const { panels, states, root, home, nonce, host, mode } = input;
   const st = (p: Panel) => states.get(p.id) ?? { running: true };
-  const nav = TABS.length > 1
-    ? `<nav aria-label="Tabs">${TABS.map((t, i) => `<button type="button" data-tab-btn="${esc(t.id)}" aria-pressed="${i === 0}">${esc(t.title)}</button>`).join("")}</nav>` : "";
+  const main = html(PageMain, { host, mode, tabs: TABS, tiles: panels.map((p) => tileView(p, st(p))), panels: panels.map((p) => panelView(p, st(p), root, home)) });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="referrer" content="no-referrer"><title>Harbor console</title><style nonce="${nonce}">${CSS}</style></head><body>` +
-    `<main><h1>Harbor <span class="muted">console · ${esc(host)} · read-only</span></h1>` +
-    `<div class="strip" id="strip">${panels.map((p) => tileHtml(p, st(p))).join("")}</div>${nav}` +
-    `<div id="panels">${panels.map((p) => panelHtml(p, st(p), root, home)).join("")}</div>` +
-    `<p class="foot">Every figure is derived when the page loads and names its source command. Shown only on this Mac.</p></main>` +
-    `<script nonce="${nonce}">${JS}</script></body></html>`;
+    main + `<script nonce="${nonce}">${JS}</script></body></html>`;
 }
 
 const JS = `(()=>{
@@ -92,6 +124,8 @@ const swap=(id,k,html)=>{const e=document.getElementById(k+"-"+id);if(!e)return;
 const es=new EventSource("/events");
 es.addEventListener("panel",e=>{const d=JSON.parse(e.data);swap(d.id,"p",d.panel);swap(d.id,"t",d.tile)});
 document.addEventListener("click",e=>{const g=e.target.closest("[data-group-btn]");if(g){grp=g.dataset.groupBtn;applyGrp();return}
+const c=e.target.closest("[data-claude]");if(c){c.disabled=true;c.textContent="opening…";fetch("/claude",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({dir:c.dataset.claude})}).then(r=>{c.textContent=r.ok?"opened":"refused";c.disabled=false}).catch(()=>{c.textContent="failed";c.disabled=false});return}
+const k=e.target.closest("[data-kick]");if(k){k.disabled=true;k.textContent="starting…";fetch("/kick",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({label:k.dataset.kick})}).then(r=>{k.textContent=r.ok?"started":"refused"}).catch(()=>{k.textContent="failed"});return}
 const b=e.target.closest("[data-run]");if(!b)return;
 fetch("/run",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:b.dataset.run})})});
 })();`;
@@ -140,6 +174,7 @@ td:first-child{white-space:nowrap}td{padding:6px 8px;border-top:1px solid var(--
 .groupnav{display:flex;gap:4px;margin:8px 0}.groupnav .ghost[aria-pressed=true]{color:var(--foreground);border-color:var(--border)}
 h3{font-size:var(--text-sm);margin:12px 0 4px;font-weight:600}
 .sources{list-style:none;margin:0 0 8px;padding:0;font-size:var(--text-xs);color:var(--muted-foreground)}.sources li[data-tone=warn]{color:var(--status-warning-fg)}
-td.age,td.nw{white-space:nowrap}.panel[data-tab=obligations]{grid-column:1/-1}a{color:var(--primary)}
+td.age,td.nw{white-space:nowrap}.panel[data-tab=obligations],.panel[data-tab=monitoring],.panel[data-tab=schedules]{grid-column:1/-1}a{color:var(--primary)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .foot{margin-top:16px;font-size:var(--text-caption);color:var(--muted-foreground)}
 `;
