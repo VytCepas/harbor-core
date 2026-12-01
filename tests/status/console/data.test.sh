@@ -60,6 +60,12 @@ t_has "the odd-named table reads" "$(ui_get '/data/people/odd%20%22name%22%2F%3F
 t_has "an xlsx sheet's markup is text" "$(ui_get /data/sheet/notes)" "<td>&lt;b>not html&lt;/b></td>"
 t_has "a CSV's quoted cell keeps its quotes" "$(ui_get /data/list/people)" '<td>says "hi"</td>'
 t_eq "the database file is unchanged" "$DB_SUM" "$(cksum < "$FX/people.db")"
+printf 'n\nfirst\n' > "$T_TMP/live.csv"; printf 'live\tcsv\t%s/live.csv\n' "$T_TMP" >> "$REG"
+t_has "a CSV is read" "$(ui_get /data/live/live)" "<td>first</td>"
+printf 'n\nsecond row\n' > "$T_TMP/live.csv"
+t_has "...and read again once it changes, not served from the cache" "$(ui_get /data/live/live)" "<td>second row</td>"
+touch -r "$T_TMP/live.csv" "$T_TMP/when"; printf 'n\nsecond rox\n' > "$T_TMP/live.csv"; touch -r "$T_TMP/when" "$T_TMP/live.csv"
+t_has "...even when a copy keeps its size and modified time" "$(ui_get /data/live/live)" "<td>second rox</td>"
 
 t_section "the page carries no script"
 H="$(curl -s -D - -o /dev/null -H "Cookie: $UI_COOKIE" "$UI_URL/data/people/people" | tr -d '\r')"
@@ -104,6 +110,11 @@ t_eq "the register-read mutant differs" changed "$UI_MUT"
 ui_start mdregread --idle 60
 chmod 000 "$REG"; P="$(ui_get /data)"; chmod 600 "$REG"
 t_hasnt "without the catch an unreadable register is not explained" "$P" "could not read"; ui_stop
+ui_mutant dstale 's#\[s.path, table, String(Bun.hash(bytes))\]#[s.path, table]#' data.ts
+t_eq "the stale-cache mutant differs" changed "$UI_MUT"
+ui_start mdstale --idle 60
+printf 'n\nfirst\n' > "$T_TMP/live.csv"; ui_get /data/live/live >/dev/null; printf 'n\nsecond row\n' > "$T_TMP/live.csv"
+t_hasnt "without size and time in the key a changed CSV is served stale" "$(ui_get /data/live/live)" "second row"; ui_stop
 ui_mutant dland 's#location: LANDING,#location: "/",#'
 t_eq "the landing mutant differs" changed "$UI_MUT"
 UI_NOEX=1 ui_start mdland --idle 60 --data-source people; unset UI_NOEX

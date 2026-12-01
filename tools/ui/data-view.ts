@@ -59,7 +59,7 @@ export function tableView(id: string, table: string, p: TablePage): DataBody {
   const last = p.page * PAGE_ROWS + p.rows.length;
   return {
     kind: "table", id, table, action: dataHref(id, table), filter: q.filter, sort: q.sort, dir: q.sort && q.desc ? "desc" : "",
-    columns, rows: p.rows, shown: `${String(first)}–${String(last)} of ${String(p.total)}${q.filter ? " matching" : ""}`,
+    columns, rows: p.rows, shown: `${String(first)}–${String(last)} of ${String(p.total)}${p.more ? "+" : ""}${q.filter ? " matching" : ""}`,
     prev: p.page > 0 ? tableHref(id, table, { ...q, page: p.page - 1 }) : "",
     next: p.page < p.pages - 1 ? tableHref(id, table, { ...q, page: p.page + 1 }) : "",
   };

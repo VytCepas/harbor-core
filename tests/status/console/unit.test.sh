@@ -41,13 +41,29 @@ t_eq "...with every test still passing, so the floor alone refused it" "" "$(gre
 MUTANTS="$T_TMP/mutants"
 cat > "$MUTANTS" <<'EOF'
 goodrow%data.ts%s,if (line.trim() === "" || line.startsWith("#")) return;,,%a good row is a source; comments and blanks are skipped
-bombcap%sheets.ts%s#return size > max ?#return false ?#%a workbook is sized from its zip directory before it is inflated
-notzip%sheets.ts%s#if (size === null) return .*#// gone#%a file with no zip directory is not a workbook
+bombcap%sheets.ts%s#if (total > max) return { entries, total, over: true };#// gone;#%a workbook is sized from its zip directory before it is inflated
+notzip%sheets.ts%s#if (u === null) throw new Error("it is not an .xlsx (no zip directory)");#// gone#%a file with no zip directory is not a workbook
 regmissing%data.ts%s#problems: \[`\${file} is not a file (HARBOR_STATUS_CONSOLE_DATA names it)`\]#problems: []#%a register path that is missing or a directory says so
 readonly%data.ts%s#new Database(path, { readonly: true })#new Database(path, { readwrite: true })#%a SQLite source refuses a write: it is opened read only
 sizecap%data.ts%s#f.size > max)#false)#%a CSV or sheet past the size cap is refused, a SQLite file never
+csvtail%data.ts%s#if (row.length > 0) { row.push(""); rows.push(row); }#// gone#%a delimiter at the very end leaves one empty cell
+countcap%data.ts%s#const total = where ? Math.min(counted, COUNT_CAP) : counted;#const total = counted;#%a filtered SQLite count stops at the cap and says there are more
+tablecache%data.ts%s#if (hit?.key === key) return hit.table; // a table cache hit#// gone#%a CSV or sheet is read once until its file changes
+namecache%data.ts%s#if (hit?.key === key) return hit.names; // a names cache hit#// gone#%a workbook's sheet names are listed once until it changes
+uncapped%data.ts%s#const total = where ? Math.min(counted, COUNT_CAP) : counted;#const total = Math.min(counted, COUNT_CAP);#%an unfiltered SQLite table keeps its full count: every row can be paged to
+rebuild%sheets.ts%s#return storedZip(u.entries); // the reader#return buf; // the reader#%the reader is given only the entries the directory lists, never one hidden beside them
+damaged%sheets.ts%s#throw new Error("its zip directory is damaged")#return null#%a damaged directory says so, not that there is none
+stored%sheets.ts%s#if (method === 0) return data.length > room ? null : data;#if (method === 0) throw new Error("stored");#%a stored (uncompressed) entry counts at its own length
+method%sheets.ts%s#if (method !== 8) throw new Error(.*#if (method !== 8) return 0;#%an entry in a compression method Excel does not use is refused
+pastfile%sheets.ts%s#if (local + 30 > buf.length || dv.getUint32(local, true) !== LFH) throw new Error("a zip entry points past its file");##%an entry that points past the end of its file is refused by name
+sortcopy%data.ts%s#rows = \[...rows\].sort#rows.sort#%sorting a cached sheet leaves it as read
+tablekey%data.ts%s#const key = \[s.path, table, String(Bun.hash(bytes))\]#const key = [s.path, String(Bun.hash(bytes))]#%each sheet of a workbook is its own table in the cache
+capvalue%data.ts%s#MAX_FILE_BYTES = 16 \* 1024 \* 1024#MAX_FILE_BYTES = 64 * 1024 * 1024#%CSV and sheets are capped at 16 MB
+widthloop%data.ts%s#  for (const r of body) width = Math.max(width, r.length);.*#  width = Math.max(columns.length, ...body.map((r) => r.length));#%a million-row sheet is measured without overflowing the stack
+collbase%data.ts%s#sensitivity: "base" })#sensitivity: "variant" })#%a sort ignores case: A and a tie and keep their order
+trustdir%sheets.ts%s#try { return inflateRawSync(data, { maxOutputLength: room + 1 }); }#try { return new Uint8Array(dv.getUint32(p + 24, true)); }#%a zip whose directory understates an entry is measured by inflating it
 bom%data.ts%s#input.startsWith("\\uFEFF") ? input.slice(1) : input#input#%Excel's byte-order mark is not part of the first header
-quotemid%data.ts%s#(c === '"' \&\& cell === "")#(c === '"')#%a quote inside an unquoted field is a character, not an opening
+quotemid%data.ts%s#if (c === delim || c === "\\n") break;#if (c === delim || c === "\\n" || c === '"') break;#%a quote inside an unquoted field is a character, not an opening
 pagestrict%data.ts%s#/^\\d{1,12}\$/.test(raw)#raw !== ""#%a page given as 1e9 or with junk is page 0, not its digit prefix
 generated%data.ts%s#PRAGMA table_xinfo#PRAGMA table_info#%a generated column has its header, and every cell sits under its own
 tilde%data.ts%s#rawPath.startsWith("~/") ? #false ? #%~/ is the home directory
@@ -61,10 +77,10 @@ cellcap%data.ts%s#s.length > MAX_CELL ?#false ?#%a long cell is cut with an elli
 blob%data.ts%s#if (v instanceof Uint8Array) return .*#// gone#%null is empty, a blob says its size
 csvquote%data.ts%s#text.charAt(i + 1) === '"'#false#%a doubled quote inside quotes is one quote
 csvdelim%data.ts%s#\[",", ";", "\\t"]#[","]#%a semicolon file splits on semicolons
-csvcr%data.ts%s#"\\n") { row.push(cell.replace(/\\r\$/, ""))#"\\n") { row.push(cell)#%CRLF lines lose the CR, and a quoted newline stays in its cell
+csvcr%data.ts%s#row.push(cell.replace(/\\r\$/, "")); rows.push(row)#row.push(cell); rows.push(row)#%CRLF lines lose the CR, and a quoted newline stays in its cell
 mfilter%data.ts%s#if (needle) rows#if (false) rows#%the filter keeps only matching rows
 mdesc%data.ts%s#(q.desc ? -1 : 1)#(1)#%sorting is numeric-aware, and desc reverses it
-msort%data.ts%s#if (col >= 0) rows.sort#if (false) rows.sort#%a sort on a column the header does not name is ignored
+msort%data.ts%s#if (col >= 0) rows = \[...rows\].sort#if (false) rows = [...rows].sort#%a sort on a column the header does not name is ignored
 mpage%data.ts%s#rows: rows.slice(page \* PAGE_ROWS, (page + 1) \* PAGE_ROWS)#rows: rows#%a page holds at most 100 rows
 mclamp%data.ts%s#Math.min(q.page, pages - 1)#q.page#%past the last page is the last page
 noname%data.ts%s#cellText(h) || `column \${String(i + 1)}`#cellText(h)#%a header cell left empty gets a name
@@ -78,7 +94,7 @@ sqlitefile%data.ts%s#return { tables: sqliteTables(db) }#return { tables: [] }#%
 csvtable%data.ts%s#return { tables: \[csvTable(s)] }#return { tables: [] }#%a CSV is one table named after its file
 pagetable%data.ts%s#if (!listing.tables.includes(table)) return#if (false) return#%a table the source does not list is missing, not read
 gone%data.ts%s#if (!(await f.exists())) return .*#// gone#%a file that is gone says so
-sheets%data.ts%s#return { tables: await sheets.names(s.path) }#return { tables: [] }#%an xlsx lists its sheets through the reader it is given
+sheets%data.ts%s#return { tables: await sheetNames(s, sheets) }#return { tables: [] }#%an xlsx lists its sheets through the reader it is given
 enc%data-view.ts%s#const enc = encodeURIComponent;#const enc = (x: string) => x;#%a table name with a slash or ? is encoded in its link
 hrefpage%data-view.ts%s#if (q.page > 0) p.set#if (true) p.set#%defaults stay out of the URL
 toggle%data-view.ts%s#desc: sorted === "asc" })#desc: false })#%the sorted column's header reverses it, and the last page has no next

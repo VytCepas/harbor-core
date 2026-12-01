@@ -1,16 +1,31 @@
 // data.test.ts (harbor#1661) — data.ts and data-view.ts: the register, the readers and the pages. Each case names its mutant in
 // tests/status/console/unit.test.sh. The fixtures are files committed under tests/status/console/fixtures/data; nothing here writes one.
 import { Database } from "bun:sqlite";
+import { deflateRawSync } from "node:zlib";
 import { describe, expect, test } from "bun:test";
-import { cellText, loadRegister, matrixPage, openReadOnly, pageOf, parseCsv, parseRegister, queryOf, sqlitePage, sqliteTables, tablesOf, unreadable, type Query, type Sheets, type Source } from "./data.ts";
+import { cellText, COUNT_CAP, loadRegister, MAX_FILE_BYTES, matrixPage, matrixTable, openReadOnly, pageOf, parseCsv, parseRegister, queryOf, sqlitePage, sqliteTables, tablesOf, unreadable, type Query, type Sheets, type Source } from "./data.ts";
 import { crumbsOf, dataHtml, pagedView, sourcesView, tableHref, tablesView, tableView } from "./data-view.ts";
-import { inflatedSize, SHEETS, workbookProblem } from "./sheets.ts";
+import { cleanWorkbook, inflatedSize, SHEETS, workbookProblem } from "./sheets.ts";
 
 const FX = `${import.meta.dir}/../../tests/status/console/fixtures/data`;
 const Q: Query = { page: 0, sort: "", desc: false, filter: "" };
 const NO_SHEETS: Sheets = { names: () => Promise.resolve([]), read: () => Promise.resolve([]) };
 const src = (kind: Source["kind"], file: string): Source => ({ id: "fx", kind, path: `${FX}/${file}`, note: "" });
 const mem = () => { const db = new Database(":memory:"); db.run("CREATE TABLE t(n INTEGER, s TEXT)"); for (let i = 0; i < 250; i++) db.run("INSERT INTO t VALUES (?, ?)", [i, `row ${String(i)}`]); return db; };
+
+// A one-entry zip, deflated; `claimed` is the uncompressed size its directory states, true or not.
+function zipOf(name: string, body: string, claimed: number, method = 8): Uint8Array {
+  const data = method === 8 ? deflateRawSync(Buffer.from(body)) : Buffer.from(body);
+  const nm = Buffer.from(name);
+  const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(method, 8);
+  local.writeUInt32LE(data.length, 18); local.writeUInt32LE(claimed, 22); local.writeUInt16LE(nm.length, 26);
+  const cd = Buffer.alloc(46); cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(method, 10);
+  cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(claimed, 24); cd.writeUInt16LE(nm.length, 28); cd.writeUInt32LE(0, 42);
+  const cdAt = 30 + nm.length + data.length;
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(46 + nm.length, 12); end.writeUInt32LE(cdAt, 16);
+  return Buffer.concat([local, nm, data, cd, nm, end]);
+}
 
 describe("the register", () => {
   const reg = (t: string) => parseRegister(t, "/r.tsv", "/h");
@@ -75,6 +90,97 @@ describe("CSV from the wild", () => {
   });
   test("a page given as 1e9 or with junk is page 0, not its digit prefix", () => { // mutant: pagestrict
     expect([queryOf(new URLSearchParams("page=1e9")).page, queryOf(new URLSearchParams("page=7")).page]).toEqual([0, 7]);
+  });
+});
+
+describe("big and hostile files", () => {
+  test("a delimiter at the very end leaves one empty cell", () => { // mutant: csvtail
+    expect(parseCsv("a,b\n1,")).toEqual([["a", "b"], ["1", ""]]);
+  });
+  test("a filtered SQLite count stops at the cap and says there are more", () => { // mutant: countcap
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE big (s TEXT)");
+    db.run(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${String(COUNT_CAP + 50)}) INSERT INTO big SELECT 'x' || i FROM n`);
+    const p = sqlitePage(db, "big", { ...Q, filter: "x" });
+    expect([p?.total, p?.more, (() => { const v = p ? tableView("fx", "big", p) : null; return v?.kind === "table" ? v.shown : ""; })()]).toEqual([COUNT_CAP, true, `1–100 of ${String(COUNT_CAP)}+ matching`]);
+  });
+  test("a CSV or sheet is read once until its file changes", async () => { // mutant: tablecache
+    let reads = 0;
+    const counting: Sheets = { names: () => Promise.resolve(["people", "notes"]), read: () => { reads++; return Promise.resolve([["a"], ["1"]]); } };
+    const s = { ...src("xlsx", "book.xlsx"), id: "cache" };
+    await pageOf(s, "people", Q, counting);
+    await pageOf(s, "people", { ...Q, page: 1 }, counting);
+    expect(reads).toBe(1);
+  });
+  test("a workbook's sheet names are listed once until it changes", async () => { // mutant: namecache
+    let lists = 0;
+    const counting: Sheets = { names: () => { lists++; return Promise.resolve(["only"]); }, read: () => Promise.resolve([]) };
+    const s = { ...src("xlsx", "people.db"), id: "names", kind: "xlsx" as const }; // a different file from the test above, so its own entry
+    await tablesOf(s, counting);
+    await tablesOf(s, counting);
+    expect(lists).toBe(1);
+  });
+  test("an unfiltered SQLite table keeps its full count: every row can be paged to", () => { // mutant: uncapped
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE big (s TEXT)");
+    db.run(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${String(COUNT_CAP * 2)}) INSERT INTO big SELECT 'x' || i FROM n`);
+    const p = sqlitePage(db, "big", { ...Q, page: 199 });
+    expect([p?.total, p?.more, p?.rows.at(-1)?.[0]]).toEqual([COUNT_CAP * 2, false, `x${String(COUNT_CAP * 2)}`]);
+  });
+  test("the reader is given only the entries the directory lists, never one hidden beside them", () => { // mutant: rebuild
+    const extra = Buffer.from(zipOf("xl/b.xml", "h".repeat(50_000), 50_000));
+    const hidden = extra.subarray(0, 30 + 8 + extra.readUInt32LE(18)); // its local entry alone: header, name, data
+    const both = Buffer.concat([hidden, Buffer.from(zipOf("xl/a.xml", "listed", 6))]); // ahead of a normal one-entry zip
+    const shift = (at: number) => { both.writeUInt32LE(both.readUInt32LE(at) + hidden.length, at); };
+    shift(both.length - 22 - 46 - "xl/a.xml".length + 42); // the listed entry's local offset
+    shift(both.length - 22 + 16); // the directory's own offset
+    const out = Buffer.from(cleanWorkbook(both));
+    expect([out.includes(Buffer.from("xl/b.xml")), out.includes(Buffer.from("listed"))]).toEqual([false, true]);
+  });
+  test("a damaged directory says so, not that there is none", () => { // mutant: damaged
+    const zip = Buffer.from(zipOf("xl/a.xml", "x", 1));
+    zip.writeUInt32LE(0, zip.length - 22 - 46 - "xl/a.xml".length); // the directory header's own signature
+    expect(workbookProblem(zip)).toContain("damaged");
+  });
+  test("a stored (uncompressed) entry counts at its own length", () => { // mutant: stored
+    expect(inflatedSize(zipOf("xl/a.xml", "hello stored", 12, 0))).toBe(12);
+  });
+  test("an entry in a compression method Excel does not use is refused", () => { // mutant: method
+    expect(workbookProblem(zipOf("xl/a.xml", "x", 1, 9))).toContain("compression method 9");
+  });
+  test("an entry that points past the end of its file is refused by name", () => { // mutant: pastfile
+    const zip = Buffer.from(zipOf("xl/a.xml", "x", 1));
+    zip.writeUInt32LE(0x7ffffff0, zip.length - 22 - 46 - "xl/a.xml".length + 42); // the directory's local-header offset
+    expect(workbookProblem(zip)).toContain("points past its file");
+  });
+  // A two-sheet workbook from a stub reader; each test gets its own reader, so its own cache.
+  const twoSheets = () => {
+    const sheets: Sheets = { names: () => Promise.resolve(["s1", "s2"]), read: (_p, sheet) => Promise.resolve([["n"], [`${sheet} b`], [`${sheet} a`]]) };
+    const s = { ...src("xlsx", "book.xlsx"), id: "two" };
+    return async (table: string, q: Query) => { const r = await pageOf(s, table, q, sheets); return "page" in r ? r.page.rows.map((x) => x[0]) : r.error; };
+  };
+  test("sorting a cached sheet leaves it as read", async () => { // mutant: sortcopy
+    const rows = twoSheets();
+    expect([await rows("s1", { ...Q, sort: "n" }), await rows("s1", Q)]).toEqual([["s1 a", "s1 b"], ["s1 b", "s1 a"]]);
+  });
+  test("each sheet of a workbook is its own table in the cache", async () => { // mutant: tablekey
+    const rows = twoSheets();
+    expect([await rows("s1", Q), await rows("s2", Q)]).toEqual([["s1 b", "s1 a"], ["s2 b", "s2 a"]]);
+  });
+  test("CSV and sheets are capped at 16 MB", () => { // mutant: capvalue
+    expect(MAX_FILE_BYTES).toBe(16 * 1024 * 1024);
+  });
+  test("a million-row sheet is measured without overflowing the stack", () => { // mutant: widthloop
+    const m: string[][] = [["a"]];
+    for (let i = 0; i < 1_000_000; i++) m.push(["1"]);
+    expect(matrixTable(m).rows.length).toBe(1_000_000);
+  });
+  test("a sort ignores case: A and a tie and keep their order", () => { // mutant: collbase
+    expect(matrixPage([["n"], ["A"], ["b"], ["a"]], { ...Q, sort: "n" }).rows.map((r) => r[0])).toEqual(["A", "a", "b"]);
+  });
+  test("a zip whose directory understates an entry is measured by inflating it", () => { // mutant: trustdir
+    const zip = zipOf("xl/worksheets/sheet1.xml", " ".repeat(200_000), 10);
+    expect([inflatedSize(zip, 1_000_000), workbookProblem(zip, 100_000)?.includes("unpacks to over")]).toEqual([200_000, true]);
   });
 });
 

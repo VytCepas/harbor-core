@@ -16,6 +16,8 @@ export interface Query { readonly page: number; readonly sort: string; readonly 
 export interface TablePage {
   readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[]; readonly total: number;
   readonly page: number; readonly pages: number; readonly query: Query;
+  /** The count stopped at COUNT_CAP: there are more matching rows than `total`. */
+  readonly more?: boolean;
 }
 /** A matrix read from a CSV or a sheet: the first row is the header. */
 export type Matrix = readonly (readonly unknown[])[];
@@ -26,7 +28,10 @@ const MAX_CELL = 300;
 const MAX_FILTER = 200;
 const MAX_PAGE = 1_000_000;
 /** CSV and Excel are read whole; past this the operator is told to load the file into SQLite. */
-export const MAX_FILE_BYTES = 64 * 1024 * 1024;
+// CSV and sheets are parsed whole and held in memory: past 16 MB (a 60 MB CSV took 3 s a page) SQLite is the tool
+export const MAX_FILE_BYTES = 16 * 1024 * 1024;
+/** A filtered SQLite count stops here, so a filter on a big table scans no further than it must. */
+export const COUNT_CAP = 10_000;
 
 const isKind = (k: string): k is Kind => (KINDS as readonly string[]).includes(k);
 const idOk = (id: string) => id.length > 0 && id.length <= 64 && /^[a-z0-9][a-z0-9-]*$/.test(id);
@@ -109,39 +114,62 @@ function quotedField(text: string, start: number): [string, number] {
   }
   return [value, i];
 }
+// Where an unquoted field ends: the next delimiter or newline.
+function fieldEnd(text: string, from: number, delim: string): number {
+  let j = from;
+  while (j < text.length) {
+    const c = text.charAt(j);
+    if (c === delim || c === "\n") break;
+    j++;
+  }
+  return j;
+}
 /** RFC 4180 CSV: quoted fields, doubled quotes, CRLF; the delimiter is whichever of `,` `;` TAB the header line has most of. */
 export function parseCsv(input: string): string[][] {
   const text = withoutBom(input);
   const delim = delimiterOf(text);
   const rows: string[][] = [];
   let row: string[] = [];
-  let cell = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charAt(i);
-    if (c === '"' && cell === "") { const [value, next] = quotedField(text, i); cell = value; i = next - 1; } // a quote opens a field only at its start
-    else if (c === delim) { row.push(cell); cell = ""; }
-    else if (c === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
-    else cell += c;
+  let i = 0;
+  while (i < text.length) {
+    let cell = "";
+    if (text.charAt(i) === '"') { const [value, next] = quotedField(text, i); cell = value; i = next; } // a quote opens a field only at its start
+    const end = fieldEnd(text, i, delim);
+    cell += text.slice(i, end);
+    i = end + 1;
+    if (text.charAt(end) === delim) { row.push(cell); continue; }
+    row.push(cell.replace(/\r$/, "")); rows.push(row); row = [];
   }
-  if (cell !== "" || row.length > 0) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
+  if (row.length > 0) { row.push(""); rows.push(row); } // a delimiter at the very end: one empty cell after it
   return rows;
 }
 
 const pagesOf = (total: number) => Math.max(1, Math.ceil(total / PAGE_ROWS));
-const compare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }); // built once: localeCompare with options builds one a call
+const compare = COLLATOR.compare;
 
-/** A page of a matrix (CSV or sheet): filter on any cell, sort on a column the header names, then slice. */
-export function matrixPage(m: Matrix, q: Query): TablePage {
+/** A CSV or a sheet as text: a header for every column, every row as wide as the widest. */
+export interface Table { readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] }
+/** A matrix as a Table: unnamed headers become `column N`, short rows are padded. */
+export function matrixTable(m: Matrix): Table {
   const [head = [], ...body] = m;
   const columns = head.map((h, i) => cellText(h) || `column ${String(i + 1)}`);
-  const width = Math.max(columns.length, ...body.map((r) => r.length));
+  let width = columns.length;
+  for (const r of body) width = Math.max(width, r.length); // a loop: a spread of a million rows overflows the stack
   while (columns.length < width) columns.push(`column ${String(columns.length + 1)}`);
-  let rows = body.map((r) => columns.map((_, i) => cellText(r[i])));
+  return { columns, rows: body.map((r) => columns.map((_, i) => cellText(r[i]))) };
+}
+/** A page of a matrix (CSV or sheet): filter on any cell, sort on a column the header names, then slice. */
+export const matrixPage = (m: Matrix, q: Query): TablePage => tablePage(matrixTable(m), q);
+/** A page of a table: filter on any cell, sort on a column it has, then slice. */
+export function tablePage(t: Table, q: Query): TablePage {
+  const { columns } = t;
+  let rows = t.rows;
   const needle = q.filter.toLowerCase();
   if (needle) rows = rows.filter((r) => r.some((c) => c.toLowerCase().includes(needle)));
   const col = columns.indexOf(q.sort);
   const query = col >= 0 ? q : { ...q, sort: "" };
-  if (col >= 0) rows.sort((a, b) => (q.desc ? -1 : 1) * compare(a[col] ?? "", b[col] ?? ""));
+  if (col >= 0) rows = [...rows].sort((a, b) => (q.desc ? -1 : 1) * compare(a[col] ?? "", b[col] ?? "")); // a copy: the table is cached
   const pages = pagesOf(rows.length);
   const page = Math.min(q.page, pages - 1);
   return { columns, rows: rows.slice(page * PAGE_ROWS, (page + 1) * PAGE_ROWS), total: rows.length, page, pages, query: { ...query, page } };
@@ -155,23 +183,32 @@ export function sqliteTables(db: Database): string[] {
   return rows.map((r) => cellText(r[0]));
 }
 
+// The filter as a WHERE over every column, the text bound as ?1: `%` and `_` in it are literal.
+function filterOf(columns: readonly string[], filter: string): { where: string; params: string[] } {
+  if (!filter) return { where: "", params: [] };
+  const like = `%${filter.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return { where: `WHERE ${columns.map((c) => `CAST(${qi(c)} AS TEXT) LIKE ?1 ESCAPE '\\'`).join(" OR ")}`, params: [like] };
+}
+// The rows a page counts from; a filtered count stops one past COUNT_CAP.
+function countOf(db: Database, table: string, where: string, params: string[]): number {
+  const counting = where ? `SELECT count(*) FROM (SELECT 1 FROM ${qi(table)} ${where} LIMIT ${String(COUNT_CAP + 1)})` : `SELECT count(*) FROM ${qi(table)}`;
+  return Number(db.query(counting).values(...params)[0]?.[0] ?? 0);
+}
 /** A page of one SQLite table. The table must be one sqliteTables listed; the sort must be one of its columns. */
 export function sqlitePage(db: Database, table: string, q: Query): TablePage | null {
   if (!sqliteTables(db).includes(table)) return null; // guard:data-table
   // table_xinfo lists generated columns too (table_info does not); the select names them, so cells line up with headers
   const columns = db.query(`PRAGMA table_xinfo(${qi(table)})`).values().filter((r) => r[6] !== 1).map((r) => cellText(r[1]));
   const sort = columns.includes(q.sort) ? q.sort : ""; // guard:data-sort
-  const like = q.filter ? `%${q.filter.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : "";
-  const where = like ? `WHERE ${columns.map((c) => `CAST(${qi(c)} AS TEXT) LIKE ?1 ESCAPE '\\'`).join(" OR ")}` : "";
-  const params = like ? [like] : [];
-  const countRow = db.query(`SELECT count(*) FROM ${qi(table)} ${where}`).values(...params)[0];
-  const total = Number(countRow?.[0] ?? 0);
+  const { where, params } = filterOf(columns, q.filter);
+  const counted = countOf(db, table, where, params);
+  const total = where ? Math.min(counted, COUNT_CAP) : counted; // an unfiltered count is cheap and every row stays reachable
   const pages = pagesOf(total);
   const page = Math.min(q.page, pages - 1);
   const order = sort ? `ORDER BY ${qi(sort)} ${q.desc ? "DESC" : "ASC"}` : "";
-  const rows = db.query(`SELECT ${columns.map(qi).join(", ")} FROM ${qi(table)} ${where} ${order} LIMIT ${String(PAGE_ROWS)} OFFSET ${String(page * PAGE_ROWS)}`)
+  const rows = total === 0 ? [] : db.query(`SELECT ${columns.map(qi).join(", ")} FROM ${qi(table)} ${where} ${order} LIMIT ${String(PAGE_ROWS)} OFFSET ${String(page * PAGE_ROWS)}`)
     .values(...params).map((r) => r.map(cellText));
-  return { columns, rows, total, page, pages, query: { ...q, sort, page } };
+  return { columns, rows, total, page, pages, query: { ...q, sort, page }, more: total < counted };
 }
 
 /** The one table a CSV holds is named after its file. */
@@ -202,8 +239,31 @@ export async function tablesOf(s: Source, sheets: Sheets): Promise<Listing> {
   try {
     if (s.kind === "sqlite") { const db = openReadOnly(s.path); try { return { tables: sqliteTables(db) }; } finally { db.close(); } }
     if (s.kind === "csv") return { tables: [csvTable(s)] };
-    return { tables: await sheets.names(s.path) };
+    return { tables: await sheetNames(s, sheets) };
   } catch (e) { return { error: `could not read ${s.path}: ${String(e).slice(0, 160)}` }; }
+}
+
+// The last CSV or sheet read, as a table, kept per reader: a page click parses nothing until the file's bytes change.
+const lastTables = new WeakMap<Sheets, { readonly key: string; readonly table: Table }>();
+async function fileTable(s: Source, table: string, sheets: Sheets): Promise<Table> {
+  const bytes = await Bun.file(s.path).bytes();
+  const key = [s.path, table, String(Bun.hash(bytes))].join("\0"); // the bytes, not size and mtime: a copy can keep both
+  const hit = lastTables.get(sheets);
+  if (hit?.key === key) return hit.table; // a table cache hit
+  const m = s.kind === "csv" ? parseCsv(new TextDecoder().decode(bytes)) : await sheets.read(s.path, table);
+  const fresh = { key, table: matrixTable(m) };
+  lastTables.set(sheets, fresh);
+  return fresh.table;
+}
+// A workbook's sheet names, kept the same way: listing them parses every sheet.
+const lastNames = new WeakMap<Sheets, { readonly key: string; readonly names: string[] }>();
+async function sheetNames(s: Source, sheets: Sheets): Promise<string[]> {
+  const key = [s.path, String(Bun.hash(await Bun.file(s.path).bytes()))].join("\0");
+  const hit = lastNames.get(sheets);
+  if (hit?.key === key) return hit.names; // a names cache hit
+  const fresh = { key, names: await sheets.names(s.path) };
+  lastNames.set(sheets, fresh);
+  return fresh.names;
 }
 
 /** A page of one table of a source; the table must be one the source lists. */
@@ -216,7 +276,6 @@ export async function pageOf(s: Source, table: string, q: Query, sheets: Sheets)
       const db = openReadOnly(s.path);
       try { const p = sqlitePage(db, table, q); return p ? { page: p } : { error: `${s.id} has no table ${table}`, missing: true }; } finally { db.close(); }
     }
-    const m = s.kind === "csv" ? parseCsv(await Bun.file(s.path).text()) : await sheets.read(s.path, table);
-    return { page: matrixPage(m, q) };
+    return { page: tablePage(await fileTable(s, table, sheets), q) };
   } catch (e) { return { error: `could not read ${table} in ${s.path}: ${String(e).slice(0, 160)}` }; }
 }
