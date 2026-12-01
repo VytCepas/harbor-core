@@ -2,24 +2,31 @@
 // writes two things: Run now starts an installed, loaded launchd job that the Schedules tab listed (POST /kick, guard:kick),
 // and Open Claude here opens a Terminal running claude in a repo the Fleet panel listed (POST /claude, guard:claude).
 // Each has an off switch (HARBOR_STATUS_CONSOLE_RUN_NOW=0, HARBOR_STATUS_CONSOLE_OPEN_CLAUDE=0) and leaves a line and a bus event.
+// /data shows the SQLite, CSV and Excel files the operator registered (harbor#1661, data.ts), read only; --data-source lands there.
 //   bun --preload tools/ui/svelte-plugin.ts tools/ui/server.ts [--port N] [--idle SECS] [--wait SECS] [--min-age SECS] [--timeout SECS] [--open]
+//                                                              [--data-source ID [--data-table NAME]]
 // Security: loopback only, a Host and Origin check, a single-use launch code swapped for a session cookie, and a table of commands it may run (sources.ts).
 // Each guard line carries a `// guard:<name>` mark; a console suite (guards, panels, lifecycle or unit .test.sh) deletes each in turn and goes red.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadRegister, pageOf, queryOf, tablesOf } from "./data.ts";
+import { crumbsOf, dataHref, dataHtml, pagedView, sourcesView, tablesView, type DataView } from "./data-view.ts";
 import { at } from "./json.ts";
 import { beginView } from "./obligations.ts";
 import { headline, pageHtml, panelHtml, tileHtml, type PanelState } from "./render.ts";
 import { killLive, kickJob, makePanels, openClaude, runPanel, type ActionResult, type Actions, type Panel, type Result } from "./sources.ts";
+import { SHEETS } from "./sheets.ts";
 
 const VALUE_FLAGS = ["--port", "--idle", "--wait", "--min-age", "--timeout"];
+const NAME_FLAGS = ["--data-source", "--data-table"];
 const isNumber = (s: string) => { const [whole = "", frac, more] = s.split("."); return more === undefined && /^\d+$/.test(whole) && (frac === undefined || /^\d+$/.test(frac)); }; // 3 or 2.5
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i] ?? "";
   if (VALUE_FLAGS.includes(a)) { if (!isNumber(process.argv[++i] ?? "")) { console.error(`harbor ui: ${a} needs a number`); process.exit(2); } }
-  else if (a !== "--open") { console.error(`harbor ui: unknown argument ${a} (--port N, --idle SECS, --wait SECS, --min-age SECS, --timeout SECS, --open)`); process.exit(2); }
+  else if (NAME_FLAGS.includes(a)) i++;
+  else if (a !== "--open") { console.error(`harbor ui: unknown argument ${a} (--port N, --idle SECS, --wait SECS, --min-age SECS, --timeout SECS, --open, --data-source ID, --data-table NAME)`); process.exit(2); }
 }
 const arg = (name: string, dflt: string) => { const i = process.argv.indexOf(name); return i > 0 ? (process.argv[i + 1] ?? dflt) : dflt; };
 const num = (name: string, dflt: number) => { const n = Number(arg(name, String(dflt))); return Number.isFinite(n) && n >= 0 ? n : dflt; };
@@ -38,6 +45,20 @@ const ACTIONS: Actions = { runNow: env("HARBOR_STATUS_CONSOLE_RUN_NOW") !== "0",
 const ON = [ACTIONS.runNow ? "Run now" : "", ACTIONS.openClaude ? "Open Claude here" : ""].filter(Boolean);
 const MODE = ON.length ? `read-only but for ${ON.join(" and ")}` : "read-only";
 const PANELS = makePanels(ROOT, CFG, HOME, undefined, ACTIONS);
+// The Data tab's register: the only files /data may open (harbor#1661).
+const DATA_FILE = env("HARBOR_STATUS_CONSOLE_DATA") ?? `${HOME}/.config/harbor/ui-data.tsv`;
+// Where the launch link lands: /, or the source and table `harbor ui data` asked for, when the register names that source.
+const LANDING = await (async () => {
+  const id = arg("--data-source", "");
+  if (!process.argv.includes("--data-source")) return "/";
+  const reg = await loadRegister(DATA_FILE, HOME);
+  if (id && !reg.sources.some((s) => s.id === id)) {
+    console.error(`harbor ui: no data source ${id} in ${DATA_FILE}; it has: ${reg.sources.map((s) => s.id).join(", ") || "none"}`);
+    return dataHref();
+  }
+  const table = arg("--data-table", "");
+  return id ? dataHref(id, table || undefined) : dataHref();
+})();
 const BY_ID = new Map<string, Panel>(PANELS.map((p) => [p.id, p]));
 // The bus beside this checkout, not ROOT's: an action is recorded where every other harbor event is (contracts/event-kinds.tsv).
 const BUS = resolve(dirname(fileURLToPath(import.meta.url)), "../../bin/event-bus.sh");
@@ -128,7 +149,7 @@ function offered(id: "jobs" | "fleet", pick: "kick" | "claude"): string[] {
 function exchangeCode(port: number): Response {
   codeUsed = true; // guard:once
   session = randomBytes(32).toString("hex");
-  return new Response(null, { status: 303, headers: { ...noStore, location: "/", "set-cookie": `${cookieName(port)}=${session}; Path=/; HttpOnly; SameSite=Strict` } });
+  return new Response(null, { status: 303, headers: { ...noStore, location: LANDING, "set-cookie": `${cookieName(port)}=${session}; Path=/; HttpOnly; SameSite=Strict` } });
 }
 async function page(req: Request, port: number): Promise<Response> {
   const due = PANELS.filter((p) => { const r = stateOf(p).result; return !r || Date.now() - r.ranAt >= MIN_AGE_MS; });
@@ -190,13 +211,43 @@ async function claudeRoute(req: Request): Promise<Response> {
   record("ui.claude", dir, out);
   return jsonResponse({ dir, ...out }, out.exit === 0 ? 200 : 502, noStore);
 }
+// ── /data: a page per source and table; the register is read on every request, so an edit shows on reload ──
+function dataResponse(port: number, crumbs: DataView["crumbs"], body: DataView["body"], status: number, head: boolean): Response {
+  const nonce = randomBytes(16).toString("base64");
+  const headers = { ...noStore, "content-type": "text/html; charset=utf-8",
+    "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` }; // guard:data-csp
+  return new Response(head ? null : dataHtml({ host: `127.0.0.1:${String(port)}`, mode: "read-only", crumbs, body }, nonce), { status, headers });
+}
+async function dataRoute(req: Request, url: URL, port: number): Promise<Response> {
+  const head = req.method === "HEAD";
+  const parts = url.pathname.replace(/\/$/, "").split("/").slice(2);
+  let names: string[];
+  try { names = parts.map((x) => decodeURIComponent(x)); } catch { return new Response("bad path\n", { status: 400 }); }
+  if (names.length > 2 || names.some((x) => x === "")) return new Response("not found\n", { status: 404 });
+  const [id, table] = names;
+  const reg = await loadRegister(DATA_FILE, HOME);
+  if (id === undefined) return dataResponse(port, crumbsOf(), sourcesView(reg), 200, head);
+  const src = reg.sources.find((x) => x.id === id); // guard:data-source
+  if (!src) return dataResponse(port, crumbsOf(), { kind: "error", message: `${id} is not a source in ${DATA_FILE}` }, 404, head);
+  // a source the register names but that cannot be read answers 422, so a check of the status sees it
+  if (table === undefined) { const listing = await tablesOf(src, SHEETS); return dataResponse(port, crumbsOf(id), tablesView(src, listing), "error" in listing ? 422 : 200, head); }
+  const paged = await pageOf(src, table, queryOf(url.searchParams), SHEETS);
+  return dataResponse(port, crumbsOf(id, table), pagedView(id, table, paged), "missing" in paged ? 404 : "error" in paged ? 422 : 200, head);
+}
+const isData = (p: string) => p === "/data" || p.startsWith("/data/");
+
 const POSTS: Readonly<Record<string, (req: Request) => Promise<Response>>> = {
   "/refresh": async () => { await refreshAll(); return new Response("{}\n", { headers: { ...noStore, "content-type": "application/json" } }); },
   "/run": runRoute, "/kick": kickRoute, "/claude": claudeRoute,
 };
+function readRoute(req: Request, url: URL, port: number): Promise<Response> | Response | null {
+  if (url.pathname === "/") return page(req, port);
+  if (isData(url.pathname)) return dataRoute(req, url, port);
+  return url.pathname === "/events" && req.method === "GET" ? events() : null;
+}
 async function route(req: Request, url: URL, port: number): Promise<Response> {
-  if (url.pathname === "/" && (req.method === "GET" || req.method === "HEAD")) return page(req, port);
-  if (url.pathname === "/events" && req.method === "GET") return events();
+  const read = req.method === "GET" || req.method === "HEAD" ? readRoute(req, url, port) : null;
+  if (read) return read;
   const post = req.method === "POST" && Object.hasOwn(POSTS, url.pathname) ? POSTS[url.pathname] : undefined;
   return post ? post(req) : new Response("not found\n", { status: 404 });
 }

@@ -283,6 +283,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_STANDARD_ISSUE_REPO` | value | none | owner/name of the repo standard-issue-label files its labels in; defaults to this checkout's origin | standard |  | tests only |
 | `HARBOR_STANDARD_TAXONOMY` | path | `$ROOT/contracts/issue-taxonomy.tsv` | issue label taxonomy TSV used by standard-issue-label (default contracts/issue-taxonomy.tsv) | standard |  | tests only |
 | `HARBOR_STATUS_CONSOLE_BUN` | path | none | Path to the bun binary status-console runs the UI server with, default the bun found on PATH or ~/.bun/bin | status |  | tests only |
+| `HARBOR_STATUS_CONSOLE_DATA` | path | `$HOME/.config/harbor/ui-data.tsv` | The register of files harbor ui's Data tab may open, one row each: id <TAB> sqlite\|csv\|xlsx <TAB> path; the page never names a file (guard:data-source) | status |  | tests only |
 | `HARBOR_STATUS_CONSOLE_OPEN_CLAUDE` | switch | `1` | 0 turns harbor ui's Open Claude here off: the Fleet panel draws no button and POST /claude is refused (guard:claude-off) | status |  | tests only |
 | `HARBOR_STATUS_CONSOLE_ROOT` | path | none | Repository root the status console server serves from (default two directories above tools/ui) | status |  | tests only |
 | `HARBOR_STATUS_CONSOLE_RUN_NOW` | switch | `1` | 0 turns harbor ui's Run now off: the Schedules tab draws no button and POST /kick is refused (guard:run-now-off) | status |  | tests only |

@@ -25,7 +25,7 @@ t_eq "bun test passes, every file over bunfig's coverage floor" 0 "$(ui_run "$UI
 t_has "...and the coverage table was printed, so the floor was applied" "$(cat "$T_TMP/run.out")" "All files"
 
 t_section "each gate goes red on what it exists to refuse"
-ui_copy() { _c="$T_TMP/gate-$1"; rm -rf "$_c"; mkdir -p "$_c"; find "$UI" -maxdepth 1 -type f -exec cp {} "$_c/" \;; ln -s "$UI/node_modules" "$_c/node_modules"; }
+ui_copy() { _c="$T_TMP/gate-$1/tools/ui"; rm -rf "$T_TMP/gate-$1"; mkdir -p "$_c"; find "$UI" -maxdepth 1 -type f -exec cp {} "$_c/" \;; ln -s "$UI/node_modules" "$_c/node_modules"; ln -s "$T_ROOT/tests" "$T_TMP/gate-$1/tests"; }
 red() { [ "$1" -ne 0 ] && echo red || echo green; }
 ui_copy tsc; printf 'export const planted: number = "a string";\n' >> "$_c/json.ts"
 t_eq "tsc refuses a type error" red "$(red "$(ui_run "$_c" "$UI_BUN" x tsc -p .)")"
@@ -40,6 +40,59 @@ t_eq "...with every test still passing, so the floor alone refused it" "" "$(gre
 # <name>%<file>%<sed>%<the test that must fail> — one mutant a line, `%` because the patterns hold `|`; a test names its mutant in `// mutant: <name>`
 MUTANTS="$T_TMP/mutants"
 cat > "$MUTANTS" <<'EOF'
+goodrow%data.ts%s,if (line.trim() === "" || line.startsWith("#")) return;,,%a good row is a source; comments and blanks are skipped
+bombcap%sheets.ts%s#return size > max ?#return false ?#%a workbook is sized from its zip directory before it is inflated
+notzip%sheets.ts%s#if (size === null) return .*#// gone#%a file with no zip directory is not a workbook
+regmissing%data.ts%s#problems: \[`\${file} is not a file (HARBOR_STATUS_CONSOLE_DATA names it)`\]#problems: []#%a register path that is missing or a directory says so
+readonly%data.ts%s#new Database(path, { readonly: true })#new Database(path, { readwrite: true })#%a SQLite source refuses a write: it is opened read only
+sizecap%data.ts%s#f.size > max)#false)#%a CSV or sheet past the size cap is refused, a SQLite file never
+bom%data.ts%s#input.startsWith("\\uFEFF") ? input.slice(1) : input#input#%Excel's byte-order mark is not part of the first header
+quotemid%data.ts%s#(c === '"' \&\& cell === "")#(c === '"')#%a quote inside an unquoted field is a character, not an opening
+pagestrict%data.ts%s#/^\\d{1,12}\$/.test(raw)#raw !== ""#%a page given as 1e9 or with junk is page 0, not its digit prefix
+generated%data.ts%s#PRAGMA table_xinfo#PRAGMA table_info#%a generated column has its header, and every cell sits under its own
+tilde%data.ts%s#rawPath.startsWith("~/") ? #false ? #%~/ is the home directory
+idok%data.ts%s#64 && /^#64 || /^#%an id with capitals or a slash is refused
+kind%data.ts%s#if (!isKind(kind)) return#if (false) return#%an unknown kind is refused
+abs%data.ts%s#if (!path.startsWith("/")) return#if (false) return#%a relative path is refused
+dup%data.ts%s#if (taken.some((s) => s.id === id)) return#if (false) return#%an id named twice keeps the first
+pageclamp%data.ts%s#/^\\d{1,12}\$/.test(raw)#/^-?\\d/.test(raw)#%a negative page is page 0
+filtercap%data.ts%s#.slice(0, MAX_FILTER)##%the filter is cut at 200 characters
+cellcap%data.ts%s#s.length > MAX_CELL ?#false ?#%a long cell is cut with an ellipsis
+blob%data.ts%s#if (v instanceof Uint8Array) return .*#// gone#%null is empty, a blob says its size
+csvquote%data.ts%s#text.charAt(i + 1) === '"'#false#%a doubled quote inside quotes is one quote
+csvdelim%data.ts%s#\[",", ";", "\\t"]#[","]#%a semicolon file splits on semicolons
+csvcr%data.ts%s#"\\n") { row.push(cell.replace(/\\r\$/, ""))#"\\n") { row.push(cell)#%CRLF lines lose the CR, and a quoted newline stays in its cell
+mfilter%data.ts%s#if (needle) rows#if (false) rows#%the filter keeps only matching rows
+mdesc%data.ts%s#(q.desc ? -1 : 1)#(1)#%sorting is numeric-aware, and desc reverses it
+msort%data.ts%s#if (col >= 0) rows.sort#if (false) rows.sort#%a sort on a column the header does not name is ignored
+mpage%data.ts%s#rows: rows.slice(page \* PAGE_ROWS, (page + 1) \* PAGE_ROWS)#rows: rows#%a page holds at most 100 rows
+mclamp%data.ts%s#Math.min(q.page, pages - 1)#q.page#%past the last page is the last page
+noname%data.ts%s#cellText(h) || `column \${String(i + 1)}`#cellText(h)#%a header cell left empty gets a name
+sqlitemaster%data.ts%s# AND name NOT LIKE [^O]*ORDER# ORDER#%its own sqlite_ tables are left out
+sqltable%data.ts%s#if (!sqliteTables(db).includes(table)) return null;##%a table it does not list is refused, whatever its name says
+sqlsort%data.ts%s#columns.includes(q.sort) ? q.sort : ""#q.sort#%a sort that is not a column is dropped
+sqlfilter%data.ts%s#(c) => `\\\\\${c}`#(c) => c#%a % in the filter is literal, not a wildcard
+sqlorder%data.ts%s#q.desc ? "DESC" : "ASC"#"ASC"#%desc sorts descending
+sqlpage%data.ts%s#OFFSET \${String(page \* PAGE_ROWS)}#OFFSET 0#%page 2 starts at row 201
+sqlitefile%data.ts%s#return { tables: sqliteTables(db) }#return { tables: [] }#%a SQLite file lists its tables and pages one, opened read only
+csvtable%data.ts%s#return { tables: \[csvTable(s)] }#return { tables: [] }#%a CSV is one table named after its file
+pagetable%data.ts%s#if (!listing.tables.includes(table)) return#if (false) return#%a table the source does not list is missing, not read
+gone%data.ts%s#if (!(await f.exists())) return .*#// gone#%a file that is gone says so
+sheets%data.ts%s#return { tables: await sheets.names(s.path) }#return { tables: [] }#%an xlsx lists its sheets through the reader it is given
+enc%data-view.ts%s#const enc = encodeURIComponent;#const enc = (x: string) => x;#%a table name with a slash or ? is encoded in its link
+hrefpage%data-view.ts%s#if (q.page > 0) p.set#if (true) p.set#%defaults stay out of the URL
+toggle%data-view.ts%s#desc: sorted === "asc" })#desc: false })#%the sorted column's header reverses it, and the last page has no next
+shown%data-view.ts%s#p.total === 0 ? 0 : ##%an empty table shows 0–0 of 0
+cellhtml%data-page.svelte%s#<td>{cell}</td>#<td>{@html cell}</td>#%a hostile cell is text, not markup
+noscript%data-view.ts%s#</style></head><body>#</style><script>0</script></head><body>#%the data page carries no script
+emptyhelp%data-page.svelte%s|{#if b.sources.length === 0}|{#if false}|%with no sources the page says where to add one
+problems%data-page.svelte%s|{#each b.problems as p (p)}<p class="status" data-tone="warn">{p}</p>{/each}||%a register problem is shown
+errorpage%data-page.svelte%s|<p class="status" data-tone="warn">{b.message}</p>|<p class="status"></p>|%a missing table's page says so
+srclist%data-page.svelte%s|<a href={s.href}>{s.id}</a>|{s.id}|%the sources are listed with their kind and file
+tablelist%data-page.svelte%s|<li><a href={t.href}>{t.name}</a></li>|<li>{t.name}</li>|%a source's tables are links, and a listing error is shown instead
+notables%data-page.svelte%s|<p class="status">{b.id} has no tables.</p>||%a source with no tables says so
+crumbs%data-page.svelte%s|{#if i < v.crumbs.length - 1}<a href={c.href}>{c.label}</a>{:else}|{#if false}{:else}|%the breadcrumb links every part but the last
+realsheets%sheets.ts%s|.map((s) => s.sheet)|.map(() => "x")|%a real workbook's sheets are named and read
 attrunesc%render.ts%s#[.]replace(MARKERS, "");#.replace(MARKERS, "").replaceAll("\&quot;", String.fromCharCode(34));#%an attribute value cannot break out of its quotes
 isobj%json.ts%s/typeof v === "object" \&\& v !== null \&\& !Array.isArray(v)/typeof v === "object"/%a plain object is one
 rows-nonarray%json.ts%s/ : \[\];$/ : [{}];/%not an array is no rows
@@ -103,7 +156,7 @@ _named="$(grep -ho '// mutant: [a-z-]*' "$UI"/*.test.ts | sed 's#// mutant: ##' 
 t_eq "every test names a mutant" "$_tests" "$(printf '%s\n' "$_named" | grep -c .)"
 t_eq "the tests name exactly the mutants this table runs" "$(cut -d% -f1 "$MUTANTS" | sort -u)" "$_named"
 while IFS='%' read -r _n _f _sed _test; do
-  _m="$T_TMP/mut-$_n"; rm -rf "$_m"; mkdir -p "$_m"
+  _m="$T_TMP/mut-$_n/tools/ui"; rm -rf "$T_TMP/mut-$_n"; mkdir -p "$_m"; ln -s "$T_ROOT/tests" "$T_TMP/mut-$_n/tests"
   find "$UI" -maxdepth 1 -type f -exec cp {} "$_m/" \;
   ln -s "$UI/node_modules" "$_m/node_modules"
   sed "$_sed" "$UI/$_f" > "$_m/$_f"

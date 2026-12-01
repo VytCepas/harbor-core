@@ -40,7 +40,8 @@ tests/access/secret/seam.test.sh bin/* tests/access/secret/seam.test.sh tests/cl
 tests/access/gcloud-credentials/gcloud-credentials.test.sh bin/gcloud-credentials tests/access/gcloud-credentials/gcloud-credentials.test.sh bin/library-log.sh bin/secret bin/access.sh bin/scope-roots.sh tests/cli/keychain-stub.sh tests/lib/core.sh
 tests/standard/issue-label/issue-label.test.sh bin/standard-issue-label.sh tests/standard/issue-label/issue-label.test.sh contracts/issue-taxonomy.tsv bin/scope-layers.sh contracts/layers.tsv tests/lib/core.sh
 tests/status/console/guards.test.sh bin/status-console.sh bin/harbor bin/library-log.sh tools/ui/* tests/status/console/guards.test.sh tests/cli/console-fixture.sh tests/lib/core.sh tests/lib/linux-sim.sh
-tests/status/console/unit.test.sh tools/ui/* tests/status/console/unit.test.sh tests/lib/core.sh
+tests/status/console/unit.test.sh tools/ui/* tests/status/console/unit.test.sh tests/status/console/fixtures/data/* tests/lib/core.sh
+tests/status/console/data.test.sh bin/status-console.sh bin/library-log.sh tools/ui/* tests/status/console/data.test.sh tests/status/console/fixtures/data/* tests/cli/console-fixture.sh tests/lib/core.sh
 tests/status/console/panels.test.sh bin/status-console.sh bin/library-log.sh tools/ui/* tests/status/console/panels.test.sh tests/cli/console-fixture.sh tests/lib/core.sh tests/lib/linux-sim.sh
 tests/status/console/monitoring.test.sh bin/status-console.sh bin/status-monitors.sh bin/library-log.sh tools/ui/* tests/status/console/monitoring.test.sh tests/cli/console-fixture.sh tests/lib/core.sh tests/lib/linux-sim.sh
 tests/status/console/operator-turn.test.sh bin/status-console.sh bin/status-obligations.sh bin/library-log.sh tools/ui/* tests/status/console/operator-turn.test.sh tests/cli/console-fixture.sh tests/lib/core.sh tests/lib/linux-sim.sh

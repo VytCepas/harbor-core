@@ -8,6 +8,8 @@
 #   --min-age SECS  a page load re-runs a source only when none is stored or it is this old (default 300)
 #   --timeout SECS  cap on any one source, which is killed with everything it forked (default: its own)
 #   --open       open the URL in the default browser
+#   sh bin/status-console.sh data [SOURCE [TABLE]] [options]   open the Data tab (harbor#1661) on a registered source or table
+#   The sources are the rows of HARBOR_STATUS_CONSOLE_DATA (default ~/.config/harbor/ui-data.tsv): id <TAB> sqlite|csv|xlsx <TAB> path
 #
 # Prints one URL whose launch code opens the console once, then is swapped for a session cookie. The server is tools/ui/server.ts on Bun, its page
 # Svelte components compiled for the server at import (tools/ui/svelte-plugin.ts), bound to 127.0.0.1, and it runs only the commands in
@@ -19,7 +21,7 @@ LOG_FD=2
 . "$HERE/library-log.sh"
 log_init status-console
 
-case "${1:-}" in -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 _refuse() { log_fail "$1"; log_fix "$2"; log_end || :; exit 2; }
 
 # The server lives in the checkout; an installed copy of this script finds it at the conventional path.
@@ -35,4 +37,10 @@ BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"
 
 UI="${SERVER%/server.ts}"
 [ -d "$UI/node_modules/svelte" ] || _refuse "tools/ui has no node_modules: the page is Svelte, installed with bun" "cd '$UI' && bun install --frozen-lockfile"
+# `data [SOURCE [TABLE]]` opens the page there; the server checks SOURCE against the register and says so if it is not one.
+if [ "${1:-}" = data ]; then
+  shift; _ds=""; _dt=""
+  case "${1:-}" in ""|-*) ;; *) _ds="$1"; shift; case "${1:-}" in ""|-*) ;; *) _dt="$1"; shift ;; esac ;; esac
+  set -- --open --data-source "$_ds" --data-table "$_dt" "$@"
+fi
 exec "$BUN" --preload "$UI/svelte-plugin.ts" "$SERVER" "$@"

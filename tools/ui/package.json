@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "read-excel-file": "9.3.20",
     "svelte": "^5.59.1"
   },
   "devDependencies": {
