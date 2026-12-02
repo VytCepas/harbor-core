@@ -1930,6 +1930,9 @@ fi
 #     with no mechanism is a wish. A tool that genuinely must write belongs in
 #     bin/ (POSIX sh, where the write rules already are), or this rule gets
 #     amended deliberately with the reason in its header.
+# AMENDED for harbor#737: a tools/<x>/ with BOTH a package.json and a bun.lock (installed by the operator's `bun install`)
+# may import what its package.json names, and nothing else; `bun` is the runtime's own module, as `bun:` is.
+# The write ban (b) is not amended.
 rule_TS1() {
 rule "lint.typescript-tool-shape tools/*.ts are kebab-case + ticketed, import nothing off-disk, and write nothing (harbor#6)"
 for f in "$ROOT"/tools/*/*.ts; do
@@ -1943,8 +1946,26 @@ for f in "$ROOT"/tools/*/*.ts; do
   # Captured into a variable, NOT piped into `while ... bad`: `bad` increments
   # FAIL, and a pipeline runs its right-hand side in a SUBSHELL, so the counter
   # increment is discarded and the rule prints a violation while exiting 0.
-  _ts_imp="$(grep -nE '^[[:space:]]*(import|export)[^;]*[[:space:]]from[[:space:]]*['"'"'"]' "$f" 2>/dev/null \
-             | grep -vE '['"'"'"](\./|\.\./|bun:|node:)' || true)"
+  _ts_all="$(grep -nE '^[[:space:]]*(import|export)[^;]*[[:space:]]from[[:space:]]*['"'"'"]' "$f" 2>/dev/null || true)"
+  _ts_dir="$(dirname "$f")"
+  _ts_deps=""
+  if [ -f "$_ts_dir/package.json" ] && [ -f "$_ts_dir/bun.lock" ] && command -v jq >/dev/null 2>&1; then
+    _ts_deps="$(jq -r '(.dependencies // {}) + (.devDependencies // {}) | keys[]' "$_ts_dir/package.json" 2>/dev/null || :)"
+  fi
+  # Judged on the specifier only: the FIRST quoted string, which must follow `from`, so a comment later on the line decides nothing.
+  _ts_imp=""
+  _ts_nl='
+'
+  while IFS= read -r _ts_l; do
+    [ -n "$_ts_l" ] || continue
+    _ts_spec="$(printf '%s' "$_ts_l" | sed -n "s/^[^\"']*[[:space:]]from[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p")"
+    case "$_ts_spec" in ./*|../*|bun:*|node:*|bun) continue ;; esac
+    case "$_ts_spec" in @*/*) _ts_pkg="$(printf '%s' "$_ts_spec" | cut -d/ -f1-2)" ;; *) _ts_pkg="${_ts_spec%%/*}" ;; esac
+    [ -n "$_ts_spec" ] && [ -n "$_ts_deps" ] && printf '%s\n' "$_ts_deps" | grep -Fxq -- "$_ts_pkg" && continue
+    _ts_imp="$_ts_imp$_ts_l$_ts_nl"
+  done <<TSIMP
+$_ts_all
+TSIMP
   [ -z "$_ts_imp" ] || bad lint.typescript-tool-shape "off-disk import (would need npm) in ${f#$ROOT/}: $(printf '%s' "$_ts_imp" | head -1 | cut -c1-80)"
   # process.stdout/stderr.write is OUTPUT, not a filesystem write, and a CLI that
   # streams results is the normal case. Excluded explicitly: a rule that fires on
@@ -6060,7 +6081,7 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
   _ij_fm "$f" | sed -n 's/^when:[[:space:]]*//p' | while IFS= read -r _w; do
     _w="${_w#not }"
     case "${_w%% *}" in
-      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|repo-has|tool-is|source-is|injected-instruction) ;;
+      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|repo-has|tool-is|source-is|injected-instruction) ;;
       *) _advp '  VIOLATION [context.pack-shape] unknown predicate "%s": %s\n' "${_w%% *}" "$_rel" >&2
          printf 'x' >> "${TMPDIR:-/tmp}/ij1.$$" ;;
     esac
@@ -8051,18 +8072,18 @@ done < "$_rs_o"
 rm -f "$_rs_o"
 }
 
-# ── lint.suggest-table · every suggest-tool row passes the table check (harbor#1485) ─────────────────────────────────────────
-# A row reaches a person, so the check runs on the shipped table and on the fixture the notes suite overlays. The check is its own tool
+# ── lint.suggest-table · every suggestion-table row passes the table check (harbor#1485) ─────────────────────────────────────────
+# A row reaches a person, so the check runs on the fixture table. The check is its own tool
 # so a table can be held before it ships: sh bin/lint-suggest-table.sh <table>.
 rule_lint_suggest_table() {
-rule "lint.suggest-table every row of suggest-tool.tsv and its fixture has a distinctive trigger, an anchored Bash recogniser, no safe mod and a plain person's line (harbor#1485)"
+rule "lint.suggest-table every row of the suggestion fixture table has a distinctive trigger, an anchored Bash recogniser, no safe mod and a plain person's line (harbor#1485)"
 _stt=''
-for _st_f in "$ROOT/context-rules/user/suggest-tool.tsv" "$ROOT/fixtures/injection-rule/suggest-tool.tsv"; do [ ! -f "$_st_f" ] || _stt="$_stt$_st_f$_NL"; done
-[ -n "$_stt" ] || { _advn lint.suggest-table no-table; _advp '  ADVISORY [lint.suggest-table] no suggest-tool.tsv in this tree: NO row was checked\n'; return 0; }
+for _st_f in "$ROOT/context-rules/user/suggest-rows.tsv" "$ROOT/fixtures/suggest/rows.tsv"; do [ ! -f "$_st_f" ] || _stt="$_stt$_st_f$_NL"; done
+[ -n "$_stt" ] || { _advn lint.suggest-table no-table; _advp '  ADVISORY [lint.suggest-table] no suggestion table in this tree: NO row was checked\n'; return 0; }
 _st_o="${TMPDIR:-/tmp}/st.$$"
 printf '%s' "$_stt" | while IFS= read -r _st_f; do sh "$(dirname -- "$0")/lint-suggest-table.sh" "$_st_f"; done > "$_st_o" 2>&1
 while IFS= read -r _st_l; do
-  case "$_st_l" in '  FAIL: '*) _st_l="${_st_l#  FAIL: }"; bad lint.suggest-table "${_st_l#"$ROOT"/}" context-rules/user/suggest-tool.tsv ;; esac
+  case "$_st_l" in '  FAIL: '*) _st_l="${_st_l#  FAIL: }"; bad lint.suggest-table "${_st_l#"$ROOT"/}" fixtures/suggest/rows.tsv ;; esac
 done < "$_st_o"
 rm -f "$_st_o"
 }
@@ -8178,6 +8199,37 @@ if [ -f "$ROOT/bin/scope-system.sh" ] && [ -f "$ROOT/contracts/systems.tsv" ]; t
     done
   fi
 fi
+}
+
+# ── status.ui-gates-copied · tools/ui's gate configs are yard's templates (harbor#737) ──
+# A yard upgrade does not reach tools/ui's COPIES of yard's templates. Each copy less its `# harbor:` block must hash to the sha256
+# tools/ui/gates-provenance.md records (a local edit is red); with a yard checkout, that sha256 must equal the template today.
+rule_status_ui_gates_copied() {
+rule "status.ui-gates-copied tools/ui's TypeScript gate configs are yard's templates, less harbor's marked blocks (harbor#737)"
+[ -d "$ROOT/tools/ui" ] || return 0
+_yg="$ROOT/tools/ui/gates-provenance.md"
+[ -f "$_yg" ] || { bad status.ui-gates-copied "tools/ui/gates-provenance.md is missing: the record of the yard templates tools/ui copies" tools/ui/gates-provenance.md; return 0; }
+_ygh() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -c1-64; else shasum -a 256 | cut -c1-64; fi; }
+_ygsrc="${PROJECT_INIT_SRC:-$(env -u HARBOR_SCOPE_ROOT sh "$(dirname -- "$0")/scope-roots.sh" --get HARBOR_SCOPE_SCAFFOLDER 2>/dev/null || :)}"
+_ygn=0
+# the table rows: | `file` | `template` | `sha256` |
+for _ygrow in $(sed -n 's/^| `\([^`]*\)` | `\([^`]*\)` | `\([0-9a-f]\{64\}\)` |$/\1:\2:\3/p' "$_yg"); do
+  _ygf="${_ygrow%%:*}"; _ygr="${_ygrow#*:}"; _ygt="${_ygr%%:*}"; _ygs="${_ygr#*:}"; _ygn=$((_ygn + 1))
+  if [ ! -f "$ROOT/tools/ui/$_ygf" ]; then bad status.ui-gates-copied "tools/ui/$_ygf is in gates-provenance.md and not in tools/ui" "tools/ui/$_ygf"; continue; fi
+  _ygc="$(sed '/^# harbor: begin/,/^# harbor: end/d' "$ROOT/tools/ui/$_ygf" | _ygh)"
+  [ "$_ygc" = "$_ygs" ] || bad status.ui-gates-copied "tools/ui/$_ygf differs from yard's $_ygt outside a harbor block: copy the template again or move the change into a marked block" "tools/ui/$_ygf"
+  if [ -n "$_ygsrc" ] && [ -f "$_ygsrc/$_ygt" ]; then
+    _ygy="$(sed -e 's/{{#if node}}//' -e '/^{{\/if node}}$/d' "$_ygsrc/$_ygt" | _ygh)"
+    [ "$_ygy" = "$_ygs" ] || bad status.ui-gates-copied "yard's $_ygt has changed since tools/ui/$_ygf was copied: copy it again and record its sha256 in tools/ui/gates-provenance.md" "tools/ui/$_ygf"
+  elif [ -n "$_ygsrc" ] && [ -d "$_ygsrc/templates" ]; then
+    bad status.ui-gates-copied "yard at $_ygsrc has no $_ygt, which tools/ui/$_ygf was copied from: copy its successor and record it in tools/ui/gates-provenance.md" "tools/ui/$_ygf"
+  else
+    _advn status.ui-gates-copied "tools/ui/$_ygf"; _advp '  ADVISORY [status.ui-gates-copied] unchecked against yard: no yard checkout on this box, so tools/ui/%s was judged only against its recorded sha256\n' "$_ygf"
+  fi
+done
+_ygrows="$(grep -c '^| `' "$_yg" || :)"
+[ "$_ygrows" -eq "$_ygn" ] || bad status.ui-gates-copied "tools/ui/gates-provenance.md has $_ygrows table rows and $_ygn readable ones: each is | \`file\` | \`template\` | \`<64 hex sha256>\` |" tools/ui/gates-provenance.md
+[ "$_ygn" -gt 0 ] || bad status.ui-gates-copied "tools/ui/gates-provenance.md lists no copied template: its table rows are | \`file\` | \`template\` | \`sha256\` |" tools/ui/gates-provenance.md
 }
 
 # ── the dispatcher ───────────────────────────────────────────────────────────
