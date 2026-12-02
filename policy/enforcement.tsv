@@ -65,6 +65,8 @@ ctx.1/skill.book-current	ctx.1	pr	warn	skill.book-current	-	-	pr	-
 ctx.2/check.memory-route	ctx.2	schedule	warn	check.memory-route	-	-	schedule	-
 ctx.3/judgment	ctx.3	judgment	-	-	-	-	judgment	-
 ctx.4/judgment	ctx.4	judgment	-	-	-	-	judgment	-
+ctx.5/judgment	ctx.5	judgment	-	-	-	-	judgment	-
+ctx.6/judgment	ctx.6	judgment	-	-	-	-	judgment	-
 fix.1/doc.counts-in-status-only	fix.1	pr	block	doc.counts-in-status-only	-	grandfathered	pr	-
 fix.2/policy.magnitude-derived	fix.2	pr	block	policy.magnitude-derived	-	grandfathered	pr	-
 fix.2/doc.magnitude-dated	fix.2	pr	block	doc.magnitude-dated	-	grandfathered	pr	-
