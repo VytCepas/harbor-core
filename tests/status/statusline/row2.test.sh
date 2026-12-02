@@ -336,6 +336,22 @@ t_has "GitHub not answering says runners?" "$(row3at)" "runners?"
 rm -f "$CFG/cache/ci-runner-alarm.json"
 t_eq "an absent cache renders nothing: no row 3" 2 "$(rowsat)"
 
+t_section "row 3: DISK LOW (bin/status-disk.sh, check status.disk, operator decision 2026-11-23)"
+dkc() { printf '%s\n' "$1" > "$CFG/cache/disk-free.json"; }
+dkc '{"at":'"$NOW"',"path":"/System/Volumes/Data","free_gb":24.3,"min_gb":30,"low":true}'
+O="$(row3at)"
+t_has "free space under the floor is an alarm, whole GB, rounded down" "$O" "DISK LOW 24G"
+t_hasnt "...and not on row 2" "$(row2at)" "DISK"
+t_has "...in red, like the other outages" "$(runat "{$WS}" | grep 'DISK LOW')" "$(printf '\033[31m')DISK LOW"
+dkc '{"at":'"$NOW"',"path":"/System/Volumes/Data","free_gb":103.0,"min_gb":30,"low":false}'
+t_eq "control: free space over the floor renders nothing: no row 3" 2 "$(rowsat)"
+dkc '{"at":'"$((NOW - 1000))"',"path":"/System/Volumes/Data","free_gb":24.3,"min_gb":30,"low":true}'
+O="$(row3at)"
+t_hasnt "a reading over 900s old is not claimed" "$O" "DISK LOW"
+t_has "...it says disk? instead" "$(runat "{$WS}" | plain)" "disk?"
+rm -f "$CFG/cache/disk-free.json"
+t_eq "an absent cache renders nothing: no row 3" 2 "$(rowsat)"
+
 t_section "CI: inventory on BOX in grey, alarms on YOU by severity, none on PLACE"
 # All four caches at once (harbor#1032, operator request 2026-10-05); the machine row is off in this suite.
 ciq '{"at":'"$NOW"',"repos":[{"repo":"o/r","runners":4,"left":3,"eta":'"$((NOW + 800))"'}]}'
@@ -441,5 +457,20 @@ t_eq "HARBOR_STATUS_GLYPH_DUMP captures the raw payload" yes "$(yn [ -s "$DUMP" 
 t_has "the dump is the payload VERBATIM" "$(cat "$DUMP" 2>/dev/null)" '"display_name":"Opus 5"'
 rm -f "$DUMP"; run '{"model":{"display_name":"Opus 5"},'"$WS"'}' >/dev/null
 t_eq "the dump hook is off by default" no "$(yn [ -f "$DUMP" ])"
+
+t_section "the session's task plan on PLACE (harbor#1648)"
+# Red proof 2026-11-29: ROW2 built without TASKTOK turned the first line red; removing the narrow-tier skip turned the third red.
+# The session match itself is proved in tests/status/tasks/tasks.test.sh.
+TR="$TMP/tasks"; mkdir -p "$TR/2026-11-29-flow-dlt"
+printf -- '---\nkind: task-plan\ntitle: Flow DLT\nstatus: active\nsession: sess-task-1\n---\n- [x] a\n- [ ] b\n- [ ] c\n' > "$TR/2026-11-29-flow-dlt/PLAN.md"
+pin "$CFG"
+tr2() { printf '%s' "$1" | CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_STATUS_TASKS_ROOT="$TR" \
+          HARBOR_STATUS_GLYPH_COLS="${2:-0}" "$SH" "$SRC/status-fleet-glyph.sh" 2>/dev/null | plain | sed -n 2p; }
+O="$(tr2 '{"session_id":"sess-task-1",'"$WS"'}')"
+t_has "the owning session's PLACE shows its plan" "$O" "│ task flow-dlt 1/3 │ ⛵"
+t_hasnt "another session's PLACE does not" "$(tr2 '{"session_id":"sess-task-2",'"$WS"'}')" "task flow-dlt"
+t_hasnt "the narrow tier drops it" "$(tr2 '{"session_id":"sess-task-1",'"$WS"'}' 60)" "task flow-dlt"
+t_hasnt "the token is grey, never a severity colour" "$(printf '%s' '{"session_id":"sess-task-1",'"$WS"'}' | CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_STATUS_TASKS_ROOT="$TR" "$SH" "$SRC/status-fleet-glyph.sh" 2>/dev/null | sed -n 2p)" "${ESC}[33mtask"
+rm -rf "$TR"
 
 t_done

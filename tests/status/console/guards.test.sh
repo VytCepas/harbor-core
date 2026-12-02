@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # harbor ui's guards (harbor#738): loopback bind, token, Origin and Host, the allowlist, the idle stop, the verb.
-# Every guard is also deleted from a copy of the server, and the same probe must then fail: the red proofs.
+# Each of these guards is also deleted from a copy of the server, and the same probe must then fail: the red proofs.
+# The runner's guards (deadline, group kill, exit, inflight, link) are proven in panels.test.sh, shutdown in lifecycle.test.sh.
 # HARBOR_TEST_REQUIRE_BUN=1 turns a missing bun into a failure; the runner image carries bun once rebuilt.
 REAL_HOME="$HOME"; UI_BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"; REQ_BUN="${HARBOR_TEST_REQUIRE_BUN:-0}"  # before t_init clears them
 . "$(dirname "$0")/../../lib/core.sh"; t_init
@@ -20,6 +21,13 @@ linux_path "$T_TMP/nobun" bun
 NB="$(env PATH="$T_TMP/nobun" /bin/sh "$UI" 2>&1; echo "RC=$?")"
 t_has "no bun is exit 2" "$NB" "RC=2"
 t_has "and says what is missing and the fix" "$NB" "bun is not installed"
+nm_tree() { rm -rf "$T_TMP/nm"; mkdir -p "$T_TMP/nm/bin" "$T_TMP/nm/tools/ui"; cp "$T_ROOT/bin/library-log.sh" "$T_TMP/nm/bin/"; : > "$T_TMP/nm/tools/ui/server.ts"; }
+nm_tree; cp "$UI" "$T_TMP/nm/bin/"
+NM="$(HARBOR_STATUS_CONSOLE_BUN=/usr/bin/true sh "$T_TMP/nm/bin/status-console.sh" 2>&1; echo "RC=$?")"
+t_has "a tools/ui with no packages is exit 2, before bun is started" "$NM" "RC=2"
+t_has "and says the fix: install from the lockfile" "$NM" "bun install --frozen-lockfile"
+nm_tree; sed '/node_modules\/svelte/d' "$UI" > "$T_TMP/nm/bin/status-console.sh"
+t_has "without the check the same launcher starts bun on a tree that cannot load" "$(HARBOR_STATUS_CONSOLE_BUN=/usr/bin/true sh "$T_TMP/nm/bin/status-console.sh" 2>&1; echo "RC=$?")" "RC=0"
 
 if [ -z "$UI_BUN" ]; then
   echo "  SKIP the server arms: no bun on PATH (the runner image carries it once rebuilt)"
@@ -164,7 +172,7 @@ ui_mutant origin '/guard:origin/d'
 t_eq "the origin mutant differs" changed "$UI_MUT"
 ui_start morigin --idle 60
 t_eq "without the Origin check a foreign Origin is served" 200 "$(ui_code -H "Cookie: $UI_COOKIE" -H 'Origin: http://evil.example' "$UI_URL/")"; ui_stop
-ui_mutant prefix 's|^    if (origin !== null .*guard:origin$|    if (origin !== null \&\& !origin.startsWith("http://127.0.0.1")) return FORBIDDEN(); // guard:origin|'
+ui_mutant prefix 's|^ *if (origin !== null .*guard:origin$|    if (origin !== null \&\& !origin.startsWith("http://127.0.0.1")) return FORBIDDEN(); // guard:origin|'
 t_eq "the prefix-match mutant differs" changed "$UI_MUT"
 ui_start mprefix --idle 60
 t_eq "an Origin that only starts with ours is served by a prefix match" 200 "$(ui_code -H "Cookie: $UI_COOKIE" -H 'Origin: http://127.0.0.1.evil.example' "$UI_URL/")"
@@ -198,12 +206,12 @@ ui_mutant dev '/guard:dev/d;/guard:error/d;/guard:host/d;s/try { url = new URL(r
 t_eq "the error-page mutant differs" changed "$UI_MUT"
 ui_start mdev --idle 60
 t_has "with the original order and Bun's dev page, a malformed Host leaks the file name" "$(curl -s -m 20 -H "Host: 127.0.0.1:$UI_PORT." -H "Cookie: $UI_COOKIE" "$UI_URL/")" "server.ts"; ui_stop
-ui_mutant allow 's/^      const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'
+ui_mutant allow 's/^ *const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'  # PANELS[0] is the first panel: status-monitors.sh since the Monitoring tab leads
 t_eq "the allowlist mutant differs" changed "$UI_MUT"
 ui_start mallow --idle 60
-before="$(ui_calls admission-verify)"; R="$(ui_post '{"id":"rm -rf /"}')"
+before="$(ui_calls status-monitors)"; R="$(ui_post '{"id":"rm -rf /"}')"
 t_has "without the allowlist check an unlisted id is not refused" "$R" " 200"
-t_eq "and a source ran for it" $((before + 1)) "$(ui_calls admission-verify)"; ui_stop
+t_eq "and a source ran for it" $((before + 1)) "$(ui_calls status-monitors)"; ui_stop
 ui_mutant idle 's/if (Date.now() - lastActive < IDLE_MS) return;/if (true) return;/'
 t_eq "the idle mutant differs" changed "$UI_MUT"
 ui_start midle --idle 1
@@ -220,4 +228,139 @@ ui_start mpharbor --idle 60; rm -f "$T_TMP/calls.harbor"
 ui_post '{"id":"obligations"}' > /dev/null
 t_eq "with the source resolved through PATH the same probe starts harbor" 1 "$(ui_calls harbor)"; ui_stop
 UI_SCRIPT=""
+
+t_section "Run now: only a job the Schedules tab offers, by its label, started as an argument array"
+BAD='com.harbor.x; true'   # a label of the wrong shape: a shell would run its tail
+ui_tree 0; kick_stub; ui_start kick --idle 60
+ui_get / > /dev/null   # the jobs panel holds a result
+t_has "a listed, loaded job starts" "$(ui_kick '{"label":"com.harbor.alpha-check"}')" " 200"
+t_eq "through launchctl kickstart and its label, nothing else" "kickstart gui/$(id -u)/com.harbor.alpha-check" "$(kick_args)"
+rm -f "$T_TMP/launchctl.args"
+t_has "a label the tab does not list is refused" "$(ui_kick '{"label":"com.harbor.other"}')" " 403"
+t_has "a listed label with a tail is refused" "$(ui_kick '{"label":"com.harbor.alpha-check; true"}')" " 403"
+t_has "a panel id is not a label" "$(ui_kick '{"id":"jobs"}')" " 403"
+t_has "another Host is refused" "$(ui_kick '{"label":"com.harbor.alpha-check"}' -H "Host: evil.example:$UI_PORT")" " 403"
+t_has "no session is refused" "$(curl -s -m 20 -w ' %{http_code}' -H 'Content-Type: application/json' -d '{"label":"com.harbor.alpha-check"}' "$UI_URL/kick")" " 403"
+t_has "a listed job that is not loaded is refused" "$(ui_kick '{"label":"com.harbor.beta-job"}')" " 403"
+t_has "a listed job that is always on is refused" "$(ui_kick '{"label":"com.harbor.gamma-job"}')" " 403"
+t_has "a listed job launchctl did not answer for is refused" "$(ui_kick '{"label":"com.harbor.delta-job"}')" " 403"
+t_has "a form post is 415, never parsed" "$(curl -s -m 20 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -d 'label=com.harbor.alpha-check' "$UI_URL/kick")" " 415"
+t_has "a body that is not JSON is 400" "$(ui_kick 'not json')" " 400"
+t_has "a body over 1024 bytes is 413" "$(ui_kick "{\"label\":\"$(printf '%01100d' 0)\"}")" " 413"
+t_eq "and none of them reached launchctl" "" "$(kick_args)"
+ui_stop
+ui_mutant kick 's/^ *const listed = .*guard:kick$/      const listed = typeof label === "string";/'
+t_eq "the kick mutant differs" changed "$UI_MUT"
+ui_start mkick --idle 60; ui_get / > /dev/null; rm -f "$T_TMP/launchctl.args"
+t_has "without the listed check a label the tab does not offer starts" "$(ui_kick '{"label":"com.harbor.other"}')" " 200"
+t_eq "and launchctl ran for it" "kickstart gui/$(id -u)/com.harbor.other" "$(kick_args)"
+rm -f "$T_TMP/launchctl.args"
+t_has "the label guard still refuses a label of the wrong shape" "$(ui_kick "{\"label\":\"$BAD\"}")" " 502"
+t_eq "before launchctl" "" "$(kick_args)"; ui_stop
+ui_mutant kicklabel 's/^  if (!JOB_LABEL.test(label)) return .*guard:label$//' sources.ts
+t_eq "the label mutant differs" changed "$UI_MUT"
+sed 's/^ *const listed = .*guard:kick$/      const listed = typeof label === "string";/' "$T_TMP/mut-kicklabel/tools/ui/server.ts" > "$T_TMP/k.ts" && mv "$T_TMP/k.ts" "$T_TMP/mut-kicklabel/tools/ui/server.ts"
+ui_start mkicklabel --idle 60; ui_get / > /dev/null; rm -f "$T_TMP/launchctl.args"
+ui_kick "{\"label\":\"$BAD\"}" > /dev/null
+t_eq "with both guards gone the bad label reaches launchctl, still one argument" "kickstart gui/$(id -u)/$BAD" "$(kick_args)"; ui_stop
+UI_SCRIPT=""
+
+t_section "Open Claude here (harbor#740): only a repo the Fleet panel lists, passed to osascript as its last argument"
+GOOD=/tmp/harbor-fixture/proj; EVIL='/tmp/harbor-fixture/x"; do shell script "id'
+claude_stub() { rm -f "$T_TMP/osa.args"; printf '#!/bin/sh\nfor a; do l="$a"; done; printf "%%s|%%s\\n" "$#" "$l" >> "%s/osa.args"\nexit 0\n' "$T_TMP" > "$T_BIN/osascript"; chmod +x "$T_BIN/osascript"; }
+osa_args() { cat "$T_TMP/osa.args" 2>/dev/null; }
+ui_claude() { _cb="$1"; shift; curl -s -m 60 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -H 'Content-Type: application/json' "$@" -d "$_cb" "$UI_URL/claude"; }
+fleet_paths() { ui_cmd projects-orchestrator 0 "[{\"descriptor\":{\"name\":\"proj\",\"path\":\"$GOOD\"},\"status\":{\"branch\":\"main\"}},{\"descriptor\":{\"name\":\"evil\",\"path\":$(printf '%s' "$EVIL" | jq -Rs .)},\"status\":{}},{\"descriptor\":{\"name\":\"rel\",\"path\":\"../up\"},\"status\":{}},{\"descriptor\":{\"name\":\"dotdot\",\"path\":\"/../x\"},\"status\":{}}]"; }
+ui_tree 0; fleet_paths; claude_stub; ui_start claude --idle 60
+PAGE="$(ui_get /)"
+t_has "a listed repo offers the button, by its path" "$(ui_panel "$PAGE" fleet)" "data-claude=\"$GOOD\""
+t_hasnt "a path with quotes offers no button" "$(ui_panel "$PAGE" fleet)" 'data-claude="/tmp/harbor-fixture/x'
+t_hasnt "a relative path offers no button" "$(ui_panel "$PAGE" fleet)" 'data-claude="../up"'
+t_hasnt "a path whose first segment is .. offers no button" "$(ui_panel "$PAGE" fleet)" 'data-claude="/../x"'
+t_has "a listed repo opens" "$(ui_claude "{\"dir\":\"$GOOD\"}")" " 200"
+t_eq "through osascript, the path its last argument and nothing else carrying it" "13|$GOOD" "$(osa_args)"
+rm -f "$T_TMP/osa.args"
+t_has "a repo the panel does not list is refused" "$(ui_claude '{"dir":"/tmp/elsewhere"}')" " 403"
+t_has "the quoted path the panel did not offer is refused" "$(ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')")" " 403"
+t_has "no session is refused" "$(curl -s -m 20 -w ' %{http_code}' -H 'Content-Type: application/json' -d "{\"dir\":\"$GOOD\"}" "$UI_URL/claude")" " 403"
+t_has "another Host is refused" "$(ui_claude "{\"dir\":\"$GOOD\"}" -H "Host: evil.example:$UI_PORT")" " 403"
+t_has "a form post is 415, never parsed" "$(curl -s -m 20 -w ' %{http_code}' -H "Cookie: $UI_COOKIE" -d "dir=$GOOD" "$UI_URL/claude")" " 415"
+t_eq "and none of them reached osascript" "" "$(osa_args)"
+ui_stop
+ui_mutant claude 's/^ *const listed = .*guard:claude$/      const listed = typeof dir === "string";/'
+t_eq "the claude mutant differs" changed "$UI_MUT"
+ui_start mclaude --idle 60; fleet_paths; ui_get / > /dev/null; rm -f "$T_TMP/osa.args"
+t_has "without the listed check an unlisted repo opens" "$(ui_claude '{"dir":"/tmp/elsewhere"}')" " 200"
+rm -f "$T_TMP/osa.args"
+t_has "the dir guard still refuses a quoted path" "$(ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')")" " 502"
+t_eq "before osascript" "" "$(osa_args)"; ui_stop
+ui_mutant claudedir 's/^  if (!CLAUDE_DIR.test(dir)) return .*guard:claude-dir$//' sources.ts
+t_eq "the claude-dir mutant differs" changed "$UI_MUT"
+sed 's/^ *const listed = .*guard:claude$/      const listed = typeof dir === "string";/' "$T_TMP/mut-claudedir/tools/ui/server.ts" > "$T_TMP/c.ts" && mv "$T_TMP/c.ts" "$T_TMP/mut-claudedir/tools/ui/server.ts"
+ui_start mclaudedir --idle 60; fleet_paths; ui_get / > /dev/null; rm -f "$T_TMP/osa.args"
+ui_claude "$(jq -nc --arg d "$EVIL" '{dir:$d}')" > /dev/null
+t_eq "with both guards gone the quoted path reaches osascript, still as one argument" "13|$EVIL" "$(osa_args)"; ui_stop
+UI_SCRIPT=""
+
+t_section "each action leaves a line and a bus event, and each has an off switch (contracts/env.tsv)"
+HARBOR_EVENT_DIR="$T_TMP/events"; export HARBOR_EVENT_DIR
+bus_kinds() { sleep 1; cat "$HARBOR_EVENT_DIR"/*.jsonl 2>/dev/null | jq -r '.kind + " " + .subject' 2>/dev/null; }  # the emit is spawned, not awaited
+ui_tree 0; fleet_paths; kick_stub; claude_stub; rm -rf "$HARBOR_EVENT_DIR"; ui_start rec --idle 60; ui_get / > /dev/null
+ui_kick '{"label":"com.harbor.alpha-check"}' > /dev/null; ui_claude "{\"dir\":\"$GOOD\"}" > /dev/null
+t_has "Run now prints its line" "$(cat "$T_TMP/rec.out")" "harbor ui: ui.kick com.harbor.alpha-check exit 0"
+t_has "Open Claude here prints its line" "$(cat "$T_TMP/rec.out")" "harbor ui: ui.claude $GOOD exit 0"
+BK="$(bus_kinds)"
+t_has "Run now emits ui.kick, its subject the label" "$BK" "ui.kick com.harbor.alpha-check"
+t_has "Open Claude here emits ui.claude, its subject the repo" "$BK" "ui.claude $GOOD"
+t_has "the banner names both actions" "$(ui_get /)" "read-only but for Run now and Open Claude here"
+ui_stop
+ui_mutant record 's/^ *record("ui\.kick".*$//'
+t_eq "the record mutant differs" changed "$UI_MUT"
+rm -rf "$HARBOR_EVENT_DIR"; ui_start mrec --idle 60; ui_get / > /dev/null; ui_kick '{"label":"com.harbor.alpha-check"}' > /dev/null
+t_hasnt "without the record call Run now prints no line" "$(cat "$T_TMP/mrec.out")" "ui.kick"
+t_eq "...and emits no event" 0 "$(bus_kinds | grep -c 'ui\.kick')"; ui_stop; UI_SCRIPT=""
+
+HARBOR_STATUS_CONSOLE_RUN_NOW=0; HARBOR_STATUS_CONSOLE_OPEN_CLAUDE=0; export HARBOR_STATUS_CONSOLE_RUN_NOW HARBOR_STATUS_CONSOLE_OPEN_CLAUDE
+ui_tree 0; fleet_paths; kick_stub; claude_stub; rm -rf "$HARBOR_EVENT_DIR"; ui_start off --idle 60; PAGE="$(ui_get /)"
+t_hasnt "Run now off: the Schedules tab draws no button" "$(ui_panel "$PAGE" jobs)" "data-kick="
+t_hasnt "Open Claude here off: the Fleet panel draws no button" "$(ui_panel "$PAGE" fleet)" "data-claude="
+t_hasnt "Run now off: the Schedules note no longer offers it" "$(ui_panel "$PAGE" jobs)" "Run now starts"
+t_has "the banner says read-only, nothing more" "$PAGE" "console · 127.0.0.1:$UI_PORT · read-only</span>"
+R="$(ui_kick '{"label":"com.harbor.alpha-check"}')"
+t_has "Run now off: a listed job is refused, naming the switch" "$R" "Run now is off (HARBOR_STATUS_CONSOLE_RUN_NOW=0)"
+t_has "...with a 403" "$R" " 403"
+R="$(ui_claude "{\"dir\":\"$GOOD\"}")"
+t_has "Open Claude here off: a listed repo is refused, naming the switch" "$R" "Open Claude here is off (HARBOR_STATUS_CONSOLE_OPEN_CLAUDE=0)"
+t_has "...with a 403" "$R" " 403"
+t_eq "...and neither reached launchctl" "" "$(kick_args)"
+t_eq "...nor osascript" "" "$(osa_args)"
+t_eq "...nor the bus" "" "$(bus_kinds)"
+ui_stop
+ui_mutant offbtn 's/actions\.runNow ? { kick: kickable } : {}/{ kick: kickable }/; s/actions\.openClaude ? { claude: claudeDir } : {}/{ claude: claudeDir }/' sources.ts
+t_eq "the button mutant differs" changed "$UI_MUT"
+ui_start moffbtn --idle 60; PAGE="$(ui_get /)"
+t_has "with the switch ignored the buttons come back" "$(ui_panel "$PAGE" jobs)" 'data-kick="com.harbor.alpha-check"'
+t_has "...on the Fleet panel too" "$(ui_panel "$PAGE" fleet)" "data-claude=\"$GOOD\""; ui_stop
+ui_mutant offguard 's/^ *if (!ACTIONS\.runNow) return .*guard:run-now-off$//; s/^ *if (!ACTIONS\.openClaude) return .*guard:claude-off$//'
+t_eq "the off-guard mutant differs" changed "$UI_MUT"
+ui_start moffguard --idle 60; ui_get / > /dev/null
+t_hasnt "without the off guard the refusal no longer names the switch" "$(ui_kick '{"label":"com.harbor.alpha-check"}')" "HARBOR_STATUS_CONSOLE_RUN_NOW"
+t_hasnt "...for Open Claude here either" "$(ui_claude "{\"dir\":\"$GOOD\"}")" "HARBOR_STATUS_CONSOLE_OPEN_CLAUDE"; ui_stop
+unset HARBOR_STATUS_CONSOLE_RUN_NOW HARBOR_STATUS_CONSOLE_OPEN_CLAUDE; UI_SCRIPT=""
+# each switch alone turns off its own action and nothing else, so a swapped switch is red
+HARBOR_STATUS_CONSOLE_RUN_NOW=0; export HARBOR_STATUS_CONSOLE_RUN_NOW
+ui_tree 0; fleet_paths; kick_stub; claude_stub; ui_start onlykick --idle 60; PAGE="$(ui_get /)"
+t_hasnt "Run now alone off: no Run now button" "$(ui_panel "$PAGE" jobs)" "data-kick="
+t_has "...the Open Claude button stays" "$(ui_panel "$PAGE" fleet)" "data-claude=\"$GOOD\""
+t_has "...the banner names only Open Claude here" "$PAGE" "read-only but for Open Claude here</span>"
+t_has "...Run now is refused" "$(ui_kick '{"label":"com.harbor.alpha-check"}')" " 403"
+t_has "...Open Claude here still opens" "$(ui_claude "{\"dir\":\"$GOOD\"}")" " 200"; ui_stop
+unset HARBOR_STATUS_CONSOLE_RUN_NOW; HARBOR_STATUS_CONSOLE_OPEN_CLAUDE=0; export HARBOR_STATUS_CONSOLE_OPEN_CLAUDE
+ui_tree 0; fleet_paths; kick_stub; claude_stub; ui_start onlyclaude --idle 60; PAGE="$(ui_get /)"
+t_hasnt "Open Claude here alone off: no Open Claude button" "$(ui_panel "$PAGE" fleet)" "data-claude="
+t_has "...the Run now button stays" "$(ui_panel "$PAGE" jobs)" 'data-kick="com.harbor.alpha-check"'
+t_has "...the banner names only Run now" "$PAGE" "read-only but for Run now</span>"
+t_has "...Open Claude here is refused" "$(ui_claude "{\"dir\":\"$GOOD\"}")" " 403"
+t_has "...Run now still starts" "$(ui_kick '{"label":"com.harbor.alpha-check"}')" " 200"; ui_stop
+unset HARBOR_STATUS_CONSOLE_OPEN_CLAUDE HARBOR_EVENT_DIR
 t_done
