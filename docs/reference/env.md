@@ -158,7 +158,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CONTEXT_SID` | handoff | none | Set by the injection engine for a run: script to the payload's session_id as the harness sent it (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_TOOL` | handoff | none | Set by the injection engine for a run: script to the payload's tool_name; read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_TOUCHED` | handoff | none | Set by the injection-rule hook for context-rule packs: the physical trees touched this turn, one per line | context |  | tests only |
-| `HARBOR_CORE_MIRROR_TOKEN` | value | none | Secret fine-grained GitHub token for the harbor-core mirror (Contents, PRs, Workflows write); legacy name of HARBOR_CI_CORE_MIRROR_TOKEN | standard |  | tests only |
 | `HARBOR_DEPLOY_ACTIVE` | handoff | `0` | set to 1 by deploy.sh for its children so installers skip next steps that deploy itself performs | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_OS` | test-only | `computed` | Overrides the detected OS in deploy-confinement for a dry run; refused when running as root | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_PRIVATE` | path | none | private-layer directory whose confinement-hosts and confinement-paths files extend the confinement lists; refused under root | deploy |  | tests only |
@@ -258,7 +257,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_MEMORY_TRANSCRIPT_DIR` | path | `$CFG/projects` | Directory of session transcripts that the memory-harvest hook scans (default $CFG/projects) | memory |  | tests only |
 | `HARBOR_PACK_SHIMS_DIR` | path | none | Directory holding a pack's shims.d table that deploy-shim-install.sh links alongside core's shims in a --dir run | pack |  | tests only |
 | `HARBOR_POLICY_TODAY` | test-only | `computed` | Date (YYYY-MM-DD) policy-check.sh uses instead of today when it ages an exemption, so a suite is deterministic | policy |  | tests only |
-| `HARBOR_PRIVATE_READ_TOKEN` | value | none | CI secret: fine-grained read token for the private harbor repo, used to fetch the leak gate's private terms | standard |  | tests only |
+| `HARBOR_CI_PRIVATE_READ_TOKEN` | value | none | CI secret: fine-grained read token for the private harbor repo, used to fetch the leak gate's private terms | standard |  | tests only |
 | `HARBOR_SCOPE_BIN` | path | none | Extra directory searched for harbor's scope scripts when the dispatcher cannot find them next to itself | scope |  | tests only |
 | `HARBOR_SCOPE_CACHE_DIR` | path | `$HOME/.claude/cache` | Directory where scope, alert, CI and status scripts keep their cache files (default $CFG/cache, i.e. ~/.claude/cache) | scope |  | tests only |
 | `HARBOR_SCOPE_GH` | path | none | gh command scope-repo.sh passes to the label sync for its --github step; a suite swaps in a stub | scope |  | tests only |
