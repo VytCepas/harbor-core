@@ -3,8 +3,8 @@
 # `public-ci` status on the PR head. Closing the PR closes the mirror and deletes its branch.
 #
 # Secrets (harbor repo):
-#   HARBOR_CORE_MIRROR_TOKEN - fine-grained, VytCepas/harbor-core: Contents, Pull requests, Workflows: write
-#   HARBOR_PRIVATE_READ_TOKEN - fine-grained, VytCepas/harbor-private: Contents: read (the leak gate's private terms)
+#   HARBOR_CI_CORE_MIRROR_TOKEN - fine-grained, VytCepas/harbor-core: Contents, Pull requests, Workflows: write
+#   HARBOR_CI_PRIVATE_READ_TOKEN - fine-grained, VytCepas/harbor-private: Contents: read (the leak gate's private terms)
 #
 # The gate is main's, not the PR's: harbor is checked out at the base sha, and ci-mirror stages the PR head in a
 # worktree of its own. The red-team corpora run against the PR head's guards first, because deploy-push's
@@ -37,7 +37,7 @@ jobs:
     env:
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      HARBOR_CI_CORE_MIRROR_TOKEN: ${{ secrets.HARBOR_CORE_MIRROR_TOKEN }}
+      HARBOR_CI_CORE_MIRROR_TOKEN: ${{ secrets.HARBOR_CI_CORE_MIRROR_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: harbor at the base, so the gate that judges the PR is main's
@@ -51,7 +51,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: VytCepas/harbor-private
-          token: ${{ secrets.HARBOR_PRIVATE_READ_TOKEN }}
+          token: ${{ secrets.HARBOR_CI_PRIVATE_READ_TOKEN }}
           path: harbor-private
           persist-credentials: false
       - name: A fresh harbor-core checkout to stage into
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 5
     runs-on: [self-hosted, Linux, ARM64, harbor-pool]
     env:
-      HARBOR_CI_CORE_MIRROR_TOKEN: ${{ secrets.HARBOR_CORE_MIRROR_TOKEN }}
+      HARBOR_CI_CORE_MIRROR_TOKEN: ${{ secrets.HARBOR_CI_CORE_MIRROR_TOKEN }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
