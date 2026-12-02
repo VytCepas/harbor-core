@@ -51,6 +51,74 @@ RECOVERY='deploy-restore.sh deploy-harden.sh library-log.sh deploy-install-lib.s
 EVENTS='event-bus.sh event-hook.sh'
 # APPROVAL GATE (harbor#1018): the tools the ask and allow rules name, their shared library, and merge-stack with its merge backstop (ship contract §5b.10). Copied and recorded, NOT pinned and NOT in $GUARDS: no hook runs them, and B6 blocks every session over a pinned file with no kill-switch line. The rules name these installed copies because a session cannot write <cfg>/bin (B1, guard-bash, guard-selfedit). floor-uninstall reads this line too.
 GATES='library-fs.sh library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-queue.sh gate-merge-check.sh gate-merge-stack.sh gate-merge-stack-resolve.py deploy-fleet.sh'
+# BUILT ON THE BOX (D6): the Go port of admission-bash.sh, compiled here from go/admission-bash with the
+# toolchain go.mod pins, never shipped as bytes. It replaces the sh guard in the Bash and Monitor rows only when the build
+# succeeds AND it answers a fixed payload set byte for byte as admission-bash.sh does; otherwise the sh guard stays wired
+# and the reason is printed. admission-bash.sh is installed either way: the fallback, and the reference. admission-remove.sh reads this line.
+BUILT='admission-bash'
+GOSRC="$SRC/../go/admission-bash"
+BIN_OK=0; BIN_WHY=''; BIN_GO=''
+# The self-check's payloads: the first rows of the repo's own corpus that name no @HOME@ (a mix of allows and denies).
+BIN_CHECK_N=24
+bin_ready() { # sets BIN_GO, or BIN_WHY to why the binary cannot be built here
+  BIN_GO=''; BIN_WHY=''
+  case "${HARBOR_ADMISSION_BINARY:-1}" in 0) BIN_WHY="HARBOR_ADMISSION_BINARY=0 asks for the sh guard"; return 1 ;; esac
+  [ -f "$GOSRC/go.mod" ] || { BIN_WHY="no go/admission-bash source beside $SRC (an installed copy of this installer carries none)"; return 1; }
+  [ -f "$SRC/../fixtures/admission-corpus.jsonl" ] || { BIN_WHY="no fixtures/admission-corpus.jsonl for the self-check"; return 1; }
+  _bpin="$(sed -n 's/^toolchain[[:space:]]*//p' "$GOSRC/go.mod" | head -1)"
+  [ -n "$_bpin" ] || { BIN_WHY="go/admission-bash/go.mod pins no toolchain"; return 1; }
+  for _bg in "$(command -v go 2>/dev/null || :)" /opt/homebrew/bin/go /usr/local/go/bin/go /usr/local/bin/go; do
+    [ -n "$_bg" ] && [ -x "$_bg" ] || continue
+    _bv="$(GOTOOLCHAIN=local "$_bg" env GOVERSION 2>/dev/null || :)"
+    if [ "$_bv" = "$_bpin" ]; then BIN_GO="$_bg"; return 0; fi
+    BIN_WHY="$_bg is ${_bv:-unreadable}, and go.mod pins $_bpin"
+  done
+  [ -n "$BIN_WHY" ] || BIN_WHY="no Go toolchain on PATH, /opt/homebrew/bin or /usr/local/go/bin (go.mod pins $_bpin)"
+  return 1
+}
+bin_build_check() { # <out-binary> — 0 iff built and identical to admission-bash.sh on the fixed set; BIN_WHY otherwise
+  _bout="$1"
+  _bt="$(mktemp -d "${TMPDIR:-/tmp}/harbor-bin.XXXXXX")" || { BIN_WHY="no temp dir for the build"; return 1; }
+  mkdir -p "$_bt/root/bin" "$_bt/root/standards/naming" "$_bt/stage/home" "$_bt/stage/tmp" "$_bt/stage/work" "$_bt/o"
+  if ! _bo="$(cd "$GOSRC" && GOTOOLCHAIN=local CGO_ENABLED=0 "$BIN_GO" build -trimpath -o "$_bt/root/bin/admission-bash" . 2>&1)"; then
+    BIN_WHY="go build failed: $(printf '%s\n' "$_bo" | tail -1)"; rm -rf "$_bt"; return 1
+  fi
+  # A disposable copy of the guard tree, so the self-check reads the same files from one place and writes no ledger row here.
+  cp "$SRC"/*.sh "$SRC"/*.awk "$_bt/root/bin/" && cp "$SRC/../standards/naming/controls.tsv" "$_bt/root/standards/naming/" \
+    || { BIN_WHY="the guard tree could not be copied for the self-check"; rm -rf "$_bt"; return 1; }
+  _bn=0; _bd=''
+  while IFS= read -r _brow; do
+    case "$_brow" in ''|*@HOME@*) continue ;; esac
+    _bn=$((_bn + 1)); [ "$_bn" -le "$BIN_CHECK_N" ] || break
+    printf '%s\n' "$_brow" > "$_bt/p.json"
+    for _bk in sh go; do
+      if [ "$_bk" = sh ]; then set -- /bin/sh "$_bt/root/bin/admission-bash.sh"; else set -- "$_bt/root/bin/admission-bash"; fi
+      ( cd "$_bt/stage/work" && env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$_bt/stage/home" CLAUDE_CONFIG_DIR="$_bt/stage" \
+          TMPDIR="$_bt/stage/tmp" "$@" < "$_bt/p.json" > "$_bt/o/$_bk.out" 2> "$_bt/o/$_bk.err" ) && _brc=0 || _brc=$?  # set -e: a deny is data
+      printf '%s' "$_brc" > "$_bt/o/$_bk.rc"
+    done
+    # GNU awk's escape-sequence warnings are tool noise the binary does not print; the drift suite drops the same lines.
+    { grep -v '^awk: warning: escape sequence ' "$_bt/o/sh.err" || :; } > "$_bt/o/sh.errq"; cp "$_bt/o/go.err" "$_bt/o/go.errq"
+    for _bf in rc out errq; do cmp -s "$_bt/o/sh.$_bf" "$_bt/o/go.$_bf" || { _bd="row $_bn ($_bf)"; break 2; }; done
+  done < "$SRC/../fixtures/admission-corpus.jsonl"
+  if [ -n "$_bd" ]; then BIN_WHY="the self-check found a difference from admission-bash.sh at $_bd"; rm -rf "$_bt"; return 1; fi
+  [ "$_bn" -gt 0 ] || { BIN_WHY="the self-check had no payloads"; rm -rf "$_bt"; return 1; }
+  if cp "$_bt/root/bin/admission-bash" "$_bout"; then rm -rf "$_bt"; return 0; fi
+  rm -rf "$_bt"; BIN_WHY="the built binary could not be staged"; return 1
+}
+# The Bash and Monitor rows wire admission-bash.sh; with the binary they wire it instead, and a box wired the other way is
+# rewired in place (hook attributes kept), so one guard runs per row, never both.
+bin_swap() { # json on stdin → json with the admission-bash rows pointing at the guard BIN_OK chose
+  _bs_sh="$(_hook_cmd 'admission-hook.sh admission-bash.sh')"; _bs_go="$(_hook_cmd 'admission-hook.sh admission-bash')"
+  if [ "$BIN_OK" -eq 1 ]; then _bs_from="$_bs_sh"; _bs_to="$_bs_go"; else _bs_from="$_bs_go"; _bs_to="$_bs_sh"; fi
+  jq --arg f "$_bs_from" --arg t "$_bs_to" '
+    if (.hooks.PreToolUse | type) == "array" then
+      .hooks.PreToolUse |= map(if (.hooks | type) == "array"
+        then .hooks |= (map(if .command == $f then .command = $t else . end)
+                        | reduce .[] as $h ([]; if $h.command == $t and any(.[]; .command == $t) then . else . + [$h] end))
+        else . end)
+    else . end'
+}
 
 # The floor hook wiring: event, matcher, guard. <onfail> is `block` for a veto (P13E-2: padding a payload until the guard is slow was a way past every rule); il_merge_hook sets it on a hook already wired too.
 
@@ -183,6 +251,7 @@ wire_floor() {
             log_end; exit 1 ;;
     esac
     _of=''; [ "$_ev" != PreToolUse ] || _of="$ONFAIL"   # every PreToolUse row is a veto
+    if [ "$BIN_OK" -eq 1 ] && [ "$_argv" = 'admission-hook.sh admission-bash.sh' ]; then _argv='admission-hook.sh admission-bash'; fi
     NEW="$(printf '%s' "$NEW" | il_merge_hook /dev/stdin "$_ev" "$_m" "$(_hook_cmd "$_argv")" "$_of")"
   done <<EOF
 $(floor_hooks)
@@ -194,7 +263,10 @@ _OPTN=""; [ "$WITH_B6" -eq 0 ] || _OPTN="admission-integrity.sh"; [ "$WITH_STOP"
 _rewire() {
   NEW="$(printf '%s' "$NEW" | il_renamed_rewire /dev/stdin "$SRC/.." "$DIR" $GUARDS $_OPTN)" \
     || { log_fail "the hook commands of renamed files could not be rewired in $S"; log_nofix "the jq error above"; log_end; exit 1; }
+  NEW="$(printf '%s' "$NEW" | bin_swap)" \
+    || { log_fail "the admission-bash rows could not be rewired in $S"; log_nofix "the jq error above"; log_end; exit 1; }
 }
+if bin_ready; then BIN_OK=1; fi  # the plan's prediction; the apply resets it and builds
 NEW="$(cat "$S")"
 _rewire
 wire_floor
@@ -222,6 +294,11 @@ if [ "$WITH_STOP" -eq 1 ]; then log_note "guard to copy into $DIR/bin: admission
 # Listed in the dry run too: these are content-pinned, and a pin the dry run never mentioned is a file the operator did not know this installer owns (harbor#275).
 for g in $RECOVERY; do log_note "recovery tooling to copy and pin alongside them: $g"; done
 log_note "the B1 deny extension (admission-deny.sh) will be applied"
+if bin_ready; then
+  log_note "admission-bash: WOULD build the Go binary with $BIN_GO and wire it for Bash and Monitor if it matches admission-bash.sh on the self-check; admission-bash.sh stays installed as the fallback"
+else
+  log_note "admission-bash: the sh guard stays wired: $BIN_WHY"
+fi
 # The hooks this run would add, one line each, from the same table the apply wires.
 _hadd="$(jq -rn --argjson old "$(jq -S '.hooks // {}' "$S")" --argjson new "$(printf '%s' "$NEW" | jq -S '.hooks // {}')" '
   [$new | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[] | {ev: $ev, m: ($m // ""), c: .command}] as $n
@@ -348,6 +425,24 @@ fi
 if [ "$WITH_STOP" -eq 1 ]; then
   il_install_exec "$SRC/admission-stop.sh" "$DIR/bin/admission-stop.sh"; il_manifest bin/admission-stop.sh
   il_sha < "$DIR/bin/admission-stop.sh" > "$DIR/.helm-pins/admission-stop.sh.sha256"
+fi
+# The binary (D6): built and self-checked now that the guards it is checked against are in place, pinned like them.
+BIN_OK=0
+if bin_ready && bin_build_check "$DIR/bin/$BUILT.new.$$"; then
+  if [ -f "$DIR/bin/$BUILT" ] && ! cmp -s "$DIR/bin/$BUILT.new.$$" "$DIR/bin/$BUILT"; then il_backup "$DIR/bin/$BUILT" || { log_end; exit 1; }; fi
+  if il_install_exec "$DIR/bin/$BUILT.new.$$" "$DIR/bin/$BUILT"; then
+    rm -f "$DIR/bin/$BUILT.new.$$"; il_manifest "bin/$BUILT"
+    il_sha < "$DIR/bin/$BUILT" > "$DIR/.helm-pins/$BUILT.sha256"
+    BIN_OK=1
+    log_ok "admission-bash: Go binary built with $BIN_GO, identical to admission-bash.sh on the self-check, content-pinned, wired for Bash and Monitor"
+  else
+    rm -f "$DIR/bin/$BUILT.new.$$"; BIN_WHY="the binary could not be installed into $DIR/bin"
+  fi
+fi
+if [ "$BIN_OK" -eq 0 ]; then
+  # A binary from an earlier run is not left beside a sh wiring: unwired and pinned, it would read as part of the floor.
+  if [ -f "$DIR/bin/$BUILT" ]; then rm -f "$DIR/bin/$BUILT" "$DIR/.helm-pins/$BUILT.sha256"; log_note "admission-bash: removed the earlier binary and its pin"; fi
+  log_warn "admission-bash: the sh guard is wired: $BIN_WHY"
 fi
 # Re-read settings (floor-deny just rewrote deny) and wire the SAME table the dry run showed (harbor#766).
 NEW="$(cat "$S")"
