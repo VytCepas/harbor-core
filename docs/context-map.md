@@ -36,17 +36,17 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 716 |
+| test | tests/ | component | source | living | 717 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 313 |
+| script | bin/ | component | source | living | 314 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 97 |
+| reference | docs/reference/ | component | generated | generated | 98 |
 | explanation | docs/explanation/ | component | source | living | 106 |
-| (no kind) | - | - | - | - | 315 |
+| (no kind) | - | - | - | - | 316 |
 
 ## Folders
 
@@ -56,14 +56,14 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 317 | 32 | 2 |
+| `bin/` | 318 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 70 | 6 | 1 |
 | `contracts/` | 133 | 15 | 2 |
-| `docs/` | 334 | 26 | 9 |
+| `docs/` | 335 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `hooks/` | 46 | 7 | 1 |
-| `launchd/` | 24 | 11 | 1 |
+| `launchd/` | 25 | 11 | 1 |
 | `mods/` | 7 | 1 | 2 |
 | `patches/` | 17 | 4 | 1 |
 | `policy/` | 3 | 1 | 1 |
@@ -74,7 +74,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 15 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 716 | 30 | 1 |
+| `tests/` | 717 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -87,7 +87,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | admission | control-plane | 28 | 94 | 0 | 6 | 0 | 179 |
 | agent | control-plane | 1 | 2 | 0 | 12 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 3 | 0 | 0 |
-| audit | control-plane | 9 | 15 | 0 | 27 | 0 | 2 |
+| audit | control-plane | 10 | 16 | 0 | 29 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 2 | 5 | 0 | 1 | 65 | 0 |
 | ci | coordination | 17 | 48 | 2 | 23 | 1 | 7 |
@@ -214,6 +214,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/audit-collector-install.sh`
 - `bin/audit-collector.sh`
 - `bin/audit-otlp-receiver.py`
+- `bin/audit-reject-check.sh`
 - `bin/audit-review-config.sh`
 - `bin/audit-stream-export.py`
 - `bin/audit-stream-lib.sh`
@@ -223,10 +224,12 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/audit-collector-health.txt`
 - `docs/reference/check-rows/audit-collector.txt`
 - `docs/reference/check-rows/audit-otlp-receiver.txt`
+- `docs/reference/check-rows/audit-reject-check-weekly.txt`
 - `docs/reference/check-rows/audit-triage.txt`
 - `launchd/com.harbor.audit.collector-checkpoint.plist`
 - `launchd/com.harbor.audit.collector.plist`
 - `launchd/com.harbor.audit.otlp-receiver.plist`
+- `launchd/com.harbor.audit.reject-check-weekly.plist`
 - `launchd/com.harbor.audit.triage.plist`
 - `skills/audit-claims/SKILL.md`
 - `skills/audit-review-fanout/SKILL.md`

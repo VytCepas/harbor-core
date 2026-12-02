@@ -1820,6 +1820,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/eval/hook-replay/output-contract.test.sh</code></td><td><code>bin/eval-hook-replay.sh bin/library-log.sh tests/eval/hook-replay/output-contract.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/tally/output-contract.test.sh</code></td><td><code>bin/eval-tally.sh bin/library-log.sh tests/eval/tally/output-contract.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/audit/triage-run/output-contract.test.sh</code></td><td><code>bin/audit-triage-run.sh bin/library-log.sh tests/audit/triage-run/output-contract.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/audit/reject-check/weekly.test.sh</code></td><td><code>bin/audit-reject-check.sh bin/library-log.sh tests/audit/reject-check/weekly.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/skill/fire/output-contract.test.sh</code></td><td><code>bin/skill-fire.sh bin/library-log.sh tests/skill/fire/output-contract.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/usage-aggregate/output-contract.test.sh</code></td><td><code>bin/status-usage-aggregate.sh bin/library-log.sh bin/library-admission.sh tests/status/usage-aggregate/output-contract.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/pack/skill-packs.test.sh</code></td><td><code>bin/pack.sh bin/scope-roots.sh bin/deploy-install-lib.sh bin/library-log.sh bin/lint-leaks.sh contracts/leak-patterns.tsv contracts/pack.md contracts/pack-frontmatter-keys.txt contracts/skill-pack-frontmatter-keys.txt tests/scope/pack/skill-packs.test.sh tests/scope/pack/fixture.sh tests/lib/core.sh</code></td></tr>
@@ -2715,6 +2716,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/audit-collector-check.sh</code></td><td>audit-collector-check.sh (harbor#1181 lane 5) — the destination for the collector's findings: reads its world-readable</td></tr>
 <tr><td><code>bin/audit-collector-install.sh</code></td><td>audit-collector-install.sh (harbor#1181 lanes 5, 5b) — installs the second-uid collector. Run from your own Terminal.</td></tr>
 <tr><td><code>bin/audit-collector.sh</code></td><td>audit-collector.sh (harbor#1181 lane 5) — copies every observability stream into a store the observed agent cannot write.</td></tr>
+<tr><td><code>bin/audit-reject-check.sh</code></td><td>audit-reject-check.sh (harbor#1658) — the weekly live consent-reject check <code>audit.reject-check-weekly</code>: walk every client site with</td></tr>
 <tr><td><code>bin/audit-review-config.sh</code></td><td>audit-review-config.sh (harbor#1497, B3) — the per-repo review config: the <code>review:</code> block of .agents/config.yaml.</td></tr>
 <tr><td><code>bin/audit-stream-lib.sh</code></td><td>audit-stream-lib.sh (harbor#1181 lane 3) — the one append contract, docs/design/telemetry.md. Sourced, never run.</td></tr>
 <tr><td><code>bin/audit-triage-run.sh</code></td><td>judge-run (harbor#44 follow-through — M5's scheduling half) — run the ledger</td></tr>

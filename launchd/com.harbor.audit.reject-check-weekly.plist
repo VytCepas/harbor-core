@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- harbor:template-only
+     THIS FILE IS A TEMPLATE (harbor#630). Do not cp it: render it.
+
+       sh ~/port/harbor/bin/deploy-launchd-render.sh ~/port/harbor/launchd/com.harbor.audit.reject-check-weekly.plist > ~/Library/LaunchAgents/com.harbor.audit.reject-check-weekly.plist
+
+     The deploy that installs it: sh ~/port/harbor/bin/deploy.sh --apply --live
+     The per-box config it walks, seeded once by the operator (until then a run walks nothing and stands down, exit 2):
+
+       sh ~/port/harbor/bin/audit-reject-check.sh --install --config-dir ~/.claude --seed <site list> --ticket <task id> --walk-tool <checkout>
+
+     This block is not installed; bin/deploy-launchd-render.sh drops it. A double hyphen is legal only in here: the
+     comments below are installed, and XML refuses one inside a comment. -->
+<!-- docs/reference/checks.md `audit.reject-check-weekly`: the weekly live consent-reject walk of every client site (Mondays 07:00 local, the Mac's own time zone since launchd has no zone key; headless, the
+     operator's macOS user), and one delta comment on one ticket. Approved by the operator as an explicit yes for this recurring job (the collection
+     audit's decision S7).
+
+     INSTALLED BY DEPLOY (harbor:deploy-installs is the marker bin/deploy-launchd-sync.sh reads; the live deploy, named in the
+     template-only block, renders this file into ~/Library/LaunchAgents and loads it), now that the walk tool's fence fix (its PR 125)
+     is merged. A Claude session cannot install this, by design (#555 decision 3). The per-box config is the operator's to seed.
+
+     It runs the INSTALLED check-run.sh (a fresh clone of main), which runs bin/audit-reject-check.sh and writes the receipt from the exit code. The script
+     itself refuses to walk, and says why, when the fence fix is missing from the walk tool's checkout or `just control` fails, so a load before the config is seeded walks nothing.
+     Its one credential is the ticket tool's token `cu` reads from the Keychain, hence Aqua. The local bin leads PATH: macOS ships an
+     unrelated /usr/bin/cu, which would otherwise answer for the ticket tool. A Mac asleep at 07:00 runs it at the next wake.
+
+     See it work: `launchctl kickstart -k gui/$(id -u)/com.harbor.audit.reject-check-weekly`, then `cat ~/Library/Logs/com.harbor.audit.reject-check-weekly.out` and
+     `jq . ~/.claude/cache/checks/audit.reject-check-weekly.json`.
+
+     Disable (docs/reference/checks.md's two-lookup rule):
+       launchctl bootout gui/$(id -u)/com.harbor.audit.reject-check-weekly
+       rm ~/Library/LaunchAgents/com.harbor.audit.reject-check-weekly.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.harbor.audit.reject-check-weekly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>@HOME@/.claude/bin/check-run.sh</string>
+    <string>audit.reject-check-weekly</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>1</integer>
+    <key>Hour</key><integer>7</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Background</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>@HARBOR_SCOPE_LOCAL_BIN@:/usr/bin:/bin:/usr/sbin:/opt/homebrew/bin</string>
+    <key>HOME</key><string>@HOME@</string>
+  </dict>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/com.harbor.audit.reject-check-weekly.out</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/com.harbor.audit.reject-check-weekly.err</string>
+</dict>
+</plist>
