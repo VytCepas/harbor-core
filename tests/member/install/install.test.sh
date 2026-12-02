@@ -305,6 +305,15 @@ printf x >> "$MROOT/bin/library-admission.sh"; go --windows-out "$PS"
 t_eq "a changed byte under the Windows folder is not landed" 3 "$RC"
 HARBOR_MEMBER_OS=Linux
 
+t_section "macOS: the member may stay an admin (harbor#1278, 2026-12-02)"
+clean; HARBOR_MEMBER_OS=Darwin; ID_GROUPS='alice staff admin'; export ID_GROUPS; go
+t_hasnt "a member in admin is not refused" "$(cat "$OUT")" 'is in the group admin'
+t_has "...and the note says so" "$(cat "$OUT")" 'macOS: alice may be an admin here'
+ID_GROUPS='alice staff'; SUDO_GRANT='(ALL) ALL'; export SUDO_GRANT; go
+t_hasnt "...nor is the sudo grant that admin carries" "$(cat "$OUT")" 'has a sudoers grant'
+unset ID_GROUPS SUDO_GRANT; HARBOR_MEMBER_OS=Linux
+ID_GROUPS='alice admin'; export ID_GROUPS; go; t_eq "CONTROL: on Linux, admin still refuses" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'is in the group admin'; unset ID_GROUPS
+
 t_section "bwrap's AppArmor profile (R8)"
 # deploy-confinement.sh pins PATH past any stub, and its probe has its own suite, so here the probe's answer is what is stubbed.
 AP="$T_TMP/apparmor"; mkdir -p "$AP"

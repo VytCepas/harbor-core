@@ -43,6 +43,9 @@ MEMBER_ROOT_GROUPS='sudo admin wheel root docker lxd incus incus-admin libvirt l
 member_refuse_admin() {
   # harbor#1581: on WSL the member is the distro's admin by decision. The floor sits in C:\Program Files, which root here can't write.
   [ "$OS" != WSL ] || { log_note "WSL: $MEMBER may be an admin here (harbor#1581); the floor is on the Windows side"; return 0; }
+  # harbor#1278 (operator, 2026-12-02): on macOS the member may stay an admin, as on Windows. A self-install needs sudo, which a
+  # Standard account lacks (VM test, 2026-12-02). Accepted by the operator: an admin can remove this floor.
+  [ "$OS" != Darwin ] || { log_note "macOS: $MEMBER may be an admin here (harbor#1278, decided 2026-12-02); an admin can remove this floor"; return 0; }
   for _g in $(id -Gn "$MEMBER"); do
     case " $MEMBER_ROOT_GROUPS " in *" $_g "*) die "$MEMBER is in the group $_g: an admin can remove all of this, so this laptop can't be a member box" "remove $MEMBER from $_g, then run this again" ;; esac
   done

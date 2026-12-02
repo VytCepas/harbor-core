@@ -8,7 +8,7 @@ status: unreviewed
 
 For IT. One setup per laptop, for one named person who is **not** an administrator. Afterwards the agent on that laptop works inside limits it can't change. Format: `contracts/hub.md`.
 
-**This holds only if the member is not an administrator.** An administrator can edit the managed source itself, so the install refuses a member in `sudo`, `admin`, `wheel` or `root`, in a group that is root by another name (`docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`: `MEMBER_ROOT_GROUPS` in `bin/member-install.sh`), and a member with any sudoers grant of their own. The one line it allows is its own prerequisites rule, from an earlier run. **WSL is the exception** (harbor#1581, [WSL is the sandbox](#wsl-is-the-sandbox)): there the member administers the distro.
+**This holds only if the member is not an administrator.** An administrator can edit the managed source itself, so the install refuses a member in `sudo`, `admin`, `wheel` or `root`, in a group that is root by another name (`docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`: `MEMBER_ROOT_GROUPS` in `bin/member-install.sh`), and a member with any sudoers grant of their own. The one line it allows is its own prerequisites rule, from an earlier run. **WSL is the exception** (harbor#1581, [WSL is the sandbox](#wsl-is-the-sandbox)): there the member administers the distro. **So is macOS** (harbor#1278, decided 2026-12-02): a member who installs on their own Mac needs `sudo`, which a Standard account lacks, so an admin member is noted and let through. On both, an admin member can remove the floor; that is accepted.
 
 **On macOS and Linux, sandboxed commands reach a list of hosts and nothing else; on WSL the network is open (harbor#1581).** Data can still leave to a listed host, and there the text guards are all that's left. See [The network](#the-network) before a laptop holds anything that matters.
 
@@ -47,6 +47,8 @@ sudo sh member-bootstrap.sh --pin <commit> --user <member> --hub <owner/name> --
 ```
 
 It asks nothing. It clones `harbor-core` at the pin into `/opt/harbor-core`, installs the prerequisites, writes the managed root and settings, and installs the user tier as the member.
+
+**A stock Mac has no `git`, only a `/usr/bin/git` placeholder that opens Apple's install dialog.** Then the bootstrap stops with exit 1 and says it "could not clone" (measured in a macOS 26 VM, 2026-12-02). Install Apple's command line tools first: `xcode-select --install`, or without a dialog, `softwareupdate -i "Command Line Tools for Xcode <version>"` (about 17 minutes in that VM).
 
 ## Windows, with WSL2
 
