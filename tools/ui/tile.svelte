@@ -5,4 +5,4 @@
   let { v }: { v: TileView } = $props();
 </script>
 
-<a class="tile" id="t-{v.id}" href="#p-{v.id}" data-tone={v.tone}><span class="label">{v.title}</span><span class="value">{v.value}</span><span class="ctx">{v.ctx}</span></a>
+<a class="tile" id="t-{v.id}" href="#p-{v.id}" data-tone={v.tone} title="{v.title}: {v.value}"><span class="label">{v.title}</span><span class="value">{v.value}</span><span class="ctx">{v.ctx}</span></a>

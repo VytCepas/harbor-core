@@ -63,8 +63,8 @@ describe("the panel table", () => {
     expect(head("tasks", "", [{ state: "malformed" }, {}])).toBe("1 malformed · 1 active");
     expect(head("floor", "x\nfloor-verify: 2 ok, 1 failed, 0 warnings")).toBe("1 failed · 2 ok");
     expect([head("context", "3 ok, 0 failed, 2 warnings"), head("context", "3 ok, 0 failed, 0 warnings"), head("context", "no summary")]).toEqual(["3 ok · 2 warn", "3 ok", undefined]);
-    expect([head("findings", "open: 4"), head("checks", "[check:a.b] red more"), head("guards", "  3 x foo"), head("memory", "[check:memory.route] 2 blind")])
-      .toEqual(["4 open", "a.b · red", "1 repeat shapes", "2 blind"]);
+    expect([head("findings", "open: 4"), head("checks", "[check:a.b] 2026-01-01T00:00:00Z red more"), head("guards", "  3 x foo"), head("memory", "[check:memory.route] 2 blind")])
+      .toEqual(["4 open", "red · a.b", "1 repeat shapes", "2 blind"]);
     expect([head("backlog", "  #12 x"), head("worktrees", "SKIP a\nPRUNE b"), head("register", "| `a` |\n| `b` |")]).toEqual(["1 flagged", "2 worktrees", "2 checks"]);
   });
   test("with no roots.tsv row the fleet CLI is the shipped name", () => { // mutant: fleet-default

@@ -4,14 +4,14 @@
 // Each has an off switch (HARBOR_STATUS_CONSOLE_RUN_NOW=0, HARBOR_STATUS_CONSOLE_OPEN_CLAUDE=0) and leaves a line and a bus event.
 // /data shows the SQLite, CSV and Excel files the operator registered (harbor#1661, data.ts), read only; --data-source lands there.
 //   bun --preload tools/ui/svelte-plugin.ts tools/ui/server.ts [--port N] [--idle SECS] [--wait SECS] [--min-age SECS] [--timeout SECS] [--open]
-//                                                              [--data-source ID [--data-table NAME]]
+//                                                              [--data-source ID [--data-table NAME] | --data-file PATH]
 // Security: loopback only, a Host and Origin check, a single-use launch code swapped for a session cookie, and a table of commands it may run (sources.ts).
 // Each guard line carries a `// guard:<name>` mark; a console suite (guards, panels, lifecycle or unit .test.sh) deletes each in turn and goes red.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadRegister, pageOf, queryOf, tablesOf } from "./data.ts";
+import { loadRegister, pageOf, queryOf, sessionSource, tablesOf, withSession, type Register, type Source } from "./data.ts";
 import { crumbsOf, dataHref, dataHtml, pagedView, sourcesView, tablesView, type DataView } from "./data-view.ts";
 import { at } from "./json.ts";
 import { beginView } from "./obligations.ts";
@@ -20,13 +20,13 @@ import { killLive, kickJob, makePanels, openClaude, runPanel, type ActionResult,
 import { SHEETS } from "./sheets.ts";
 
 const VALUE_FLAGS = ["--port", "--idle", "--wait", "--min-age", "--timeout"];
-const NAME_FLAGS = ["--data-source", "--data-table"];
+const NAME_FLAGS = ["--data-source", "--data-table", "--data-file"];
 const isNumber = (s: string) => { const [whole = "", frac, more] = s.split("."); return more === undefined && /^\d+$/.test(whole) && (frac === undefined || /^\d+$/.test(frac)); }; // 3 or 2.5
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i] ?? "";
   if (VALUE_FLAGS.includes(a)) { if (!isNumber(process.argv[++i] ?? "")) { console.error(`harbor ui: ${a} needs a number`); process.exit(2); } }
   else if (NAME_FLAGS.includes(a)) i++;
-  else if (a !== "--open") { console.error(`harbor ui: unknown argument ${a} (--port N, --idle SECS, --wait SECS, --min-age SECS, --timeout SECS, --open, --data-source ID, --data-table NAME)`); process.exit(2); }
+  else if (a !== "--open") { console.error(`harbor ui: unknown argument ${a} (--port N, --idle SECS, --wait SECS, --min-age SECS, --timeout SECS, --open, --data-source ID, --data-table NAME, --data-file PATH)`); process.exit(2); }
 }
 const arg = (name: string, dflt: string) => { const i = process.argv.indexOf(name); return i > 0 ? (process.argv[i + 1] ?? dflt) : dflt; };
 const num = (name: string, dflt: number) => { const n = Number(arg(name, String(dflt))); return Number.isFinite(n) && n >= 0 ? n : dflt; };
@@ -35,7 +35,7 @@ const ROOT = resolve(env("HARBOR_STATUS_CONSOLE_ROOT") ?? resolve(dirname(fileUR
 const HOME = env("HOME") ?? homedir();
 const CFG = env("CLAUDE_CONFIG_DIR") ?? `${HOME}/.claude`;
 const IDLE_MS = Math.max(1, num("--idle", 1800)) * 1000;
-const WAIT_MS = Math.min(100, num("--wait", 3)) * 1000; // below idleTimeout, or Bun drops the waiting request
+const WAIT_MS = Math.min(100, num("--wait", 0.25)) * 1000; // below idleTimeout, or Bun drops the waiting request; the rest streams in
 const MIN_AGE_MS = num("--min-age", 300) * 1000; // a page load re-runs only what is older than this
 const CAP_MS = num("--timeout", 0) > 0 ? num("--timeout", 0) * 1000 : Infinity;
 const CODE = randomBytes(32).toString("hex"); // in the URL, good for one exchange
@@ -47,8 +47,21 @@ const MODE = ON.length ? `read-only but for ${ON.join(" and ")}` : "read-only";
 const PANELS = makePanels(ROOT, CFG, HOME, undefined, ACTIONS);
 // The Data tab's register: the only files /data may open (harbor#1661).
 const DATA_FILE = env("HARBOR_STATUS_CONSOLE_DATA") ?? `${HOME}/.config/harbor/ui-data.tsv`;
-// Where the launch link lands: /, or the source and table `harbor ui data` asked for, when the register names that source.
+// A file `harbor ui data FILE` named: a source for this run only, beside the register's (it is the operator's own argument, never the wire's).
+const SESSION: readonly Source[] = await (async () => {
+  const path = arg("--data-file", "");
+  if (!path) return [];
+  const f = Bun.file(path);
+  if (!(await f.exists())) { console.error(`harbor ui: ${path} does not exist`); process.exit(2); }
+  const s = sessionSource(path, await f.slice(0, 16).bytes(), (await loadRegister(DATA_FILE, HOME)).sources.map((x) => x.id));
+  if (typeof s === "string") { console.error(`harbor ui: ${s}`); process.exit(2); }
+  return [s];
+})();
+const registry = async (): Promise<Register> => withSession(await loadRegister(DATA_FILE, HOME), SESSION);
+// Where the launch link lands: /, the source and table `harbor ui data` asked for when the register names it, or the file it was given.
 const LANDING = await (async () => {
+  const file = SESSION[0];
+  if (file) { const listed = await tablesOf(file, SHEETS); return dataHref(file.id, "tables" in listed && listed.tables.length === 1 ? listed.tables[0] : undefined); }
   const id = arg("--data-source", "");
   if (!process.argv.includes("--data-source")) return "/";
   const reg = await loadRegister(DATA_FILE, HOME);
@@ -225,7 +238,7 @@ async function dataRoute(req: Request, url: URL, port: number): Promise<Response
   try { names = parts.map((x) => decodeURIComponent(x)); } catch { return new Response("bad path\n", { status: 400 }); }
   if (names.length > 2 || names.some((x) => x === "")) return new Response("not found\n", { status: 404 });
   const [id, table] = names;
-  const reg = await loadRegister(DATA_FILE, HOME);
+  const reg = await registry();
   if (id === undefined) return dataResponse(port, crumbsOf(), sourcesView(reg), 200, head);
   const src = reg.sources.find((x) => x.id === id); // guard:data-source
   if (!src) return dataResponse(port, crumbsOf(), { kind: "error", message: `${id} is not a source in ${DATA_FILE}` }, 404, head);
@@ -276,6 +289,7 @@ function serve() { return Bun.serve({
 const base = `http://127.0.0.1:${String(server.port ?? 0)}/`;
 console.log(`harbor ui: ${base}?token=${CODE}`);
 console.log(`harbor ui: ${MODE}, 127.0.0.1 only, the link opens once, stops after ${String(Math.round(IDLE_MS / 1000))}s idle; ctrl-c to stop now`);
+if (LANDING === "/") void refreshAll(); // warm at boot: the panels run while the browser opens, so the first page finds results
 if (process.argv.includes("--open")) {
   const opener = process.platform === "darwin" ? "open" : "xdg-open";
   try { Bun.spawn([opener, `${base}?token=${CODE}`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }); } catch { console.error(`harbor ui: no ${opener} here; open the URL above`); }

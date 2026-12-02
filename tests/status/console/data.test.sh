@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# harbor ui's Data tab (harbor#1661): /data reads only the files its register names, SQLite opened read only, and the page has no script.
+# harbor ui's Data tab (harbor#1661): /data reads only the files its register names or the command line gave it, SQLite read only, no script.
 # Each guard is also deleted from a copy of the server, and the same probe must then fail: the red proofs.
 # HARBOR_TEST_REQUIRE_BUN=1 turns a missing bun into a failure.
 REAL_HOME="$HOME"; UI_BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"; REQ_BUN="${HARBOR_TEST_REQUIRE_BUN:-0}"  # before t_init clears them
@@ -20,6 +20,9 @@ mkdir -p "$T_TMP/echo"; printf '#!/bin/sh\nprintf "%%s|" "$@"\n' > "$T_TMP/echo/
 t_has "data SOURCE TABLE opens the browser there" "$(HARBOR_STATUS_CONSOLE_BUN="$T_TMP/echo/bun" sh "$T_ROOT/bin/status-console.sh" data people people --idle 5)" \
   "|--open|--data-source|people|--data-table|people|--idle|5|"
 t_has "data alone opens the list of sources" "$(HARBOR_STATUS_CONSOLE_BUN="$T_TMP/echo/bun" sh "$T_ROOT/bin/status-console.sh" data)" "|--open|--data-source||--data-table||"
+t_has "a path that is not a file is refused, never read as a source id" "$(HARBOR_STATUS_CONSOLE_BUN="$T_TMP/echo/bun" sh "$T_ROOT/bin/status-console.sh" data ./nope/typo.xlsx 2>&1; echo "rc=$?")" "rc=2"
+t_has "data FILE hands over the file, made absolute" "$(cd "$FX" && HARBOR_STATUS_CONSOLE_BUN="$T_TMP/echo/bun" sh "$T_ROOT/bin/status-console.sh" data people.csv --idle 5)" \
+  "|--open|--data-file|$FX/people.csv|--idle|5|"
 ui_require_listen "the Data tab"
 
 REG="$T_TMP/ui-data.tsv"
@@ -88,6 +91,17 @@ UI_NOEX=1 ui_start land3 --idle 60
 t_eq "with no source the exchange lands on the console" "/" "$(landing)"; ui_stop
 unset UI_NOEX  # an assignment before a function call outlives it in sh: the starts below must swap the code for a session
 
+t_section "a file named on the command line opens for this run only"
+UI_NOEX=1 ui_start file --idle 60 --data-file "$FX/people.csv"; unset UI_NOEX
+t_eq "the exchange lands on its one table, under the next free id" "/data/people-2/people" "$(landing)"; ui_stop
+ui_start file2 --idle 60 --data-file "$FX/people.csv"
+t_has "its rows are served" "$(ui_get /data/people-2/people)" '<td>says "hi"</td>'
+t_has "it is listed beside the register's sources, under the next free id" "$(ui_get /data)" 'href="/data/people-2"'
+t_has "...and says it is for this run only" "$(ui_get /data)" "this run only"; ui_stop
+printf 'not a sheet' > "$T_TMP/a.xls"
+UI_NOEX=1 ui_start badfile --idle 60 --data-file "$T_TMP/a.xls"; unset UI_NOEX
+t_has "an old .xls is refused at launch, saying why" "$(cat "$T_TMP/badfile.err")" "the old Excel format"
+
 t_section "red proofs"
 ui_mutant dsrc 's#const src = reg.sources.find((x) => x.id === id); // guard:data-source#const src = { id, kind: "csv" as const, path: id, note: "" };#'
 t_eq "the source-guard mutant differs" changed "$UI_MUT"
@@ -115,6 +129,10 @@ t_eq "the stale-cache mutant differs" changed "$UI_MUT"
 ui_start mdstale --idle 60
 printf 'n\nfirst\n' > "$T_TMP/live.csv"; ui_get /data/live/live >/dev/null; printf 'n\nsecond row\n' > "$T_TMP/live.csv"
 t_hasnt "without size and time in the key a changed CSV is served stale" "$(ui_get /data/live/live)" "second row"; ui_stop
+ui_mutant dfile 's#^  const file = SESSION\[0\];#  const file = undefined;#'
+t_eq "the file-landing mutant differs" changed "$UI_MUT"
+UI_NOEX=1 ui_start mdfile --idle 60 --data-file "$FX/people.csv"; unset UI_NOEX
+t_eq "without the session file the exchange lands home" "/" "$(landing)"; ui_stop
 ui_mutant dland 's#location: LANDING,#location: "/",#'
 t_eq "the landing mutant differs" changed "$UI_MUT"
 UI_NOEX=1 ui_start mdland --idle 60 --data-source people; unset UI_NOEX

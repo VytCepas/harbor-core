@@ -68,4 +68,15 @@ FR="$(ui_get /)"
 t_has "the Fleet panel names the command the row names" "$(ui_panel "$FR" fleet)" "fleet-x snapshot --json"
 t_has "and shows what it printed" "$(ui_panel "$FR" fleet)" "<td>xproj</td>"
 ui_stop
+
+t_section "the panels start at boot, before the link is opened, so the first page finds results"
+ran() { _i=0; while [ "$_i" -lt 50 ] && [ "$(ui_calls admission-verify)" = 0 ]; do sleep 0.1; _i=$((_i + 1)); done; ui_calls admission-verify; }
+ui_tree 0; UI_NOEX=1 ui_start warm --idle 60; unset UI_NOEX
+t_eq "the floor panel ran with no page asked for" 1 "$(ran)"; ui_stop
+ui_tree 0; UI_NOEX=1 ui_start cold --idle 60 --data-source x; unset UI_NOEX; sleep 2
+t_eq "a launch for the Data tab starts no panel" 0 "$(ui_calls admission-verify)"; ui_stop
+ui_mutant warm 's#^if (LANDING === "/") void refreshAll();#if (false) void refreshAll();#'
+t_eq "the warm-up mutant differs" changed "$UI_MUT"
+ui_tree 0; UI_NOEX=1 ui_start mwarm --idle 60; unset UI_NOEX
+t_eq "without the warm-up no panel runs before a page" 0 "$(ran)"; ui_stop; UI_SCRIPT=""
 t_done
