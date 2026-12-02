@@ -50,7 +50,7 @@ refs	doc-graph-generate.sh --refs	no	every edge touching a path or id: reference
 find	standard-catalog.sh --find	no	the scripts, tests, checks, docs and controls of a family, subsystem, domain or system
 tree	standard-catalog.sh --tree	no	the seven D-57 levels from the registry, down to the families' components and elements (--files lists paths)
 event	event-bus.sh	no	the local event bus: emit, wait (0 match, 3 deadline), since, tail, prune; dispatch, on, pull, subscribe (E2)
-ui	status-console.sh	no	a localhost console of the live state as read-only panels: 127.0.0.1, one-use link, stops when idle; ui data FILE|SOURCE [TABLE] opens a CSV, TSV, .xlsx or SQLite file
+ui	status-console.sh	no	a localhost console of the live state as read-only panels: 127.0.0.1, one-use link, stops when idle
 scope	scope.sh	no	scope install: create the PORT_ROOT skeleton and an empty private layer (--dry-run, --seed-from-projects); never overwrites
 repo	scope-repo.sh	no	create or adopt a repo in one run, list where each is known, audit one, rename one: new, adopt, list, audit, rename (harbor#1430, #966)
 access	access.sh	yes	the access register: add, list, has, refs, check, stored, status, rotate, revoke, renamed, move, get (one read-only vendor GET); a ref the register does not name is refused by bin/secret

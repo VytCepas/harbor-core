@@ -16,8 +16,7 @@ export type DataBody =
       readonly sources: readonly { readonly id: string; readonly kind: string; readonly path: string; readonly note: string; readonly href: string }[] }
   | { readonly kind: "tables"; readonly id: string; readonly path: string; readonly error: string; readonly tables: readonly { readonly name: string; readonly href: string }[] }
   | { readonly kind: "table"; readonly id: string; readonly table: string; readonly action: string; readonly filter: string; readonly sort: string; readonly dir: string;
-      readonly columns: readonly ColumnView[]; readonly rows: readonly (readonly string[])[]; readonly shown: string; readonly prev: string; readonly next: string;
-      readonly clear: string }
+      readonly columns: readonly ColumnView[]; readonly rows: readonly (readonly string[])[]; readonly shown: string; readonly prev: string; readonly next: string }
   | { readonly kind: "error"; readonly message: string };
 /** Everything a Data page prints. */
 export interface DataView { readonly host: string; readonly mode: string; readonly crumbs: readonly Crumb[]; readonly body: DataBody }
@@ -63,7 +62,6 @@ export function tableView(id: string, table: string, p: TablePage): DataBody {
     columns, rows: p.rows, shown: `${String(first)}–${String(last)} of ${String(p.total)}${p.more ? "+" : ""}${q.filter ? " matching" : ""}`,
     prev: p.page > 0 ? tableHref(id, table, { ...q, page: p.page - 1 }) : "",
     next: p.page < p.pages - 1 ? tableHref(id, table, { ...q, page: p.page + 1 }) : "",
-    clear: q.filter ? tableHref(id, table, { ...q, filter: "", page: 0 }) : "",
   };
 }
 /** The page for a table request: its rows, or the error in words. */
@@ -82,13 +80,12 @@ const MARKERS = /<!--[[\]!\d-]*-->/g; // as render.ts: the page never hydrates
 const DATA_CSS = `
 .crumbs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;font-size:var(--text-sm);color:var(--muted-foreground)}.crumbs a{text-decoration:none}
 .datatable{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px}
-.datatable .scroll{max-height:calc(100vh - 220px)}th a{color:inherit;text-decoration:none;white-space:nowrap}th a:hover,th[aria-sort] a{color:var(--primary)}
+.datatable .scroll{max-height:calc(100vh - 220px)}th a{color:inherit;text-decoration:none}th a:hover,th[aria-sort] a{color:var(--primary)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;font-size:var(--text-xs);color:var(--muted-foreground)}
-.bar input{font:inherit;font-size:var(--text-sm);background:var(--background);color:var(--foreground);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;min-width:220px}
-.bar button,.pager a{font:inherit;font-size:var(--text-xs);background:var(--card);color:var(--foreground);border:1px solid var(--border-strong);border-radius:6px;padding:4px 10px;text-decoration:none;cursor:pointer}
+.bar input{font:inherit;font-size:var(--text-sm);background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:6px;padding:4px 8px;min-width:220px}
+.bar button,.pager a{font:inherit;font-size:var(--text-xs);background:var(--card);color:var(--foreground);border:1px solid var(--border);border-radius:6px;padding:4px 10px;text-decoration:none;cursor:pointer}
 .pager{display:flex;gap:8px;align-items:center;margin-left:auto}ul.list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-ul.list li{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 12px;overflow-wrap:anywhere;min-width:0}
-ul.list .badge{color:var(--muted-foreground)}.pager.bottom{justify-content:flex-end;margin:8px 0 0}.datatable .status{margin-top:8px}
+ul.list li{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
 `;
 /** The whole Data page: the console's shell and styles, no script. */
 export function dataHtml(v: DataView, nonce: string): string {

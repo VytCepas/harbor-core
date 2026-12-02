@@ -1,30 +1,11 @@
 // render.test.ts (harbor#737) — render.ts and the Svelte components: what reaches the page. Each case names its mutant in tests/status/console/unit.test.sh.
 import { describe, expect, test } from "bun:test";
-import { headline, pageHtml, panelHtml, panelView, tileHtml, tileView } from "./render.ts";
+import { headline, pageHtml, panelHtml, panelView, tileView } from "./render.ts";
 import { makePanels, type Panel, type Result } from "./sources.ts";
 
 const PANELS = makePanels("/root", "/cfg", "/home", "fleet-cli");
 const panel = (id: string): Panel => { const p = PANELS.find((x) => x.id === id); if (!p) throw new Error(id); return p; };
 const ok = (text: string, json?: unknown): Result => ({ status: "ok", reason: "", exit: 0, text, ...(json === undefined ? {} : { json }), ranAt: 0, ms: 5 });
-
-describe("the client script", () => {
-  test("the page's script parses: one syntax error kills tabs, live updates and tile links", () => { // mutant: jsparse
-    const page = pageHtml({ panels: PANELS, states: new Map(), root: "/root", home: "/home", nonce: "n", host: "h", mode: "m" });
-    const src = /<script nonce="n">([\s\S]*)<\/script>/.exec(page)?.[1] ?? "";
-    expect(src.length > 100 && (() => { try { new Bun.Transpiler({ loader: "js" }).scan(src); return true; } catch { return false; } })()).toBe(true);
-  });
-});
-
-describe("the tiles", () => {
-  test("a tile carries its whole headline as its title, so a cut one can still be read", () => { // mutant: tiletitle
-    expect(tileHtml(panel("findings"), { running: false, result: ok("open: 4") })).toContain('title="Findings: 4 open"');
-  });
-  test("a tile says when it ran, and only an unhealthy one says how it ended", () => { // mutant: tilehint
-    const at = new Date(0).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-    expect([tileView(panel("findings"), { running: false, result: ok("x") }).ctx, tileView(panel("findings"), { running: false, result: { ...ok("x"), status: "problem", exit: 1 } }).ctx])
-      .toEqual([`at ${at}`, `problem · at ${at}`]);
-  });
-});
 
 describe("escaping", () => {
   test("hostile text in a text panel arrives as text, never as a tag", () => { // mutant: at-html

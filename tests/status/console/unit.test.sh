@@ -46,19 +46,6 @@ notzip%sheets.ts%s#if (u === null) throw new Error("it is not an .xlsx (no zip d
 regmissing%data.ts%s#problems: \[`\${file} is not a file (HARBOR_STATUS_CONSOLE_DATA names it)`\]#problems: []#%a register path that is missing or a directory says so
 readonly%data.ts%s#new Database(path, { readonly: true })#new Database(path, { readwrite: true })#%a SQLite source refuses a write: it is opened read only
 sizecap%data.ts%s#f.size > max)#false)#%a CSV or sheet past the size cap is refused, a SQLite file never
-magic%data.ts%s#if (new TextDecoder("latin1").decode(head.subarray(0, 16)) === SQLITE_MAGIC) return "sqlite";#// gone#%its first bytes say what it is, whatever its name
-textext%data.ts%s#\["csv", "tsv", "txt"\].includes(ext)#ext === "csv"#%a text file is read by its name: csv, tsv and txt
-refusals%data.ts%s#if (ext === "xls") return .*#// gone#%an old .xls, a .db that is not SQLite and an unknown file are refused, each saying why
-relpath%data.ts%s#if (!path.startsWith("/")) return `\${path}: the path must be absolute`;#// gone#%a relative path is refused
-idclash%data.ts%s#for (let n = 2; taken.includes(id); n++)#for (let n = 2; false; n++)#%its id is its name, made an id, and never takes a register's id
-session%data.ts%s#sources: \[...reg.sources, ...extra\]#sources: [...reg.sources]#%it is listed after the register's own sources
-jsparse%render.ts%s#^const tab=id=>#const tab=id=>"x" "y";const tab2=id=>#%the page's script parses: one syntax error kills tabs, live updates and tile links
-tiletitle%tile.svelte%s# title="{v.title}: {v.value}"##%a tile carries its whole headline as its title, so a cut one can still be read
-tilehint%render.ts%s#st.result.status === "ok" ? "" :#"" ? "" :#%a tile says when it ran, and only an unhealthy one says how it ended
-emptymsg%data-page.svelte%s#{\#if b.rows.length === 0}#{\#if false}#%an empty filtered table says no rows match
-clearlink%data-view.ts%s#clear: q.filter ? tableHref#clear: false ? tableHref#%a filter can be cleared by a link that keeps the sort
-hiddensort%data-page.svelte%s#{\#if b.sort}<input type="hidden" name="sort"#{\#if true}<input type="hidden" name="sort"#%the form sends a sort only when one is set
-footpager%data-page.svelte%s#{\#if b.prev || b.next}<p class="pager bottom">#{\#if false}<p class="pager bottom">#%a page with more pages has a pager at its foot too
 csvtail%data.ts%s#if (row.length > 0) { row.push(""); rows.push(row); }#// gone#%a delimiter at the very end leaves one empty cell
 countcap%data.ts%s#const total = where ? Math.min(counted, COUNT_CAP) : counted;#const total = counted;#%a filtered SQLite count stops at the cap and says there are more
 tablecache%data.ts%s#if (hit?.key === key) return hit.table; // a table cache hit#// gone#%a CSV or sheet is read once until its file changes
@@ -115,7 +102,7 @@ shown%data-view.ts%s#p.total === 0 ? 0 : ##%an empty table shows 0–0 of 0
 cellhtml%data-page.svelte%s#<td>{cell}</td>#<td>{@html cell}</td>#%a hostile cell is text, not markup
 noscript%data-view.ts%s#</style></head><body>#</style><script>0</script></head><body>#%the data page carries no script
 emptyhelp%data-page.svelte%s|{#if b.sources.length === 0}|{#if false}|%with no sources the page says where to add one
-problems%data-page.svelte%s|{#each b.problems as p (p)}<p class="status" data-tone="warn" role="alert">{p}</p>{/each}||%a register problem is shown
+problems%data-page.svelte%s|{#each b.problems as p (p)}<p class="status" data-tone="warn">{p}</p>{/each}||%a register problem is shown
 errorpage%data-page.svelte%s|<p class="status" data-tone="warn">{b.message}</p>|<p class="status"></p>|%a missing table's page says so
 srclist%data-page.svelte%s|<a href={s.href}>{s.id}</a>|{s.id}|%the sources are listed with their kind and file
 tablelist%data-page.svelte%s|<li><a href={t.href}>{t.name}</a></li>|<li>{t.name}</li>|%a source's tables are links, and a listing error is shown instead

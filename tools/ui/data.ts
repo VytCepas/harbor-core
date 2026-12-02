@@ -1,5 +1,5 @@
-// data.ts (harbor#1661) — the Data tab: SQLite, CSV and Excel files the operator registered or named on the command line for one run
-// (`harbor ui data FILE`), read only, one page at a time. The page never names a file: a source is a register row or that argument, and a table, column or sort key is matched against what the
+// data.ts (harbor#1661) — the Data tab: SQLite, CSV and Excel files the operator registered, read only, one page at a time.
+// The page never names a file: a source is a register row, and a table, column or sort key is matched against what the
 // source lists before it is used. SQL takes identifiers only from that list, quoted, and the filter only as a bound parameter.
 import { Database } from "bun:sqlite";
 import { basename } from "node:path";
@@ -44,30 +44,6 @@ function rowProblem(id: string, kind: string, path: string, taken: readonly Sour
   if (taken.some((s) => s.id === id)) return `${id} is named twice`;
   return null;
 }
-const SQLITE_MAGIC = "SQLite format 3\u0000";
-// What a file is, from its first bytes, then its name: a SQLite header or a zip (an .xlsx is one) decide; a name decides the rest.
-function kindOf(path: string, head: Uint8Array): string {
-  if (new TextDecoder("latin1").decode(head.subarray(0, 16)) === SQLITE_MAGIC) return "sqlite";
-  if (head[0] === 0x50 && head[1] === 0x4b) return "xlsx"; // "PK": a zip
-  const ext = (/\.([^./]+)$/.exec(path)?.[1] ?? "").toLowerCase();
-  if (["csv", "tsv", "txt"].includes(ext)) return "csv";
-  if (ext === "xls") return "an .xls is the old Excel format: save it as .xlsx";
-  if (["db", "sqlite", "sqlite3", "db3"].includes(ext)) return "it is named as SQLite but has no SQLite header";
-  return "it is not a CSV, TSV, .xlsx or SQLite file";
-}
-/** A file named on the command line (`harbor ui data FILE`), as a source for this run only; a string says why it cannot be one. */
-export function sessionSource(path: string, head: Uint8Array, taken: readonly string[]): Source | string {
-  if (!path.startsWith("/")) return `${path}: the path must be absolute`;
-  const kind = kindOf(path, head);
-  if (!isKind(kind)) return `${path}: ${kind}`;
-  const stem = basename(path).replace(/\.[^.]*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "file";
-  let id = stem;
-  for (let n = 2; taken.includes(id); n++) id = `${stem}-${String(n)}`; // a register id keeps its name; the file takes the next
-  return { id, kind, path, note: "opened from the command line, this run only" };
-}
-/** The register with the run's command-line files after its own rows. */
-export const withSession = (reg: Register, extra: readonly Source[]): Register => ({ ...reg, sources: [...reg.sources, ...extra] });
-
 /** Reads the register text: `id <TAB> kind <TAB> path [<TAB> note]`, `#` comments; `~/` is the home directory. */
 export function parseRegister(text: string, file: string, home: string): Register {
   const sources: Source[] = [];

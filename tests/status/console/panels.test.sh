@@ -87,7 +87,8 @@ t_eq "the second load, 2s later, ran floor again" 2 "$(ui_calls admission-verify
 ui_stop
 ui_mutant minage 's/num("--min-age", 300)/num("--min-age", 0)/'
 t_eq "the min-age mutant differs" changed "$UI_MUT"
-ui_start mminage --idle 120; ui_get / > /dev/null; rm -f "$T_TMP"/calls.*  # the first load waits out the boot warm-up
+rm -f "$T_TMP"/calls.*
+ui_start mminage --idle 120
 ui_get / > /dev/null; ui_get / > /dev/null; ui_get / > /dev/null
 t_eq "with no minimum age every load starts a run, which is what a repeated GET must not do" 3 "$(ui_calls admission-verify)"
 ui_stop; UI_SCRIPT=""
@@ -102,7 +103,8 @@ t_eq "one admission-verify ran" 1 "$(ui_calls admission-verify)"
 ui_stop
 ui_mutant inflight '/guard:inflight/d'
 t_eq "the in-flight mutant differs" changed "$UI_MUT"
-ui_start minflight --idle 120; ui_get / > /dev/null; rm -f "$T_TMP"/calls.*  # the first load waits out the boot warm-up
+rm -f "$T_TMP"/calls.*
+ui_start minflight --idle 120
 ui_post '{"id":"floor"}' > /dev/null & Q1=$!
 ui_post '{"id":"floor"}' > /dev/null & Q2=$!
 wait "$Q1" "$Q2"
