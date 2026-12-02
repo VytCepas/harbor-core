@@ -3,7 +3,7 @@
 import { Database } from "bun:sqlite";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, test } from "bun:test";
-import { cellText, COUNT_CAP, loadRegister, MAX_FILE_BYTES, matrixPage, matrixTable, openReadOnly, pageOf, parseCsv, parseRegister, queryOf, sqlitePage, sqliteTables, tablesOf, unreadable, type Query, type Sheets, type Source } from "./data.ts";
+import { cellText, COUNT_CAP, loadRegister, sessionSource, withSession, MAX_FILE_BYTES, matrixPage, matrixTable, openReadOnly, pageOf, parseCsv, parseRegister, queryOf, sqlitePage, sqliteTables, tablesOf, unreadable, type Query, type Sheets, type Source } from "./data.ts";
 import { crumbsOf, dataHtml, pagedView, sourcesView, tableHref, tablesView, tableView } from "./data-view.ts";
 import { cleanWorkbook, inflatedSize, SHEETS, workbookProblem } from "./sheets.ts";
 
@@ -90,6 +90,50 @@ describe("CSV from the wild", () => {
   });
   test("a page given as 1e9 or with junk is page 0, not its digit prefix", () => { // mutant: pagestrict
     expect([queryOf(new URLSearchParams("page=1e9")).page, queryOf(new URLSearchParams("page=7")).page]).toEqual([0, 7]);
+  });
+});
+
+describe("a file named on the command line", () => {
+  const head = (s: string) => new TextEncoder().encode(s);
+  const kindOf = (path: string, first: string) => { const s = sessionSource(path, head(first), []); return typeof s === "string" ? s : s.kind; };
+  test("its first bytes say what it is, whatever its name", () => { // mutant: magic
+    expect([kindOf("/d/x.csv", "SQLite format 3\u0000"), kindOf("/d/x.db", "PK\u0003\u0004")]).toEqual(["sqlite", "xlsx"]);
+  });
+  test("a text file is read by its name: csv, tsv and txt", () => { // mutant: textext
+    expect(["/d/a.csv", "/d/b.TSV", "/d/c.txt"].map((p) => kindOf(p, "a,b"))).toEqual(["csv", "csv", "csv"]);
+  });
+  test("an old .xls, a .db that is not SQLite and an unknown file are refused, each saying why", () => { // mutant: refusals
+    expect([kindOf("/d/a.xls", "\u00d0\u00cf"), kindOf("/d/a.db", "nope"), kindOf("/d/a.pdf", "%PDF")].map((x) => x.slice(x.indexOf(": ") + 2)))
+      .toEqual(["an .xls is the old Excel format: save it as .xlsx", "it is named as SQLite but has no SQLite header", "it is not a CSV, TSV, .xlsx or SQLite file"]);
+  });
+  test("a relative path is refused", () => { // mutant: relpath
+    expect(sessionSource("x.csv", head("a"), [])).toContain("must be absolute");
+  });
+  test("its id is its name, made an id, and never takes a register's id", () => { // mutant: idclash
+    const s = sessionSource("/d/Q3 Sales (final).CSV", head("a"), ["q3-sales-final"]);
+    expect(typeof s === "string" ? s : [s.id, s.kind]).toEqual(["q3-sales-final-2", "csv"]);
+  });
+  test("it is listed after the register's own sources", () => { // mutant: session
+    const reg = withSession({ file: "/r", sources: [src("csv", "people.csv")], problems: [] }, [{ ...src("csv", "people.csv"), id: "extra" }]);
+    expect(reg.sources.map((s) => s.id)).toEqual(["fx", "extra"]);
+  });
+});
+
+describe("the table page's form and foot", () => {
+  const view = (q: Partial<Query>) => { const qq = { ...Q, ...q }; const p = sqlitePage(mem(), "t", qq); if (!p) throw new Error("no t"); return tableView("m", "t", p); };
+  const html = (q: Partial<Query>) => dataHtml({ host: "h", mode: "m", crumbs: [], body: view(q) }, "n");
+  test("an empty filtered table says no rows match", () => { // mutant: emptymsg
+    expect(html({ filter: "zzz" })).toContain("No rows match “zzz”.");
+  });
+  test("a filter can be cleared by a link that keeps the sort", () => { // mutant: clearlink
+    const v = view({ filter: "row 1", sort: "n" });
+    expect([v.kind === "table" ? v.clear : "", view({}).kind === "table" ? (view({}) as { clear: string }).clear : "x"]).toEqual(["/data/m/t?sort=n", ""]);
+  });
+  test("the form sends a sort only when one is set", () => { // mutant: hiddensort
+    expect([html({}).includes('name="sort"'), html({ sort: "n" }).includes('name="sort"')]).toEqual([false, true]);
+  });
+  test("a page with more pages has a pager at its foot too", () => { // mutant: footpager
+    expect(html({}).includes('class="pager bottom"')).toBe(true);
   });
 });
 

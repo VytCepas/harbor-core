@@ -115,7 +115,7 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
       headline: (r) => `${String(countOf(r.text, /^\| `/))} checks` },
     { id: "checks", title: "Check alerts", tab: "state", argv: ["tail", "-n", "40", `${cfg}/cache/checks.log`], okExits: [0], timeoutMs: 10_000,
       note: "the last 40 lines of checks.log: the delta, never a census",
-      view: { kind: "text" }, headline: (r) => { const m = lastMatch(r.text, /\[check:([^\]]+)\] (\S+)/); return m ? `${m[1] ?? ""} · ${m[2] ?? ""}` : undefined; } },
+      view: { kind: "text" }, headline: (r) => { const m = lastMatch(r.text, /\[check:([^\]]+)\] \S+ (\S+)/); return m ? `${m[2] ?? ""} · ${m[1] ?? ""}` : undefined; } }, // the line is `[check:<id>] <time> <verdict> …`: verdict first, a tile cuts the end
     { id: "guards", title: "Guard blocks", tab: "state", argv: sh("admission-observe-report.sh", "--fp"), okExits: [0], timeoutMs: 120_000,
       note: "false-positive candidates; the floor's own probe traffic is dropped first (harbor#560), so a self-test is never ranked",
       view: { kind: "text" }, headline: (r) => { const n = countOf(r.text, /^\s+\d+ x /); return n > 0 ? `${String(n)} repeat shapes` : undefined; } },

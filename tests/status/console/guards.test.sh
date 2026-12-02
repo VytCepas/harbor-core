@@ -224,7 +224,7 @@ ui_post '{"id":"obligations"}' > /dev/null
 t_eq "with the argv changed, the same probe sees another command" "show|" "$(sed -n 1p "$T_TMP/ob.args")"; ui_stop
 ui_mutant pathharbor 's/argv: sh("status-obligations.sh", "show", "--json")/argv: ["harbor", "status", "obligations", "--json"]/' sources.ts
 t_eq "the PATH-harbor mutant differs" changed "$UI_MUT"
-ui_start mpharbor --idle 60; rm -f "$T_TMP/calls.harbor"
+ui_start mpharbor --idle 60; ui_get / > /dev/null; rm -f "$T_TMP/calls.harbor"  # the page waits out the boot warm-up: only the probe counts
 ui_post '{"id":"obligations"}' > /dev/null
 t_eq "with the source resolved through PATH the same probe starts harbor" 1 "$(ui_calls harbor)"; ui_stop
 UI_SCRIPT=""
