@@ -86,26 +86,38 @@ FILES="$(find "$OBS" -type f -name 'guard-decisions.jsonl*' 2>/dev/null | sort -
 
 command -v jq >/dev/null 2>&1 || stop "jq is required to read the ledger at $OBS" "$(pkg_hint jq)"
 
+# The parsed records live in a temp file, not a shell variable: this ledger is tens of MB, and every reader
+# below re-piped the whole variable through printf (harbor#737). Readers take it on stdin (`< "$RECF"`), never
+# as a jq file argument, so a jq error still names <stdin>. Removed on every exit; umask 077 keeps it private.
+umask 077
+RECF="$(mktemp "${TMPDIR:-/tmp}/observe-report.XXXXXXXX" 2>/dev/null)" && [ -n "$RECF" ] \
+  || stop "cannot create a work file under ${TMPDIR:-/tmp}" "free space or fix TMPDIR, then re-run"
+trap 'rm -f "$RECF" "$RECF.since" 2>/dev/null' EXIT
+# A signal must END the run, as with no trap at all (a bare cleanup trap lets the script carry on, the file gone, and report success).
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 # One pass, tolerant of a torn tail: `fromjson?` drops an unparseable line
 # rather than aborting the report. A ledger that cannot be read at all is the
 # one failure mode that would make this whole ticket pointless.
-REC="$(cat $FILES 2>/dev/null | jq -c 'fromjson? // empty' -R 2>/dev/null || true)"
+cat $FILES 2>/dev/null | jq -c 'fromjson? // empty' -R > "$RECF" 2>/dev/null || true
 # --since: only records from that UTC day on, so a measured week reads on its own days (harbor#1441).
-[ -z "$SINCE" ] || REC="$(printf '%s\n' "$REC" | jq -c --arg d "$SINCE" 'select(.ts[0:10] >= $d)' 2>/dev/null || true)"
-[ -n "$REC" ] || stop "no parseable records in $OBS" "read the newest guard-decisions.jsonl by hand: a sink that is not JSONL means floor_log_decision refused every write"
+if [ -n "$SINCE" ]; then
+  jq -c --arg d "$SINCE" 'select(.ts[0:10] >= $d)' < "$RECF" > "$RECF.since" 2>/dev/null || true
+  mv -f "$RECF.since" "$RECF"
+fi
+[ -s "$RECF" ] || stop "no parseable records in $OBS" "read the newest guard-decisions.jsonl by hand: a sink that is not JSONL means floor_log_decision refused every write"
 
-# tr -d, and NOT a bare `grep -c`: BSD grep -c pads its count, the padding
-# became a second printf argument, and printf then RE-RAN its whole format —
-# the override line printed twice with different numbers.
-n()   { _c="$(printf '%s\n' "$REC" | jq -r "select($1)|1" 2>/dev/null | grep -c '^1$' 2>/dev/null | tr -d ' \n')"
-        case "$_c" in ''|*[!0-9]*) _c=0 ;; esac
-        printf '%s' "$_c"; }
-
-TOTAL=$(printf '%s\n' "$REC" | grep -c . 2>/dev/null | tr -d ' \n')
+TOTAL=$(grep -c . < "$RECF" 2>/dev/null | tr -d ' \n')
 case "$TOTAL" in ''|*[!0-9]*) TOTAL=0 ;; esac
-NBLOCK=$(n '.d=="block"'); NALLOW=$(n '.d=="allow"')
-NGATE=$(n '.d=="gate"');   NOVR=$(n '.d=="override"'); NARM=$(n '.d=="armed"')
 
+# The twelve verdict counters, in ONE jq pass and one awk (harbor#737: twelve passes over the whole ledger were
+# most of a --fp run, which reads none of them). A record is in at most one bucket, and the buckets are the
+# twelve filters this file always used; a record jq cannot index (not an object) is in none, as before.
+# `tr -d` and not a bare count: BSD grep -c pads its count, the padding became a second printf argument, and
+# printf then RE-RAN its whole format, so the override line printed twice with different numbers.
+#
 # `deny` USED to mean exactly one thing — admission-hook.sh could not reach a verdict,
 # i.e. the floor is broken — and this file's header still promises that reading
 # ("without it a jq outage reads as the rules getting better"). guard-cloud and
@@ -113,23 +125,33 @@ NGATE=$(n '.d=="gate"');   NOVR=$(n '.d=="override"'); NARM=$(n '.d=="armed"')
 # began firing on hundreds of correct decisions and a real wrapper failure became
 # invisible inside the same bucket. Splitting on the guard token restores the
 # discriminator: only `wrapper` denies mean the floor could not decide.
-NWRAP=$(n '.d=="deny" and .g=="wrapper"')
-NGDENY=$(n '.d=="deny" and .g!="wrapper"')
 # Asks are counted separately and deliberately NOT folded into the deny total: an
 # ask that reached a human is a gate working, and an ask in an unattended session
 # auto-approves. The ledger cannot tell those two apart (nothing records whether a
 # human answered), so the count is reported as the exposure it is, never as a stop.
-NASK=$(n '.d=="ask"')
-NADV=$(n '.d=="advise"')
 # Shadow (harbor#482): a session record (g=session) is the boundary; every other
-# shadow record is one rule that would have blocked one call.
-NSHS=$(n '.d=="shadow" and .g=="session"')
-NSHW=$(n '.d=="shadow" and .g!="session" and .g!="inject"')
-# An inject shadow record is a note or a person's line not spoken, never a block (harbor#1485): a pack born in shadow must not read as a wall.
-NSHI=$(n '.d=="shadow" and .g=="inject"')
+# shadow record is one rule that would have blocked one call. An inject shadow record is a note
+# or a person's line not spoken, never a block (harbor#1485): a pack born in shadow must not read as a wall.
+NBLOCK=0; NALLOW=0; NGATE=0; NOVR=0; NARM=0; NWRAP=0; NGDENY=0; NASK=0; NADV=0; NSHS=0; NSHW=0; NSHI=0
+# The modes that read none of them skip the pass.
+case "$MODE" in fp|confinement|reroute|json) ;; *)
+  _cnts="$(jq -r '(.d) as $d | (.g) as $g
+      | if $d=="block" then "block" elif $d=="allow" then "allow" elif $d=="gate" then "gate"
+        elif $d=="override" then "ovr" elif $d=="armed" then "arm"
+        elif $d=="deny" then (if $g=="wrapper" then "wrap" else "gdeny" end)
+        elif $d=="ask" then "ask" elif $d=="advise" then "adv"
+        elif $d=="shadow" then (if $g=="session" then "shs" elif $g=="inject" then "shi" else "shw" end)
+        else empty end' < "$RECF" 2>/dev/null \
+    | awk '{ c[$1]++ } END { printf "%d %d %d %d %d %d %d %d %d %d %d %d", c["block"], c["allow"], c["gate"], c["ovr"], c["arm"], c["wrap"], c["gdeny"], c["ask"], c["adv"], c["shs"], c["shw"], c["shi"] }' 2>/dev/null)"
+  # shellcheck disable=SC2086 # a dozen digits, split on purpose
+  set -- $_cnts
+  if [ $# -eq 12 ]; then
+    NBLOCK=$1; NALLOW=$2; NGATE=$3; NOVR=$4; NARM=$5; NWRAP=$6; NGDENY=$7; NASK=$8; NADV=$9; NSHS=${10}; NSHW=${11}; NSHI=${12}
+  fi ;;
+esac
 
 if [ "$MODE" = json ]; then
-  printf '%s\n' "$REC" | jq -s --argjson t "$TOTAL" '{
+  jq -s --argjson t "$TOTAL" '{
     records:$t,
     verdicts:(group_by(.d)|map({key:.[0].d,value:length})|from_entries),
     rules:(map(select(.d=="block"))|group_by(.r)|map({key:.[0].r,value:length})|from_entries),
@@ -137,7 +159,7 @@ if [ "$MODE" = json ]; then
     inject_shadow:(map(select(.d=="shadow" and .g=="inject"))|group_by(.r)|map({key:.[0].r,value:length})|from_entries),
     shapes:(map(select(.d=="block"))|group_by(.s)|map({key:.[0].s,value:length})|from_entries),
     tools:(group_by(.t)|map({key:.[0].t,value:length})|from_entries)
-  }'
+  }' < "$RECF"
   exit 0
 fi
 
@@ -148,11 +170,11 @@ show_rules() {
   # the operator was asked or refused at a gate, not stopped by a rule — and mixing
   # the two would make "top rules" incomparable across the series. Guard denies get
   # their own section below, now that they carry a rule token at all.
-  printf '%s\n' "$REC" | jq -r 'select(.d=="block")|"\(.r)\t\(.s)"' \
+  jq -r 'select(.d=="block")|"\(.r)\t\(.s)"' < "$RECF" \
     | sort | uniq -c | sort -rn \
     | awk '{ printf "  %5d  %-32s %s\n", $1, $2, $3 }'
   # DE-01 made countable: one rule, two mechanisms.
-  _tw="$(printf '%s\n' "$REC" | jq -r 'select(.d=="block")|"\(.r) \(.s)"' | sort -u \
+  _tw="$(jq -r 'select(.d=="block")|"\(.r) \(.s)"' < "$RECF" | sort -u \
          | awk '{c[$1]=c[$1]" "$2} END{for(r in c) if (split(c[r],a," ")>1) print "  " r ":" c[r]}')"
   [ -z "$_tw" ] || { echo "  (caught by BOTH mechanisms — the DE-01 axis:)"; printf '%s\n' "$_tw"; }
 }
@@ -165,7 +187,7 @@ show_advise() {
   if [ "$NADV" = 0 ]; then echo "  (no advisories recorded)"; return; fi
   # Tab-separated and tostring'd: a rule token with a space, or a ts that is not a string, must
   # neither split a group nor abort the pass and drop the rest (review #943).
-  _adv_rows="$(printf '%s\n' "$REC" | jq -r 'select(.d=="advise")|"\(.g)/\(.r)\t\(.ts|tostring|.[0:10])"' 2>/dev/null \
+  _adv_rows="$(jq -r 'select(.d=="advise")|"\(.g)/\(.r)\t\(.ts|tostring|.[0:10])"' < "$RECF" 2>/dev/null \
     | awk -F'\t' '{ n[$1]++; if ($2 > last[$1]) last[$1] = $2 } END { for (k in n) printf "  %5d  %-36s last %s\n", n[k], k, last[k] }' \
     | sort -rn)"
   printf '%s\n' "$_adv_rows"
@@ -180,8 +202,7 @@ show_gdeny() {
   if [ "$NGDENY" = 0 ] && [ "$NASK" = 0 ]; then echo "  (no gate decisions recorded)"; return; fi
   _gnow="${HARBOR_TEST_NOW:-$(date +%s)}"
   case "$_gnow" in ''|*[!0-9]*) _gnow="$(date +%s)" ;; esac
-  printf '%s\n' "$REC" \
-    | jq -r 'select((.d=="deny" and .g!="wrapper") or .d=="ask")|"\(.d)\t\(.g)\t\(.r)\t\(.ts|tostring|.[0:10])"' 2>/dev/null \
+  jq -r 'select((.d=="deny" and .g!="wrapper") or .d=="ask")|"\(.d)\t\(.g)\t\(.r)\t\(.ts|tostring|.[0:10])"' < "$RECF" 2>/dev/null \
     | awk -F'\t' -v now="$_gnow" '
         function days(s,   y, m, d, era, yoe, doy) {   # civil date to days since 1970-01-01
           y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
@@ -216,7 +237,7 @@ show_fp() {
   echo "  A shape refused repeatedly (block, deny or ask) is the operator re-hitting a wall."
   echo "  CONSTITUTION No.2: a false positive is a defect, not safety."
   # deny and ask are refusals too (harbor#319), the same set audit-triage.sh's FC-5 sweeps
-  _fpall="$(printf '%s\n' "$REC" | jq -r 'select((.d=="block" or .d=="deny" or .d=="ask") and .h!="-")|"\(.h) \(.r)"' | sort | uniq -c | sort -rn)"
+  _fpall="$(jq -r 'select((.d=="block" or .d=="deny" or .d=="ask") and .h!="-")|"\(.h) \(.r)"' < "$RECF" | sort | uniq -c | sort -rn)"
   _excl=""; _exst=skipped
   if [ "$PROBES" = 0 ] && printf '%s\n' "$_fpall" | awk '$1>1{f=1} END{exit !f}'; then
     if [ -n "$HERE" ] && [ -f "$HERE/audit-triage.sh" ] \
@@ -258,14 +279,14 @@ show_shadow() {
   printf '  %d shadow session(s), %d would-block record(s)\n' "$NSHS" "$NSHW"
   if [ "$NSHW" != 0 ]; then
     echo "  would-blocks  distinct  repeated  rule"
-    printf '%s\n' "$REC" | jq -r 'select(.d=="shadow" and .g!="session" and .g!="inject")|"\(.g)/\(.r)\t\(.h)"' 2>/dev/null \
+    jq -r 'select(.d=="shadow" and .g!="session" and .g!="inject")|"\(.g)/\(.r)\t\(.h)"' < "$RECF" 2>/dev/null \
       | awk -F'\t' '{ n[$1]++; if (!(($1 FS $2) in seen)) { seen[$1 FS $2] = 1; d[$1]++ } else if ($2 != "-") { if (!(($1 FS $2) in rep)) { rep[$1 FS $2] = 1; r[$1]++ } } }
           END { for (k in n) printf "  %12d  %8d  %8d  %s\n", n[k], d[k], r[k], k }' \
       | sort -rn
   fi
   [ "$NSHI" != 0 ] || return 0
   printf '  %d inject record(s) in shadow: a note or line not spoken; only a deny pack among them would have refused\n' "$NSHI"
-  printf '%s\n' "$REC" | jq -r 'select(.d=="shadow" and .g=="inject")|"inject/\(.r)"' 2>/dev/null | sort | uniq -c | sort -rn \
+  jq -r 'select(.d=="shadow" and .g=="inject")|"inject/\(.r)"' < "$RECF" 2>/dev/null | sort | uniq -c | sort -rn \
     | awk '{ printf "  %12d  %s\n", $1, $2 }'
 }
 
@@ -328,7 +349,7 @@ show_reroute() {
   log_head "reroute after a refusal (harbor#309)"
   echo "  After a refused Bash call, how often is the session's next call a Write or Edit?"
   echo "  Against the same rate after an allowed Bash call. CONSTITUTION 2.11: a wall gets walked around."
-  _rr="$(printf '%s\n' "$REC" | jq -cs --argjson n "$TOTAL" "$RR_JQ" 2>/dev/null)" || _rr=""
+  _rr="$(jq -cs --argjson n "$TOTAL" "$RR_JQ" < "$RECF" 2>/dev/null)" || _rr=""
   [ -n "$_rr" ] || { log_warn "the reroute join could not be computed from this ledger"; log_nofix "jq failed on the records; read the newest guard-decisions.jsonl by hand"; return; }
   printf '%s\n' "$_rr" | jq -r --argjson min "$RR_MIN" '
     def pct($a; $b): if $b > 0 then "\((1000 * $a / $b | round) / 10)%" else "n/a" end;
@@ -366,7 +387,7 @@ CONF_STOP=2
 show_escape_classes() {
   _cc="${HARBOR_ADMISSION_CLASSES_FILE:-$HERE/../contracts/confinement-classes.tsv}"
   _ce="$(sed -n "s/^HARBOR_ADMISSION_CLASSES='\(.*\)'.*/\1/p" "$HERE/library-admission.sh" 2>/dev/null | head -1)"
-  _cn="$(printf '%s\n' "$REC" | jq -r 'select(.g=="bash" and .t=="Bash" and .c=="unconfined")|(.x // "unclassified")' 2>/dev/null | sort | uniq -c)"
+  _cn="$(jq -r 'select(.g=="bash" and .t=="Bash" and .c=="unconfined")|(.x // "unclassified")' < "$RECF" 2>/dev/null | sort | uniq -c)"
   echo "  escapes by class (first verb of each unconfined call; the ledger holds the class, never the command):"
   if [ ! -f "$_cc" ]; then
     echo "  (no class contract beside this copy, so treatments are unchecked: run the checkout copy)"
@@ -399,7 +420,7 @@ show_escape_classes() {
 show_confinement() {
   log_head "confinement escape rate (harbor#555 decision 10a)"
   echo "  Bash calls that asked to run outside the sandbox, over all calls while it was installed."
-  _cf="$(printf '%s\n' "$REC" | jq -r 'select(.g=="bash" and .t=="Bash" and (.c=="confined" or .c=="unconfined" or .c=="off"))|"\(.ts[0:10])\t\(.c)"' 2>/dev/null)" || _cf=""
+  _cf="$(jq -r 'select(.g=="bash" and .t=="Bash" and (.c=="confined" or .c=="unconfined" or .c=="off"))|"\(.ts[0:10])\t\(.c)"' < "$RECF" 2>/dev/null)" || _cf=""
   if [ -z "$_cf" ]; then
     echo "  (no Bash record carries the confinement field yet: written before harbor#1298, or no session since)"
     return
@@ -426,7 +447,7 @@ show_confinement() {
     }'
   show_escape_classes
   # P3 (harbor#1300): blocks a confined call left to the sandbox, per rule. Absent until the operator turns the skip on.
-  _cv="$(printf '%s\n' "$REC" | jq -r 'select(.d=="covered")|.r' 2>/dev/null | sort | uniq -c | sort -rn)"
+  _cv="$(jq -r 'select(.d=="covered")|.r' < "$RECF" 2>/dev/null | sort | uniq -c | sort -rn)"
   [ -z "$_cv" ] || { echo "  left to the sandbox (P3, covered), by rule:"; printf '%s\n' "$_cv" | awk '{ printf "  %8d  %s\n", $1, $2 }'; }
 }
 
@@ -445,9 +466,9 @@ show_overrides() {
   [ "$NOVR" = 0 ] && return
   echo "  blocks immediately preceding an override — NOT attributed as the cause:"
   echo "  (under HARBOR_ADMISSION_DISABLE no guard runs at all, so nothing is attributable)"
-  printf '%s\n' "$REC" | awk -F'"' '
+  awk -F'"' '
     /"d":"block"/ { last=$0 }
-    /"d":"override"/ { if (last != "") { print "  " last; last="" } }' \
+    /"d":"override"/ { if (last != "") { print "  " last; last="" } }' < "$RECF" \
     | sed 's/{"v":1,//' | head -10
 }
 
@@ -479,7 +500,7 @@ case "$MODE" in
     show_overrides; echo
     log_head "tool census (wiring liveness)"
     echo "  A tool class that never appears is a dispatch arm that may be DEAD."
-    printf '%s\n' "$REC" | jq -r .t | sort | uniq -c | sort -rn \
+    jq -r .t < "$RECF" | sort | uniq -c | sort -rn \
       | awk '{ printf "  %5d  %s\n", $1, $2 }'
     ;;
 esac

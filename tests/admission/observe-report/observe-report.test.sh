@@ -294,4 +294,34 @@ t_has "the days from it on are kept" "$OUTS" "2026-10-22"
 t_exit "a date that is not YYYY-MM-DD is refused" 1 sh -c "CLAUDE_CONFIG_DIR='$FX' sh '$OR' --confinement --since yesterday >/dev/null 2>&1"
 t_exit "--since with no date is refused" 1 sh -c "CLAUDE_CONFIG_DIR='$FX' sh '$OR' --confinement --since >/dev/null 2>&1"
 
+t_section "a signal ends the run and leaves no work file (harbor#737)"
+# The parsed records live in a work file, so a cleanup trap that did not EXIT let a killed run carry on with the file gone and report success.
+# A jq shim holds the run inside one chosen jq call; the script is then signalled, and the shim's sleep killed so the deferred trap can run.
+SHIMD="$TMP/sigshim"; mkdir -p "$SHIMD/bin" "$SHIMD/tmp"
+cat > "$SHIMD/bin/jq" <<'SHIM'
+#!/bin/sh
+case "$*" in
+  *"$SHIM_ON"*) echo $$ > "$SHIM_PID"; exec sleep 60 ;;
+esac
+exec "$SHIM_REAL" "$@"
+SHIM
+chmod +x "$SHIMD/bin/jq"
+sig_run() { # <label> <signal> <expected-exit> <jq-arg-to-hold-on> <report flag…>
+  _lb="$1"; _sg="$2"; _ex="$3"; _on="$4"; shift 4
+  rm -f "$SHIMD/pid"; rm -rf "$SHIMD/tmp"; mkdir -p "$SHIMD/tmp"
+  SHIM_REAL="$(command -v jq)" SHIM_ON="$_on" SHIM_PID="$SHIMD/pid" TMPDIR="$SHIMD/tmp" PATH="$SHIMD/bin:$PATH" \
+    CLAUDE_CONFIG_DIR="$F" sh "$OR" "$@" >"$SHIMD/out" 2>&1 &
+  _rp=$!; _w=0
+  while [ ! -s "$SHIMD/pid" ] && [ "$_w" -lt 200 ]; do sleep 0.1; _w=$((_w + 1)); done
+  kill "-$_sg" "$_rp" 2>/dev/null; kill "$(cat "$SHIMD/pid" 2>/dev/null)" 2>/dev/null
+  wait "$_rp"; _rc=$?
+  t_eq "$_lb: exits $_ex" "$_ex" "$_rc"
+  t_eq "$_lb: leaves no work file" 0 "$(ls "$SHIMD/tmp" | wc -l | tr -d ' ')"
+}
+sig_run "SIGTERM while the ledger is read" TERM 143 "fromjson" --rules
+# No SIGINT row: a script started in the background has SIGINT ignored from entry, here and in the old script alike, so the shell cannot trap it.
+sig_run "SIGHUP while the ledger is read" HUP 129 "fromjson" --rules
+sig_run "SIGTERM inside a panel" TERM 143 'select(.d=="block")' --rules
+t_hasnt "a killed run prints no summary line" "$(cat "$SHIMD/out")" "observe-report: 0 ok"
+
 t_done

@@ -175,8 +175,10 @@ read_ledgers() {
     # `awk 1 < file`, not `awk 1 -- file`: BSD awk treats `--` as a filename and every record silently vanished.
     awk 1 < "$_f" 2>/dev/null
   done < "$2" \
-    | jq -c -R --arg h "$1" 'fromjson? // empty | . + {_host:$h}' >> "$3" 2>/dev/null || :
+    | jq -c -R --arg h "$1" 'fromjson? // empty | . + {_host:$h}' 2>/dev/null | ledger_keep >> "$3" || :
 }
+# --exclusion-set asks only whether ANY record parses (the gate below), so it keeps one record per source and lets the reader stop early (harbor#737); every other mode keeps them all.
+ledger_keep() { if [ "$EXCL_SET" = 1 ]; then head -n 1; else cat; fi; }
 if [ -n "$LEDGERS" ]; then
   for _hd in "$OBS"/*; do
     [ -d "$_hd" ] || continue
@@ -195,10 +197,11 @@ fi
 # ── the SECOND ledger: tool outcomes (harbor#465) ───────────────────────────
 # guard-decisions.jsonl records what the floor decided, not what the call then did, so dead pointers (harbor#462: ten followed for 34 days) were invisible.
 # Read independently of the guard ledger: failure-observe.sh needs only the sink admission-observe.sh prepares, not a floor.
+# --exclusion-set reads none of it (harbor#737): it needs only the guard ledger's "any record parses" gate and the digests.
 NTF=0
 TFREC="$TMPD/tf.jsonl"
 : > "$TFREC"
-if [ -d "$OBS" ]; then
+if [ -d "$OBS" ] && [ "$EXCL_SET" = 0 ]; then
   for _hd in "$OBS"/*; do
     [ -d "$_hd" ] || continue
     find "$_hd" -type f \( -name 'tool-failures.jsonl' -o -name 'tool-failures.jsonl.[0-9]*' \) \
@@ -237,6 +240,8 @@ if [ "$NREC" -gt 0 ]; then
   # One pass per question, each into a file: `printf | while read ... finding` runs in a subshell where FINDINGS and WORST die (shipped three times: lint CLI1, K1, TS1).
   count_of() { jq -r "select($1)|1" "$REC" 2>/dev/null | awk 'END{print NR+0}'; }
 
+  # The four counts below feed findings only, and --exclusion-set exits before any finding is read (harbor#737): it skips them.
+  if [ "$EXCL_SET" = 0 ]; then
   # ── FC-8 · the ledger speaks a schema this tool does not know ──────────────
   # `v` is the record schema version: always 1 today, but a v:2 writer would make every count below confidently wrong. Severity `unknown` (could not read; No.2.7), reported first because it qualifies the rest.
   N_UNKNOWN_V="$(num "$(count_of '(.v|tostring) != "1"')")"
@@ -250,6 +255,7 @@ if [ "$NREC" -gt 0 ]; then
   N_WRAPDENY="$(num "$(count_of '.g=="wrapper" and .d=="deny"')")"
   N_BLOCK="$(num "$(count_of '.d=="block"')")"
   N_DEADDG="$(num "$(count_of '.d=="block" and .h=="-"')")"
+  fi
 
   # ── probe-digest derivation · a prerequisite for BOTH FC-1 and FC-5 ────────
   # Hoisted above the per-host rules: FC-1 needs the verify-run count and FC-5 the exclusion set (defined below FC-1 they aborted on an unbound variable under `set -u`).
