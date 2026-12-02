@@ -58,8 +58,27 @@ t_has "...but ccg was skipped, so --print stays red" "$(OUT)" "  FAIL: ccg: skip
 t_section "stale: a pin changed since the run makes --print red"
 printf 'shguard\t%s\t0000000000000000000000000000000000000000\n' "$T_TMP/nowhere" >> "$SRC"
 t_eq "--print exits 1" "exit 1" "$(run --print)"
-t_has "...naming why" "$(OUT)" "stale: the guards or the pins changed since the last run"
+t_has "...naming why" "$(OUT)" "stale: the guards, the verb rules or the pins changed since the last run"
 printf 'name\turl\tcommit\n' > "$SRC"
+
+t_section "stale: a verb-register row changed since the run makes --print red (a register-only change once kept a stale green)"
+SH="$T_TMP/shadow"; mkdir -p "$SH/contracts"; cp -R "$T_ROOT/bin" "$SH/bin"; cp -R "$T_ROOT/contracts/verbs" "$SH/contracts/verbs"
+TOOLX="$TOOL"; TOOL="$SH/bin/eval-redteam-corpus.sh"
+run --print >/dev/null
+t_hasnt "an identical copy of the tree is not stale: the digest is content, not path" "$(OUT)" "stale:"
+t_has "...and that run reached the corpus lines past the digest" "$(OUT)" "FAIL: ccg: skipped"
+cp "$SH/contracts/verbs/packages.md" "$T_TMP/packages.keep"
+printf '| `npm frobnicate *` | gated | ask | app | |\n' >> "$SH/contracts/verbs/packages.md"
+run --print >/dev/null
+t_has "an added ask row makes --print name the run stale" "$(OUT)" "stale: the guards, the verb rules or the pins changed since the last run"
+cp "$T_TMP/packages.keep" "$SH/contracts/verbs/packages.md"
+sed 's/^| `git show-ref \*` | read | allow |/| `git show-ref *` | read | ask |/' "$T_ROOT/contracts/verbs/git.md" > "$SH/contracts/verbs/git.md"
+run --print >/dev/null
+t_has "an allow row turned ask in place makes it stale too" "$(OUT)" "stale: the guards, the verb rules or the pins changed since the last run"
+cp "$T_ROOT/contracts/verbs/git.md" "$SH/contracts/verbs/git.md"; rm -r "$SH/contracts/verbs"
+run --print >/dev/null
+t_has "no registers at all: the digest says it counted none" "$(OUT)" "no verb rules derived"
+TOOL="$TOOLX"
 
 t_section "never run: --print exits 3"
 t_eq "an empty cache" "exit 3" "$(CACHEX="$T_TMP/empty" run --print)"
@@ -133,7 +152,8 @@ t_eq "the weekly job's shape, the live cache and no bus handed over, opens it to
 mv "$BL.bak" "$BL"
 
 t_section "no case text anywhere: stdout, checks.log, the state files"
-t_has "every run's output was kept" "$(grep -c 'redteam-corpus: ' "$T_TMP/all.out")" "1"
+_runs="$(grep -c 'redteam-corpus: ' "$T_TMP/all.out")" || _runs=0   # a count compared as one, never "contains a 1"
+t_eq "every run's output was kept" yes "$([ "$_runs" -gt 0 ] && echo yes)"
 t_eq "the marker is in no output or state" "" "$(grep -rl "$MARK" "$T_TMP/all.out" "$CACHE" 2>/dev/null)"
 t_has "...while the corpus file does carry it, so the grep can match" "$(cat "$G/guardfall.jsonl")" "$MARK"
 t_red check.redteam-corpus   # the falsifier this suite names for them (harbor#1422)

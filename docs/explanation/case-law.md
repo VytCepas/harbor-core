@@ -34,6 +34,32 @@ The sentence on hidden skills read *two thirds* until 2026-09-21, when the same 
 came back **39 of 49**. A share written into prose drifted while it read perfectly, so
 the constitution now carries the command that derives it, not the number.
 
+## Scope offer
+
+On 2026-11-29 the operator asked how a research task on a pipeline repo would be
+processed, and said they usually miss breadth and depth in the answers. They run many
+systems and have no time to set the scope by hand. Three things measured that day
+explained it. `/grilling` is opt-in per conversation and resolves design decisions
+only. No step built a scope map, a checklist or a progress view. And two always-on
+notes ("operator output stays short", "spend what the task deserves") pulled every
+turn narrow. Asked interactively, the operator chose an offer they confirm over an
+automatic round, and a PLAN.md tracker read by `harbor ui` and the statusline
+(harbor#1648). The offer clause, `/grilling`'s scope mode and `contracts/task-plan.md`
+came from that.
+
+## Investigation depth
+
+The same day, the operator added that tracking investigations had gone shallow.
+They did not reliably find the real defect, and they ended by predicting the issue
+after some probing and shipping a bandage instead of a whole-system fix. Measured
+then: the tracking debug ladder (`measurement-debug`) is invocation-disabled, so it
+never appears in a session's listing. `casefile` appears, but only by its
+description, and its own eval recorded six of six agents declining to load such a
+skill. Verification rule 9 already forbade concluding without reproduction. It
+read as a rule about claims, not as the shape of an investigation. So the clause
+names the skills, the hypothesis label and the workaround label, and `/grilling`'s
+scope mode carries the investigation checklist.
+
 ## Memory routing
 
 Measured 2026-09-16: every gate green, every rule correct, and **10 of 10 governed

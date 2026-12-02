@@ -83,6 +83,9 @@ t_eq "gh is checksummed for both architectures" 2 "$(grep -c 'gh_sha=[0-9a-f]\{6
 gl="$(sed -n 's/^ARG GITLEAKS_VERSION=\([0-9]*\)\.\([0-9]*\)\..*/\1 \2/p' "$DF")"
 t_eq "gitleaks is 8.19 or newer (has the git subcommand)" yes "$(echo "$gl" | awk '{print ($1 > 8 || ($1 == 8 && $2 >= 19)) ? "yes" : "no"}')"
 t_eq "the base is the only FROM" 1 "$(grep -c "^FROM" "$DF")"
+# The base ships the runner's home 0777, which platformdirs refuses for its cache (pip-audit red on mailcal, 124ey1kjcu0); a later
+# step that widens it again is caught too.
+t_eq "the runner home is 0755, set as the runner and never widened" 'runner|chmod 0755 "$HOME"' "$(awk '/^USER /{u=$2} /^RUN chmod [0-7]+ "\$HOME"/{r=u "|" substr($0, 5)} END{print r}' "$DF")"
 
 t_section "no suite is macOS-only: the runner is gone and browser-test runs in the Linux pool (harbor#1060)"
 t_eq "browser-test is in the manifest the pool runs" 1 "$(grep -c '^tests/access/browser/browser.test.sh' "$T_ROOT/contracts/suites.txt")"
