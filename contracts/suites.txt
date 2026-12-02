@@ -429,6 +429,7 @@ tests/eval/pass-score/output-contract.test.sh
 tests/eval/hook-replay/output-contract.test.sh
 tests/eval/tally/output-contract.test.sh
 tests/audit/triage-run/output-contract.test.sh
+tests/audit/reject-check/weekly.test.sh
 tests/skill/fire/output-contract.test.sh
 tests/status/usage-aggregate/output-contract.test.sh
 tests/scope/pack/skill-packs.test.sh
