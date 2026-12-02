@@ -73,7 +73,6 @@ bin/audit-stream-export.py	command	trio	one registered stream, made releasable	h
 bin/audit-stream-lib.sh	library	floor	the one append contract, docs/design/telemetry.md. Sourced, never run. harbor_emit <stream> [<attrs-json>] one envelope line to	harbor#1181
 bin/audit-triage-run.sh	command	floor	run the ledger JUDGE off the session path, leave one line a SessionStart hook can read in microseconds. M5 built the judging	harbor#44
 bin/audit-triage.sh	command	floor	JUDGE the guard-decision ledger.	harbor#44
-bin/audit-reject-check.sh	command	floor	the weekly live consent-reject check: the live-walk tool's fenced walk of every client site in the per-box list, a delta with ages against the last run, one ticket comment	harbor#1658
 bin/check-registry-generate.sh	command	floor	the one check registry: core docs/reference/checks.md plus the private layer's rows plus every installed pack's rows.	harbor#1149
 bin/check-run.sh	command	floor	the scheduled entry of the read-only checks that run from main: one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060

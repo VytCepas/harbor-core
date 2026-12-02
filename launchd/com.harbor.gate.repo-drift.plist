@@ -5,13 +5,10 @@
 
        sh ~/port/harbor/bin/deploy-launchd-render.sh ~/port/harbor/launchd/com.harbor.gate.repo-drift.plist > ~/Library/LaunchAgents/com.harbor.gate.repo-drift.plist
 
-     The deploy that installs it: sh ~/port/harbor/bin/deploy.sh --apply --live
-
-     This block is not installed; bin/deploy-launchd-render.sh drops it. A double hyphen is legal only in here: the
-     comments below are installed, and XML refuses one inside a comment. -->
+     This block is not installed; bin/deploy-launchd-render.sh drops it. -->
 <!-- docs/reference/checks.md `gate.repo-drift` (harbor#1437): each governed repo's GitHub rules against what the repo declares, weekly (Monday 08:40 local, read only: it applies nothing). Scheduled on the operator's word of 2026-11-02 ("everything
      must be run automatically without asking me to turn something on"): INSTALLED BY DEPLOY (harbor:deploy-installs is the marker
-     bin/deploy-launchd-sync.sh reads; the live deploy, named in the template-only block, renders this file into ~/Library/LaunchAgents and loads it).
+     bin/deploy-launchd-sync.sh reads; `sh bin/deploy.sh --apply --live` renders this file into ~/Library/LaunchAgents and loads it).
      A Claude session cannot install this, by design (#555 decision 3).
 
      It runs the INSTALLED check-run.sh (fresh clone of main); check-run.sh writes the receipt from the exit code. NEEDS THE KEYCHAIN for gh, hence Aqua.

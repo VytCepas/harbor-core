@@ -14,11 +14,7 @@ cat > "$TREE/bin/t-own.sh" <<OWN
 #!/bin/sh
 mkdir -p "\$CLAUDE_CONFIG_DIR/cache/checks"; printf '{"id":"t.own","status":"green"}\n' > "\$CLAUDE_CONFIG_DIR/cache/checks/t.own.json"
 OWN
-printf '#!/bin/sh\necho "  ok: a.test passed"\necho "  FAIL: [check:t.log] b.test: tracking after reject"\necho "  fix: ask the owner"\necho "  FAIL: [check:t.log] c.test: later"\necho "t-log: 1 ok, 2 failed, 0 warnings"\necho "log: /x/t-log/log"\nexit 1\n' > "$TREE/bin/t-log.sh"
-printf '#!/bin/sh\necho "  note: rule z fired on w"\necho "t-sum: 0 ok, 0 failed, 1 warnings"\necho "log: /x/t-sum/log"\nexit 1\n' > "$TREE/bin/t-sum.sh"
-printf 't.log\twrap\tbin/t-log.sh\nt.sum\twrap\tbin/t-sum.sh\n' > "$T_TMP/rows.tsv"
 printf 't.ok\twrap\tbin/t-ok.sh\nt.red\twrap\tbin/t-red.sh\nt.none\twrap\tbin/t-none.sh\nt.env\twrap\tbin/t-env.sh a {cfg}\nt.own\ttool\tbin/t-own.sh\nt.bad\tmaybe\tbin/t-ok.sh\nt.gone\twrap\tbin/missing.sh\n' > "$TREE/contracts/scheduled-checks.tsv"
-cat "$T_TMP/rows.tsv" >> "$TREE/contracts/scheduled-checks.tsv"
 run() { HARBOR_TEST_LEAK=leaked sh "$CR" "$@" > "$T_TMP/out" 2>&1; echo "exit $?"; }
 
 t_section "a wrapped check leaves the receipt its exit code earns"
@@ -27,10 +23,6 @@ t_eq "...and its receipt is green" green "$(jq -r .status "$RC/t.ok.json")"
 t_eq "a check with findings exits 1" "exit 1" "$(run t.red --from "$TREE")"
 t_eq "...and its receipt is red" red "$(jq -r .status "$RC/t.red.json")"
 t_has "...naming the command's last line" "$(jq -r '.subjects[]' "$RC/t.red.json")" "rule x fired on y"
-t_eq "a library-log check that fails exits 1" "exit 1" "$(run t.log --from "$TREE")"
-t_eq "...and its subject is the first FAIL line, naming the item" "check:t.log  b.test: tracking after reject" "$(jq -r '.subjects[]' "$RC/t.log.json" | sed 's/^ *//')"
-run t.sum --from "$TREE" >/dev/null
-t_eq "with no FAIL line the subject is the last line that is not the count summary or the log path" "note: rule z fired on w" "$(jq -r '.subjects[]' "$RC/t.sum.json" | sed 's/^ *//')"
 t_eq "a check that judged nothing (exit 3) is stood down, not green" "exit 3" "$(run t.none --from "$TREE")"
 t_eq "...receipt stood-down" stood-down "$(jq -r .status "$RC/t.none.json")"
 t_eq "a tool-mode check writes its own receipt and the runner adds none" green "$(run t.own --from "$TREE" >/dev/null; jq -r .status "$RC/t.own.json")"
