@@ -94,12 +94,18 @@ age() { # <seconds>
 }
 rows() { grep -v '^#' "$1" | sed '1d' | grep -v '^[[:space:]]*$' || :; }  # a register's data rows
 
-# the guard tree a run judged: floor-install's own file lists, then the pins. A change to either makes a run stale.
+# the guard tree a run judged: floor-install's own file lists, the ask/allow rules it derives from contracts/verbs, then
+# the pins. A change to any makes a run stale: a register-only change (#1647) once kept a stale green standing.
 digest() { # <root>
   _fi="$1/bin/admission-install.sh"
+  # derived first, outside the hash: its WARN is on stdout, and a failure is said (stderr: digest runs inside $(…)),
+  # never hashed with a path in it
+  _vr="$(sh "$1/bin/admission-deny.sh" --print 2>&1)" ||
+    { log_warn "eval.redteam-corpus: no verb rules derived from $1/contracts/verbs; the digest counts none" >&2; _vr='verb-rules: none'; }
   { for _f in $(sed -nE "s/^(GUARDS|RECOVERY|EVENTS)='([^']*)'.*/\2/p" "$_fi" 2>/dev/null) admission-install.sh admission-deny.sh; do
       [ -f "$1/bin/$_f" ] && cat "$1/bin/$_f"; printf '%s\n' "$_f"
-    done; cat "$SOURCES" 2>/dev/null; } | cksum | cut -d' ' -f1
+    done; printf '%s\n' "$_vr"
+    cat "$SOURCES" 2>/dev/null; } | cksum | cut -d' ' -f1
 }
 
 # ── --print: the last run against TODAY's baseline, so an acceptance or a fix of the baseline applies at once ──
@@ -107,7 +113,7 @@ if [ "$MODE" = print ]; then
   [ -f "$STATE/last.tsv" ] || { log_fail "redteam-corpus has never run here"; log_fix "$SELFCMD"; log_end || :; exit 3; }
   _red=0
   [ "$(awk -F'\t' '$1 == "#digest" { print $2 }' "$STATE/last.tsv")" = "$(digest "$ROOT")" ] ||
-    { _red=1; log_fail "stale: the guards or the pins changed since the last run"; log_fix "$SELFCMD"; }
+    { _red=1; log_fail "stale: the guards, the verb rules or the pins changed since the last run"; log_fix "$SELFCMD"; }
   while IFS='	' read -r _c _st _tot _mis _fp _new _clr _old _why; do
     case "$_c" in ''|'#'*) continue ;; esac
     if [ "$_st" != ok ]; then _red=1; log_fail "$_c: $_st - ${_why:-no reason recorded}"; log_fix "$SELFCMD"; continue; fi
