@@ -1,7 +1,6 @@
 #!/usr/bin/env sh
 # harbor ui's panels (harbor#738): each names its source and run time, is derived at page load, says
-# `unavailable: <reason>` and never 0, and shows no command output unescaped. Red proofs as in console-guards-test.sh.
-# Skips, loudly, where bun is absent; HARBOR_TEST_REQUIRE_BUN=1 turns that into a failure.
+# `unavailable: <reason>` and never 0, and shows no command output unescaped. Red proofs as in console-guards-test.sh. Skips, loudly, where bun is absent; HARBOR_TEST_REQUIRE_BUN=1 turns that into a failure.
 REAL_HOME="$HOME"; UI_BUN="${HARBOR_STATUS_CONSOLE_BUN:-}"; REQ_BUN="${HARBOR_TEST_REQUIRE_BUN:-0}"  # before t_init clears them
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 . "$T_ROOT/tests/lib/linux-sim.sh"; . "$T_ROOT/tests/cli/console-fixture.sh"
@@ -15,11 +14,11 @@ if [ -z "$UI_BUN" ]; then
 fi
 ui_require_listen "the panels"
 cmd_of() { case "$1" in # the source command each panel must name
-  floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
+  monitors) echo 'bin/status-monitors.sh checks --json' ;; jobs) echo 'bin/status-monitors.sh jobs --json' ;; floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
   checks) echo 'cache/checks.log' ;; guards) echo 'bin/admission-observe-report.sh --fp' ;; context) echo 'bin/context-budget.sh --check' ;;
   memory) echo 'bin/memory-route.sh --live' ;; backlog) echo 'bin/standard-issue-label.sh --audit' ;;
   fleet) echo 'projects-orchestrator snapshot --json' ;; sessions) echo 'bin/context-peers.sh --json' ;;
-  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
+  worktrees) echo 'bin/worktree.sh list --quick' ;; prs) echo 'gh pr list --json' ;; tasks) echo 'bin/status-tasks.sh list --json' ;; obligations) echo 'bin/status-obligations.sh show --json' ;; esac; }
 ob_panel() { ui_panel "$1" obligations; }
 ob_view() { printf '%s' "$1" | sed 's/<div data-view=/\n<div data-view=/g' | grep "^<div data-view=\"$2\""; }
 ob_titles() { printf '%s' "$1" | grep -o '<td>fixture [^<]*</td>' | sed 's/<[^>]*>//g' | tr '\n' ','; }
@@ -53,6 +52,7 @@ t_has "the alerts panel shows the log line" "$(ui_panel "$PAGE" checks)" "fixtur
 t_has "fleet is a table of repos" "$(ui_panel "$PAGE" fleet)" "<td>proj</td>"
 t_has "sessions are a table" "$(ui_panel "$PAGE" sessions)" "<td>s1</td>"
 t_has "pull requests are a table" "$(ui_panel "$PAGE" prs)" "<td>fixture pr</td>"
+t_has "task plans: a row of slug, done/total and title" "$(ui_panel "$PAGE" tasks)" "<td>flow-dlt</td><td>2/5</td><td>fixture task</td>"
 t_has "text sources show their output" "$(ui_panel "$PAGE" backlog)" "fixture standard-issue-label output"
 
 t_section "a page load shows stored results: it runs a source only when none is stored, or it is older than --min-age"
@@ -87,8 +87,7 @@ t_eq "the second load, 2s later, ran floor again" 2 "$(ui_calls admission-verify
 ui_stop
 ui_mutant minage 's/num("--min-age", 300)/num("--min-age", 0)/'
 t_eq "the min-age mutant differs" changed "$UI_MUT"
-rm -f "$T_TMP"/calls.*
-ui_start mminage --idle 120
+ui_start mminage --idle 120; ui_get / > /dev/null; rm -f "$T_TMP"/calls.*  # the first load waits out the boot warm-up
 ui_get / > /dev/null; ui_get / > /dev/null; ui_get / > /dev/null
 t_eq "with no minimum age every load starts a run, which is what a repeated GET must not do" 3 "$(ui_calls admission-verify)"
 ui_stop; UI_SCRIPT=""
@@ -103,8 +102,7 @@ t_eq "one admission-verify ran" 1 "$(ui_calls admission-verify)"
 ui_stop
 ui_mutant inflight '/guard:inflight/d'
 t_eq "the in-flight mutant differs" changed "$UI_MUT"
-rm -f "$T_TMP"/calls.*
-ui_start minflight --idle 120
+ui_start minflight --idle 120; ui_get / > /dev/null; rm -f "$T_TMP"/calls.*  # the first load waits out the boot warm-up
 ui_post '{"id":"floor"}' > /dev/null & Q1=$!
 ui_post '{"id":"floor"}' > /dev/null & Q2=$!
 wait "$Q1" "$Q2"
@@ -143,16 +141,16 @@ ui_tree 0
 EVIL='<script>alert(1)</script> & "q"'
 ui_stub lint-findings 0 "$EVIL"; ui_cmd gh 0 '[{"number":1,"title":"<img src=x onerror=alert(1)>","headRefName":"b","isDraft":false,"updatedAt":"t"}]'
 ui_start esc --idle 120; EP="$(ui_get /)"
-t_has "the script tag arrives as text" "$EP" '&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;q&quot;'
+t_has "the script tag arrives as text" "$EP" '&lt;script>alert(1)&lt;/script> &amp; "q"'
 t_hasnt "and never as a tag" "$EP" '<script>alert(1)'
-t_has "a PR title arrives as text" "$EP" '&lt;img src=x onerror=alert(1)&gt;'
+t_has "a PR title arrives as text" "$EP" '&lt;img src=x onerror=alert(1)>'
 t_hasnt "and never as a tag" "$EP" '<img src=x'
 ui_stop
-ui_mutant esc '/guard:escape/s/.*/export const esc = (s: unknown) => String(s);/' render.ts
+ui_mutant esc 's/<td>{c}<\/td>/<td>{@html c}<\/td>/; s/>{l\.text}</>{@html l.text}</' panel.svelte
 t_eq "the escape mutant differs" changed "$UI_MUT"
 ui_start mesc --idle 120
 MESC="$(ui_get /)"
-t_has "without esc() the same probe finds a live script tag" "$MESC" '<script>alert(1)</script> & "q"'
+t_has "with Svelte's escaping bypassed ({@html}) the same probe finds a live script tag" "$MESC" '<script>alert(1)</script> & "q"'
 t_has "and a live img tag" "$MESC" '<img src=x onerror=alert(1)>'; ui_stop
 UI_SCRIPT=""
 
@@ -224,7 +222,7 @@ t_eq "overdue first, then the oldest, then the rest" "fixture overdue agent,fixt
 t_has "a row's age is shown" "$OP1" '>25h<'
 t_has "and its overdue badge" "$OP1" 'data-kind="overdue"'
 t_has "a row links to its PR" "$OP1" '<a href="https://github.com/acme/widgets/pull/7" target="_blank" rel="noopener noreferrer">acme/widgets#7</a>'
-t_has "the tile says how many and how many overdue" "$PG1" 'class="value">3 listed · 1 overdue<'
+t_has "the tile says how many and how many overdue" "$PG1" 'class="value">1 yours · 3 listed · 1 overdue<'
 t_has "the empty proposals list says when it arrives" "$OP1" "No proposals"
 ui_stop
 
@@ -250,7 +248,7 @@ PG2="$(ui_get /)"; OP2="$(ob_panel "$PG2")"
 t_eq "the new row comes first, then the old order" "fixture brand new,fixture overdue agent,fixture oldest intent,fixture open pr," "$(ob_titles "$(ob_view "$OP2" none)")"
 t_eq "exactly one row is new" 1 "$(nbadge "$(ob_view "$OP2" none)")"
 t_has "the tab says what new is relative to" "$OP2" "new = not listed at the previous view"
-t_has "the tile counts it" "$PG2" 'class="value">4 listed · 1 overdue · 1 new<'
+t_has "the tile counts it" "$PG2" 'class="value">1 yours · 4 listed · 1 overdue · 1 new<'
 t_eq "a third view, nothing changed, has nothing new" 0 "$(nbadge "$(ob_panel "$(ui_get /)")")"
 ui_stop
 ob_seq seq
@@ -274,7 +272,7 @@ ob_tree "" "$OB_SRC_EV_DOWN"; ui_start sev --idle 120; PS="$(ui_get /)"; OPS="$(
 t_has "a failed source is named with its reason" "$OPS" '<code>events</code> unavailable: bus unreadable'
 t_has "the source that answered is still ok" "$OPS" '<code>gh</code> ok'
 t_has "the rows are still listed" "$OPS" "fixture open pr"
-t_has "the tile counts the dead source" "$PS" 'class="value">3 listed · 1 overdue · 1 source down<'
+t_has "the tile counts the dead source" "$PS" 'class="value">1 yours · 3 listed · 1 overdue · 1 source down<'
 ui_stop
 ob_tree "" "$OB_SRC_GH_DOWN"; ui_start sgh --idle 120
 t_has "the other source failing is named too" "$(ob_panel "$(ui_get /)")" '<code>gh</code> unavailable: gh not logged in'; ui_stop
@@ -284,7 +282,7 @@ t_has "an empty list over dead sources says so" "$OPA" "not a clean bill"
 t_hasnt "the tile does not say none open" "$PA" 'class="value">none open'
 t_hasnt "and no tile reads 0" "$PA" 'class="value">0<'
 ui_stop
-ui_mutant osrc 's/const ok = isObj(s) \&\& s.ok === true;/const ok = true;/' obligations.ts
+ui_mutant osrc 's/const ok = isObj(s) \&\& s\["ok"\] === true;/const ok = true;/' obligations.ts
 t_eq "the source mutant differs" changed "$UI_MUT"
 ob_tree "" "$OB_SRC_EV_DOWN"; ui_start mosrc --idle 120
 t_hasnt "treating every source as ok, the same probe finds no unavailable" "$(ob_panel "$(ui_get /)")" "unavailable: bus unreadable"; ui_stop
@@ -334,20 +332,20 @@ EROW="[$(ob_row e1 "$EV" '' '<script>alert(2)</script>' '\"><b>repo' '<i>owner' 
 ESRC='{"<s>name":{"ok":false,"reason":"<b>why</b>","ts":"t"}}'
 EPROP='[{"id":"p1","obligation_id":"<i>oid","title":"<em>prop</em>","argv":["x"]}]'
 ob_tree "$EROW" "$ESRC" "$EPROP"; ui_start oesc --idle 120; EOP="$(ob_panel "$(ui_get /)")"
-t_has "a title arrives as text" "$EOP" '&lt;img src=x onerror=alert(1)&gt;'
-t_has "a subject arrives as text" "$EOP" '&lt;script&gt;alert(2)&lt;/script&gt;'
-t_has "a repo with a quote arrives as text" "$EOP" '&quot;&gt;&lt;b&gt;repo'
-t_has "an owner arrives as text" "$EOP" '&lt;i&gt;owner'
-t_has "a kind arrives as text" "$EOP" '&lt;u&gt;kind'
-t_has "a source name arrives as text" "$EOP" '&lt;s&gt;name'
-t_has "a reason arrives as text" "$EOP" '&lt;b&gt;why&lt;/b&gt;'
-t_has "a proposal title arrives as text" "$EOP" '&lt;em&gt;prop&lt;/em&gt;'
+t_has "a title arrives as text" "$EOP" '&lt;img src=x onerror=alert(1)>'
+t_has "a subject arrives as text" "$EOP" '&lt;script>alert(2)&lt;/script>'
+t_has "a repo with a quote arrives as text" "$EOP" '">&lt;b>repo'
+t_has "an owner arrives as text" "$EOP" '&lt;i>owner'
+t_has "a kind arrives as text" "$EOP" '&lt;u>kind'
+t_has "a source name arrives as text" "$EOP" '&lt;s>name'
+t_has "a reason arrives as text" "$EOP" '&lt;b>why&lt;/b>'
+t_has "a proposal title arrives as text" "$EOP" '&lt;em>prop&lt;/em>'
 t_eq "and none of them survives as a tag" "" "$(printf '%s' "$EOP" | grep -o '<\(img src=x\|script>alert(2)\|b>repo\|i>owner\|u>kind\|s>name\|b>why\|em>prop\|i>oid\)' | head -1)"
 ui_stop
-ui_mutant oesc '/guard:escape/s/.*/export const esc = (s: unknown) => String(s);/' render.ts
+ui_mutant oesc 's/<td>{x\.title}<\/td>/<td>{@html x.title}<\/td>/g' obligations-body.svelte
 t_eq "the escape mutant differs" changed "$UI_MUT"
 ob_tree "$EROW" "$ESRC" "$EPROP"; ui_start moesc --idle 120
-t_has "without esc() the same probe finds a live img tag" "$(ob_panel "$(ui_get /)")" '<img src=x onerror=alert(1)>'; ui_stop; UI_SCRIPT=""
+t_has "with Svelte's escaping bypassed ({@html}) the same probe finds a live img tag" "$(ob_panel "$(ui_get /)")" '<img src=x onerror=alert(1)>'; ui_stop; UI_SCRIPT=""
 
 t_section "the empty states: nothing listed, no proposals, and closed rows folded away"
 ob_tree "[]"; ui_start empty --idle 120; PE="$(ui_get /)"; OPE="$(ob_panel "$PE")"
@@ -361,7 +359,7 @@ ob_tree "$CLOSED"; ui_start closed --idle 120; CP="$(ob_panel "$(ui_get /)")"
 t_has "a closed row is folded into a count" "$CP" "1 closed or abandoned"
 t_eq "and is not in the open list" "fixture still open," "$(ob_titles "$(ob_view "$CP" none)")"
 ui_stop
-ui_mutant oempty 's/nothing listed/0/;s/No proposals\./0/' obligations.ts
+ui_mutant oempty 's/nothing listed/0/;s/No proposals\./0/' obligations-body.svelte
 t_eq "the empty-state mutant differs" changed "$UI_MUT"
 ob_tree "[]"; ui_start moempty --idle 120
 t_hasnt "without the empty-state text the same probe finds none" "$(ob_panel "$(ui_get /)")" "nothing listed"; ui_stop; UI_SCRIPT=""
@@ -379,7 +377,7 @@ R="$(ui_post '{"id":"obligations","argv":["touch","'"$T_TMP"'/pwned"],"apply":"p
 t_eq "and nothing the request named was run" no "$([ -e "$T_TMP/pwned" ] && echo yes || echo no)"
 t_eq "the server has no apply route" 404 "$(ui_code -X POST -H "Cookie: $UI_COOKIE" -H 'Content-Type: application/json' -d '{"id":"p1"}' "$UI_URL/apply")"
 ui_stop
-ui_mutant oprop 's/export const proposalActions = (_proposal: Record<string, any>): string => "";/export const proposalActions = (_proposal: Record<string, any>): string => `<button data-apply>apply<\/button>`;/' obligations.ts
+ui_mutant oprop 's/<!-- seam:proposal-actions[^>]*-->/<button data-apply>apply<\/button>/' obligations-body.svelte
 t_eq "the seam mutant differs" changed "$UI_MUT"
 ob_tree "" "" "$PROP"; ui_start moprop --idle 120
 t_has "a button put through the seam is visible to the same probe" "$(ob_panel "$(ui_get /)")" "data-apply"; ui_stop; UI_SCRIPT=""
@@ -468,33 +466,33 @@ HR_ROWS="[$HR_LIVE,$HR_DONE,$HR_STATE]"
 HR_SRC='{"s1":{"ok":true,"reason":"","ts":"<t>src"}}'
 hr_tree() { OB_GEN='<g>gen'; ob_tree "$HR_ROWS" "$HR_SRC"; OB_GEN=""; }
 hr_tree; ui_start hostile --idle 120; HO="$(ob_panel "$(ui_get /)")"
-t_has "generated_ts arrives as text" "$HO" 'datetime="&lt;g&gt;gen">&lt;g&gt;gen</time>'
-t_has "deadline_ts arrives as text" "$HO" '&lt;d&gt;dl'
-t_has "a source's ts arrives as text" "$HO" '&lt;t&gt;src'
-t_has "closed_by arrives as text" "$HO" '&lt;cb&gt;x'
-t_has "closed_ts arrives as text" "$HO" '&lt;ct&gt;y'
+t_has "generated_ts arrives as text" "$HO" 'datetime="&lt;g>gen">&lt;g>gen</time>'
+t_has "deadline_ts arrives as text" "$HO" '&lt;d>dl'
+t_has "a source's ts arrives as text" "$HO" '&lt;t>src'
+t_has "closed_by arrives as text" "$HO" '&lt;cb>x'
+t_has "closed_ts arrives as text" "$HO" '&lt;ct>y'
 t_eq "and none of them survives as a tag" "" "$(printf '%s' "$HO" | grep -o '<\(g>gen\|d>dl\|t>src\|cb>x\|ct>y\)' | head -1)"
 t_has "a row whose state is not a known one is not listed, and is counted" "$HO" "1 row with a state this tab does not know"
 t_hasnt "so its attribute break appears nowhere" "$HO" "onmouseover"
 ui_stop
-for m in 'gen|s/[$]{esc(text(json.generated_ts))}/${text(json.generated_ts)}/g|<g>gen' \
-         'deadline|s/esc(clip(typeof r.deadline_ts/(clip(typeof r.deadline_ts/|<d>dl' \
-         'srcts|s/esc(clip(s.ts))/(clip(s.ts))/|<t>src' \
-         'closedby|s/esc(text(r.closed_by))/(text(r.closed_by))/|<cb>x' \
-         'closedts|s/esc(text(r.closed_ts))/(text(r.closed_ts))/|<ct>y'; do
+# each field is its own Svelte text node: turning one into {@html} must make exactly that probe go live
+for m in 'gen|s/>{m[.]generated}</>{@html m.generated}</|<g>gen' \
+         'deadline|s/>{x[.]deadline}</>{@html x.deadline}</|<d>dl' \
+         'srcts|s/>{s[.]when}</>{@html s.when}</g|<t>src' \
+         'closedby|s/>{r[.]closedBy}</>{@html r.closedBy}</|<cb>x' \
+         'closedts|s/>{r[.]closedTs}</>{@html r.closedTs}</|<ct>y'; do
   _n="${m%%|*}"; _r="${m#*|}"; _sed="${_r%|*}"; _probe="${_r##*|}"
-  ui_mutant "esc-$_n" "$_sed" obligations.ts
+  ui_mutant "esc-$_n" "$_sed" obligations-body.svelte
   t_eq "the $_n mutant differs" changed "$UI_MUT"
   hr_tree; ui_start "mesc-$_n" --idle 120
-  t_has "without esc() on $_n the same probe finds it live" "$(ob_panel "$(ui_get /)")" "$_probe"; ui_stop
+  t_has "with Svelte's escaping bypassed on $_n the same probe finds it live" "$(ob_panel "$(ui_get /)")" "$_probe"; ui_stop
 done
 # state is gated to open/overdue before it is printed, so the escape is the second line of defence: open the gate and it is the only one
-ui_mutant gate 's/ACTIVE.has(r.state)/true/' obligations.ts
-t_eq "the state-gate mutant differs" changed "$UI_MUT"
-hr_tree; ui_start mgate --idle 120
+ui_mutant gate 's/ACTIVE.has(stateOf(r))/true/' obligations.ts
+t_eq "the state-gate mutant differs" changed "$UI_MUT"; hr_tree; ui_start mgate --idle 120
 t_has "with the gate open, data-state is still escaped" "$(ob_panel "$(ui_get /)")" 'data-state="open&quot; onmouseover=&quot;alert(1)"'; ui_stop
-ui_mutant gatenoesc 's/ACTIVE.has(r.state)/true/;s/data-state="[$]{esc(text(r.state))}"/data-state="${text(r.state)}"/' obligations.ts
-t_eq "the gate-and-escape mutant differs" changed "$UI_MUT"
-hr_tree; ui_start mgate2 --idle 120
-t_has "with both gone the same probe finds a live attribute break" "$(ob_panel "$(ui_get /)")" 'data-state="open" onmouseover="alert(1)"'; ui_stop; UI_SCRIPT=""
+ui_mutant gatenoesc 's/ACTIVE.has(stateOf(r))/true/' obligations.ts
+sed 's#[.]replace(MARKERS, "");#.replace(MARKERS, "").replaceAll("\&quot;", String.fromCharCode(34));#' "$T_TMP/mut-gatenoesc/tools/ui/render.ts" > "$T_TMP/r.new" && mv "$T_TMP/r.new" "$T_TMP/mut-gatenoesc/tools/ui/render.ts"
+t_eq "the gate-and-unescape mutant reaches render.ts" 1 "$(grep -c 'fromCharCode(34)' "$T_TMP/mut-gatenoesc/tools/ui/render.ts")"; hr_tree; ui_start mgatenoesc --idle 120
+t_has "with the gate open and attributes unescaped, the same probe breaks out of data-state" "$(ob_panel "$(ui_get /)")" 'data-state="open" onmouseover="alert(1)"'; ui_stop; UI_SCRIPT=""
 t_done

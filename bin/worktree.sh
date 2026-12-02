@@ -127,9 +127,49 @@ HELD
   return 1
 }
 
+# `list` asks every tree at once before its verdict loop (precompute_dirty): `git status` per worktree, one after the other, was ~65% of a --quick run.
+DIRTY_PRE=""; DIRTY_SET=""
 is_dirty() { # <worktree path>
   [ -d "$1" ] || return 1
+  case "$DIRTY_PRE" in
+    *"
+$1
+"*) case "$DIRTY_SET" in *"
+$1
+"*) return 0 ;; esac; return 1 ;;
+  esac
   [ -n "$(git -C "$1" status --porcelain 2>/dev/null)" ]
+}
+
+# The same command and the same non-empty test as is_dirty, at most 8 trees at once, for exactly the trees `verdict` would reach is_dirty on (a directory, not the main worktree, not the base branch).
+# --no-optional-locks: a read-only listing must not take the index lock a running session needs. A tree not answered here is asked by is_dirty itself.
+_dirty_candidates() { # NUL-separated physical paths
+  _rows | while IFS="$US" read -r _p _s _b; do
+    [ -n "$_p" ] || continue
+    _r="$(_phys "$_p")"
+    [ -d "$_r" ] || continue
+    if is_main "$_r"; then continue; fi
+    case "$_b" in "${BASE#*/}"|"$BASE") continue ;; esac
+    printf '%s\0' "$_r"
+  done
+}
+# shellcheck disable=SC2016 # the probe is a script for `sh -c`; $1 expands there
+_DIRTY_PROBE='if [ -n "$(git --no-optional-locks -C "$1" status --porcelain 2>/dev/null)" ]; then printf "D\t%s\n" "$1"; else printf "C\t%s\n" "$1"; fi'
+precompute_dirty() {
+  _dres="$(_dirty_candidates | xargs -0 -n 1 -P 8 sh -c "$_DIRTY_PROBE" _ 2>/dev/null)" || _dres=""
+  DIRTY_PRE="
+"; DIRTY_SET="
+"
+  _tab="$(printf '\t')"
+  while IFS="$_tab" read -r _k _v; do
+    [ -n "$_v" ] || continue
+    DIRTY_PRE="$DIRTY_PRE$_v
+"
+    if [ "$_k" = D ]; then DIRTY_SET="$DIRTY_SET$_v
+"; fi
+  done <<DIRTYRES
+$_dres
+DIRTYRES
 }
 
 is_merged() { # <sha>
@@ -215,6 +255,7 @@ verdict() { # <path> <sha> <branch> -> sets V and WHY
 case "$CMD" in
 
   list)
+    precompute_dirty
     printf '%-8s %-34s %-26s %s\n' VERDICT PATH BRANCH WHY
     while IFS="$US" read -r _p _s _b; do
       [ -n "$_p" ] || continue

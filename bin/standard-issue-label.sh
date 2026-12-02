@@ -194,16 +194,49 @@ case "$mode" in
     FAIL=0
 
     A="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"; ALLOPEN="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"; GRAPH="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
+    LIVE="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
+    # Two reads need nothing from the open list, so they run beside it (harbor#737): the tracker's label list (§3) and the
+    # ownership graph's sequential pages (§5). Each leaves a file; the section that needs it waits for the job.
+    gh label list -R "$R" --limit 300 --json name -q '.[].name' 2>/dev/null > "$LIVE.raw" & LBL_PID=$!
+    # Paginated: `first:100` against 135 open issues reported 24 orphans instead of 34.
+    # A failed page, or the cap with pages left, is a PARTIAL graph: it once printed "edges consistent" over part of it.
+    graph_read() {
+      _cur=''; _pages=0; _trunc=''
+      while [ "$_pages" -lt 20 ]; do
+        _pages=$((_pages + 1))
+        if [ -z "$_cur" ]; then _after='null'; else _after="\"$_cur\""; fi
+        _q='{repository(owner:"'"${R%%/*}"'",name:"'"${R#*/}"'"){issues(states:OPEN,first:100,after:'"$_after"'){pageInfo{hasNextPage endCursor} nodes{number parent{number} subIssues(first:50){totalCount}}}}}'
+        _out="$(gh api graphql -f query="$_q" 2>/dev/null)" || { _trunc="page $_pages could not be read"; break; }
+        printf '%s' "$_out" | jq -r '.data.repository.issues.nodes[] | "\(.number)\t\(.parent.number // "-")\t\(.subIssues.totalCount)"' >> "$GRAPH" 2>/dev/null \
+          || { _trunc="page $_pages did not parse"; break; }
+        [ "$(printf '%s' "$_out" | jq -r '.data.repository.issues.pageInfo.hasNextPage')" = true ] || break
+        _cur="$(printf '%s' "$_out" | jq -r '.data.repository.issues.pageInfo.endCursor')"
+        if [ "$_pages" -ge 20 ]; then _trunc="the 20-page cap ended it with pages left"; fi
+      done
+      printf '%s' "$_trunc" > "$GRAPH.trunc"
+    }
+    graph_read & GRAPH_PID=$!
+    # ONE read serves §1, §2, §4, §5 and §6: number, labels, body, comments, tab-separated. In the text a newline
+    # becomes a space and a tab becomes \001, so a row never splits and the text still matches as it did with the tab.
     # The read's status is the gate (harbor#626, DE-15): a failed `gh` aborted silently under `set -e`, or returned no rows
     # so every section read "nothing open". Nothing audited is not a clean audit, so the run stops and says so.
-    OPENREAD=yes
-    gh issue list -R "$R" --state open --limit 400 --json number,labels \
-      -q '.[] | "\(.number)\t\([.labels[].name]|join(","))"' 2>/dev/null > "$A" || OPENREAD=no
+    # When only this heavy read fails, the labels-only read still audits and the two body sections are skipped, as a
+    # failed body read always skipped them.
+    OPENREAD=yes; TEXTREAD=yes
+    gh issue list -R "$R" --state open --limit 400 --json number,labels,body,comments \
+      -q '.[] | "\(.number)\t\([.labels[].name]|join(","))\t\((.body//"")|gsub("\n";" ")|gsub("\t";"\u0001"))\t\(([.comments[]?.body]|join(" "))|gsub("\n";" ")|gsub("\t";"\u0001"))"' \
+      2>/dev/null > "$A" || OPENREAD=no
+    if [ "$OPENREAD" = no ]; then
+      OPENREAD=yes; TEXTREAD=no
+      gh issue list -R "$R" --state open --limit 400 --json number,labels \
+        -q '.[] | "\(.number)\t\([.labels[].name]|join(","))"' 2>/dev/null > "$A" || OPENREAD=no
+    fi
     [ -s "$A" ] || OPENREAD=no
     if [ "$OPENREAD" = no ]; then
       log_fail "could not read open issues — nothing was audited"
       log_fix "gh auth status, then re-run: sh bin/standard-issue-label.sh --audit"
-      rm -f "$A" "$ALLOPEN" "$GRAPH"
+      wait "$LBL_PID" "$GRAPH_PID" || :
+      rm -f "$A" "$ALLOPEN" "$GRAPH" "$GRAPH.trunc" "$LIVE" "$LIVE.raw"
       log_end || :
       exit 1
     fi
@@ -250,9 +283,9 @@ case "$mode" in
     # ── 3 · THE CONTRACT AGAINST THE TRACKER, BOTH DIRECTIONS ──────────────────
     # Check the contract against the tracker in both directions: harbor#609 declared `theme:security`/`theme:testing` that never existed on the tracker.
     printf '\n'; log_head "taxonomy against the tracker"
-    LIVE="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"; DECL="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
+    DECL="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
     # An unread list is not an empty tracker: piped straight into sort, a failed read listed every declared label ABSENT.
-    if gh label list -R "$R" --limit 300 --json name -q '.[].name' 2>/dev/null > "$LIVE.raw"; then
+    if wait "$LBL_PID"; then
       LC_ALL=C sort "$LIVE.raw" > "$LIVE"
       cut -f1 "$MAP" | LC_ALL=C sort -u > "$DECL"
       miss_live="$(LC_ALL=C comm -23 "$DECL" "$LIVE" | tr '\n' ' ')"
@@ -279,20 +312,9 @@ case "$mode" in
     # Native sub-issues are authoritative (#612 Q2). Everything here is a question
     # about the EDGE, never about a label that claims to restate it.
     printf '\n'; log_head "ownership graph"
-    # Paginated: `first:100` against 135 open issues reported 24 orphans instead of 34.
-    # A failed page, or the cap with pages left, is a PARTIAL graph: it once printed "edges consistent" over part of it.
-    _cur=''; _pages=0; _trunc=''
-    while [ "$_pages" -lt 20 ]; do
-      _pages=$((_pages + 1))
-      if [ -z "$_cur" ]; then _after='null'; else _after="\"$_cur\""; fi
-      _q='{repository(owner:"'"${R%%/*}"'",name:"'"${R#*/}"'"){issues(states:OPEN,first:100,after:'"$_after"'){pageInfo{hasNextPage endCursor} nodes{number parent{number} subIssues(first:50){totalCount}}}}}'
-      _out="$(gh api graphql -f query="$_q" 2>/dev/null)" || { _trunc="page $_pages could not be read"; break; }
-      printf '%s' "$_out" | jq -r '.data.repository.issues.nodes[] | "\(.number)\t\(.parent.number // "-")\t\(.subIssues.totalCount)"' >> "$GRAPH" 2>/dev/null \
-        || { _trunc="page $_pages did not parse"; break; }
-      [ "$(printf '%s' "$_out" | jq -r '.data.repository.issues.pageInfo.hasNextPage')" = true ] || break
-      _cur="$(printf '%s' "$_out" | jq -r '.data.repository.issues.pageInfo.endCursor')"
-      if [ "$_pages" -ge 20 ]; then _trunc="the 20-page cap ended it with pages left"; fi
-    done
+    # The graph read started beside the open read (above); its verdict comes back through "$GRAPH.trunc".
+    wait "$GRAPH_PID" || :
+    _trunc="$(cat "$GRAPH.trunc" 2>/dev/null || true)"
     if [ -n "$_trunc" ] && [ -s "$GRAPH" ]; then
       printf '  graph INCOMPLETE (%s): the verdicts below cover only what was read\n' "$_trunc"; FAIL=1
     fi
@@ -304,14 +326,12 @@ case "$mode" in
       # second, swallowing the graph into the open set (harbor#626, DE-15).
       closedpar="$(awk -F'\t' 'FILENAME==ARGV[1]{open[$1]=1;next} $2!="-" && !($2 in open){printf " #%s->#%s",$1,$2}' "$ALLOPEN" "$GRAPH")"
       [ -n "$closedpar" ] && { printf '  open issue under a CLOSED parent:%s\n' "$closedpar"; FAIL=1; }
-      # `epic:*` says what KIND of parent; the EDGE says whether it is one.
-      epicnokid=''; kidnoepic=''
-      while IFS='	' read -r num _par kids; do
-        labs="$(awk -F'\t' -v k="$num" '$1==k{print $2}' "$A")"
-        case ",$labs," in *",epic:"*) is_epic=yes ;; *) is_epic=no ;; esac
-        [ "$is_epic" = yes ] && [ "$kids" -eq 0 ] && epicnokid="$epicnokid #$num"
-        [ "$is_epic" = no ]  && [ "$kids" -gt 0 ] && kidnoepic="$kidnoepic #$num"
-      done < "$GRAPH"
+      # `epic:*` says what KIND of parent; the EDGE says whether it is one. One awk joins the graph rows to the labels:
+      # line 1 lists epics with no children, line 2 non-epics with children (a graph row whose issue is unlisted is no epic).
+      chk="$(awk -F'\t' 'FILENAME==ARGV[1]{ep[$1]=(index("," $2 ",", ",epic:")>0);next}
+        { if (ep[$1] && $3+0==0) e=e " #" $1; if (!ep[$1] && $3+0>0) k=k " #" $1 }
+        END{print e; print k}' "$A" "$GRAPH")"
+      epicnokid="$(printf '%s\n' "$chk" | sed -n 1p)"; kidnoepic="$(printf '%s\n' "$chk" | sed -n 2p)"
       [ -n "$epicnokid" ] && { printf '  epic:* that parents nothing:%s\n' "$epicnokid"; FAIL=1; }
       [ -n "$kidnoepic" ] && { printf '  parents carrying no epic:*:%s\n' "$kidnoepic"; FAIL=1; }
       orph="$(awk -F'\t' '$2=="-" && $3==0 {n++} END{print n+0}' "$GRAPH")"
@@ -319,42 +339,58 @@ case "$mode" in
       [ -z "$closedpar$epicnokid$kidnoepic$_trunc" ] && printf '  edges consistent\n'
       # PROSE-ONLY PARENTAGE (harbor#978): a body that says `Part of #N` (or the italic `_Part of_ #N`) while the native
       # sub-issue edge is absent is a parent the board cannot see. The edge is authoritative; the prose is the finding.
-      BODIES="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
-      gh issue list -R "$R" --state open --limit 400 --json number,body \
-        -q '.[] | "\(.number)\t\((.body//"")|gsub("\n";" "))"' 2>/dev/null > "$BODIES" || :
-      proseonly="$(awk -F'\t' 'FILENAME==ARGV[1]{par[$1]=$2;next} ($1 in par) && par[$1]=="-" && match($0,/(^|[^[:alnum:]])_?[Pp]art of_?:? *[A-Za-z0-9._\/-]*#[0-9]+/){printf " #%s",$1}' "$GRAPH" "$BODIES")"
-      rm -f "$BODIES"
+      # The body is field 3 of the open read; the match runs on "number<TAB>body", the line the body read used to give.
+      proseonly=''
+      if [ "$TEXTREAD" = yes ]; then
+        proseonly="$(awk -F'\t' 'FILENAME==ARGV[1]{par[$1]=$2;next} ($1 in par) && par[$1]=="-" && match($1 "\t" $3,/(^|[^[:alnum:]])_?[Pp]art of_?:? *[A-Za-z0-9._\/-]*#[0-9]+/){printf " #%s",$1}' "$GRAPH" "$A")"
+      fi
       [ -n "$proseonly" ] && { printf '  prose-only parent (body says Part of #N, no sub-issue edge):%s\n' "$proseonly"; FAIL=1; }
     fi
 
     # ── 6 · SIBLING CITATION, unchanged in intent ──────────────────────────────
     printf '\n'; log_head "open issues citing no other open issue, grouped by theme"
-    tax theme | cut -f1 | while IFS= read -r th; do
-      [ -n "$th" ] || continue
-      N="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
-      gh issue list -R "$R" --state open --limit 400 --label "$th" --json number,body,comments \
-        -q '.[] | "\(.number)\t\(((.body//"") + " " + ([.comments[]?.body]|join(" ")))|gsub("\n";" "))"' 2>/dev/null > "$N"
-      cnt="$(awk 'END{print NR+0}' "$N")"
-      [ "$cnt" -lt 2 ] && { rm -f "$N"; continue; }
-      ids="$(tr '\n' ' ' < "$ALLOPEN")"
-      lonely=''
-      while IFS='	' read -r num body; do
-        [ -n "$num" ] || continue
-        cited=no
-        for other in $ids; do
-          [ "$other" = "$num" ] && continue
-          case "$body" in *"#$other"*) cited=yes; break ;; esac
-        done
-        [ "$cited" = no ] && lonely="$lonely #$num"
-      done < "$N"
-      rm -f "$N"
-      [ -n "$lonely" ] && printf '  %-22s %s of %s cite no sibling:%s\n' \
-        "$th" "$(printf '%s' "$lonely" | tr -s ' ' '\n' | grep -c '#' || true)" "$cnt" "$lonely"
-    # `|| true` is load-bearing: this is the last command in the --audit arm under `set -e`, and its status is false when the
-    # last theme has no lonely issue, which killed the run before the --strict gate (measured 2026-09-21).
-    done || true
+    # One awk over the one read, themes in taxonomy order; an issue under several theme labels counts under each. The test is
+    # the substring `#<id>` against every OTHER open id, so `#12` also cites `#123`: kept as it always was.
+    # With the body read skipped (TEXTREAD=no) no theme is listed, as a failed per-theme read always did.
+    # A read that filled its limit may be cut short: a themed issue past row 400 of the global list still counted when each
+    # theme was read on its own, so then each theme is read on its own again (harbor#737).
+    if [ "$(awk 'END{print NR+0}' "$A")" -ge 400 ]; then
+      tax theme | cut -f1 | while IFS= read -r th; do
+        [ -n "$th" ] || continue
+        N="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"
+        gh issue list -R "$R" --state open --limit 400 --label "$th" --json number,body,comments \
+          -q '.[] | "\(.number)\t\(((.body//"") + " " + ([.comments[]?.body]|join(" ")))|gsub("\n";" "))"' 2>/dev/null > "$N"
+        cnt="$(awk 'END{print NR+0}' "$N")"
+        [ "$cnt" -lt 2 ] && { rm -f "$N"; continue; }
+        ids="$(tr '\n' ' ' < "$ALLOPEN")"
+        lonely=''
+        while IFS='	' read -r num body; do
+          [ -n "$num" ] || continue
+          cited=no
+          for other in $ids; do
+            [ "$other" = "$num" ] && continue
+            case "$body" in *"#$other"*) cited=yes; break ;; esac
+          done
+          [ "$cited" = no ] && lonely="$lonely #$num"
+        done < "$N"
+        rm -f "$N"
+        [ -n "$lonely" ] && printf '  %-22s %s of %s cite no sibling:%s\n' \
+          "$th" "$(printf '%s' "$lonely" | tr -s ' ' '\n' | grep -c '#' || true)" "$cnt" "$lonely"
+      # `|| true` is load-bearing: this is the last command in the --audit arm under `set -e`, and its status is false when the
+      # last theme has no lonely issue, which killed the run before the --strict gate (measured 2026-09-21).
+      done || true
+    elif [ "$TEXTREAD" = yes ]; then
+      THEMES="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"; tax theme | cut -f1 > "$THEMES"
+      awk -F'\t' 'FILENAME==ARGV[1]{ if ($1 != "") th[++nt]=$1; next }
+        { n++; num[n]=$1; txt[n]=$3 " " $4; split($2,L,","); for (i in L) has[n,L[i]]=1 }
+        END{ for (i=1;i<=n;i++) { c=0; for (j=1;j<=n;j++) if (num[j]!=num[i] && index(txt[i],"#" num[j])) { c=1; break }; cited[i]=c }
+          for (t=1;t<=nt;t++) { cnt=0; lone=0; s=""
+            for (i=1;i<=n;i++) if ((i,th[t]) in has) { cnt++; if (!cited[i]) { lone++; s=s " #" num[i] } }
+            if (cnt>=2 && lone>0) printf "  %-22s %s of %s cite no sibling:%s\n", th[t], lone, cnt, s } }' "$THEMES" "$A"
+      rm -f "$THEMES"
+    fi
 
-    rm -f "$A" "$ALLOPEN" "$GRAPH" "$AX" "$MAP"
+    rm -f "$A" "$ALLOPEN" "$GRAPH" "$GRAPH.trunc" "$AX" "$MAP"
     # Reporting is the default and failing is opt-in: a red exit on 67 standing violations is a false positive (No.2.11). CI uses --strict once the count is zero.
     if [ "$STRICT" = yes ] && [ "$FAIL" -ne 0 ]; then
       printf '\naudit: violations above, and --strict was given\n' >&2
