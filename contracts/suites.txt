@@ -37,7 +37,6 @@ tests/memory/log-token-save/log-token-save.test.sh
 tests/admission/api-route/api-route.test.sh
 tests/context/peers/peers.test.sh
 tests/admission/baseline/baseline.test.sh
-tests/admission/baseline/b9-binary.test.sh
 tests/admission/baseline/install.test.sh
 tests/admission/baseline/b6.test.sh
 tests/admission/baseline/b8.test.sh
@@ -604,4 +603,3 @@ tests/member/connectors/connectors.test.sh
 tests/access/cli/oauth.test.sh
 tests/access/get/get.test.sh
 tests/access/get/review.test.sh
-tests/admission/bash-binary/drift.test.sh

@@ -118,13 +118,7 @@ their own sections.
 **Language by layer, not by decree.** Harbor is deliberately tri-runtime. The
 floor uses no Bun and no Python, because it must run under `/bin/sh` with BSD
 `grep`. The trio is `project-init` and `projects-orchestrator`. Net-new work
-picks by fit and says why. The floor's one exception is a guard compiled from Go
-on the box that runs it: `admission-bash` (D6) cut a Bash
-hook call from about 1.6 CPU-s to about 0.08. The installer wires the binary only
-when its self-check is byte-equal to `admission-bash.sh`, B6 pins it, the drift
-suite holds the two equal in CI, and the sh guard stays installed as the fallback
-([admission-bash-binary.md](admission-bash-binary.md)). The operator chose the
-wording that admits later Go ports under the same conditions (2026-12-02).
+picks by fit and says why.
 
 **Tests and CI have one box-level guide.** Local suites and CI share one CPU
 budget, agent identity limits what an agent may push or merge, and a local result

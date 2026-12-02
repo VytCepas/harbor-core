@@ -413,25 +413,5 @@ w9wire "/bin/sh $TMP/elsewhere/no-such-hook.sh"
 t_eq "WIRE-960 CONTROL: a hook outside the Harbor bin dir is not this gate's to judge" silent "$(w9c)"
 cp "$TMP/w960.clean" "$W9/settings.json"
 
-t_section "B6-BIN (D6): the Go admission-bash binary is content-pinned like the guards"
-# Built by floor-install on this host only with the go.mod-pinned toolchain; with any other, the sh guard is wired and the
-# arm says SKIP (the installer's own verdict is printed, so a wrong toolchain is named, not guessed).
-XB="$TMP/x-bin"; mkdir -p "$XB/bin"; printf '%s\n' "$EMPTY_SETTINGS" > "$XB/settings.json"
-_xbo="$(env -u CLAUDE_CONFIG_DIR HARBOR_ADMISSION_BINARY=1 sh "$SRC/admission-install.sh" --dir "$XB" --apply --with-b6 2>&1 || true)"
-if [ -x "$XB/bin/admission-bash" ]; then
-  t_eq "B6-BIN the binary's pin is the sha256 of the installed bytes" "$(_x9sha < "$XB/bin/admission-bash")" "$(cat "$XB/.helm-pins/admission-bash.sha256" 2>/dev/null)"
-  t_has "B6-BIN floor-install wired the binary for Bash" "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] | join(" ")' "$XB/settings.json")" "$XB/bin/admission-bash"
-  t_eq "B6-BIN a clean install with the binary is silent" "" "$(b6msg "$XB")"
-  cp "$XB/bin/admission-bash" "$XB/admission-bash.keep"
-  printf 'x' >> "$XB/bin/admission-bash"
-  t_has "B6-BIN one byte appended to the binary reaches B6 through its pin" "$(b6msg "$XB")" 'guard modified since it was pinned: admission-bash'
-  cp "$XB/admission-bash.keep" "$XB/bin/admission-bash"
-  t_eq "B6-BIN restoring the binary clears the verdict" "" "$(b6msg "$XB")"
-  rm -f "$XB/.helm-pins/admission-bash.sha256"
-  t_has "B6-BIN a deleted pin with the binary still on disk is reported" "$(b6msg "$XB")" 'no content pin for admission-bash'
-else
-  printf '  SKIP: B6-BIN — floor-install wired the sh guard here: %s\n' "$(printf '%s\n' "$_xbo" | sed -n 's/.*admission-bash: the sh guard is wired: //p' | head -1)"
-fi
-
 ff_sealed
 t_done

@@ -36,7 +36,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 719 |
+| test | tests/ | component | source | living | 717 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -45,8 +45,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 98 |
-| explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 338 |
+| explanation | docs/explanation/ | component | source | living | 106 |
+| (no kind) | - | - | - | - | 316 |
 
 ## Folders
 
@@ -60,9 +60,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 70 | 6 | 1 |
 | `contracts/` | 133 | 15 | 2 |
-| `docs/` | 336 | 26 | 9 |
+| `docs/` | 335 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
-| `go/` | 22 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
 | `launchd/` | 25 | 11 | 1 |
 | `mods/` | 7 | 1 | 2 |
@@ -75,7 +74,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 15 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 719 | 30 | 1 |
+| `tests/` | 717 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -85,7 +84,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | Family | Subsystem | Scripts | Tests | Docs | Other files | Checks | Controls |
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 19 | 49 | 3 | 6 | 0 | 13 |
-| admission | control-plane | 28 | 96 | 0 | 7 | 0 | 179 |
+| admission | control-plane | 28 | 94 | 0 | 6 | 0 | 179 |
 | agent | control-plane | 1 | 2 | 0 | 12 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 29 | 1 | 2 |
@@ -101,7 +100,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | gate | control-plane | 19 | 13 | 0 | 5 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
-| library | policy-function | 12 | 0 | 0 | 1 | 0 | 0 |
+| library | policy-function | 12 | 0 | 0 | 0 | 0 | 0 |
 | lint | control-plane | 26 | 75 | 0 | 20 | 3 | 39 |
 | member | control-plane | 21 | 94 | 1 | 13 | 6 | 3 |
 | memory | memory-store | 7 | 11 | 1 | 26 | 0 | 1 |
@@ -180,7 +179,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/govern-token.sh`
 - `bin/prod-guard-ambient.sh`
 - `docs/explanation/admission-baseline.md`
-- `docs/explanation/admission-bash-binary.md`
 - `docs/reference/check-rows/admission-api-route.txt`
 - `docs/reference/check-rows/admission-destroy-snapshot.txt`
 - `docs/reference/check-rows/admission-managed-mods.txt`
@@ -483,7 +481,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/library-log.sh`
 - `bin/library-pack-version.sh`
 - `bin/library-repo-rules.sh`
-- `go/admission-bash/library.go`
 
 ### lint
 
@@ -893,7 +890,6 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `contracts/` | 99 |
 | `docs/` | 136 |
 | `fixtures/` | 271 |
-| `go/` | 21 |
 | `hooks/` | 33 |
 | `mods/` | 7 |
 | `patches/` | 10 |
@@ -935,7 +931,6 @@ Every tracked top-level entry, its kind and layer from `contracts/layout-map.tsv
 | `systemd/` | deploy-unit | source | core |
 | `tests/` | test | source | core |
 | `tools/` | code | source | core |
-| `go/` | code | source | core |
 | `vendor/` | vendored | source | dev |
 | `worklog/` | hook | source | core |
 | `.gitignore` | config | source | core |

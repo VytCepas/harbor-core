@@ -50,7 +50,6 @@ GUARDS="$(sed -n "s/^GUARDS='\(.*\)'/\1/p" "$FI" 2>/dev/null | head -1)"
 RECOVERY="$(sed -n "s/^RECOVERY='\(.*\)'/\1/p" "$FI" 2>/dev/null | head -1)"
 EVENTS="$(sed -n "s/^EVENTS='\(.*\)'/\1/p" "$FI" 2>/dev/null | head -1)"  # harbor#1043: the producers and their bus
 GATES="$(sed -n "s/^GATES='\(.*\)'/\1/p" "$FI" 2>/dev/null | head -1)"  # harbor#1018: the approval gate's tools
-BUILT="$(sed -n "s/^BUILT='\(.*\)'/\1/p" "$FI" 2>/dev/null | head -1)"  # D6: the binary floor-install builds on the box
 ROWS="$(awk '/^floor_hooks\(\)/ { f = 1; next } f && /^ROWS$/ { exit } f && !/^#/ && /;/' "$FI" 2>/dev/null)"
 RT_FILES="$(sed -n 's/^FILES="\(.*\)"/\1/p' "$SRC/deploy-runtime-install.sh" 2>/dev/null | head -1)"
 # An empty list strips nothing and reports success, so an unreadable one refuses.
@@ -60,7 +59,7 @@ if [ -z "$GUARDS" ] || [ -z "$ROWS" ] || [ -z "$RT_FILES" ]; then
   log_end; exit 1
 fi
 PAYLOAD=""  # every file floor-install copies that a hook can run: GUARDS plus the table's scripts
-for _f in $GUARDS $EVENTS $GATES $BUILT $(printf '%s\n' "$ROWS" | cut -d';' -f3); do
+for _f in $GUARDS $EVENTS $GATES $(printf '%s\n' "$ROWS" | cut -d';' -f3); do
   case "$_f" in -*) continue ;; esac
   case " $PAYLOAD " in *" $_f "*) ;; *) PAYLOAD="${PAYLOAD:+$PAYLOAD }$_f" ;; esac
 done

@@ -57,10 +57,6 @@ set_rule() { # <bare-rule> [numeric-suffix] -> sets RULE to <token>.meta
 }
 
 [ -n "$GUARD" ] && [ -s "$GUARD" ] || { set_rule wrapper-guard-missing; pass_or_deny "guard missing or empty: ${GUARD:-<none>}" "$RULE"; }
-# D6: a BINARY guard, an executable regular file whose name is not *.sh, runs as itself; a script
-# runs under sh. Never a silent fallback: a binary that is missing or empty was denied on the line above.
-_bin=0
-case "$GUARD" in *.sh) ;; *) if [ -f "$GUARD" ] && [ -x "$GUARD" ]; then _bin=1; fi ;; esac
 
 # Canary: without jq every floor_field is empty and a guard allows everything. Mirrors guard-lib's FLOOR_JQ allowlist,
 # duplicated on purpose (this must answer when guard-lib is unreadable); keep both copies in step (harbor#341).
@@ -86,14 +82,13 @@ printf '%s' "$IN" | "$_pj" -e 'type == "object"' >/dev/null 2>&1 \
 _ef="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null || mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null \
   || /usr/bin/mktemp /tmp/floor-hook.XXXXXX 2>/dev/null || mktemp /tmp/floor-hook.XXXXXX 2>/dev/null)" \
   || pass_or_deny "no temp file for the guard's stderr could be made" wrapper-no-tmp.meta
-if [ "$_bin" = 1 ]; then OUT="$(printf '%s' "$IN" | "$GUARD" 2>"$_ef")"
-else OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"; fi
+OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"
 RC=$?
 ERR="$("$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
 # A builtin printf (bash 3.2 as sh) interrupted by a signal exits 1 with this text and no verdict. The guard is pure, so
 # retry at most twice, only for that text on a code other than 0/2; the retry's verdict is the verdict.
 _try=0
-while [ "$_try" -lt 2 ] && [ "$_bin" = 0 ]; do   # a sh-only failure: a binary writes no builtin printf
+while [ "$_try" -lt 2 ]; do
   case "$RC" in 0|2) break ;; esac
   case "$ERR" in *"Interrupted system call"*) ;; *) break ;; esac
   _try=$((_try + 1))
