@@ -133,15 +133,30 @@ fi
 # Only AMBIENT skills cost per session; `disable-model-invocation: true` keeps a skill out of the listing.
 sk_dir="$CFG/skills"; [ -d "$sk_dir" ] || sk_dir="$ROOT/vendor/skills"
 amb=0; ambn=0; invn=0
+# One awk over every SKILL.md, the same two rules as `desc_bytes` and the grep it replaced (a file with no lines counts as ambient, 0 B); prints `<ambient> <invoked-only> <bytes>`.
+_skills_scan() { # <SKILL.md>... -> "ambient invoked bytes"
+  awk '
+    function flush() { if (seen) { if (dis) inv++; else { amb_n++; amb_b += t } } }
+    BEGIN { for (i = 1; i < ARGC; i++) want[ARGV[i]] = 1 }
+    FNR == 1 { flush(); seen = 1; dis = 0; inb = 0; t = 0; done = 0; delete want[FILENAME] }
+    /^disable-model-invocation:[[:space:]]*true/ { dis = 1 }
+    done { next }
+    /^description:/            { inb = 1; t = length($0); next }
+    inb && /^[A-Za-z_-]+:/     { done = 1; next }
+    inb && /^---[[:space:]]*$/ { done = 1; next }
+    inb                        { t += length($0) + 1 }
+    END { flush(); for (f in want) amb_n++; print amb_n + 0, inv + 0, amb_b + 0 }' "$@"
+}
+set --
 for d in "$sk_dir"/*/; do
   [ -d "$d" ] || continue
   f="$d/SKILL.md"; [ -f "$f" ] || continue
-  if grep -q '^disable-model-invocation:[[:space:]]*true' "$f" 2>/dev/null; then
-    invn=$(( invn + 1 )); continue
-  fi
-  ambn=$(( ambn + 1 ))
-  amb=$(( amb + $(desc_bytes "$f") ))
+  set -- "$@" "$f"
 done
+if [ "$#" -gt 0 ]; then read -r ambn invn amb <<EOF
+$(_skills_scan "$@")
+EOF
+fi
 row "ambient skill descriptions ($ambn ambient, $invn invoked-only)" "$amb" "${sk_dir#$HOME/}"
 
 # ── plugin agent and command descriptions (harbor#316) ──
@@ -194,14 +209,13 @@ fi
 # `SPENT EVERY SESSION` keeps its exact shape, held now by this tool's own suite. Bounded on purpose: only the memory index is scanned, because a slug (`/` -> `-`) does not invert, so the worst case is a lower bound.
 mem_max=0
 mem_max_path=""
-for _i in "$CFG"/projects/*/memory/MEMORY.md; do
-  [ -f "$_i" ] || continue
-  _b="$(bytes "$_i")"
-  if [ "$_b" -gt "$mem_max" ]; then
-    mem_max="$_b"
-    mem_max_path="$_i"
-  fi
-done
+# One `wc -c` over the glob (2,400 stores, mostly symlinks, cost ~7,000 forks one by one); the first strictly-largest file wins, as the loop did. Size is field 1, the path the rest of the line;
+# wc's own `total` line is skipped (every real path here contains a `/`, so none is called `total`). An unreadable or dangling link prints nothing to stdout, as `[ -f ]` skipped it.
+_mm="$(printf '%s\0' "$CFG"/projects/*/memory/MEMORY.md | xargs -0 wc -c 2>/dev/null | awk '
+  { s = $0; sub(/^ +/, "", s); n = s; sub(/ .*/, "", n); p = s; sub(/^[0-9]+ /, "", p)
+    if (p != "total" && n + 0 > m) { m = n + 0; mp = p } }
+  END { if (mp != "") print m " " mp }')"
+if [ -n "$_mm" ]; then mem_max="${_mm%% *}"; mem_max_path="${_mm#* }"; fi
 if [ -n "$mem_max_path" ] && [ "$mem_max" -gt "$mem_local" ]; then
   printf '%-46s %8s  %s\n' "  ↳ largest store on this box (not this cwd)" "$mem_max" "${mem_max_path#$HOME/}"
 fi

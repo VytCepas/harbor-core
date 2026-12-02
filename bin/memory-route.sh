@@ -30,6 +30,18 @@ LOG_FD=2; . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-log.sh"; 
 . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-fs.sh"   # fs_session_key, the harness's key (harbor#966)
 
 _phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
+# A path with a newline or a tab cannot be a target: the target list is one tab-separated line per tree, so it would split into phantom targets (and --apply would make store directories for them). Skipped, and said on stderr.
+_NL="
+"; _TAB="$(printf '\t')"
+_odd_path() { # <path>: 0 when it holds a newline or a tab
+  case "$1" in *"$_NL"*|*"$_TAB"*) log_warn "skipped a tree whose path holds a newline or a tab (not routed)"; return 0 ;; esac
+  return 1
+}
+# `_phys` without the subshell fork, for the loops that resolve hundreds of paths: sets _PV to what `_phys` prints. `cd -P` leaves $PWD physical; the shell goes back to where it was.
+_physv() { # <dir>
+  _pvo=$PWD
+  if CDPATH= cd -P -- "$1" 2>/dev/null; then _PV=$PWD; cd -- "$_pvo" 2>/dev/null || :; else _PV=$1; fi
+}
 
 REPO="${HARBOR_SCOPE_REPO:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)}"
 LIVE_DIR="$HOME/.claude"
@@ -129,12 +141,22 @@ if [ ! -d "$HOME_STORE" ]; then
 fi
 
 # A store that exists and holds nothing is the same blindness as no store, so the count is the subject. Resolve first, then walk: `find -P <symlink>` does not descend, so a correctly routed repo counted 0 and the tool called its own --apply a failure. A dangling link resolves to itself, finds nothing, and is BLIND, which is right.
-count_notes() {
-  _d="$(_phys "$1")"
-  find -P "$_d" -maxdepth 1 -name '*.md' 2>/dev/null | grep -c .
+# Memoised by the resolved directory for the run: every route resolves to the one store, so it is counted once (a `find | grep` per target was ~2/3 of the walk). Sets _N.
+_CN=''
+count_notes_v() { # <dir>
+  _physv "$1"; _d=$_PV
+  case "$_CN" in
+    *"
+$_d	"*) _N="${_CN#*"
+$_d	"}"; _N="${_N%%"
+"*}"; return 0 ;;
+  esac
+  _N="$(find -P "$_d" -maxdepth 1 -name '*.md' 2>/dev/null | grep -c .)"
+  _CN="$_CN
+$_d	$_N"
 }
 
-HOME_N="$(count_notes "$HOME_STORE")"
+count_notes_v "$HOME_STORE"; HOME_N=$_N
 if [ "$HOME_N" -eq 0 ]; then
   say "[check:memory.route] STOOD DOWN — the store at $HOME_STORE is empty."
   say "  This is not a pass. Routing a repo at an empty store buys nothing."
@@ -155,6 +177,7 @@ route_targets() { # <repo-or-root path> -> one absolute path per line
   # Immediate children that are themselves checkouts, one level only (deeper is vendored dependencies). `-e`, not `-d`: a worktree's `.git` is a FILE, so `-d` missed all five `<sub>-wt-*` worktrees and the first --apply reported "18 of 18 routed" with them still blind (the suite pins both spellings).
   for _c in "$1"/*/; do
     [ -e "$_c.git" ] || continue
+    if _odd_path "$_c"; then continue; fi
     printf '%s\n' "${_c%/}"
   done
 }
@@ -162,7 +185,8 @@ route_targets() { # <repo-or-root path> -> one absolute path per line
 # The target list is built first, then walked once: `route_targets | while read` runs the loop in a pipeline subshell, so every BAD/OK/MADE increment would be discarded and the tool would report 0 of 0, a silent wrong-green.
 TARGETS="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")" || { log_fail "cannot create a temp file"; log_fix "df -h \"\${TMPDIR:-/tmp}\""; log_end || :
   [ "$STATUS" = 0 ] || status_unjudged "cannot create a temp file" || :; exit 3; }
-trap 'rm -f "$TARGETS"' EXIT INT TERM
+KEYS="$TARGETS.keys"
+trap 'rm -f "$TARGETS" "$KEYS"' EXIT INT TERM
 
 while IFS="$(printf '\t')" read -r name path _rest; do
   case "$name" in ''|\#*) continue ;; esac
@@ -170,12 +194,15 @@ while IFS="$(printf '\t')" read -r name path _rest; do
   abs="$(printf '%s' "$path" | sed "s|^~|$HOME|")"
   # A row whose directory is gone is skipped, as project-pointer.sh does: lint IJ5 catches a stale row, and judging it here would fail this check for a reason it does not own.
   [ -d "$abs" ] || continue
+  _physv "$abs"; _pabs=$_PV
   route_targets "$abs" | while IFS= read -r tgt; do
     [ -d "$tgt" ] || continue
+    if _odd_path "$tgt"; then continue; fi
     # The label names the row, and row/dir for anything discovered under it, without printing an absolute home (§3).
-    if [ "$(_phys "$tgt")" = "$(_phys "$abs")" ]; then _l="$name"
-    else _l="$name/$(basename "$tgt")"; fi
-    printf '%s\t%s\n' "$_l" "$(_phys "$tgt")"
+    _physv "$tgt"
+    if [ "$_PV" = "$_pabs" ]; then _l="$name"
+    else _t="${tgt%/}"; _l="$name/${_t##*/}"; fi
+    printf '%s\t%s\n' "$_l" "$_PV"
   done
 done < "$REGISTRY" | sort -u -t"$(printf '\t')" -k2,2 > "$TARGETS"
 
@@ -191,19 +218,27 @@ fi
 # Worktrees under <PORT_ROOT>/.worktrees/<repo>/<slug> are doors too (harbor#1149): a repo registered only in the private layer has no row in projects.tsv, so its trees would start blind. Read off the directory; `.git` is a FILE in a linked worktree; the WHOLE path is compared.
 _wd="${PORT_ROOT:-$HOME/port}/.worktrees"
 if [ -d "$_wd" ]; then
+  # One awk over every candidate (a fork per tree before); a tree already in the list, or seen earlier in this pass, is skipped.
   for _w in "$_wd"/*/*/; do
     [ -f "${_w}.git" ] || continue
-    _wp="$(_phys "${_w%/}")"
-    awk -F'\t' -v p="$_wp" '$2 == p { f = 1 } END { exit !f }' "$TARGETS" ||
-      printf 'worktrees/%s\t%s\n' "$(basename -- "$(dirname -- "$_wp")")/$(basename -- "$_wp")" "$_wp" >> "$TARGETS"
-  done
+    _physv "${_w%/}"
+    if _odd_path "$_PV"; then continue; fi
+    printf '%s\n' "$_PV"
+  done > "$KEYS"
+  _wadd="$(awk -F'\t' '
+    FILENAME == ARGV[1] { seen[$2] = 1; next }
+    { p = $0; if (p in seen) next; seen[p] = 1; n = split(p, a, "/"); printf "worktrees/%s/%s\t%s\n", a[n-1], a[n], p }' "$TARGETS" "$KEYS")"
+  [ -z "$_wadd" ] || printf '%s\n' "$_wadd" >> "$TARGETS"
 fi
 
+# Every target's key in one pass, read in step with the targets (fd 4): a `printf | sed` subshell per target was a third of the walk.
+cut -f2 "$TARGETS" | fs_session_keys > "$KEYS"
+exec 4< "$KEYS"
 while IFS="$(printf '\t')" read -r name target; do
+  IFS= read -r k <&4 || k=""
   [ -n "$target" ] || continue
   EXAMINED=$((EXAMINED + 1))
 
-  k="$(key_for "$target")"
   link="$STORE_ROOT/$k/memory"
   if [ "${#k}" -gt 200 ]; then  # the harness hashes a longer key; not derived here, so never counted as routed
     say "  BLIND  $name — its store key is over 200 characters, which the harness hashes (shorten the path)"
@@ -211,7 +246,7 @@ while IFS="$(printf '\t')" read -r name target; do
   fi
 
   if [ -L "$link" ]; then
-    n="$(count_notes "$link")"
+    count_notes_v "$link"; n=$_N
     if [ "$n" -eq 0 ]; then
       say "  BLIND  $name — route exists but resolves to nothing ($link)"
       blind "a route that resolves to no notes" "point the route at the one store"
@@ -223,7 +258,7 @@ while IFS="$(printf '\t')" read -r name target; do
   fi
 
   if [ -d "$link" ]; then
-    n="$(count_notes "$link")"
+    count_notes_v "$link"; n=$_N
     # A real directory with notes is never replaced: it holds notes this tool did not write and cannot merge.
     if [ "$n" -gt 0 ]; then
       say "  own    $name — has its OWN store ($n notes), left untouched"

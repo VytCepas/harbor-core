@@ -38,4 +38,16 @@ t_eq "the key of a dotted, underscored path is the harness's" "-a--worktrees-b-c
 t_eq "…and the .worktrees tree's route sits under that key" link "$(is_link "$CFG/projects/-$(printf '%s' "${PORT#/}/.worktrees/regd/s1" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')/memory")"
 t_eq "…not under the key that keeps the dot" "not a link" "$(is_link "$CFG/projects/$(printf '%s' "$PORT/.worktrees/regd/s1" | sed 's|/|-|g')/memory")"
 
+t_section "a path with a newline or a tab is skipped, never routed or made into phantom targets"
+_NL="
+"; _TB="$(printf '\t')"
+git -C "$PORT/regd" worktree add -q -b nlb "$PORT/.worktrees/regd/q${_NL}w" >/dev/null 2>&1
+git -C "$PORT/unregd" worktree add -q -b tabb "$PORT/.worktrees/unregd/t${_TB}u" >/dev/null 2>&1
+_before="$(ls "$CFG/projects" | wc -l | tr -d ' ')"
+_out="$(mr --apply)"
+t_eq "the check is still green and counts only the real trees" 0 "$(mr >/dev/null; echo $?)"
+t_has "the skip is said" "$_out" 'skipped a tree whose path holds a newline or a tab'
+t_eq "no phantom target is named" 0 "$(printf '%s\n' "$_out" | grep -c 'ROUTED w$\|ROUTED t$\|ROUTED t/u\|BLIND  w ')"
+t_eq "--apply made no store directory for either path" "$_before" "$(ls "$CFG/projects" | wc -l | tr -d ' ')"
+
 t_done
