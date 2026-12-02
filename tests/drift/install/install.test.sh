@@ -156,4 +156,19 @@ cp "$R/standards/naming/exemptions.tsv" "$CFG/bin/exemptions.tsv"
 t_hasnt "a whole copy of a core register is held to the whole file, not the cut" "$(drift)" "modified exemptions.tsv"
 printf 'legacy-9\tname.case\n' >> "$CFG/bin/exemptions.tsv"
 t_has "...the control: an edited whole copy reads modified" "$(drift)" "  FAIL: modified exemptions.tsv"
+
+t_section "a cut that fails inside a background job is never the answer (harbor#737)"
+# The uncut register installed whole is MODIFIED against the cut. If the prefetch job's cut fails and the job reports the bare blob
+# instead, the uncut bytes read current and the verdict turns green; the loop must rerun the cut inline, as it always did.
+reset_install; mkdir -p "$CFG/bin/standards/naming"; cp "$R/standards/naming/exemptions.tsv" "$CFG/bin/standards/naming/exemptions.tsv"
+t_has "control: the uncut register installed whole reads modified" "$(drift)" "  FAIL: modified standards/naming/exemptions.tsv"
+mv "$R/bin/standard-kit.sh" "$R/bin/standard-kit.real.sh"
+printf '#!/bin/sh\ncase "$*" in *.w[0-9]*) exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
+t_has "a cut that fails only in the background job still reads modified" "$(drift)" "  FAIL: modified standards/naming/exemptions.tsv"
+t_eq "...and the run still exits 1" 1 "$(rc)"
+# A job killed outright leaves no result either, and the shell's own report of the kill is not this check's output.
+printf '#!/bin/sh\ncase "$*" in *.w[0-9]*) kill -9 $PPID; exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
+out="$(drift)"
+t_has "a job killed outright still reads modified" "$out" "  FAIL: modified standards/naming/exemptions.tsv"
+t_hasnt "...and the shell's job-kill report stays out of the output" "$out" "Killed"
 t_done

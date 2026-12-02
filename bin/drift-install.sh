@@ -127,7 +127,8 @@ rm -f "$_pown"
 # THE REGISTER IS INSTALLED COMPOSED (harbor#1149): bin/docs/reference/checks.md is core's register plus the private layer's rows
 # and the installed packs' ($DIR/checks.d), so it is held to the composition AT THAT COMMIT, not the bare core blob.
 _ckt="$(mktemp "${TMPDIR:-/tmp}/install-drift-checks.XXXXXX")" || _die2 "cannot create a temp file in ${TMPDIR:-/tmp}" "none: the TMPDIR this check was given"
-trap 'rm -rf "$_ckt" "$_ckt.out" "$_ckt.rc" "$_ckt.rc.out" "$_ckt.reg"' EXIT
+_W="$_ckt"   # where _blob_of keeps its scratch for the cut registers; the prefetch below gives each background job its own
+trap 'rm -rf "$_ckt" "$_ckt.out" "$_ckt.rc" "$_ckt.rc.out" "$_ckt.reg" "$_ckt".w* "$_ckt.fm" "$_ckt.fl" "$_ckt.fp" "$_ckt.fx" "$_ckt.fq" "$_ckt.fh" "$_ckt.fr"' EXIT
 # The required-checks list is composed the same way (harbor#1149), and held to the composition AT THAT COMMIT.
 _blob_of() { # <commit> <repo path> -> the blob this path is held to at that commit
   if [ "$2" = contracts/required-checks.tsv ] && git -C "$REPO" show "$1:$2" > "$_ckt.rc" 2>/dev/null \
@@ -136,12 +137,13 @@ _blob_of() { # <commit> <repo path> -> the blob this path is held to at that com
   fi
   # A core-share register is installed cut to the core share (standard-kit.sh --core-file), so it is held to that cut AT THAT COMMIT.
   case "$2:${_CUT:-0}" in standards/naming/*.tsv:1)
-    if [ -f "$REPO/bin/standard-kit.sh" ] && mkdir -p "$_ckt.reg" && git -C "$REPO" show "$1:standards/naming/kit.tsv" > "$_ckt.reg/kit.tsv" 2>/dev/null \
-       && git -C "$REPO" show "$1:$2" > "$_ckt.reg/${2##*/}" 2>/dev/null \
-       && sh "$REPO/bin/standard-kit.sh" --root "$REPO" --registry "$_ckt.reg" --core-file "${2##*/}" > "$_ckt.out" 2>/dev/null; then
-      git -C "$REPO" hash-object "$_ckt.out" 2>/dev/null && return 0
+    if [ -f "$REPO/bin/standard-kit.sh" ] && mkdir -p "$_W.reg" && git -C "$REPO" show "$1:standards/naming/kit.tsv" > "$_W.reg/kit.tsv" 2>/dev/null \
+       && git -C "$REPO" show "$1:$2" > "$_W.reg/${2##*/}" 2>/dev/null \
+       && sh "$REPO/bin/standard-kit.sh" --root "$REPO" --registry "$_W.reg" --core-file "${2##*/}" > "$_W.out" 2>/dev/null; then
+      git -C "$REPO" hash-object "$_W.out" 2>/dev/null && return 0
     fi ;;
   esac
+  [ "${_NOFALL:-0}" = 0 ] || return 1   # a prefetch job whose cut failed leaves no result; the loop then runs the cut inline
   if [ "$2" = docs/reference/checks.md ] && git -C "$REPO" show "$1:docs/reference/checks.md" > "$_ckt" 2>/dev/null \
      && sh "$REPO/bin/check-registry-generate.sh" --core "$_ckt" --packs "$DIR/checks.d" > "$_ckt.out" 2>/dev/null; then
     git -C "$REPO" hash-object "$_ckt.out" 2>/dev/null && return 0
@@ -164,17 +166,69 @@ _rc_older() { # <core commit> <installed blob> -> 0 when those bytes are that co
   return 1
 }
 
+# FAST LANE (harbor#737): one batch marks `current` the files _src_of and _blob_of would resolve to a plain blob equal to the
+# live hash (SUITE mapping, then the hook-engine move). Composed or cut registers, differing or blobless files, and every file
+# once any batch fails, are judged below by the per-file code, unchanged.
+_CUR="$NL"
+printf '%s\n' "$SUITE_MAP" > "$_ckt.fm"
+: > "$_ckt.fl"; : > "$_ckt.fp"
+while IFS= read -r rel; do
+  case "$rel" in bin/standards/naming/*.tsv|*"$TAB"*|'') continue ;; esac
+  [ -f "$DIR/$rel" ] || continue
+  printf '%s\n' "$rel" >> "$_ckt.fl"; printf '%s\n' "$DIR/$rel" >> "$_ckt.fp"
+done <<SET
+$_set
+SET
+# per file: rel, the repo path _src_of starts from, and the hook-engine path il_engine_path would give; three ref queries each
+_DI_REF="$REF" awk -F'\t' -v fq="$_ckt.fq" 'FILENAME == ARGV[1] { if (NF == 2 && $1 != "" && $2 != "" && !($1 in m)) m[$1] = $2; next }
+  { s = ($0 in m) ? m[$0] : $0; n = $0; sub(/^bin\//, "", n); e = n; sub(/\.[^.]*$/, "", e)
+    printf "%s\t%s\thooks/%s/%s\n", $0, s, e, n
+    print ENVIRON["_DI_REF"] ":" $0 > fq; print ENVIRON["_DI_REF"] ":" s > fq; print ENVIRON["_DI_REF"] ":hooks/" e "/" n > fq }' \
+  "$_ckt.fm" "$_ckt.fl" > "$_ckt.fx"
+if [ -s "$_ckt.fl" ] \
+   && git -C "$REPO" hash-object --stdin-paths < "$_ckt.fp" > "$_ckt.fh" 2>/dev/null \
+   && git -C "$REPO" cat-file --batch-check < "$_ckt.fq" > "$_ckt.fr" 2>/dev/null; then
+  _CUR="$NL$(awk -F'\t' 'FILENAME == ARGV[1] { rel[++n] = $1; src[n] = $2; eng[n] = $3; next }
+    FILENAME == ARGV[2] { if ($0 ~ /^[0-9a-f]+ blob [0-9]+$/) { split($0, f, " "); b[++k] = f[1] } else if ($0 ~ / missing$/) b[++k] = "-"; else b[++k] = "?"; next }
+    { h[++j] = $0 }
+    END { for (i = 1; i <= n; i++) {
+        r = b[3*i-2]; s = b[3*i-1]; g = b[3*i]; p = src[i]
+        if (r == "?" || s == "?" || g == "?") continue
+        if (p ~ /^bin\// && r == "-" && g != "-") { s = g; p = eng[i] }
+        if (p == "contracts/required-checks.tsv" || p == "docs/reference/checks.md" || p ~ /^standards\/naming\/.*\.tsv$/) continue
+        if (s != "-" && h[i] == s) print rel[i] } }' "$_ckt.fx" "$_ckt.fr" "$_ckt.fh")$NL"
+fi
+
+# The cut core registers cost one standard-kit.sh run each, and nothing in one run reads another's. Their blob AT THE REF is
+# computed by _blob_of itself, a few at a time in the background, each job in its own scratch; the loop below reads the result
+# and computes inline, as before, whenever a job left none.
+_PF="$NL"; _pn=0; _pj=0
+while IFS= read -r rel; do
+  case "$rel" in bin/standards/naming/*.tsv) ;; *) continue ;; esac
+  case "$rel" in *"$TAB"*) continue ;; esac
+  [ -f "$DIR/$rel" ] || continue
+  _pn=$((_pn + 1)); _PF="$_PF$rel$TAB$_pn$NL"
+  ( _W="$_ckt.w$_pn"; _CUT=1; _NOFALL=1; _blob_of "$REF" "standards/naming/${rel#bin/standards/naming/}" > "$_W.blob" 2>/dev/null || : ) </dev/null &
+  _pj=$((_pj + 1)); [ "$_pj" -lt 6 ] || { wait 2>/dev/null; _pj=0; }
+done <<SET
+$_set
+SET
+wait 2>/dev/null   # drops only the shell's own "Killed" report of a job; _blob_of already sends the jobs' errors to /dev/null
+
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
   live="$DIR/$rel"
   [ -f "$live" ] || continue
+  case "$_CUR" in *"$NL$rel$NL"*) n_current=$((n_current + 1)); continue ;; esac
   # bin/ files keep the name they have always been reported by, nested ones too (W1 installs docs/reference/checks.md there).
   case "$rel" in bin/*) b="${rel#bin/}" ;; *) b="$rel" ;; esac
   src="$(_src_of "$rel")"
   _CUT=0; case "$rel" in bin/standards/naming/*.tsv) _CUT=1 ;; esac   # bin/controls.tsv is the same repo file installed UNCUT
   live_blob="$(git -C "$REPO" hash-object -- "$live" 2>/dev/null)" || continue
 
-  ref_blob="$(_blob_of "$REF" "$src" || true)"
+  ref_blob=""
+  case "$_PF" in *"$NL$rel$TAB"*) _pt="${_PF#*"$NL$rel$TAB"}"; read -r ref_blob < "$_ckt.w${_pt%%"$NL"*}.blob" || ref_blob="" ;; esac
+  [ -n "$ref_blob" ] || ref_blob="$(_blob_of "$REF" "$src" || true)"
 
   if [ -z "$ref_blob" ]; then
     # Absent at the ref may still be a file the repo DELETED, a different story from one it never had: history is asked first.
