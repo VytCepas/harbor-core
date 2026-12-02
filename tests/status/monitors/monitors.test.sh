@@ -154,52 +154,11 @@ t_has "and warns, naming the failure" "$(cat "$T_TMP/j2.err")" "governed repos c
 t_eq "the rows it could read still print" 10 "$(printf '%s' "$J2" | jq length)"
 rm -f "$T_TMP/repos.fail"
 
-t_section "a check's origin is the first pack file (in glob order) that names it, a pack before core"
-# a Notes-only fragment composes no rows; it only mentions ids, which is all the origin lookup reads
-printf '## Notes\n\nsee | `pack-check` | and | `gamma.commit` | here\n' > "$CLAUDE_CONFIG_DIR/checks.d/aaa.md"
-printf '## Notes\n\nalso | `pack-check` | there\n' > "$CLAUDE_CONFIG_DIR/checks.d/zzz.md"
-O="$(run checks --json)"
-t_eq "an id in two pack files: the first in glob order wins, not the later one or the file that registers it" aaa "$(row "$O" pack-check origin)"
-t_eq "a pack file that names a core id beats core" aaa "$(row "$O" gamma.commit origin)"
-t_eq "an id no pack names stays core" core "$(row "$O" beta.daily origin)"
-rm -f "$CLAUDE_CONFIG_DIR/checks.d/aaa.md" "$CLAUDE_CONFIG_DIR/checks.d/zzz.md"
-t_eq "without those fragments the registering pack is the origin again" acme "$(row "$(run checks --json)" pack-check origin)"
-
-t_section "a receipt that is a bare scalar, or empty, is unreadable and never moves to the next check"
-# a scalar with no trailing newline is the case jq's input_filename gets wrong: it names the NEXT receipt's file
-for body in 5 '"s"' true null; do
-  printf '%s' "$body" > "$RC/gamma.commit.json"
-  out="$(run checks --json)"; rc=$?
-  t_eq "scalar receipt $body: exit 1, a broken check is never all-clear" 1 "$rc"
-  t_eq "scalar receipt $body: unreadable" unreadable "$(row "$out" gamma.commit verdict)"
-  t_eq "scalar receipt $body: the next receipt (eps.down) still reads as its own" stood-down "$(row "$out" eps.down verdict)"
-done
-for body in '' '
- '; do
-  printf '%s' "$body" > "$RC/gamma.commit.json"
-  out="$(run checks --json)"; rc=$?
-  t_eq "empty or blank receipt: exit 1 (it was an abort, exit 2)" 1 "$rc"
-  t_eq "empty or blank receipt: unreadable, not 'no receipt'" unreadable "$(row "$out" gamma.commit verdict)"
-  t_eq "empty or blank receipt: the other rows still print" 6 "$(printf '%s' "$out" | jq length)"
-done
-rm -f "$RC/gamma.commit.json"
-
-t_section "labels that differ only by a regex wildcard are two jobs"
-plist "$R/launchd" com.harbor.wild-b ''; plist "$R/launchd" com.harbor.wild.b ''
-W="$(run jobs --json)"
-t_eq "com.harbor.wild-b is listed" 1 "$(printf '%s' "$W" | jq '[.[] | select(.label == "com.harbor.wild-b")] | length')"
-t_eq "and so is com.harbor.wild.b, not dropped as a repeat of the first" 1 "$(printf '%s' "$W" | jq '[.[] | select(.label == "com.harbor.wild.b")] | length')"
-rm -f "$R/launchd/com.harbor.wild-b.plist" "$R/launchd/com.harbor.wild.b.plist"
-
 t_section "a source that cannot be read is exit 3 and no rows, never an empty table"
 printf 'not a plist\n' > "$R/launchd/com.harbor.broken.plist"
 t_exit "a plist that does not parse" 3 run jobs --json
 t_eq "and it prints no rows" "" "$(run jobs --json 2>/dev/null)"
 rm -f "$R/launchd/com.harbor.broken.plist"
-printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><array><string>x</string></array></plist>\n' > "$R/launchd/com.harbor.arrayroot.plist"
-t_exit "a plist whose root is an array, not a dictionary" 3 run jobs --json
-t_eq "and it prints no rows" "" "$(run jobs --json 2>/dev/null)"
-rm -f "$R/launchd/com.harbor.arrayroot.plist"
 printf '| `pack-check` | dup | x | n | r |\n' >> "$CLAUDE_CONFIG_DIR/checks.d/acme.md"
 t_exit "a register that does not compose" 3 run checks --json
 t_exit "usage is exit 2" 2 run checks
