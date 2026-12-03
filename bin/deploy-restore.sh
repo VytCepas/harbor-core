@@ -218,8 +218,8 @@ if [ -f "$TARGET/settings.json" ] && _moves settings.json; then
         | map(.hooks[]?.command) | map(select(test("(^|/)" + $g + "( |$)")))
         | length > 0' >/dev/null 2>&1
     }
-    _chk() { _wired_in "$_TGT_S" "$1" "$2" "$3" || return 0; _wired_in "$_ARC_S" "$1" "$2" "$3" || _LOST="$_LOST wiring:$3($1/$2)"; }
-    _chk PreToolUse  Bash      admission-bash.sh
+    _chk() { _wired_in "$_TGT_S" "$1" "$2" "$3" || return 0; _wired_in "$_ARC_S" "$1" "$2" "$3" || _LOST="$_LOST wiring:${4:-$3}($1/$2)"; }   # <event> <tool> <guard-ERE> [<name>]
+    _chk PreToolUse  Bash      'admission-bash(\.sh)?' admission-bash.sh   # the sh guard or its Go binary (D6)
     _chk PreToolUse  Bash      admission-egress.sh
     _chk PreToolUse  Write     admission-egress.sh
     _chk PreToolUse  Edit      admission-egress.sh
