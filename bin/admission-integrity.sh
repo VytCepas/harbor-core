@@ -74,15 +74,14 @@ else
   fi
 
   # Every floor hook still wired, under the RIGHT EVENT and a matcher that can fire for the tools the guard inspects.
-  check_wired() { # <event> <tool> <guard-ERE> [<name in the note>]
+  check_wired() { # <event> <tool> <guard>
     jq -e --arg ev "$1" --arg t "$2" --arg g "$3" '
       (.hooks[$ev] // [])
       | map(select(((.matcher // "") | split("|")) | index($t)))
       | map(.hooks[]?.command) | map(select(test("(^|/)" + $g + "( |$)"))) | length > 0' \
-      "$S" >/dev/null 2>&1 || note "hook not wired: ${4:-$3} for $1($2)"
+      "$S" >/dev/null 2>&1 || note "hook not wired: $3 for $1($2)"
   }
-  # D6: the Bash row runs the sh guard or the Go binary admission-install.sh built and pinned; either one is wired.
-  check_wired PreToolUse  Bash      'admission-bash(\.sh)?' admission-bash.sh
+  check_wired PreToolUse  Bash      admission-bash.sh
   check_wired PreToolUse  Bash      admission-egress.sh
   check_wired PreToolUse  Write     admission-egress.sh
   check_wired PreToolUse  Edit      admission-egress.sh
@@ -161,9 +160,6 @@ for _pf in "$PINDIR"/*.sha256; do
   [ "$_g" = "admission-integrity.sh" ] && continue
   case " $CHECK " in *" $_g "*) ;; *) CHECK="$CHECK $_g" ;; esac
 done
-# D6: a Go admission-bash binary on disk is one floor-install built and pinned (its fallback path removes it), so it is
-# checked whether or not its pin survived: a deleted pin must read as "no content pin", not as a file B6 never knew.
-if [ -f "$CFG/bin/admission-bash" ]; then case " $CHECK " in *" admission-bash "*) ;; *) CHECK="$CHECK admission-bash" ;; esac; fi
 
 # Every guard present, non-empty, and still carrying the kill-switch.
 for g in $CHECK; do
@@ -187,10 +183,6 @@ for g in $CHECK; do
     # baseline-pin.sh is retired (harbor#765) but stays exempt while boxes still carry its pin. library-log.sh and deploy-install-lib.sh are sourced libraries of the recovery path (harbor#771, #765).
     # NO-KILLSWITCH (read by floor-test X15 — keep it one line, `|`-separated):
     library-admission.sh|admission-normalize.awk|pin-instructions.sh|admission-observe.sh|deploy-restore.sh|baseline-pin.sh|deploy-harden.sh|library-log.sh|deploy-install-lib.sh) ;;
-    # The Go binary (D6) has no first line: its kill-switch is the HARBOR_ADMISSION_DISABLE check compiled into it, so the
-    # string must be in its bytes. Its content pin above is what catches a rebuilt or replaced binary.
-    admission-bash)
-      "$FLOOR_GREP" -aq 'HARBOR_ADMISSION_DISABLE' "$f" 2>/dev/null || note "kill-switch missing from $g (no HARBOR_ADMISSION_DISABLE in the binary)" ;;
     *)
       # $FLOOR_GREP, not bare grep: this IS the kill-switch presence check and the pinned interpreter is in scope; a grep-resolution difference decides whether the gate blocks the session.
       line="$("$FLOOR_GREP" -vE '^[[:space:]]*(#|$)' "$f" 2>/dev/null | "$FLOOR_GREP" -vE '^#!' | head -1)"

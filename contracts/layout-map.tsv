@@ -38,7 +38,6 @@ standards/	standard	source	naming standard and its registers
 systemd/	deploy-unit	source	linux schedules, rendered at deploy
 tests/	test	source	the suites
 tools/	code	source	helper programs
-go/	code	source	Go sources floor-install compiles on the box: the admission-bash binary (D6)
 vendor/	vendored	source	vendored upstream code
 worklog/	hook	source	push hook
 .gitignore	config	source	untracked-file patterns

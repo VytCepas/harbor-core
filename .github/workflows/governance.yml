@@ -212,11 +212,6 @@ jobs:
           curl -fsSL https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip -o /tmp/bun.zip
           echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  /tmp/bun.zip" | sha256sum -c -
           sudo unzip -q -j /tmp/bun.zip bun-linux-x64/bun -d /usr/local/bin && sudo chmod 755 /usr/local/bin/bun
-          # go: the floor builds go/admission-bash, and its drift suite fails without it (D6). Same pin and checksum as runners/linux/Dockerfile.
-          curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o /tmp/go.tgz
-          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  /tmp/go.tgz" | sha256sum -c -
-          sudo rm -rf /usr/local/go && sudo tar -xz -C /usr/local -f /tmp/go.tgz
-          echo /usr/local/go/bin >> "$GITHUB_PATH"
           # vale v3.26.0, Linux_64-bit tarball. SHA-256 per the release asset digest; checksums file:
           # https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_checksums.txt
           curl -fsSL https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_Linux_64-bit.tar.gz -o /tmp/vale.tgz

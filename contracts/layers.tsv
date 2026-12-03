@@ -39,7 +39,6 @@ standards/	core	naming and conventions
 systemd/	core	linux schedules
 tests/	core	the suites
 tools/	core	helper programs
-go/	core	Go sources floor-install compiles on the box: the admission-bash binary (D6)
 vendor/archify/	core	vendored upstream code
 vendor/complexity-atlas/	core	vendored upstream code
 vendor/scaffolder/	core	yard's AGENTS.md and CLAUDE.md templates vendored for the member project standard (bin/standard-vendor-scaffolder.sh)

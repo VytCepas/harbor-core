@@ -75,8 +75,7 @@ check_floor() {
       _ntot=$((_ntot + 1))
       jq -e --arg e "$_ev" --arg m "$_mt" --arg g "$_g" '
             [.hooks[$e][]? | select(.matcher == $m) | .hooks[]?.command // empty]
-            | map(select(test("(^|/)admission-hook[.]sh([[:space:]]|$)"))
-                  | select(contains($g) or test("/" + ($g | rtrimstr(".sh")) + "([[:space:]]|$)")))   # or its Go binary (D6)
+            | map(select(test("(^|/)admission-hook[.]sh([[:space:]]|$)")) | select(contains($g)))
             | length > 0' "$_s" >/dev/null 2>&1 \
         || _unwired="$_unwired ${_g%.sh}/${_mt%%|*}"
     done <<'MATRIX'
