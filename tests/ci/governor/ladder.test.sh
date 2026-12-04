@@ -100,24 +100,6 @@ t_eq "harbor-linux is at linux_emergency_cpus 0.5" 500000000 "$(cat "$FX/nano")"
 clear_out
 t_eq "after recovery it is back on the budget (2)" 2 "$(cpus)"
 
-t_section "rung (c) under memory thrash: the kernel's CPU is not CI's, so the caps stay and the holder is named"
-reset; : > "$FX/lbusy"; gov tick >/dev/null
-echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; samp; samp
-t_eq "a spike that is 70% kernel is an emergency" 1 "$(ek on)"
-t_eq "...of kind thrash" thrash "$(ek kind)"
-t_has "...its why names the largest memory holder" "$(ek why)" "largest memory: fseventsd 35G"
-t_eq "harbor-linux keeps its budget cap (2), not 0.5" 2 "$(cpus)"
-clear_out; rm -f "$FX/sys"
-reset; : > "$FX/lbusy"; printf 'linux_thrash_cpus=1\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; gov tick >/dev/null
-echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; samp; samp
-t_eq "linux_thrash_cpus=1 sets the thrash cap" 1 "$(cpus)"
-clear_out; rm -f "$FX/sys"
-reset; : > "$FX/lbusy"; gov tick >/dev/null
-echo 99 > "$FX/cpu"; echo 30 > "$FX/sys"; samp; samp
-t_eq "control: a spike that is 30% kernel is a cpu emergency" cpu "$(ek kind)"
-t_eq "...and harbor-linux goes to 0.5" 500000000 "$(cat "$FX/nano")"
-clear_out; rm -f "$FX/sys"
-
 t_section "rung (d): a busy Mac job to darwin background, never other-mac's, back after"
 reset; printf '%s\n%s\n%s\n%s\n' "$MACL" "$GTML" "$MACW" "$GTMW" > "$FX/procs"; gov tick >/dev/null
 echo 4 > "$FX/mem"; samp

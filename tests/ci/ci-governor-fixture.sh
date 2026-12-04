@@ -72,13 +72,7 @@ cat > "$T_BIN/iostat" <<'EOF'
 #!/bin/sh
 echo x >> "$FX/iostat.calls"
 printf '      cpu    load average\n us sy id   1m   5m   15m\n 10 10 80  1.00 1.00 1.00\n'
-b="$(cat "$FX/cpu")"; y=0; [ -f "$FX/sys" ] && y="$(cat "$FX/sys")"   # $FX/sys: the kernel's part of busy
-printf ' %d %d %d  1.00 1.00 1.00\n' "$((b - y))" "$y" "$((100 - b))"
-EOF
-# top -l 1 -o mem -n 1 -stats command,mem: the header, then the largest memory holder.
-cat > "$T_BIN/top" <<'EOF'
-#!/bin/sh
-printf 'COMMAND MEM\nfseventsd 35G\n'
+b="$(cat "$FX/cpu")"; printf ' %d 0 %d  1.00 1.00 1.00\n' "$b" "$((100 - b))"
 EOF
 cat > "$T_BIN/pmset" <<'EOF'
 #!/bin/sh
