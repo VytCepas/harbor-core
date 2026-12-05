@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, and `tick`.
+# ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, `tick`, and the standby tick while the runners are off by hand.
 # Sourced by ci-runners.sh, never run: it sets no shell option and reads the entry point's variables ($T, $CONF, $GH, $DOCKER, ...).
 . "$(dirname -- "$0")/library-log.sh"   # a second source keeps the run's counts (library-log.sh)
 
@@ -187,6 +187,109 @@ do_unwedge() {
   log_ok "$c: TERM to $n step processes, KILL to $k; the runner fails the job and takes the next"
 }
 
+# ── standby: the runners are off by hand, so the tick is one light read and a suggestion (operator decision 2026-12-05) ──
+# While `down`'s stamp stands, tick skips the drift read, the switch, the re-runs and the docker-down alarm (an intended state is no alarm) and does
+# only this: per repo the fleet serves, one `gh api` read of its newest runs (the queued and in-progress ones kept) and, for a run old enough, its jobs; a self-hosted job
+# queued over STANDBY_SEC is work that waits for a runner that is off. Two files, both atomic:
+#   cache/ci-runners-suggest.json  {at, state: off|on|unreachable, off_since, unread, waiting: {jobs, repos, oldest}, suggest: up|down|null,
+#                                   command, text, idle_since}  <- what the statusline and the terminal read; `at` is when it was written
+#   cache/ci-runner-alarm.json     the glyph's own shape, with docker_down false, so it shows CI NO RUNNER n ·Mm for the waiting jobs and no DOCKER DOWN
+# Never a start: `up --apply` is the operator's. A read GitHub would not answer keeps the last answer and says unread (the glyph reads `?runners?`).
+STANDBY_SEC="$(nonneg "${HARBOR_CI_STANDBY_SEC:-}" 120)"
+STANDBY_RUNS=10   # how many of a repo's newest runs the standby read looks through
+SUGGEST="$CACHE_DIR/ci-runners-suggest.json"
+IDLE_SEC="$(nonneg "${HARBOR_CI_IDLE_SEC:-}" $(( $(nonneg "$(conf idle-down)" 30) * 60 )))"   # idle-down MINUTES in the config; 0 is off
+standby_tick() { # 0 = this tick was the standby one; 1 = a runner container runs again, the stamp is dropped and the full tick goes on
+  if "$DOCKER" ps --format '{{.Names}}' > "$T/ps.n" 2>/dev/null; then
+    while read -r _n; do
+      if runner_name "$_n"; then rm -f "$OFF_STAMP"; logline "a runner container runs again: the manual-off stamp is dropped"; return 1; fi
+    done < "$T/ps.n"
+  fi
+  do_standby
+}
+# standby_slugs — $T/ss: the repos whose queued work these runners would take, from $T/desired.tsv (load_fleet) and the governance repo.
+# Read when `down` leaves the stamp, which keeps them (`repo OWNER/NAME` lines): the standby tick then costs one API read a repo, no fleet walk.
+standby_slugs() {
+  : > "$T/ss"
+  _sh=""; [ ! -f "$CACHE_DIR/ci-runners.json" ] || _sh="$(jq -r 'if (.selfhosted | type) == "array" then (.selfhosted | if length == 0 then "none" else join(" ") end) else empty end' "$CACHE_DIR/ci-runners.json" 2>/dev/null || :)"
+  [ "$_sh" != none ] || _sh="-"   # nobody on self-hosted: only the governance repo
+  while IFS="$TAB" read -r _r slug _p _c; do
+    case "$slug" in */*) ;; *) continue ;; esac
+    _o="${slug%%/*}"; [ "$_o" = "$OWNER" ] || is_org "$_o" || continue   # a repo of an owner no runner here serves is nobody's wait
+    ! is_hold "$_r" || continue
+    # a repo on hosted minutes has no self-hosted job to wait: when the last full tick recorded who is on self-hosted, only those are read
+    [ -z "$_sh" ] || case " $_sh " in *" $slug "*|*" $_o "*) ;; *) continue ;; esac
+    printf '%s\n' "$slug" >> "$T/ss"
+  done < "$T/desired.tsv"
+  printf '%s\n' "$GOV_REPO" >> "$T/ss"; sort -u "$T/ss" -o "$T/ss"
+}
+do_standby() {
+  awk '$1 == "repo" { print $2 }' "$OFF_STAMP" > "$T/ss" 2>/dev/null || : > "$T/ss"
+  [ -s "$T/ss" ] || { load_fleet; standby_slugs; }   # a stamp from a box that could not read the fleet then
+  : > "$T/wait.jsonl"; nasked=0; nread=0
+  while read -r slug; do
+    nasked=$((nasked + 1)); _got=0; : > "$T/runids"
+    # one read a repo: its newest runs, the open ones kept here (a status filter is one call each, and a call is ~40 ms of CPU)
+    # gh's own --jq: no second process and no 190 KB of JSON through jq (NOW and STANDBY_SEC are digits, nonneg() and the epoch check see to that)
+    if "$GH" api "repos/$slug/actions/runs?per_page=$STANDBY_RUNS" --jq "(.workflow_runs // error(\"no runs\"))[] | select(.status == \"queued\" or .status == \"in_progress\")
+          | ((.created_at // \"1970-01-01T00:00:00Z\") | fromdateiso8601) as \$c | select(\$c <= $NOW - $STANDBY_SEC and \$c > $NOW - 86400) | .id" > "$T/runids" 2>/dev/null; then _got=1; fi
+    [ "$_got" = 0 ] || nread=$((nread + 1))
+    [ ! -s "$T/runids" ] || sort -u "$T/runids" | while read -r id; do
+      "$GH" api "repos/$slug/actions/runs/$id/jobs" 2>/dev/null \
+        | jq -c --arg repo "$slug" --argjson now "$NOW" --argjson s "$STANDBY_SEC" '.jobs[]?
+            | select(.status == "queued") | select(([(.labels // [])[] | ascii_downcase] | index("self-hosted")) != null)
+            | ((.created_at // "1970-01-01T00:00:00Z") | fromdateiso8601) as $c | select($c <= $now - $s) | {repo: $repo, at: $c}' 2>/dev/null || :
+    done >> "$T/wait.jsonl"
+  done < "$T/ss"
+  jq -s '{jobs: length, repos: ([.[].repo] | unique), oldest: ([.[].at] | min)}' "$T/wait.jsonl" > "$T/wait.json"
+  unread=false; [ "$nasked" -gt 0 ] && [ "$nread" = 0 ] && unread=true
+  _since="$(awk '$1 == "at" { print $2; exit }' "$OFF_STAMP" 2>/dev/null || :)"; _since="$(nonneg "$_since" "$NOW")"
+  prev='{}'; [ -f "$SUGGEST" ] && jq -e 'type == "object"' "$SUGGEST" >/dev/null 2>&1 && prev="$(jq -c . "$SUGGEST")"
+  pw="$(printf '%s' "$prev" | jq -r '.waiting.jobs // 0')"
+  jq -cn --argjson at "$NOW" --argjson since "$_since" --argjson unread "$unread" --argjson prev "$prev" --slurpfile w "$T/wait.json" '
+    ($w[0]) as $w
+    | if $unread and ($prev.waiting != null) then $prev + {at: $at, state: "off", off_since: $since, unread: true}
+      else {at: $at, state: "off", off_since: $since, unread: $unread, waiting: $w, idle_since: null,
+            suggest: (if $w.jobs > 0 then "up" else null end), command: "harbor runners up --apply",
+            text: (if $w.jobs > 0 then "\($w.jobs) CI job(s) wait for the local runners, which are off (\($w.repos | join(", "))): harbor runners up --apply" else null end)} end' \
+    > "$SUGGEST.tmp.$$" && mv -f "$SUGGEST.tmp.$$" "$SUGGEST" || { rm -f "$SUGGEST.tmp.$$"; return 0; }
+  A="$CACHE_DIR/ci-runner-alarm.json"
+  jq -cn --argjson at "$NOW" --argjson unread "$unread" --slurpfile w "$T/wait.json" '
+    ($w[0]) as $w
+    | (if $w.jobs > 0 then "self-hosted jobs queued with the runners switched off, on " + ($w.repos | join(" ")) else "" end) as $m
+    | {at: $at, unread: $unread, since: {}, docker_down: false, offline: [], wedged: [], wedge: {},
+       stuck: {jobs: $w.jobs, oldest: $w.oldest, repos: $w.repos}, gsig: $m, sig: $m, detail: $m}' > "$A.tmp.$$" && mv -f "$A.tmp.$$" "$A" || rm -f "$A.tmp.$$"
+  nw="$(jq -r '.waiting.jobs // 0' "$SUGGEST")"
+  if [ "$unread" = false ]; then
+    if [ "$nw" -gt 0 ] && [ "$pw" = 0 ]; then logline "standby: $nw self-hosted job(s) wait for the local runners, which are off: $(jq -r '.waiting.repos | join(" ")' "$SUGGEST"); sh bin/ci-runners.sh up --apply, or harbor runners up --apply"
+    elif [ "$nw" = 0 ] && [ "$pw" != 0 ]; then logline "standby: no queued job waits for the local runners now"; fi
+  fi
+  return 0
+}
+
+# idle_suggest — after a full tick: runners up, every one idle and no queued job (ci-queue.json, at most 900s old) for IDLE_SEC suggests
+# `down`. It only writes the suggestion; nothing is stopped here. idle_since survives only a gap of at most 900s, as the alarm's sightings do.
+idle_suggest() {
+  _pv='{}'; [ -f "$SUGGEST" ] && jq -e 'type == "object"' "$SUGGEST" >/dev/null 2>&1 && _pv="$(jq -c . "$SUGGEST")"
+  _idle=0; _state=unreachable
+  if [ "$DOCKER_OK" = 1 ]; then
+    _state=on
+    cat "$T/rows.tsv" "$T/gov.tsv" > "$T/all.n"
+    _run="$(awk -F'\t' '$5 == "running" { n++ } END { print n + 0 }' "$T/all.n")"
+    _bz="$(awk -F'\t' '$8 == "true" { n++ } END { print n + 0 }' "$T/all.n")"
+    _q=0; jq -e --argjson now "$NOW" '($now - (.at // 0)) <= 900 and ([.repos[]? | select(.unread == true or (.left // 0) > 0)] | length) == 0' "$CACHE_DIR/ci-queue.json" >/dev/null 2>&1 && _q=1
+    [ "$_run" -gt 0 ] && [ "$_bz" = 0 ] && [ "$_q" = 1 ] && _idle=1 || :
+  fi
+  jq -cn --argjson at "$NOW" --argjson prev "$_pv" --arg state "$_state" --argjson idle "$_idle" --argjson need "$IDLE_SEC" '
+    (if $idle == 1 then (if $prev.state == "on" and (($at - ($prev.at // 0)) <= 900) and $prev.idle_since != null then $prev.idle_since else $at end) else null end) as $is
+    | {at: $at, state: $state, off_since: null, unread: false, waiting: null, idle_since: $is,
+       suggest: (if $is != null and $need > 0 and ($at - $is) >= $need then "down" else null end), command: "harbor runners down --apply",
+       text: (if $is != null and $need > 0 and ($at - $is) >= $need then "runners idle \((($at - $is) / 60) | floor) min, nothing queued: harbor runners down --apply" else null end)}' \
+    > "$SUGGEST.tmp.$$" && mv -f "$SUGGEST.tmp.$$" "$SUGGEST" || { rm -f "$SUGGEST.tmp.$$"; return 0; }
+  [ "$(jq -r '.suggest // ""' "$SUGGEST")" != down ] || [ "$(printf '%s' "$_pv" | jq -r '.suggest // ""')" = down ] \
+    || logline "idle: every runner idle and nothing queued for $((IDLE_SEC / 60)) min; harbor runners down --apply stops them (never done by itself)"
+}
+
 # ── tick: the report is the delta ────────────────────────────────────────────────────────────────
 names() { awk -F'\t' -v v="$1" '$11 == v { printf "%s%s", s, $4; s = " " }' "$T/rows.tsv"; }
 write_cache() {
@@ -194,13 +297,17 @@ write_cache() {
   jq -cn --argjson at "$NOW" --argjson desired "$(awk -F'\t' '$3 == 1' "$T/rows.tsv" | wc -l | tr -d ' ')" \
     --arg missing "$(names missing)" --arg offline "$(names offline)" --arg stopped "$(names stopped)" --arg extra "$(names extra)" \
     --arg held "$(names hold)" --arg ok "$(names ok)" --arg stale "$(names stale)" --arg unread "$(names unknown)" \
+    --arg sh "$(awk -F'\t' '$3 == 1 && $10 == "self-hosted" { printf "%s ", $2 }' "$T/rows.tsv")" \
     '{at: $at, desired: $desired, ok: ($ok | split(" ") | map(select(. != ""))), missing: ($missing | split(" ") | map(select(. != ""))),
       offline: ($offline | split(" ") | map(select(. != ""))), stopped: ($stopped | split(" ") | map(select(. != ""))),
       held: ($held | split(" ") | map(select(. != ""))), extra: ($extra | split(" ") | map(select(. != ""))),
-      stale: ($stale | split(" ") | map(select(. != ""))), unread: ($unread | split(" ") | map(select(. != "")))}' > "$OUT.tmp.$$" \
+      stale: ($stale | split(" ") | map(select(. != ""))), unread: ($unread | split(" ") | map(select(. != ""))),
+      selfhosted: ($sh | split(" ") | map(select(. != "")))}' > "$OUT.tmp.$$" \
     && mv -f "$OUT.tmp.$$" "$OUT" || { rm -f "$OUT.tmp.$$"; return 1; }
 }
 do_tick() {
+  # switched off by hand (`down`): one light read, no alarm for the docker that is meant to be down; a runner running again ends it
+  if [ -f "$OFF_STAMP" ] && standby_tick; then return 0; fi
   OUT="$CACHE_DIR/ci-runners.json"; prev=""
   [ -f "$OUT" ] && prev="$(jq -c '[.missing, .offline, .stopped, .extra]' "$OUT" 2>/dev/null || :)"
   # stale (an image older than the tag) and unread (GitHub did not list the runners) are not drift, but a cache that
@@ -226,5 +333,6 @@ do_tick() {
   do_rerun
   do_alarm
   do_rerun_lost
+  idle_suggest
 }
 
