@@ -103,17 +103,20 @@ printf '%s\n' '{"type":"a","timestamp":"2026-07-01T12:00:00Z","entrypoint":"cli"
 ua "$GC/projects" --apply "$GC/cfg" >/dev/null
 t_eq "U-15 a growing window still raises it" 5600 "$(day_inp "$_gcl" 2026-07-01)"
 
-t_section "U-16..U-18: the manual jobs (harbor run, since 2026-12-05) stay pointed at a shipped script and real flags"
+t_section "U-16..U-18: the scheduled jobs stay pointed at a shipped script and real flags"
 _payload=" $(sed -n 's/^FILES="\(.*\)"$/\1/p' "$T_ROOT/bin/deploy-runtime-install.sh" | head -1) "
-for _id in status.usage status.usage-sessions; do
-  _cmd="$(awk -F'\t' -v id="$_id" '$1 == id { print $2 }' "$T_ROOT/bin/check-manual-run.sh")"
-  _prog="${_cmd%% *}"
-  t_eq "U-16 $_id is a row of the runner's table" yes "$([ -n "$_cmd" ] && echo yes || echo no)"
-  t_eq "U-17 no plist is left to run $_id by itself" no "$([ -f "$T_ROOT/launchd/com.harbor.$_id.plist" ] && echo yes || echo no)"
-  t_has "U-18 $_id runs a script runtime-install ships" "$_payload" " ${_prog:-NONE} "
-  _flags="$(printf '%s\n' "$_cmd" | tr ' ' '\n' | grep '^--' | tr '\n' ' ')"
-  t_has "U-18b $_id passes --apply" "$_flags" "--apply"
-  for _f in $_flags; do t_has "U-18b $_id's $_f is a flag the tool parses" "$(cat "$TOOL")" "$_f)"; done
+for _pl in "$T_ROOT/launchd/com.harbor.status.usage.plist" "$T_ROOT/launchd/com.harbor.status.usage-sessions.plist"; do
+  _b="$(basename "$_pl")"
+  t_eq "U-16 $_b exists" yes "$([ -f "$_pl" ] && echo yes || echo no)"
+  if command -v plutil >/dev/null 2>&1; then t_exit "U-17 $_b is valid XML" 0 plutil -lint "$_pl"
+  else echo "  (skipped U-17 for $_b: no plutil on this host)"; fi
+  # The plist is a template (harbor#630: @HOME@, not a home); what launchd runs is what it renders to, so that is read.
+  _rendered="$(sh "$T_ROOT/bin/deploy-launchd-render.sh" "$_pl" 2>/dev/null || true)"
+  _prog="$(printf '%s\n' "$_rendered" | sed -n 's|.*<string>[^<]*/\.claude/bin/\([a-z0-9-]*\.sh\)</string>.*|\1|p' | head -1)"
+  t_has "U-18 $_b runs a script runtime-install ships" "$_payload" " ${_prog:-NONE} "
+  _flags="$(sed -n 's|.*<string>\(--[a-z-]*\)</string>.*|\1|p' "$_pl" | tr '\n' ' ')"
+  t_has "U-18b $_b passes --apply" "$_flags" "--apply"
+  for _f in $_flags; do t_has "U-18b $_b's $_f is a flag the tool parses" "$(cat "$TOOL")" "$_f)"; done
 done
 
 t_section "U-19..U-22: one row per requestId, keeping the completed record (harbor#185)"
