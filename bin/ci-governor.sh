@@ -854,9 +854,9 @@ cmd_status() {
 bg() { if [ -n "${HARBOR_CI_GOVERNOR_SYNC:-}" ]; then "$@" >/dev/null 2>&1 || :; else nohup "$@" >/dev/null 2>&1 & fi; }
 # vm_have → HAVE_CPUS, HAVE_MEM (GiB, rounded): the default profile's size from `colima list --json`; empty when unread.
 vm_have() {
-  HAVE_CPUS=""; HAVE_MEM=""
-  _vj="$("$COLIMA" list --json 2>/dev/null | jq -rs 'map(select(.name == "default"))[0] // empty | "\(.cpus) \((.memory / 1073741824) | round)"' 2>/dev/null || true)"
-  case "$_vj" in [0-9]*' '[0-9]*) HAVE_CPUS="${_vj% *}"; HAVE_MEM="${_vj#* }" ;; esac
+  HAVE_CPUS=""; HAVE_MEM=""; HAVE_STATUS=""
+  _vj="$("$COLIMA" list --json 2>/dev/null | jq -rs 'map(select(.name == "default"))[0] // empty | "\(.cpus) \((.memory / 1073741824) | round) \(.status // "")"' 2>/dev/null || true)"
+  case "$_vj" in [0-9]*' '[0-9]*) HAVE_CPUS="${_vj%% *}"; _vr="${_vj#* }"; HAVE_MEM="${_vr%% *}"; HAVE_STATUS="${_vr#* }"; [ "$HAVE_STATUS" != "$_vr" ] || HAVE_STATUS="" ;; esac
   return 0
 }
 # vm_busy → VM_BUSY: why the VM may not restart now (empty: it may). A runner not read as idle, docker unread, or a local
@@ -881,6 +881,8 @@ cmd_vm() {
   fi
   vm_have
   [ -n "$HAVE_CPUS" ] || { printf 'vm: %s list read nothing: is the VM up?\n' "$COLIMA"; return 1; }
+  # a resize is stop + start: on a VM that is not running (switched off by hand, `harbor runners down`) it would START it
+  case "$HAVE_STATUS" in Stopped) printf 'vm: stopped, left as it is (a resize would start it; harbor runners up --apply does)\n'; return 0 ;; esac
   _wc="$COLIMA_CPUS"; [ "$_wc" != 0 ] || _wc="$HAVE_CPUS"
   _wm="$COLIMA_MEMORY"; [ "$_wm" != 0 ] || _wm="$HAVE_MEM"
   printf 'vm: %s cpus / %s GiB, held at %s / %s\n' "$HAVE_CPUS" "$HAVE_MEM" "$_wc" "$_wm"
