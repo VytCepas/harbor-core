@@ -59,3 +59,4 @@ tool	context-peers.sh	you need to know which other sessions are live in this wor
 tool	scope-roots.sh	you need a governed repo's checkout path, or a named root, without guessing it	sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>
 tool	memory.sh	you need what the notes store already knows about a subject before you start	memory <query>
 verb	logs	you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery	harbor logs push; harbor logs id
+verb	run	the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now	harbor run <id> (harbor run --list shows every job and when it last ran)
