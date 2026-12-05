@@ -37,6 +37,7 @@ fresh	doc-freshness.sh	no	document + working-context staleness (--open for marke
 cite	doc-cite-verify.sh	no	citation drift against docs/reference/citations.md (network)
 observe	admission-observe-report.sh	no	the guard-decision ledger
 dash	status-dashboard-generate.sh	no	render build/dashboard.html (--open to open it)
+due	status-due.sh	yes	manual jobs that are due, most overdue first, each with the command to type (--json)
 deploy	deploy.sh	no	install everything onto this box, from any directory: --live plans, --apply --live installs
 install	deploy.sh --only floor	no	install the floor through deploy: --live plans, --apply --live installs
 uninstall	deploy.sh --only floor --uninstall	no	remove the floor through deploy: --live plans, --apply --live removes
