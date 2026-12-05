@@ -116,7 +116,7 @@ GC="$T_TMP/gcache"; GCFG="$T_TMP/gcfg"; mkdir -p "$GC" "$GCFG/bin" "$GCFG/cache"
 ESC="$(printf '\033')"
 glyph() { # <script> — the whole statusline, colour stripped
   printf '%s' '{"workspace":{"current_dir":"'"$T_TMP"'/notrepo"}}' \
-    | env CLAUDE_CONFIG_DIR="$GCFG" HARBOR_SCOPE_CACHE_DIR="$GC" HARBOR_TEST_NOW="$GNOW" HARBOR_STATUS_GLYPH_MACHINE=0 HARBOR_STATUS_GLYPH_COLS=200 HARBOR_STATUS_DUE_REGISTRY=/nonexistent sh "$1" 2>/dev/null \
+    | env CLAUDE_CONFIG_DIR="$GCFG" HARBOR_SCOPE_CACHE_DIR="$GC" HARBOR_TEST_NOW="$GNOW" HARBOR_STATUS_GLYPH_MACHINE=0 HARBOR_STATUS_GLYPH_COLS=200 sh "$1" 2>/dev/null \
     | sed "s/${ESC}\\[[0-9]*m//g"
 }
 gset() { printf '%s\n' "$1" > "$GC/status-obligations.json"; }   # <cache json>
