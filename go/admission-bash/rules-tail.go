@@ -929,8 +929,9 @@ func dirnameSh(p string) string {
 	return p
 }
 
-// floor_repo_wires <hook> <plugin>
+// floor_repo_wires "<hook> [<hook>...]" <plugin> — any of the guard's names (yard#1146)
 func (g *guard) repoWires(hook, plugin string) bool {
+	hooks := strings.Fields(hook)
 	if g.memberMode() {
 		return false
 	}
@@ -958,8 +959,10 @@ func (g *guard) repoWires(hook, plugin string) bool {
 		if err != nil {
 			continue
 		}
-		if strings.Contains(string(b), hook) || strings.Contains(string(b), plugin) {
-			found = true
+		for _, n := range append(append([]string{}, hooks...), plugin) {
+			if strings.Contains(string(b), n) {
+				found = true
+			}
 		}
 	}
 	if !found {
@@ -1017,8 +1020,12 @@ func (g *guard) repoWires(hook, plugin string) bool {
 				if !ok {
 					continue
 				}
-				if c, ok := xm["command"].(string); ok && strings.Contains(c, hook) {
-					return true
+				if c, ok := xm["command"].(string); ok {
+					for _, n := range hooks {
+						if strings.Contains(c, n) {
+							return true
+						}
+					}
 				}
 			}
 		}
@@ -1111,7 +1118,7 @@ func (g *guard) rulesTail() {
 	if g.segCwdUnder(g.cfgAbs, g.liveDir) || g.hit(`(^|[^[:alnum:]_])cd[[:space:]]+[^;&|]*(`+g.cfgAbsRE+`|`+g.liveRE+`)(/[^[:space:];&|]*)?([[:space:]]|[;&|]|$)`) {
 		g.cdCfgRules()
 	}
-	if !g.repoWires("github_command_guard", "project-init-lifecycle") {
+	if !g.repoWires("github_command_guard admission-github-command", "project-init-lifecycle") {
 		if g.hit(`(^|[^[:alnum:]_])git([[:space:]]+-[CcP][[:space:]]*[^[:space:]]*)*[[:space:]]+push([^|]*)(--force|--force-with-lease|-f)([^|]*)[[:space:]:/](main|master|production|prod)([[:space:]]|$)`) {
 			g.block("git push --force to a protected branch (no wired repo guard — floor is sole gate)", "force-push-protected.flat")
 		}
