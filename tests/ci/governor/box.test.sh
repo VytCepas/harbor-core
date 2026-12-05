@@ -112,6 +112,15 @@ t_exit "the sized start fails: exit 1" 1 gov vm resize
 t_eq "...and it is started again as it was, so the runners come back" 1 "$(ncol 'start$')"
 t_eq "...with a WARN line" 1 "$(nl 'WARN vm: the Colima restart')"
 
+t_section "vm: a stopped VM (runners switched off by hand) is never started by a resize or an idle tick"
+reset; tick; echo 8 > "$FX/colima.cpus"; echo 8 > "$FX/colima.mem"; conf colima_cpus=4 colima_memory=4; echo Stopped > "$FX/colima.status"
+t_exit "resize on a stopped VM: nothing to do, exit 0" 0 gov vm resize
+t_has "...says it is left stopped" "$(gov vm resize)" "vm: stopped, left as it is"
+t_eq "...and never stops or starts it" 0 "$(ncol 'st')"
+conf colima_auto=1; HARBOR_CI_GOVERNOR_SYNC=1; export HARBOR_CI_GOVERNOR_SYNC; tick; tick
+t_eq "colima_auto=1 on a stopped VM: ticks do not start it" 0 "$(ncol 'st')"
+rm -f "$FX/colima.status"; unset HARBOR_CI_GOVERNOR_SYNC
+
 t_section "vm: an idle tick resizes only with colima_auto=1, at most once a vm_retry"
 reset; tick; echo 8 > "$FX/colima.cpus"; echo 8 > "$FX/colima.mem"; conf colima_cpus=4 colima_memory=4
 HARBOR_CI_GOVERNOR_SYNC=1; export HARBOR_CI_GOVERNOR_SYNC

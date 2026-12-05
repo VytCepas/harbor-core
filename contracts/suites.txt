@@ -453,6 +453,7 @@ tests/drift/reconcile/contract.test.sh
 tests/drift/status/status.test.sh
 tests/ci/runners/scale.test.sh
 tests/ci/runners/tidy.test.sh
+tests/ci/runners/power.test.sh
 tests/standard/rename/window.test.sh
 tests/standard/rename/collapse.test.sh
 tests/standard/rename/env-window.test.sh
