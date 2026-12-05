@@ -25,7 +25,10 @@ Local suites and CI jobs share one Mac. `bin/ci-governor.sh` budgets cores for b
 
 ## Suites and lint
 
-- Suites: `sh bin/test-suite-run.sh --select` (the changeset's suites; every uncertainty selects all). Flags: `sed -n 2,17p bin/test-suite-run.sh`.
+- Suites, locally: `sh bin/test-suite-run.sh --select <suite-or-path>...`, the suites of the files you touched. The bare
+  `--select` (the whole changeset; every uncertainty selects all) is what CI runs on GitHub-hosted runners. Locally it
+  repeats that work: one `bin/` file selects ~111 suites, ~5,450 CPU-s (`HARBOR_TEST_CHANGED=bin/x.sh sh
+  bin/test-suite-select.sh --list`). Flags: `sed -n 2,17p bin/test-suite-run.sh`.
   Never a hand-rolled `xargs` loop over the manifest (`contracts/suites.txt`): one ran nothing and reported green.
 - Lint: `sh bin/lint-conventions.sh`.
 
