@@ -13,7 +13,7 @@
 #
 # THE TABLE contracts/scheduled-checks.tsv: id <TAB> receipt <TAB> command. `receipt` is `tool` when the command writes its
 # own receipt for the findings reconcile (contracts/finding.md), `wrap` when this runner writes it from the exit code: 0 green,
-# 1 red naming the command's last line, anything else stood-down (nothing judged is not a clean run). {cfg} in a command is
+# 1 red naming the first FAIL or VIOLATION line (else the last line that is not the log summary), anything else stood-down (nothing judged is not a clean run). {cfg} in a command is
 # the config dir. A check is on a schedule only through a launchd plist that names its id here and a register row.
 set -eu
 case "${1:-}" in
@@ -87,7 +87,11 @@ if [ "$MODE" = wrap ]; then
   RD="$(receipt_dir "$CFG_DIR")"
   case "$_rc" in
     0) log_receipt "$RD" "$ID" green || log_warn "no receipt written to $RD" ;;
-    1) _last="$(grep -v '^[[:space:]]*$' "$T/out" | tail -1 | tr -c 'A-Za-z0-9._:/@ -' ' ' | cut -c1-200)"
+    # the subject names what failed: the first FAIL or VIOLATION line, else the last line that is neither
+    # library-log's count summary nor its `log:` path (a subject is a stable id, never a count)
+    1) _last="$(awk '/^[[:space:]]*(FAIL:|VIOLATION )/ { sub(/^[[:space:]]*(FAIL:|VIOLATION)[[:space:]]*/, ""); print; exit }' "$T/out")"
+       [ -n "$_last" ] || _last="$(grep -v '^[[:space:]]*$' "$T/out" | grep -Ev '^[[:space:]]*log: |^[A-Za-z0-9._-]+: [0-9]+ ok, [0-9]+ failed, [0-9]+ warnings$' | tail -1)"
+       _last="$(printf '%s' "$_last" | tr -c 'A-Za-z0-9._:/@ -' ' ' | cut -c1-200)"
        log_receipt "$RD" "$ID" red "${_last:-exit 1}" || log_warn "no receipt written to $RD" ;;
     *) log_receipt "$RD" "$ID" stood-down || log_warn "no receipt written to $RD" ;;
   esac

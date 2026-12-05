@@ -230,6 +230,19 @@ while IFS= read -r rel; do
   case "$_PF" in *"$NL$rel$TAB"*) _pt="${_PF#*"$NL$rel$TAB"}"; read -r ref_blob < "$_ckt.w${_pt%%"$NL"*}.blob" || ref_blob="" ;; esac
   [ -n "$ref_blob" ] || ref_blob="$(_blob_of "$REF" "$src" || true)"
 
+  # A BUILT file (D6): bin/admission-bash is compiled on the box from go/admission-bash, so no blob in git is its bytes (B6
+  # pins those). It is current when that source tree at its manifest commit is the tree at the ref, stale when it is not.
+  if [ "$rel" = bin/admission-bash ] && [ -z "$ref_blob" ]; then
+    _bc="$(il_mf_rows "$DIR" | awk -F'\t' '$1 == "bin/admission-bash" { c = $4 } END { print c }')"
+    _bt="$(git -C "$REPO" rev-parse -q --verify "${_bc:-none}:go/admission-bash" 2>/dev/null || :)"
+    _rt="$(git -C "$REPO" rev-parse -q --verify "$REF:go/admission-bash" 2>/dev/null || :)"
+    if [ -n "$_bt" ] && [ "$_bt" = "$_rt" ]; then n_current=$((n_current + 1)); continue; fi
+    if [ -n "$_bt" ] && [ -n "$_rt" ]; then
+      findings="${findings}stale$TAB$b${TAB}built from go/admission-bash at ${_bc%"${_bc#????????????}"}, which differs at $REF; a redeploy rebuilds it$TAB$rel${TAB}go/admission-bash$NL"
+      n_stale=$((n_stale + 1)); continue
+    fi
+  fi
+
   if [ -z "$ref_blob" ]; then
     # Absent at the ref may still be a file the repo DELETED, a different story from one it never had: history is asked first.
     if git -C "$REPO" rev-list "$REF" -- "$src" 2>/dev/null | head -1 | grep -q .; then
