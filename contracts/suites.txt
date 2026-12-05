@@ -37,6 +37,7 @@ tests/memory/log-token-save/log-token-save.test.sh
 tests/admission/api-route/api-route.test.sh
 tests/context/peers/peers.test.sh
 tests/admission/baseline/baseline.test.sh
+tests/admission/baseline/b9-binary.test.sh
 tests/admission/baseline/install.test.sh
 tests/admission/baseline/b6.test.sh
 tests/admission/baseline/b8.test.sh
@@ -429,6 +430,7 @@ tests/eval/pass-score/output-contract.test.sh
 tests/eval/hook-replay/output-contract.test.sh
 tests/eval/tally/output-contract.test.sh
 tests/audit/triage-run/output-contract.test.sh
+tests/audit/reject-check/weekly.test.sh
 tests/skill/fire/output-contract.test.sh
 tests/status/usage-aggregate/output-contract.test.sh
 tests/scope/pack/skill-packs.test.sh
@@ -602,3 +604,4 @@ tests/member/connectors/connectors.test.sh
 tests/access/cli/oauth.test.sh
 tests/access/get/get.test.sh
 tests/access/get/review.test.sh
+tests/admission/bash-binary/drift.test.sh
