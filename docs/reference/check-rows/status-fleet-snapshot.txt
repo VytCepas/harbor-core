@@ -1,4 +1,4 @@
-watches: **the cheap automatic tick of the statusline refresh** (operator decision 2026-12-05): `bin/status-fleet-snapshot-refresh.sh` with no flag runs only what measured under 1 CPU-second and 64 MB with no network and no fan-out: `drift.renew-check`, `status.disk`, `audit.collector-health` (the collector's tamper alarm), and the count of loaded launchd jobs for the statusline's watch tile. It no longer writes the fleet snapshot cache; that is `status.fleet-pass`, run by hand
-schedule: every 300s (launchd `com.harbor.status.fleet-snapshot`) and on the events of `event.fleet-snapshot`; measured 2026-12-05 at 0.24 CPU-seconds and 4.6 MB a tick; falsifier: `sh tests/status/fleet-snapshot/manual.test.sh` (the tick runs none of the manual steps) and `sh tests/status/fleet-snapshot/unchanged.test.sh`
-notifies: none, cache only
-red: stale statusline tiles; the previous cache is kept on failure
+watches: writes the fleet snapshot cache the statusline glyph reads
+schedule: every 300s
+notifies: none — cache only
+red: stale glyph; previous cache is kept on failure

@@ -74,9 +74,8 @@ bin/audit-stream-lib.sh	library	floor	the one append contract, docs/design/telem
 bin/audit-triage-run.sh	command	floor	run the ledger JUDGE off the session path, leave one line a SessionStart hook can read in microseconds. M5 built the judging	harbor#44
 bin/audit-triage.sh	command	floor	JUDGE the guard-decision ledger.	harbor#44
 bin/audit-reject-check.sh	command	floor	the weekly live consent-reject check: the live-walk tool's fenced walk of every client site in the per-box list, a delta with ages against the last run, one ticket comment	harbor#1658
-bin/check-manual-run.sh	command	floor	`harbor run <id>`: run one manual job (contracts/manual-jobs.tsv) and stamp that it ran under cache/manual-runs/.	
 bin/check-registry-generate.sh	command	floor	the one check registry: core docs/reference/checks.md plus the private layer's rows plus every installed pack's rows.	harbor#1149
-bin/check-run.sh	command	floor	the entry of the read-only checks that run from main, by `harbor run <id>` (no longer scheduled, 2026-12-05): one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
+bin/check-run.sh	command	floor	the scheduled entry of the read-only checks that run from main: one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060
 bin/ci-governor-hook.sh	command	floor	a runner job hook: tells bin/ci-governor.sh a job started or finished. host runner: ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file>	harbor#1032
 bin/ci-governor.sh	command	floor	a CPU-core budget that every CI job and local suite run on this Mac goes through.	harbor#1032
@@ -277,7 +276,7 @@ bin/status-console.sh	command	floor	`harbor ui`: Harbor's live state as panels o
 bin/status-dashboard-generate.sh	command	floor	render Harbor's numbers as a local HTML page.	harbor#59
 bin/status-fleet-glyph.sh	command	floor	Claude Code statusline. Deliberately one file (docs/explanation/modularity.md): `lint-module-shape.sh --seam` finds no seam	harbor#21
 bin/status-fleet-snapshot-refresh.sh	command	floor	write the fleet snapshot cache the statusline glyph reads. The glyph NEVER invokes the orchestrator; only this refresher does, on	harbor#21
-bin/status-fleet-watch.sh	command	floor	the fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed, run by hand with `harbor run status.fleet-watch`.	harbor#1437
+bin/status-fleet-watch.sh	command	floor	the hourly fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed on the fleet snapshot tick.	harbor#1437
 bin/status-generate.sh	command	floor	generate docs/generated/status.md, the ONE place Harbor states a number about itself.	harbor#3
 bin/status-monitors.sh	command	floor	the console's Monitoring and Schedules rows: each check joined to its receipt and its launchd job.	harbor#738
 bin/status-obligations.sh	command	floor	the obligations ledger: a projection of the event bus.	harbor#1050

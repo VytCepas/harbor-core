@@ -428,29 +428,29 @@ case_reconcile_fails() { X="$1"; fresh
 t_eq "real script" ok "$(case_reconcile_fails "$BIN")"
 redproof "reconcile failure ignored" case_reconcile_fails 'reconcile) reconcile_pass || _rr=1 ;;' 'reconcile) reconcile_pass ;;'
 
-t_section "as the manual job (harbor run status.obligations, since 2026-12-05 the refresher no longer runs it): it runs and stamps"
+t_section "inside fleet-snapshot: it runs, and its failure never fails the job"
 FSN="$W/fsn"; fresh; mkdir -p "$FSN/cache" "$FSN/home" "$FSN/scratch" "$FSN/other"; X="$BIN"; FSN_TO=""; FSN_BUDGET=""
-# The runner's other jobs call gh and launchctl too; they get their own poison, so `touched` stays a verdict on this script.
+# The refresher's other jobs call gh and launchctl too; they get their own poison, so `touched` stays a verdict on this script.
 for _c in gh claude launchctl; do printf '#!/bin/sh\nexit 1\n' > "$FSN/other/$_c"; chmod +x "$FSN/other/$_c"; done
 printf '#!/bin/sh\necho "[{}]"\n' > "$FSN/orch"; chmod +x "$FSN/orch"
 ev 2026-10-06T01:00:00Z pr.opened VytCepas/harbor#9; printf MERGED > "$FIX/pr-9"
-fsn() { # <obligation dir> — the real `harbor run status.obligations` against a fake producer, every other job pinned to nothing
+fsn() { # <obligation dir> — the real refresher against a fake producer, every other job pinned to nothing
   env CLAUDE_CONFIG_DIR="$FSN" HARBOR_SCOPE_CACHE_DIR="$FSN/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$FSN/orch" HARBOR_SCOPE_FLEET_FILE="$FSN/fleet.yaml" \
     HARBOR_HOUSEKEEPING_CLEAN_HOME="$FSN/home" HARBOR_HOUSEKEEPING_CLEAN_SCRATCH="$FSN/scratch" HARBOR_HOUSEKEEPING_CLEAN_GH=none \
     HARBOR_EVENT_DIR="$EV" HARBOR_STATUS_OBLIGATION_DIR="$1" HARBOR_STATUS_OBLIGATION_NOW="$NOW" HARBOR_STATUS_OBLIGATION_KINDS="$KINDS" \
     HARBOR_STATUS_OBLIGATION_GH="$STUBS/gh" HARBOR_STATUS_OBLIGATION_CLAUDE="$STUBS/claude" HARBOR_STATUS_OBLIGATION_SESSIONS="$STUBS/sessions" \
     HARBOR_STATUS_OBLIGATION_HOUSEKEEPING="$FSN/none.jsonl" PATH="$FSN/other:$PATH" \
     ${FSN_TO:+HARBOR_STATUS_OBLIGATION_READ_TIMEOUT="$FSN_TO"} ${FSN_BUDGET:+HARBOR_STATUS_OBLIGATION_BUDGET="$FSN_BUDGET"} \
-    sh "$T_ROOT/bin/check-manual-run.sh" status.obligations >/dev/null 2>&1
+    sh "$T_ROOT/bin/status-fleet-snapshot-refresh.sh" >/dev/null 2>&1
 }
-t_eq "no real gh, claude or launchctl was touched before the job ran" no "$([ -e "$T_TMP/touched" ] && echo yes || echo no)"
+t_eq "no real gh, claude or launchctl was touched before the refresher ran" no "$([ -e "$T_TMP/touched" ] && echo yes || echo no)"
 fsn "$OB"; rc=$?
-t_eq "the job exits 0" 0 "$rc"
-t_eq "it stamped the run, rc 0" "0" "$(jq -r .rc "$FSN/cache/manual-runs/status.obligations.json" 2>/dev/null)"
-t_eq "and reconciled the ledger in that run" closed "$(cur pr:VytCepas/harbor#9 state)"
+t_eq "the refresher exits 0" 0 "$rc"
+t_eq "it wrote the snapshot" yes "$([ -s "$FSN/cache/fleet-snapshot.json" ] && echo yes || echo no)"
+t_eq "and reconciled the ledger inside the same run" closed "$(cur pr:VytCepas/harbor#9 state)"
 : > "$W/notdir"; rm -f "$FSN/cache/fleet-snapshot.json"; fsn "$W/notdir/ob"; rc=$?
-t_eq "a reconcile that cannot write its state fails the job visibly (the refresher used to hide it)" 1 "$rc"
-t_eq "...and the stamp records the exit code, so the UI still calls the job due-and-red" 1 "$(jq -r .rc "$FSN/cache/manual-runs/status.obligations.json" 2>/dev/null)"
+t_eq "a reconcile that cannot write its state does not fail the job" 0 "$rc"
+t_eq "and the snapshot is still written" yes "$([ -s "$FSN/cache/fleet-snapshot.json" ] && echo yes || echo no)"
 # The run above published #9's merge at the wall clock (harbor#1367), after this suite's pinned NOW: a fresh ledger
 # replaying it is a different case, so the next two cases use PRs of their own.
 ev 2026-10-06T01:00:00Z pr.opened VytCepas/harbor#21; ev 2026-10-06T01:00:00Z pr.opened VytCepas/harbor#22
@@ -470,16 +470,16 @@ t_eq "runtime-install ships status-obligations.sh" yes "$([ -x "$INST/bin/status
 t_eq "...and its register, beside it in bin/" yes "$([ -f "$INST/bin/obligation-kinds.tsv" ] && cmp -s "$KINDS" "$INST/bin/obligation-kinds.tsv" && echo yes || echo no)"
 t_eq "...with no new top-level contracts/ in the config dir" no "$([ -e "$INST/contracts" ] && echo yes || echo no)"
 rm -f "$FIX/gh.hang"; printf MERGED > "$FIX/pr-22"   # the bus still holds the PR opened above
-inst_run() { # <config dir> — the installed runner of the manual job, every source a stub, no register knob
+inst_run() { # <config dir> — the installed refresher, every source a stub, no register knob
   env CLAUDE_CONFIG_DIR="$1" HARBOR_SCOPE_CACHE_DIR="$ICACHE" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$FSN/orch" HARBOR_SCOPE_FLEET_FILE="$FSN/fleet.yaml" \
     HARBOR_HOUSEKEEPING_CLEAN_HOME="$FSN/home" HARBOR_HOUSEKEEPING_CLEAN_SCRATCH="$FSN/scratch" HARBOR_HOUSEKEEPING_CLEAN_GH=none \
     HARBOR_EVENT_DIR="$EV" HARBOR_STATUS_OBLIGATION_DIR="$IOB" HARBOR_STATUS_OBLIGATION_NOW="$NOW" \
     HARBOR_STATUS_OBLIGATION_GH="$STUBS/gh" HARBOR_STATUS_OBLIGATION_CLAUDE="$STUBS/claude" HARBOR_STATUS_OBLIGATION_SESSIONS="$STUBS/sessions" \
     HARBOR_STATUS_OBLIGATION_HOUSEKEEPING="$FSN/none.jsonl" PATH="$FSN/other:$PATH" \
-    sh "$1/bin/check-manual-run.sh" status.obligations >/dev/null 2>&1
+    sh "$1/bin/status-fleet-snapshot-refresh.sh" >/dev/null 2>&1
 }
 rm -rf "$IOB" "$ICACHE"; inst_run "$INST"; rc=$?
-t_eq "the installed job exits 0" 0 "$rc"
+t_eq "the installed refresher exits 0" 0 "$rc"
 t_eq "the ledger appears under HARBOR_STATUS_OBLIGATION_DIR" yes "$([ -s "$IOB/ledger.jsonl" ] && echo yes || echo no)"
 t_eq "the open PR was folded and then reconciled closed" closed "$(jq -r '.obligations[] | select(.id == "pr:VytCepas/harbor#22") | .state' "$IOB/current.json" 2>/dev/null)"
 t_eq "the statusline cache appears" yes "$([ -s "$ICACHE/status-obligations.json" ] && echo yes || echo no)"
@@ -487,7 +487,7 @@ t_eq "the receipt appears" yes "$([ -s "$ICACHE/checks/status.obligations.json" 
 t_eq "...and is green" green "$(jq -r '.verdict // .status // .state // empty' "$ICACHE/checks/status.obligations.json" 2>/dev/null)"
 # RED: a register missing from the installed layout is the state before this fix; it leaves exactly the silence the review measured.
 rm -rf "$IOB" "$ICACHE"; mv "$INST/bin/obligation-kinds.tsv" "$INST/bin/kinds.away"; inst_run "$INST"; rc=$?
-t_eq "RED: with no register beside the script the job no longer exits 0 (nothing is hidden any more)" yes "$([ "$rc" -ne 0 ] && echo yes || echo no)"
+t_eq "RED: with no register beside the script the refresher still exits 0 (the call is hidden)" 0 "$rc"
 t_eq "RED: ...and nothing is written: no ledger, no cache, no receipt" "no no no" \
   "$([ -e "$IOB/ledger.jsonl" ] && echo yes || echo no) $([ -e "$ICACHE/status-obligations.json" ] && echo yes || echo no) $([ -e "$ICACHE/checks/status.obligations.json" ] && echo yes || echo no)"
 mv "$INST/bin/kinds.away" "$INST/bin/obligation-kinds.tsv"

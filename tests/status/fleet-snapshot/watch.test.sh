@@ -39,10 +39,7 @@ t_eq "control: the bare PATH has no scheduler" "" "$(PATH="$BARE" command -v lau
 t_section "the watch reads the same on launchd and on systemd"
 t_eq "macOS: loaded over installed, a prefix label not counted loaded" "watch 2 3" "$(run "$W/bin" "$MAC:$PATH")"
 t_eq "Linux: loaded over installed" "watch 2 3" "$(run "$W/bin" "$LX")"
-t_eq "the automatic tick writes the watch and no snapshot (that is the manual --fleet pass, 2026-12-05)" "absent" "$([ -e "$W/cache/fleet-snapshot.json" ] && echo present || echo absent)"
-PATH="$MAC:$PATH" CLAUDE_CONFIG_DIR="$W/cfg" HARBOR_SCOPE_CACHE_DIR="$W/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$W/orch" HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" \
-  sh "$W/bin/status-fleet-snapshot-refresh.sh" --fleet >/dev/null 2>&1
-t_eq "the manual --fleet pass writes the snapshot beside it" "[{\"id\":1}]" "$(cat "$W/cache/fleet-snapshot.json")"
+t_eq "the snapshot itself is still written beside it" "[{\"id\":1}]" "$(cat "$W/cache/fleet-snapshot.json")"
 
 t_section "nothing to watch is not a zero"
 t_eq "no scheduler on PATH: no file, never 'watch 0 3'" absent "$(run "$W/bin" "$BARE")"

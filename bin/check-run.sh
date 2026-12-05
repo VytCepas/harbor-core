@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
-# check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: `harbor run <id>` does (contracts/manual-jobs.tsv).
+# check-run.sh (harbor#1437) — the scheduled entry of the read-only checks that run from main: one runner, one table.
 #   sh check-run.sh <check-id>              fetch main from the pinned URL, run the row contracts/scheduled-checks.tsv names
-#   sh check-run.sh <check-id> --from DIR   run that tree instead of a fresh clone (the suite's door; `harbor run` passes only the id)
+#   sh check-run.sh <check-id> --from DIR   run that tree instead of a fresh clone (the suite's door; launchd passes only the id)
 #   sh check-run.sh --list                  the ids this copy's tree would run (needs --from DIR, or fetches main)
 #   exit: the check's own (0 clean, 1 findings), 1 when main could not be fetched or the id is not in the table, 2 usage
 #
