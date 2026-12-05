@@ -265,13 +265,10 @@ t_eq "the hung walk and its child are both gone" 0 "$alive"
 t_eq "...and both were started" yes "$([ -s "$RUN/hang.pid" ] && [ -s "$RUN/hang.child" ] && echo yes || echo no)"
 rm -f "$RUN/hang"
 
-t_section "the launchd job finds the ticket tool's cu, not the system's"
-PL="$T_ROOT/launchd/com.harbor.audit.reject-check-weekly.plist"
-pth="$(sed -n 's|.*<key>PATH</key><string>\([^<]*\)</string>.*|\1|p' "$PL")"
-pos() { printf '%s\n' "$pth" | tr ':' '\n' | grep -nxF "$1" | head -1 | cut -d: -f1; }
-t_eq "the plist's PATH names the local bin from the roots table" yes "$([ -n "$(pos @HARBOR_SCOPE_LOCAL_BIN@)" ] && echo yes || echo no)"
-t_eq "...ahead of /usr/bin, where macOS ships an unrelated cu" yes \
-  "$([ -n "$(pos @HARBOR_SCOPE_LOCAL_BIN@)" ] && [ -n "$(pos /usr/bin)" ] && [ "$(pos @HARBOR_SCOPE_LOCAL_BIN@)" -lt "$(pos /usr/bin)" ] && echo yes || echo no)"
-t_has "the deploy installs it: it carries the marker deploy-launchd-sync.sh reads" "$(cat "$PL")" "harbor:deploy-installs"
+t_section "it is a manual job since 2026-12-05: no launchd job runs it, so no plist PATH has to find the ticket tool's cu"
+# the weekly Monday plist (its PATH put the roots table's local bin ahead of /usr/bin, where macOS ships an unrelated cu) is gone: the operator
+# runs `harbor run audit.reject-check-weekly` from their own shell, whose PATH finds their cu
+t_eq "no plist is left to schedule it" no "$([ -f "$T_ROOT/launchd/com.harbor.audit.reject-check-weekly.plist" ] && echo yes || echo no)"
+t_eq "it is a row of contracts/manual-jobs.tsv, due after 7d" 1 "$(awk -F'\t' '$1 == "audit.reject-check-weekly" && $2 == "7d" && $3 == "harbor run audit.reject-check-weekly"' "$T_ROOT/contracts/manual-jobs.tsv" | grep -c .)"
 
 t_done
