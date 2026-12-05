@@ -36,12 +36,12 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 719 |
+| test | tests/ | component | source | living | 722 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 314 |
+| script | bin/ | component | source | living | 315 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 98 |
@@ -56,7 +56,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 318 | 32 | 2 |
+| `bin/` | 319 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 70 | 6 | 1 |
 | `contracts/` | 133 | 15 | 2 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 15 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 719 | 30 | 1 |
+| `tests/` | 722 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -112,7 +112,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
 | standard | policy-function | 18 | 29 | 128 | 16 | 14 | 65 |
-| status | observability | 16 | 43 | 0 | 14 | 0 | 1 |
+| status | observability | 17 | 46 | 0 | 14 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
 
@@ -836,6 +836,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/status-console.sh`
 - `bin/status-dashboard-generate.sh`
 - `bin/status-disk.sh`
+- `bin/status-due.sh`
 - `bin/status-fleet-glyph.sh`
 - `bin/status-fleet-snapshot-refresh.sh`
 - `bin/status-fleet-watch.sh`

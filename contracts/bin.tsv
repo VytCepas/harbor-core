@@ -285,6 +285,7 @@ bin/status-suggest.sh	command	floor	the suggestions stop tool and its state: sto
 bin/status-subagent-glyph.sh	command	floor	Claude Code SUBAGENT statusline: one row per live agent. settings.json: "subagentStatusLine": { "type": "command"	harbor#293
 bin/status-suggest-scan.sh	command	floor	repeated work in recent sessions, reduced to closed-vocabulary shapes: at most 3 candidates a skill, hook or job could take over. Read-only.	harbor#1485
 bin/status-tasks.sh	command	floor	task plans: one PLAN.md checklist per deep task, read by `harbor ui` and the statusline.	harbor#1648
+bin/status-due.sh	command	floor	harbor due: the manual jobs that are due, most overdue first, with the command to type; read by the statusline token and `harbor ui`.	-
 bin/status-usage-aggregate.sh	command	floor	durable per-day token usage, attributed.	harbor#44
 bin/status-network.sh	command	floor	the check status.network: on a metered network pause the jobs that pull megabytes, report other heavy processes, resume them off it.	harbor#1582
 bin/status-disk.sh	command	floor	the check status.disk: free space on the Mac's data volume under a floor (30 GB), one checks.log line on a change and the statusline's DISK LOW.	harbor#1060
