@@ -1,0 +1,143 @@
+#!/usr/bin/env sh
+# due.test.sh — bin/status-due.sh, `harbor due`: which manual jobs are due, most overdue first, with the exact command.
+# The registry is a fixture (tests/status/due/fixtures/manual-jobs.tsv: fleet-watch 2d, usage-aggregate 12h, weekly-standards 7d), the
+# stamps are written per case under a temp cache, and the clock is pinned. Nothing under the real ~/.claude is read.
+. "$(dirname "$0")/../../lib/core.sh"; t_init
+TOOL="$T_ROOT/bin/status-due.sh"
+FIX="$T_ROOT/tests/status/due/fixtures/manual-jobs.tsv"
+NOW=1785600000
+CACHE="$T_TMP/cache"; RUNS="$CACHE/manual-runs"
+fresh() { rm -rf "$RUNS"; mkdir -p "$RUNS"; }
+stamp() { printf '{"id":"%s","at":%s,"rc":%s}\n' "$1" "$2" "$3" > "$RUNS/$1.json"; }   # <id> <epoch> <rc>
+due() { HARBOR_STATUS_DUE_REGISTRY="${REG:-$FIX}" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$TOOL" "$@" 2>&1; }
+ids() { due --json | jq -r '[.[].id] | join(" ")'; }
+state0() { due --json | jq -r '.[0].state'; }
+nofile() { HARBOR_STATUS_DUE_REGISTRY="$T_TMP/none.tsv" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$TOOL" "$@" 2>&1; }
+
+t_section "nothing due prints one short line"
+fresh; stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 3600)) 0
+t_eq "all three ran inside their cadence: one line" "nothing due" "$(due)"
+t_eq "--json is an empty array" "[]" "$(due --json | jq -c .)"
+stamp fleet-watch $((NOW - 172800 + 1)) 0
+t_eq "a stamp one second short of its cadence is not due" "nothing due" "$(due)"
+stamp fleet-watch $((NOW - 172800)) 0
+t_eq "exactly at its cadence it is due" "fleet-watch" "$(ids)"
+
+t_section "no stamp is never run, and it leads"
+fresh
+O="$(due)"
+t_has "the count line" "$O" "3 manual jobs due, most overdue first"
+t_has "never run" "$O" "never run"
+t_has "the exact command is there" "$O" "run: harbor run fleet-watch"
+t_has "the why rides on the command line" "$O" "harbor run fleet-watch    # lint the fleet"
+t_eq "never-run jobs keep registry order" "fleet-watch usage-aggregate weekly-standards" "$(ids)"
+
+printf 'zebra\t1d\tharbor run zebra\tz\nalpha\t1d\tharbor run alpha\ta\n' > "$T_TMP/order.tsv"
+REG="$T_TMP/order.tsv"
+t_eq "ties keep registry order, not alphabetical" "zebra alpha" "$(ids)"
+i=1; : > "$T_TMP/many.tsv"; while [ "$i" -le 11 ]; do printf 'zj%s\t1d\tharbor run zj%s\tw\n' "$i" "$i" >> "$T_TMP/many.tsv"; i=$((i + 1)); done
+REG="$T_TMP/many.tsv"
+t_eq "eleven never-run jobs stay in registry order (line 10 after line 9, not after line 1)" "zj1 zj2 zj3 zj4 zj5 zj6 zj7 zj8 zj9 zj10 zj11" "$(ids)"
+REG=""
+
+t_section "overdue: how long, last result, order"
+fresh; stamp fleet-watch $((NOW - 5 * 86400)) 0; stamp usage-aggregate $((NOW - 20 * 3600)) 0; stamp weekly-standards $((NOW - 86400)) 0
+O="$(due)"
+t_has "fleet-watch ran 5d ago on a 2d cadence: overdue 3d" "$O" "fleet-watch            overdue 3d"
+t_has "usage-aggregate ran 20h ago on 12h: overdue 8h" "$O" "usage-aggregate        overdue 8h"
+t_has "the last result is named" "$O" "last: ok 5d ago"
+t_hasnt "weekly-standards (1d of 7d) is not listed" "$O" "weekly-standards"
+t_eq "most overdue first" "fleet-watch usage-aggregate" "$(ids)"
+stamp usage-aggregate $((NOW - 12 * 3600 - 10 * 86400)) 0
+t_eq "order follows seconds overdue, not the registry" "usage-aggregate fleet-watch" "$(ids)"
+
+t_section "a failed run is due at once and says so"
+fresh; stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 2 * 3600)) 3
+O="$(due)"
+t_has "failed with its exit code and age" "$O" "last: failed (exit 3) 2h ago"
+t_has "shown as failed, counted from the failure" "$O" "weekly-standards       failed 2h ago"
+t_eq "only the failed one" "weekly-standards" "$(ids)"
+t_eq "--json carries rc, state and age" '["failed",3,7200]' "$(due --json | jq -c '[.[0].state, .[0].last_rc, .[0].overdue_s]')"
+rm -f "$RUNS/fleet-watch.json"
+t_eq "a failed run sorts after a never-run job" "fleet-watch weekly-standards" "$(ids)"
+
+t_section "--json is a stable shape"
+fresh; stamp usage-aggregate $((NOW - 20 * 3600)) 0; stamp weekly-standards $((NOW - 3600)) 1
+t_eq "the keys, in order" "id command why cadence state due last overdue_s last_at last_rc" "$(due --json | jq -r '.[0] | keys_unsorted | join(" ")')"
+t_eq "a never-run row: nulls for the unknown" '{"id":"fleet-watch","command":"harbor run fleet-watch","why":"lint the fleet","cadence":"2d","state":"never","due":"never run","last":"no run yet","overdue_s":null,"last_at":null,"last_rc":null}' "$(due --json | jq -c '.[0]')"
+t_eq "an overdue row" '{"id":"usage-aggregate","command":"harbor run usage-aggregate","why":"aggregate usage","cadence":"12h","state":"overdue","due":"overdue 8h","last":"ok 20h ago","overdue_s":28800,"last_at":1785528000,"last_rc":0}' "$(due --json | jq -c '.[1]')"
+t_eq "json and text list the same jobs in the same order" "$(due --json | jq -r '.[].id' | tr '\n' ' ')" "$(due | sed -n 's/^  \([a-z][a-z-]*\) .*/\1/p' | tr '\n' ' ')"
+
+t_section "a stamp that does not parse is listed as unreadable, not trusted"
+fresh; stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 3600)) 0
+printf 'not json at all' > "$RUNS/fleet-watch.json"
+t_eq "garbage is due" "fleet-watch" "$(ids)"
+t_has "and says why" "$(due)" "stamp unreadable"
+t_eq "state is unreadable in json" "unreadable" "$(state0)"
+for bad in '{"id":"fleet-watch","at":"x","rc":0}' '{"id":"other","at":1785596400,"rc":0}' '{"id":"fleet-watch","at":1785596400}' '{"id":"fleet-watch","at":1785596400,"rc":"1"}' '' '{"id":"fleet-watch","at":99999999999999,"rc":0}' "{\"id\":\"fleet-watch\",\"at\":$((NOW + 500)),\"rc\":0}" '{"id":"fleet-watch","at":17856'; do
+  printf '%s\n' "$bad" > "$RUNS/fleet-watch.json"
+  t_eq "unreadable: $bad" "unreadable" "$(state0)"
+done
+printf '{ "id" : "fleet-watch", "at" : %s, "rc" : 0 }\n' $((NOW - 3600)) > "$RUNS/fleet-watch.json"
+t_eq "a pretty-printed stamp still reads" "nothing due" "$(due)"
+rm -f "$RUNS/fleet-watch.json"; mkdir "$RUNS/fleet-watch.json"
+t_eq "a stamp that is a directory is unreadable, not a crash" "unreadable" "$(state0)"
+rmdir "$RUNS/fleet-watch.json"
+
+t_section "the registry may be missing or damaged: nothing, never an error"
+fresh
+t_eq "a registry that does not exist: nothing due" "nothing due" "$(nofile)"
+t_eq "...and [] for json" "[]" "$(nofile --json)"
+t_exit "...with exit 0" 0 env HARBOR_STATUS_DUE_REGISTRY="$T_TMP/none.tsv" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$TOOL"
+printf '# header\n\nbroken line with no tabs\nbadcad\t7x\tharbor run badcad\twhy\nzero\t0d\tharbor run zero\twhy\nneg\t-1d\tharbor run neg\twhy\nbad id\t1d\tharbor run x\twhy\nok-job\t1d\tharbor run ok-job\tsurvives\n' > "$T_TMP/damaged.tsv"
+REG="$T_TMP/damaged.tsv"
+t_eq "damaged rows are skipped, the good row survives" "ok-job" "$(ids)"
+t_exit "a damaged registry is not an error" 0 env HARBOR_STATUS_DUE_REGISTRY="$T_TMP/damaged.tsv" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$TOOL"
+printf 'last-row-no-newline\t1d\tharbor run last-row-no-newline\tx' > "$T_TMP/nonl.tsv"
+REG="$T_TMP/nonl.tsv"
+t_eq "a last line with no newline is read" "last-row-no-newline" "$(ids)"
+printf 'solo\t1d\t\t\n' > "$T_TMP/nocmd.tsv"
+REG="$T_TMP/nocmd.tsv"
+t_eq "an empty command column falls back to harbor run <id>" "harbor run solo" "$(due --json | jq -r '.[0].command')"
+REG=""
+
+t_section "the runners suggestion is one extra row, state suggest"
+SUGF="$CACHE/ci-runners-suggest.json"
+sug() { printf '{"at":%s,"state":"off","off_since":null,"unread":%s,"waiting":null,"suggest":"%s","command":"harbor runners up --apply","text":"2 CI job(s) wait: a b","idle_since":null}\n' "$1" "$2" "$3" > "$SUGF"; }
+fresh; stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 3600)) 0
+sug $((NOW - 60)) false up
+O="$(due)"
+t_has "nothing due, then the suggestion" "$O" "nothing due"
+t_has "the suggestion row names its command" "$O" "run: harbor runners up --apply    # 2 CI job(s) wait: a b"
+t_eq "--json carries it" '{"id":"runners-up","command":"harbor runners up --apply","why":"2 CI job(s) wait: a b","cadence":null,"state":"suggest","due":"suggested","last":"n/a","overdue_s":null,"last_at":null,"last_rc":null}' "$(due --json | jq -c '.[0]')"
+sug $((NOW - 60)) false down
+t_eq "down names the down command" "harbor runners down --apply" "$(due --json | jq -r '.[0].command')"
+sug $((NOW - 60)) false up
+rm -f "$RUNS/fleet-watch.json"
+t_eq "jobs come first, the suggestion last" "fleet-watch runners-up" "$(ids)"
+t_has "the count line counts jobs only" "$(due)" "1 manual job due, most overdue first"
+sug $((NOW - 901)) false up
+t_eq "a stale file adds nothing" "fleet-watch" "$(ids)"
+sug $((NOW - 60)) true up
+t_eq "an unread file adds nothing" "fleet-watch" "$(ids)"
+sug $((NOW + 60)) false up
+t_eq "a file from the future adds nothing" "fleet-watch" "$(ids)"
+printf 'garbage' > "$SUGF"
+t_eq "a damaged file adds nothing and is no error" "fleet-watch" "$(ids)"
+printf '{"at":%s,"unread":false,"suggest":"up","text":"a\\tb\\nc"}\n' $((NOW - 60)) > "$SUGF"
+t_eq "tab and newline in the text cannot break the row" "a b c" "$(due --json | jq -r '.[-1].why')"
+printf '{"at":%s,"unread":false,"suggest":"up","command":"rm -rf /"}\n' $((NOW - 60)) > "$SUGF"
+t_eq "the command is spelled from the verb, never taken from the file" "harbor runners up --apply" "$(due --json | jq -r '.[-1].command')"
+rm -f "$SUGF"
+
+t_section "it reads files and starts nothing else"
+t_eq "no network or service client in the script" "" "$(grep -vE '^[[:space:]]*#' "$TOOL" | grep -E '(^|[^a-z-])(curl|wget|gh|ssh|launchctl|docker|git) ' || true)"
+t_exit "an unknown option is a usage error" 2 sh "$TOOL" --frobnicate
+t_exit "--help prints the header" 0 sh "$TOOL" --help
+
+t_section "through the front door: harbor due"
+t_eq "harbor due --json is the script's json" "[]" "$(HARBOR_SCOPE_BIN="$T_ROOT/bin" HARBOR_STATUS_DUE_REGISTRY="$T_TMP/none.tsv" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$T_ROOT/bin/harbor" due --json 2>&1)"
+fresh
+t_has "harbor due lists the command" "$(HARBOR_SCOPE_BIN="$T_ROOT/bin" HARBOR_STATUS_DUE_REGISTRY="$FIX" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW=$NOW sh "$T_ROOT/bin/harbor" due 2>&1)" "run: harbor run fleet-watch"
+
+t_done

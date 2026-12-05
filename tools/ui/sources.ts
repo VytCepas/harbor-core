@@ -90,6 +90,16 @@ export function makePanels(root: string, cfg: string, home: string, fleet: strin
   const sh = (script: string, ...args: string[]) => ["sh", `${root}/bin/${script}`, ...args];
   const short = (p: unknown) => (typeof p === "string" && p.startsWith(home) ? "~" + p.slice(home.length) : p);
   return Object.freeze([
+    { id: "due", title: "Due manual jobs", tab: "monitoring", argv: sh("status-due.sh", "--json"), okExits: [0], timeoutMs: 10_000,
+      note: "manual jobs that are due, most overdue first, then the runners suggestion; copy the command into a terminal (the console starts nothing here, and has no button for it)",
+      view: { kind: "json-table", rows: rowsOf, columns: [
+        { label: "job", get: (r) => dash(r["id"]) }, { label: "due", get: (r) => dash(r["due"]) },
+        { label: "last", get: (r) => dash(r["last"]) }, { label: "command", get: (r) => dash(r["command"]) }] },
+      headline: (r) => { // a `suggest` row is the runners suggestion, not a job: counted apart
+        if (!Array.isArray(r.json)) return undefined;
+        const sug = rowsOf(r.json).filter((x) => x["state"] === "suggest").length, jobs = r.json.length - sug;
+        return (jobs === 0 ? "none due" : `${String(jobs)} due`) + (sug > 0 ? " · suggestion" : "");
+      } },
     { id: "monitors", title: "Checks", tab: "monitoring", argv: sh("status-monitors.sh", "checks", "--json"), okExits: [0, 1], timeoutMs: 60_000,
       note: "every check in the composed register, worst first; a result is the check's own receipt, and \"no receipt\" means it runs at commit or in CI, not that it never ran",
       view: { kind: "json-table", rows: rowsOf, columns: [
