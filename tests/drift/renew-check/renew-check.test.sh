@@ -195,7 +195,7 @@ t_exit "a positional target is a usage error: there is none (harbor#800)" 2 rcli
 # is absent here, so the job ends in its one FAIL; renew-check ran before it.
 provision; rm -f "$CFG/.helm-renew"
 _fs="$(CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_REPO="$REPO" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$T/no-orchestrator" HARBOR_SCOPE_CACHE_DIR="$T/cache" \
-  sh "$T_ROOT/bin/status-fleet-snapshot-refresh.sh" 2>&1)"
+  sh "$T_ROOT/bin/status-fleet-snapshot-refresh.sh" --fleet 2>&1)"
 t_eq "the refresher writes a sandbox's renew cache through renew-check --dir" yes "$([ -f "$CFG/.helm-renew" ] && echo yes || echo no)"
 t_has "...and its own failure is a FAIL line with its fix (contracts/logging.md)" "$(printf '%s\n' "$_fs" | grep -A1 '^  FAIL: ')" "  fix: none automatic — see fleet"
 t_exit "a CLAUDE_CONFIG_DIR naming another dir is a usage error: it never picks the target" 2 \

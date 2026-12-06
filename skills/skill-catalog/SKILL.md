@@ -139,7 +139,7 @@ checkout (`~/port/harbor`) or your worktree of it.
 | `harbor ship` | opted-in fleet repos must be merged and deployed unattended | `harbor ship night [--plan <file>]` |
 | `harbor repo` | you create a new governed repo or adopt a checkout into the registry (scaffold, register, route memory, plan labels) | `harbor repo new <name> --kind <repo-kind> --dry-run; harbor repo list; harbor repo audit <name>` |
 | `harbor logs` | you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery | `harbor logs push; harbor logs id` |
-| `harbor runners` | Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back | `harbor runners up --apply; harbor runners down --apply` |
+| `harbor run` | the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now | `harbor run <id> (harbor run --list shows every job and when it last ran)` |
 
 ### `bin/` tools
 
@@ -257,7 +257,7 @@ does not carry the path sends you back to the top.
 - `scope-roots.sh` — you need a governed repo's checkout path, or a named root, without guessing it — `sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>`
 - `memory.sh` — you need what the notes store already knows about a subject before you start — `memory <query>`
 - `harbor logs` — you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery — `harbor logs push; harbor logs id`
-- `harbor runners` — Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back — `harbor runners up --apply; harbor runners down --apply`
+- `harbor run` — the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now — `harbor run <id> (harbor run --list shows every job and when it last ran)`
 
 **None of them has a delete verb, and that is a decision** — nothing they touch
 is recoverable from a session.

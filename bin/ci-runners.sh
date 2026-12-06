@@ -7,15 +7,14 @@
 # cache/ci-runners-off.stamp; refuses while a runner executes a job, --force ends the job) | down <repo|org> [--apply] (REMOVE one container and its registration; refuses a busy runner) | refresh [--apply] [--include-governance]
 # (recreate containers on a stale image, one at a time, skipping busy ones; tick never runs it) | switch [--apply] (CI_RUNS_ON=self-hosted
 # per ci-runner-switch.sh's verdict) | rerun-refused, rerun-lost [--apply] (once, last 48h) | tick (switch + both reruns + drift report;
-# run by status-fleet-snapshot-refresh.sh) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
+# manual: harbor run ci.runners; status-fleet-snapshot-refresh.sh runs it only as the standby, while cache/ci-runners-off.stamp exists) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
 # tidy [--apply] [--if-due] (check ci.runner-tidy: per runner container drop update staging, old versions, old _diag logs, an over-cap json log,
-# an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00, run by status-fleet-snapshot-refresh.sh).
+# an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00; manual: harbor run ci.runner-tidy).
 # THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
 # org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
 # logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
-# idle-down MINUTES (default 30, 0 off: runners up, idle and nothing queued that long makes `tick` SUGGEST `harbor runners down --apply`; tick never stops them,
-# ci-governor.sh does when runners_auto_down=1, its default, and `up --apply` wakes it so its idle clock starts).
+# idle-down MINUTES (default 30, 0 off: runners up, idle and nothing queued that long makes `tick` SUGGEST `harbor runners down --apply`; it never stops them).
 # MANUAL POWER (operator decision 2026-12-05): Colima and the runners do not start at login, they start with `up --apply`. While `down` has left
 # the stamp, `tick` is one light read (standby): queued self-hosted jobs no runner can take -> cache/ci-runners-suggest.json (`suggest: up`) and the
 # glyph's CI NO RUNNER, no docker-down alarm. Why and the operator step that removes the brew login job: docs/design/ci-tests-on-this-host.md.
@@ -123,10 +122,6 @@ _here="$(dirname -- "$0")"
 . "$_here/ci-runners-provision-lib.sh"
 . "$_here/ci-runners-github-lib.sh"
 . "$_here/ci-runners-watch-lib.sh"
-# gov_wake — after `up --apply`, one line on the events dir's trigger, the file the governor's `listen` follows by default (any platform;
-# HARBOR_CI_GOVERNOR_TRIGGER, a test override, can point it elsewhere), so its tick sees the runners
-# and starts the idle clock (runners_auto_down). The line has no job fields, so it publishes no ci.job event.
-gov_wake() { [ "$APPLY" != 1 ] || [ ! -d "$EVENTS" ] || printf '%s up\n' "$(date +%s)" >> "$EVENTS/trigger" 2>/dev/null || :; }
 RC=0
 case "$CMD" in
   down) if [ -z "$TARGET" ]; then do_down_all; else do_down; fi ;;
@@ -137,7 +132,7 @@ case "$CMD" in
      [ "$CMD" != up ] || power_on || RC=$?
      if [ "$RC" = 0 ] && [ "$POWER_SKIP" = 0 ]; then
        collect
-       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped && gov_wake ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
+       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
      fi ;;
 esac || RC=$?
 [ "$JSON" = 1 ] || log_end || RC=1
