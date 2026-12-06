@@ -1,6 +1,6 @@
 # tests/cli/console-fixture.sh — what the console's suites share (harbor#738). Source after t_init; it asserts nothing.
 # A fixture tree stands in for the checkout (HARBOR_STATUS_CONSOLE_ROOT), so no panel reads the operator's box.
-PANEL_IDS="due monitors jobs floor findings register checks guards context memory backlog fleet sessions worktrees prs tasks obligations"
+PANEL_IDS="monitors jobs floor findings register checks guards context memory backlog fleet sessions worktrees prs tasks obligations"
 UI_BUN="${UI_BUN:-}"
 
 ui_stub() { # <name> <exit> [stdout-text] — a fixture bin script: counts its calls, prints, exits
@@ -37,7 +37,7 @@ ob_json() {
 ui_tree() { # <exit> — every source present and exiting <exit>; a good tree passes 0
   UI_ROOT="$T_TMP/root"; rm -rf "$UI_ROOT" "$T_TMP"/calls.* "$T_BIN/gh" "$T_BIN/projects-orchestrator" "$T_BIN/harbor"
   mkdir -p "$UI_ROOT/bin" "$T_BIN" "$CLAUDE_CONFIG_DIR/cache"; rm -f "$CLAUDE_CONFIG_DIR/cache/checks.log"
-  for s in admission-verify lint-findings context-budget memory-route admission-observe-report standard-issue-label context-peers worktree status-tasks status-obligations status-monitors status-due; do
+  for s in admission-verify lint-findings context-budget memory-route admission-observe-report standard-issue-label context-peers worktree status-tasks status-obligations status-monitors; do
     ui_stub "$s" "$1" "fixture $s output"; done
   if [ "$1" = 0 ]; then
     ui_stub admission-verify 0 '  ok: a
@@ -48,7 +48,6 @@ floor-verify: 2 ok, 0 failed, 1 warnings'
     # one stub answers both of status-monitors.sh's modes: each panel reads only its own fields
     # alpha: red, loaded. beta: no receipt, installed and not loaded. gamma: 3 days old, always on. delta: launchctl did not answer
     ui_stub status-monitors 0 '[{"id":"alpha-check","origin":"core","schedule":"hourly","verdict":"red","age_h":3,"subjects":2,"label":"com.harbor.alpha-check","installed":true,"loaded":true,"runs":4,"last_exit":"0"},{"id":"beta-check","origin":"core","schedule":"x","verdict":"no receipt","age_h":null,"subjects":0,"label":"com.harbor.beta-job","installed":true,"loaded":false,"runs":null,"last_exit":null},{"id":"gamma-check","origin":"core","schedule":"always on","verdict":"green","age_h":72,"subjects":0,"label":"com.harbor.gamma-job","installed":true,"loaded":true,"runs":1,"last_exit":"0"},{"id":"delta-check","origin":"core","schedule":"x","verdict":"green","age_h":0,"subjects":0,"label":"com.harbor.delta-job","installed":true,"loaded":null,"runs":null,"last_exit":null}]'
-    ui_stub status-due 0 '[{"id":"fleet-watch","command":"harbor run fleet-watch","why":"w","cadence":"2d","state":"overdue","due":"overdue 3d","last":"ok 5d ago","overdue_s":259200,"last_at":1,"last_rc":0},{"id":"runners-up","command":"harbor runners up --apply","why":"w","cadence":null,"state":"suggest","due":"suggested","last":"n/a","overdue_s":null,"last_at":null,"last_rc":null}]'
     ui_stub status-tasks 0 '[{"updated":1,"state":"ok","done":2,"total":5,"status":"active","session":"s1","title":"fixture task","problem":null,"path":"/d/PLAN.md","slug":"flow-dlt"}]'
     mkdir -p "$UI_ROOT/docs/reference"; printf '| `alpha-check` | w | hourly | desktop | r |\n' > "$UI_ROOT/docs/reference/checks.md"
     printf '[check:alpha-check] 2026-10-06T00:00:00Z fixture line\n' > "$CLAUDE_CONFIG_DIR/cache/checks.log"

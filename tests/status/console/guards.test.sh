@@ -206,12 +206,12 @@ ui_mutant dev '/guard:dev/d;/guard:error/d;/guard:host/d;s/try { url = new URL(r
 t_eq "the error-page mutant differs" changed "$UI_MUT"
 ui_start mdev --idle 60
 t_has "with the original order and Bun's dev page, a malformed Host leaks the file name" "$(curl -s -m 20 -H "Host: 127.0.0.1:$UI_PORT." -H "Cookie: $UI_COOKIE" "$UI_URL/")" "server.ts"; ui_stop
-ui_mutant allow 's/^ *const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'  # PANELS[0] is the first panel: status-due.sh since the Due panel leads the Monitoring tab
+ui_mutant allow 's/^ *const panel = .*guard:allowlist.*$/      const panel = BY_ID.get(String(id)) ?? PANELS[0];/'  # PANELS[0] is the first panel: status-monitors.sh since the Monitoring tab leads
 t_eq "the allowlist mutant differs" changed "$UI_MUT"
 ui_start mallow --idle 60
-before="$(ui_calls status-due)"; R="$(ui_post '{"id":"rm -rf /"}')"
+before="$(ui_calls status-monitors)"; R="$(ui_post '{"id":"rm -rf /"}')"
 t_has "without the allowlist check an unlisted id is not refused" "$R" " 200"
-t_eq "and a source ran for it" $((before + 1)) "$(ui_calls status-due)"; ui_stop
+t_eq "and a source ran for it" $((before + 1)) "$(ui_calls status-monitors)"; ui_stop
 ui_mutant idle 's/if (Date.now() - lastActive < IDLE_MS) return;/if (true) return;/'
 t_eq "the idle mutant differs" changed "$UI_MUT"
 ui_start midle --idle 1

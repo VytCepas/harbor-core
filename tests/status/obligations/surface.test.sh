@@ -116,7 +116,7 @@ GC="$T_TMP/gcache"; GCFG="$T_TMP/gcfg"; mkdir -p "$GC" "$GCFG/bin" "$GCFG/cache"
 ESC="$(printf '\033')"
 glyph() { # <script> — the whole statusline, colour stripped
   printf '%s' '{"workspace":{"current_dir":"'"$T_TMP"'/notrepo"}}' \
-    | env CLAUDE_CONFIG_DIR="$GCFG" HARBOR_SCOPE_CACHE_DIR="$GC" HARBOR_TEST_NOW="$GNOW" HARBOR_STATUS_GLYPH_MACHINE=0 HARBOR_STATUS_GLYPH_COLS=200 HARBOR_STATUS_DUE_REGISTRY=/nonexistent sh "$1" 2>/dev/null \
+    | env CLAUDE_CONFIG_DIR="$GCFG" HARBOR_SCOPE_CACHE_DIR="$GC" HARBOR_TEST_NOW="$GNOW" HARBOR_STATUS_GLYPH_MACHINE=0 HARBOR_STATUS_GLYPH_COLS=200 sh "$1" 2>/dev/null \
     | sed "s/${ESC}\\[[0-9]*m//g"
 }
 gset() { printf '%s\n' "$1" > "$GC/status-obligations.json"; }   # <cache json>
@@ -335,7 +335,7 @@ redproof "lint X9: the row reader without the dot" case_lint "$T_ROOT/bin/lint-c
     id = $2; gsub(/[` ]/, "", id)
     if (NF != 7)'
 t_eq "the register row itself exists, with its five cells and its disable command" yes "$(grep '^| `status.obligations` |' "$T_ROOT/docs/reference/checks.md" | awk -F'|' 'NF == 7 && $6 ~ /Disable:/ && $5 ~ /OVERDUE/ { print "yes" }')"
-t_eq "and has its Platforms row" 1 "$(grep -c '^| status.obligations | inherits' "$T_ROOT/docs/reference/checks.md" | tr -d ' ')"
+t_eq "and has its Platforms row" 1 "$(grep -c '^| status.obligations | manual' "$T_ROOT/docs/reference/checks.md" | tr -d ' ')"
 
 t_red check.status.obligations   # the falsifier this suite names for them (harbor#1422)
 t_done

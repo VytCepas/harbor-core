@@ -105,8 +105,6 @@ tests/status/usage-aggregate/usage-aggregate.test.sh
 tests/status/network/network.test.sh
 tests/status/disk/disk.test.sh
 tests/status/tasks/tasks.test.sh
-tests/status/due/due.test.sh
-tests/status/statusline/due.test.sh
 tests/test/suite-select/suite-select.test.sh
 tests/ci/verified/verified.test.sh
 tests/ci/runner/image.test.sh
@@ -455,6 +453,7 @@ tests/drift/reconcile/contract.test.sh
 tests/drift/status/status.test.sh
 tests/ci/runners/scale.test.sh
 tests/ci/runners/tidy.test.sh
+tests/ci/runners/power.test.sh
 tests/standard/rename/window.test.sh
 tests/standard/rename/collapse.test.sh
 tests/standard/rename/env-window.test.sh
@@ -607,3 +606,5 @@ tests/access/cli/oauth.test.sh
 tests/access/get/get.test.sh
 tests/access/get/review.test.sh
 tests/admission/bash-binary/drift.test.sh
+tests/check/manual/run.test.sh
+tests/status/fleet-snapshot/manual.test.sh

@@ -869,7 +869,6 @@ scripts here are deliberately reachable only by name.</p>
 <tr><td><code>harbor cite</code></td><td><code>doc-cite-verify.sh</code></td><td>no</td><td>citation drift against docs/reference/citations.md (network)</td></tr>
 <tr><td><code>harbor observe</code></td><td><code>admission-observe-report.sh</code></td><td>no</td><td>the guard-decision ledger</td></tr>
 <tr><td><code>harbor dash</code></td><td><code>status-dashboard-generate.sh</code></td><td>no</td><td>render build/dashboard.html (--open to open it)</td></tr>
-<tr><td><code>harbor due</code></td><td><code>status-due.sh</code></td><td>yes</td><td>manual jobs that are due, most overdue first, each with the command to type (--json)</td></tr>
 <tr><td><code>harbor deploy</code></td><td><code>deploy.sh</code></td><td>no</td><td>install everything onto this box, from any directory: --live plans, --apply --live installs</td></tr>
 <tr><td><code>harbor install</code></td><td><code>deploy.sh --only floor</code></td><td>no</td><td>install the floor through deploy: --live plans, --apply --live installs</td></tr>
 <tr><td><code>harbor uninstall</code></td><td><code>deploy.sh --only floor --uninstall</code></td><td>no</td><td>remove the floor through deploy: --live plans, --apply --live removes</td></tr>
@@ -892,6 +891,8 @@ scripts here are deliberately reachable only by name.</p>
 <tr><td><code>harbor logs</code></td><td><code>bq-logs.sh</code></td><td>no</td><td>harbor's BigQuery logs from this Mac: push (a dry run unless --apply), id (harbor#1278)</td></tr>
 <tr><td><code>harbor merge-stack</code></td><td><code>gate-merge-stack.sh</code></td><td>no</td><td>merge a plan's PRs in order, each on its own green CI: check, rehearse, merge, verify (docs/design/merge-stack.md)</td></tr>
 <tr><td><code>harbor ship</code></td><td><code>deploy-fleet.sh</code></td><td>no</td><td>merge and deploy opted-in fleet repos unattended, restore a red deploy, queue protected work (docs/design/deploy-fleet.md)</td></tr>
+<tr><td><code>harbor run</code></td><td><code>check-manual-run.sh</code></td><td>no</td><td>run a manual job by id and stamp it: harbor run &lt;id&gt; (contracts/manual-jobs.tsv), harbor run --list</td></tr>
+<tr><td><code>harbor runners</code></td><td><code>ci-runners.sh</code></td><td>no</td><td>the box's Linux CI runners and Colima by hand: down [--apply] [--force] stops them and the VM, up [--apply] starts them; list, tick, refresh, tidy</td></tr>
 </tbody></table>
 </div>
 
@@ -1504,8 +1505,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/status/network/network.test.sh</code></td><td><code>bin/status-network.sh bin/event-bus.sh bin/library-log.sh tests/status/network/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/disk/disk.test.sh</code></td><td><code>bin/status-disk.sh bin/library-log.sh tests/status/disk/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/tasks/tasks.test.sh</code></td><td><code>bin/status-tasks.sh tests/status/tasks/* tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/status/due/due.test.sh</code></td><td><code>bin/status-due.sh bin/harbor contracts/manual-jobs.tsv tests/status/due/* tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/status/statusline/due.test.sh</code></td><td><code>bin/status-due.sh bin/status-fleet-glyph.sh contracts/manual-jobs.tsv tests/hooks/statusline* tests/status/statusline/* tests/status/due/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/test/suite-select/suite-select.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/ci/verified/verified.test.sh</code></td><td><code>bin/ci-verified.sh tests/ci/verified/verified.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runner/image.test.sh</code></td><td><code>runners/* contracts/suites.txt tests/ci/runner/image.test.sh tests/access/browser/browser.test.sh bin/browser* bin/access-browser* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
@@ -1611,7 +1610,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/test/lib/check.test.sh</code></td><td><code> tests/*.sh tests/*.jq tests/*.jsonl bin/admission-* bin/library-admission.sh contracts/suites.txt</code></td></tr>
 <tr><td><code>tests/standard/log-lib/log-lib.test.sh</code></td><td><code> bin/library-log.sh tests/standard/log-lib/log-lib.test.sh tests/lib/core.sh bin/lint-conventions.sh contracts/log-exempt.tsv</code></td></tr>
 <tr><td><code>tests/deploy/install-lib/install-lib.test.sh</code></td><td><code> bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/standard/fs-lib/fs-lib.test.sh</code></td><td><code>bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/standard/fs-lib/fs-lib.test.sh</code></td><td><code>bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*</code></td></tr>
 <tr><td><code>tests/deploy/deploy/deploy.test.sh</code></td><td><code>bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/deploy.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/deploy/standard.test.sh</code></td><td><code>bin/* contracts/* policy/constitution.md skills/* vendor/* commands/* context-rules/* tests/deploy/restore/recover.test.sh tests/deploy/deploy/standard.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/deploy/prune.test.sh</code></td><td><code>bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh bin/drift-install.sh tests/deploy/deploy/prune.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh</code></td></tr>
@@ -1848,6 +1847,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/drift/status/status.test.sh</code></td><td><code>bin/drift-status.sh bin/library-log.sh standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/scale.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/tidy.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/runners/power.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/standard/rename/window.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/collapse.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/env-window.test.sh</code></td><td><code>always</code></td></tr>
@@ -2000,6 +2000,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/access/get/get.test.sh</code></td><td><code>bin/access-get.sh bin/access.sh bin/access-oauth.sh bin/access-redact.sh bin/admission-egress.sh bin/secret bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/secret-legacy-refs.txt standards/naming/* tests/cli/keychain-stub.sh tests/lib/core.sh tests/access/get/*</code></td></tr>
 <tr><td><code>tests/access/get/review.test.sh</code></td><td><code>bin/access-get.sh bin/access.sh bin/access-oauth.sh bin/access-redact.sh bin/admission-egress.sh bin/secret bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/secret-legacy-refs.txt standards/naming/* tests/cli/keychain-stub.sh tests/lib/core.sh tests/access/get/*</code></td></tr>
 <tr><td><code>tests/admission/bash-binary/drift.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/* tests/guards/* standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/check/manual/run.test.sh</code></td><td><code>bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2395,7 +2397,8 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>audit-triage-run.sh</code></td><td>judge-run (harbor#44 follow-through — M5's scheduling half) — run the ledger</td></tr>
 <tr><td><code>audit-triage.sh</code></td><td>M5 · FailureCapture (harbor#44) — JUDGE the guard-decision ledger.</td></tr>
 <tr><td><code>box-tests.sh</code></td><td>box-tests.sh (harbor#1278) — the box's wiring of the check <code>member.tests</code> (bin/member-tests.sh): a code change in a registered</td></tr>
-<tr><td><code>check-run.sh</code></td><td>check-run.sh (harbor#1437) — the scheduled entry of the read-only checks that run from main: one runner, one table.</td></tr>
+<tr><td><code>check-manual-run.sh</code></td><td>check-manual-run.sh (harbor#1437) — <code>harbor run &lt;id&gt;</code>: run one MANUAL job and stamp that it ran (operator decision 2026-12-05, reversing harbor#1437).</td></tr>
+<tr><td><code>check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
 <tr><td><code>ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
@@ -2406,7 +2409,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>ci-runners-fleet-lib.sh</code></td><td>ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), <code>list</code>, and the mount lines.</td></tr>
 <tr><td><code>ci-runners-github-lib.sh</code></td><td>ci-runners-github-lib.sh (harbor#1060) — what the runners do on GitHub: <code>switch</code> (CI_RUNS_ON), <code>rerun-refused</code>, <code>rerun-lost</code>.</td></tr>
 <tr><td><code>ci-runners-provision-lib.sh</code></td><td>ci-runners-provision-lib.sh (harbor#1060) — container lifecycle: sync_hook, <code>up</code>, <code>refresh</code>, the governance runners, <code>down</code>, <code>tidy</code>.</td></tr>
-<tr><td><code>ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, and <code>tick</code>.</td></tr>
+<tr><td><code>ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, <code>tick</code>, and the standby tick while the runners are off by hand.</td></tr>
 <tr><td><code>ci-runners.sh</code></td><td>ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.</td></tr>
 <tr><td><code>ci-wait.sh</code></td><td>ci-wait.sh (harbor#1367) — a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.</td></tr>
 <tr><td><code>context-budget.sh</code></td><td>context-budget.sh — measure what Harbor costs EVERY session.</td></tr>
@@ -2730,8 +2733,9 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/bq-format.sh</code></td><td>bq-format.sh (harbor#1278) — harbor's BigQuery rows against contracts/bq-schema.tsv. Reads and reports; writes only what --keep, --counts and --write name.</td></tr>
 <tr><td><code>bin/bq-load.sh</code></td><td>bq-load.sh (harbor#1278) — the hub loader: the board's heartbeat comments into harbor's BigQuery logs, as closed rows keyed by each</td></tr>
 <tr><td><code>bin/bq-logs.sh</code></td><td>bq-logs.sh (harbor#1278; <code>harbor logs</code>) — the operator's Mac into harbor's BigQuery logs, by hand (D3), as closed rows keyed by</td></tr>
+<tr><td><code>bin/check-manual-run.sh</code></td><td>check-manual-run.sh (harbor#1437) — <code>harbor run &lt;id&gt;</code>: run one MANUAL job and stamp that it ran (operator decision 2026-12-05, reversing harbor#1437).</td></tr>
 <tr><td><code>bin/check-registry-generate.sh</code></td><td>check-registry-generate.sh (harbor#1149, D-79) - the one check registry: core docs/reference/checks.md plus the private layer's rows</td></tr>
-<tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the scheduled entry of the read-only checks that run from main: one runner, one table.</td></tr>
+<tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
 <tr><td><code>bin/ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>bin/ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>bin/ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
@@ -2744,7 +2748,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/ci-runners-fleet-lib.sh</code></td><td>ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), <code>list</code>, and the mount lines.</td></tr>
 <tr><td><code>bin/ci-runners-github-lib.sh</code></td><td>ci-runners-github-lib.sh (harbor#1060) — what the runners do on GitHub: <code>switch</code> (CI_RUNS_ON), <code>rerun-refused</code>, <code>rerun-lost</code>.</td></tr>
 <tr><td><code>bin/ci-runners-provision-lib.sh</code></td><td>ci-runners-provision-lib.sh (harbor#1060) — container lifecycle: sync_hook, <code>up</code>, <code>refresh</code>, the governance runners, <code>down</code>, <code>tidy</code>.</td></tr>
-<tr><td><code>bin/ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, and <code>tick</code>.</td></tr>
+<tr><td><code>bin/ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, <code>tick</code>, and the standby tick while the runners are off by hand.</td></tr>
 <tr><td><code>bin/ci-runners.sh</code></td><td>ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.</td></tr>
 <tr><td><code>bin/ci-runs-on.sh</code></td><td>ci-runs-on.sh (harbor#1060) — make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.</td></tr>
 <tr><td><code>bin/ci-verified.sh</code></td><td>ci-verified.sh (harbor#679) — is this push to main a tree CI already passed on its PR? Then do not run it twice.</td></tr>
@@ -2957,7 +2961,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/status-console.sh</code></td><td>status-console.sh (harbor#738) — <code>harbor ui</code>: Harbor's live state as read-only panels on a localhost page.</td></tr>
 <tr><td><code>bin/status-dashboard-generate.sh</code></td><td>VIZ-1 (harbor#59 follow-on) — render Harbor's numbers as a local HTML page.</td></tr>
 <tr><td><code>bin/status-disk.sh</code></td><td>status-disk.sh (harbor#1060) — check status.disk: free space on the Mac's data volume under a floor (operator decision 2026-11-23).</td></tr>
-<tr><td><code>bin/status-due.sh</code></td><td>status-due.sh (harbor#293, statusline surfaces) — <code>harbor due</code>: the manual jobs that are due, most overdue first, each with the exact command to type.</td></tr>
 <tr><td><code>bin/status-fleet-glyph.sh</code></td><td>L0-5 (harbor#21, extended harbor#59, redesigned harbor#293) — Claude Code statusline.</td></tr>
 <tr><td><code>bin/status-fleet-snapshot-refresh.sh</code></td><td>L0-5-interim (harbor#21) — write the fleet snapshot cache the statusline glyph reads.</td></tr>
 <tr><td><code>bin/status-fleet-watch.sh</code></td><td>status-fleet-watch.sh (harbor#1437) — the hourly fleet watch pass, scheduled by harbor: check id status.fleet-watch.</td></tr>
