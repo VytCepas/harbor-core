@@ -38,7 +38,7 @@ runner containers (`restart unless-stopped`) had started with it and one was alr
 - While the stamp stands, `ci-runners.sh tick` (every 300s) is one light read, not the drift read: one `gh api` read of the newest runs of each repo that was on self-hosted at the last full tick
   (the stamp keeps the list; the governance repo is always in it), and for an open run old enough its jobs. A self-hosted job queued over 120s (`HARBOR_CI_STANDBY_SEC`) is work waiting for runners that are off. It writes
   `cache/ci-runners-suggest.json` (`suggest: "up"`, `text`, `command`) and the glyph's `cache/ci-runner-alarm.json` (`stuck`, so `CI NO RUNNER n`), and does NOT raise DOCKER DOWN or RUNNER DOWN: the
-  state is meant. A runner container running again drops the stamp and the full tick resumes. Measured 2026-12-05 against the live GitHub (org on self-hosted, 10 repos, nothing queued):
+  state is meant. A runner container running again drops the stamp; the full tick stays manual (`harbor run ci.runners`). Measured 2026-12-05 against the live GitHub (org on self-hosted, 10 repos, nothing queued):
   0.82 CPU-s and 48 MB peak per standby tick, of which 0.34 s is the script's own start-up; with all 18 repos read it is 1.2 CPU-s.
 - With the runners up, idle and nothing queued for `idle-down` minutes (config line, default 30, 0 off) the same file says `suggest: "down"`. Nothing is stopped
   by itself; `ci-governor.sh vm resize` never starts a stopped VM either.

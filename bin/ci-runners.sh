@@ -7,9 +7,9 @@
 # cache/ci-runners-off.stamp; refuses while a runner executes a job, --force ends the job) | down <repo|org> [--apply] (REMOVE one container and its registration; refuses a busy runner) | refresh [--apply] [--include-governance]
 # (recreate containers on a stale image, one at a time, skipping busy ones; tick never runs it) | switch [--apply] (CI_RUNS_ON=self-hosted
 # per ci-runner-switch.sh's verdict) | rerun-refused, rerun-lost [--apply] (once, last 48h) | tick (switch + both reruns + drift report;
-# run by status-fleet-snapshot-refresh.sh) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
+# manual: harbor run ci.runners; status-fleet-snapshot-refresh.sh runs it only as the standby, while cache/ci-runners-off.stamp exists) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
 # tidy [--apply] [--if-due] (check ci.runner-tidy: per runner container drop update staging, old versions, old _diag logs, an over-cap json log,
-# an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00, run by status-fleet-snapshot-refresh.sh).
+# an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00; manual: harbor run ci.runner-tidy).
 # THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
 # org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,

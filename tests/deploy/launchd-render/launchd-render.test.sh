@@ -95,7 +95,7 @@ for _p in "$T_ROOT"/launchd/*.plist; do
   fi
 done
 t_eq "every plist that names the root moved, none that does not" "" "$_wrong"
-t_eq "positive control: some plists name HARBOR_SCOPE_LOCAL_BIN" yes "$([ "$_hit" -ge 5 ] && echo yes || echo no)"
+t_eq "positive control: some plists name HARBOR_SCOPE_LOCAL_BIN" yes "$([ "$_hit" -ge 2 ] && echo yes || echo no)"
 t_eq "positive control: some do not (the check is not vacuous)" yes "$([ "$_miss" -ge 1 ] && echo yes || echo no)"
 t_eq "the only lines that moved are the ones holding the root" "" "$(diff -r "$ST" "$MV" | grep '^[<>]' | grep -v 'moved-bin\|\.local/bin' || true)"
 

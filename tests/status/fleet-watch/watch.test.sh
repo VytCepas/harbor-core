@@ -2,7 +2,7 @@
 # bin/status-fleet-watch.sh (harbor#1437): the fleet controller's watch pass, hourly, on harbor's schedule. The controller is a stub
 # that records its argv and prints a --json report. Proves: the alerts become one receipt (red, then green), only the delta is
 # reported, a controller that judged nothing is stood-down and never green, no pass can reach a webhook, --if-due makes it hourly,
-# a hung controller is cut off, and the snapshot refresher is what calls it.
+# a hung controller is cut off, and it is the manual job status.fleet-watch.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 S="$T_ROOT/bin/status-fleet-watch.sh"
 W="$T_TMP/w"; CFG="$W/cfg"; mkdir -p "$W/bin" "$CFG"
@@ -69,15 +69,14 @@ t_eq "the bound kills it: exit 3" 3 "$_rc"
 t_eq "...in a few seconds, not thirty" yes "$([ $((_t1 - _t0)) -lt 15 ] && echo yes || echo no)"
 t_eq "...and the receipt is stood-down" "stood-down" "$(rcpt)"
 
-t_section "the snapshot refresher is what calls it"
+t_section "the snapshot refresher no longer calls it: it is the manual job status.fleet-watch (harbor run, 2026-12-05)"
 R="$T_TMP/r"; mkdir -p "$R/bin" "$R/cfg" "$R/cache"
 cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/status-fleet-snapshot-refresh.sh" "$R/bin/"
 printf '#!/bin/sh\nprintf "[{\\"id\\":1}]"\n' > "$R/orch"; chmod +x "$R/orch"
 printf 'printf "%%s\\n" "$*" >> "%s/watch-calls"\n' "$R" > "$R/bin/status-fleet-watch.sh"
 CLAUDE_CONFIG_DIR="$R/cfg" HARBOR_SCOPE_CACHE_DIR="$R/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$R/orch" HARBOR_SCOPE_FLEET_FILE="$R/fleet.yaml" \
-  sh "$R/bin/status-fleet-snapshot-refresh.sh" >/dev/null 2>&1
-t_eq "one refresh calls it with --if-due" "--if-due" "$(cat "$R/watch-calls" 2>/dev/null || echo none)"
-t_eq "...after writing the snapshot" "[{\"id\":1}]" "$(cat "$R/cache/fleet-snapshot.json")"
-rm -f "$R/bin/status-fleet-watch.sh"
-t_exit "a box without the script still refreshes" 0 env CLAUDE_CONFIG_DIR="$R/cfg" HARBOR_SCOPE_CACHE_DIR="$R/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$R/orch" HARBOR_SCOPE_FLEET_FILE="$R/fleet.yaml" sh "$R/bin/status-fleet-snapshot-refresh.sh"
+  sh "$R/bin/status-fleet-snapshot-refresh.sh" --fleet >/dev/null 2>&1
+t_eq "neither the tick nor the manual pass calls it" "none" "$(cat "$R/watch-calls" 2>/dev/null || echo none)"
+t_eq "...and the manual pass still writes the snapshot" "[{\"id\":1}]" "$(cat "$R/cache/fleet-snapshot.json")"
+t_eq "harbor run status.fleet-watch is the caller: the runner's table names this script" 1 "$(awk -F'\t' '$1 == "status.fleet-watch" && $2 == "status-fleet-watch.sh"' "$T_ROOT/bin/check-manual-run.sh" | grep -c .)"
 t_done
