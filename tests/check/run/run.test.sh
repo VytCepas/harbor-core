@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
-# bin/check-run.sh (harbor#1437): the scheduled entry of the read-only checks. It runs the row of contracts/scheduled-checks.tsv
-# from a tree (a fresh clone of main under launchd; --from DIR here), clears the environment, and leaves the receipt the
-# findings reconcile reads. And the table, the plists and the register agree on what is scheduled.
+# bin/check-run.sh (harbor#1437): the entry of the read-only checks, called by `harbor run <id>` since 2026-12-05. It runs the row of
+# contracts/scheduled-checks.tsv from a tree (a fresh clone of main; --from DIR here), clears the environment, and leaves the receipt the
+# findings reconcile reads. And the table, the manual-jobs register and the check register agree (no plist is left to schedule a check).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 INST="$T_TMP/inst"; TREE="$T_TMP/tree"; mkdir -p "$INST/bin" "$INST/cache" "$TREE/bin" "$TREE/contracts"
 cp "$T_ROOT/bin/check-run.sh" "$T_ROOT/bin/library-log.sh" "$INST/bin/"
@@ -57,13 +57,12 @@ t_section "no clone and no repo-slug.txt: it refuses, it does not run the checko
 t_eq "without --from and without repo-slug.txt beside it" "exit 1" "$(run t.ok)"
 t_has "...it says what is missing" "$(cat "$T_TMP/out")" "names no repository"
 
-t_section "the table, the plists and the register agree on what is scheduled"
+t_section "the table, the manual-jobs register and the check register agree; no plist runs a check"
 TBL="$T_ROOT/contracts/scheduled-checks.tsv"
 for id in $(awk -F'\t' '!/^#/ && NF >= 3 { print $1 }' "$TBL"); do
-  pl="$T_ROOT/launchd/com.harbor.$id.plist"
   t_eq "$id: its command exists in the repo" yes "$([ -f "$T_ROOT/$(awk -F'\t' -v i="$id" '$1 == i { split($3, w, " "); print w[1] }' "$TBL")" ] && echo yes)"
-  t_has "$id: it has a plist that the deploy installs" "$(cat "$pl" 2>/dev/null)" "harbor:deploy-installs"
-  t_has "$id: ...and the plist runs check-run.sh with exactly this id" "$(cat "$pl" 2>/dev/null)" "<string>$id</string>"
+  t_eq "$id: it is a manual job, which is what calls check-run.sh now" 1 "$(awk -F'\t' -v i="$id" '$1 == i' "$T_ROOT/contracts/manual-jobs.tsv" | grep -c .)"
+  t_eq "$id: no plist is left to schedule it" no "$([ -f "$T_ROOT/launchd/com.harbor.$id.plist" ] && echo yes || echo no)"
   t_has "$id: it has a register row" "$(cat "$T_ROOT/docs/reference/checks.md")" "| \`$id\` |"
   t_eq "$id: its receipt column is tool or wrap" 1 "$(awk -F'\t' -v i="$id" '$1 == i && ($2 == "tool" || $2 == "wrap")' "$TBL" | grep -c .)"
 done

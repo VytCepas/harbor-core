@@ -891,6 +891,7 @@ scripts here are deliberately reachable only by name.</p>
 <tr><td><code>harbor logs</code></td><td><code>bq-logs.sh</code></td><td>no</td><td>harbor's BigQuery logs from this Mac: push (a dry run unless --apply), id (harbor#1278)</td></tr>
 <tr><td><code>harbor merge-stack</code></td><td><code>gate-merge-stack.sh</code></td><td>no</td><td>merge a plan's PRs in order, each on its own green CI: check, rehearse, merge, verify (docs/design/merge-stack.md)</td></tr>
 <tr><td><code>harbor ship</code></td><td><code>deploy-fleet.sh</code></td><td>no</td><td>merge and deploy opted-in fleet repos unattended, restore a red deploy, queue protected work (docs/design/deploy-fleet.md)</td></tr>
+<tr><td><code>harbor run</code></td><td><code>check-manual-run.sh</code></td><td>no</td><td>run a manual job by id and stamp it: harbor run &lt;id&gt; (contracts/manual-jobs.tsv), harbor run --list</td></tr>
 <tr><td><code>harbor runners</code></td><td><code>ci-runners.sh</code></td><td>no</td><td>the box's Linux CI runners and Colima by hand: down [--apply] [--force] stops them and the VM, up [--apply] starts them; list, tick, refresh, tidy</td></tr>
 </tbody></table>
 </div>
@@ -1999,6 +2000,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/access/get/get.test.sh</code></td><td><code>bin/access-get.sh bin/access.sh bin/access-oauth.sh bin/access-redact.sh bin/admission-egress.sh bin/secret bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/secret-legacy-refs.txt standards/naming/* tests/cli/keychain-stub.sh tests/lib/core.sh tests/access/get/*</code></td></tr>
 <tr><td><code>tests/access/get/review.test.sh</code></td><td><code>bin/access-get.sh bin/access.sh bin/access-oauth.sh bin/access-redact.sh bin/admission-egress.sh bin/secret bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/secret-legacy-refs.txt standards/naming/* tests/cli/keychain-stub.sh tests/lib/core.sh tests/access/get/*</code></td></tr>
 <tr><td><code>tests/admission/bash-binary/drift.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/* tests/guards/* standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/check/manual/run.test.sh</code></td><td><code>bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2394,7 +2397,8 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>audit-triage-run.sh</code></td><td>judge-run (harbor#44 follow-through — M5's scheduling half) — run the ledger</td></tr>
 <tr><td><code>audit-triage.sh</code></td><td>M5 · FailureCapture (harbor#44) — JUDGE the guard-decision ledger.</td></tr>
 <tr><td><code>box-tests.sh</code></td><td>box-tests.sh (harbor#1278) — the box's wiring of the check <code>member.tests</code> (bin/member-tests.sh): a code change in a registered</td></tr>
-<tr><td><code>check-run.sh</code></td><td>check-run.sh (harbor#1437) — the scheduled entry of the read-only checks that run from main: one runner, one table.</td></tr>
+<tr><td><code>check-manual-run.sh</code></td><td>check-manual-run.sh (harbor#1437) — <code>harbor run &lt;id&gt;</code>: run one MANUAL job and stamp that it ran (operator decision 2026-12-05, reversing harbor#1437).</td></tr>
+<tr><td><code>check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
 <tr><td><code>ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
@@ -2729,8 +2733,9 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/bq-format.sh</code></td><td>bq-format.sh (harbor#1278) — harbor's BigQuery rows against contracts/bq-schema.tsv. Reads and reports; writes only what --keep, --counts and --write name.</td></tr>
 <tr><td><code>bin/bq-load.sh</code></td><td>bq-load.sh (harbor#1278) — the hub loader: the board's heartbeat comments into harbor's BigQuery logs, as closed rows keyed by each</td></tr>
 <tr><td><code>bin/bq-logs.sh</code></td><td>bq-logs.sh (harbor#1278; <code>harbor logs</code>) — the operator's Mac into harbor's BigQuery logs, by hand (D3), as closed rows keyed by</td></tr>
+<tr><td><code>bin/check-manual-run.sh</code></td><td>check-manual-run.sh (harbor#1437) — <code>harbor run &lt;id&gt;</code>: run one MANUAL job and stamp that it ran (operator decision 2026-12-05, reversing harbor#1437).</td></tr>
 <tr><td><code>bin/check-registry-generate.sh</code></td><td>check-registry-generate.sh (harbor#1149, D-79) - the one check registry: core docs/reference/checks.md plus the private layer's rows</td></tr>
-<tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the scheduled entry of the read-only checks that run from main: one runner, one table.</td></tr>
+<tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
 <tr><td><code>bin/ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>bin/ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>bin/ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
