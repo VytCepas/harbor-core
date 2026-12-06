@@ -23,6 +23,35 @@ Local suites and CI jobs share one Mac. `bin/ci-governor.sh` budgets cores for b
 - **Never kill another session's run.** An unscoped `pkill` by one session has killed another's suite runs before (exit 144,
   `xargs: Terminated`). Scope any kill to a pid you started.
 
+## Colima and the runners are manual
+
+Operator decision 2026-12-05: nothing here starts at login or boot. Measured that morning, right after boot the Colima VM took 114% CPU, ten
+runner containers (`restart unless-stopped`) had started with it and one was already in a mutation job. `ci-runners.sh` carries the verbs
+(`harbor runners` is the same script, one table row in `contracts/verbs.tsv`):
+
+- `harbor runners down [--apply] [--force]` stops every runner container (`*-linux`, `*-linux-N`, `harbor-gate*`, governance ones included), then Colima.
+  It refuses while a runner executes a job (docker's own process list, no network needed), naming it; `--force` ends the job. It leaves
+  `cache/ci-runners-off.stamp` (when, and which containers). Containers are stopped before the VM so that they stay stopped whoever starts the VM next.
+  Another container in the VM (a dev database) keeps the VM up: said, never stopped. `harbor runners down <repo>` is still the old verb that REMOVES one container.
+- `harbor runners up [--apply]` starts Colima when docker does not answer, then creates or starts every runner, governance and gate ones too, and starts
+  whatever the stamp names that is still stopped (an extra the fleet does not list), then drops the stamp. Both are a dry run until `--apply`.
+- While the stamp stands, `ci-runners.sh tick` (every 300s) is one light read, not the drift read: one `gh api` read of the newest runs of each repo that was on self-hosted at the last full tick
+  (the stamp keeps the list; the governance repo is always in it), and for an open run old enough its jobs. A self-hosted job queued over 120s (`HARBOR_CI_STANDBY_SEC`) is work waiting for runners that are off. It writes
+  `cache/ci-runners-suggest.json` (`suggest: "up"`, `text`, `command`) and the glyph's `cache/ci-runner-alarm.json` (`stuck`, so `CI NO RUNNER n`), and does NOT raise DOCKER DOWN or RUNNER DOWN: the
+  state is meant. A runner container running again drops the stamp; the full tick stays manual (`harbor run ci.runners`). Measured 2026-12-05 against the live GitHub (org on self-hosted, 10 repos, nothing queued):
+  0.82 CPU-s and 48 MB peak per standby tick, of which 0.34 s is the script's own start-up; with all 18 repos read it is 1.2 CPU-s.
+- With the runners up, idle and nothing queued for `idle-down` minutes (config line, default 30, 0 off) the same file says `suggest: "down"`. Nothing is stopped
+  by itself; `ci-governor.sh vm resize` never starts a stopped VM either.
+
+**What manual costs.** A repo whose `CI_RUNS_ON` is `self-hosted`, or whose workflow asks for the labels, queues its jobs while the runners are off.
+`tick` does not switch a repo TO self-hosted while its runner is down (`do_switch` needs the runner online), so the minutes rule alone never strands CI; a repo
+already on self-hosted waits, and the suggestion file says so. `harbor runners up --apply`, or `gh variable delete CI_RUNS_ON -R <owner>/<repo>` for hosted minutes, ends it.
+
+**The login job is the operator's step.** Homebrew's `sh.brew.colima` (`~/Library/LaunchAgents/sh.brew.colima.plist`, `colima start -f`, KeepAlive) starts Colima at
+login and starts it again after `colima stop`, so while it is installed `down` cannot hold the VM off. `down`, `up` and `list` say so while the plist is there. In a terminal:
+`harbor runners down` (nothing may be running), then `brew services stop colima` (removes the job), then `ls ~/Library/LaunchAgents | grep colima` shows nothing.
+With the job gone, `status-network.sh` has nothing to pause or resume for it (it resumes only a job whose plist exists), so it does not bring it back. Put it back with `brew services start colima`.
+
 ## Suites and lint
 
 - Suites, locally: `sh bin/test-suite-run.sh --select <suite-or-path>...`, the suites of the files you touched. The bare

@@ -58,6 +58,25 @@ awk -v from='GH_PAR=6 ' -v to='GH_PAR=1 ' 'BEGIN { RS = "\001" } { i = index($0,
   || t_fail "mutation target not found or changed nothing: GH_PAR=6"
 [ "$(case_parallel "$MUTD/status-obligations.sh")" != ok ] && t_pass || t_fail "RED: serial gh reads still passed the case"
 
+# More live rows than GH_MAX, the oldest of them open for good: the approval (operator-owned) is read first, and the
+# cursor brings the youngest pr row round on the next run. Oldest-first alone reads neither, ever.
+case_starve() { X="$1"; fresh; _i=0
+  while [ "$_i" -lt 30 ]; do _i=$((_i + 1)); ev "2026-10-06T00:$(printf %02d "$_i"):00Z" pr.opened "VytCepas/harbor#$_i" '{"session_id":"s1"}'; printf OPEN > "$FIX/pr-$_i"; done
+  printf MERGED > "$FIX/pr-30"
+  ev 2026-10-06T01:00:00Z approval.open merge-99 '{"link":"https://github.com/VytCepas/harbor/pull/99"}'; printf MERGED > "$FIX/pr-99"
+  rec >/dev/null
+  chk "the approval behind 30 open rows is read and closed" closed "$(jq -r '.obligations[] | select(.id == "approval:merge-99") | .state' "$OB/current.json")"
+  rec >/dev/null
+  chk "the youngest pr row is read on the next run" closed "$(jq -r '.obligations[] | select(.id == "pr:VytCepas/harbor#30") | .state' "$OB/current.json")"
+  verdict; }
+
+t_section "more rows than GH_MAX: operator rows first, the rest rotate"
+t_eq "the real script" ok "$(case_starve "$BIN")"
+awk -v from='gh_pick "$_src" > ' -v to='live_rows "$_src" | head -n "$GH_MAX" > ' 'BEGIN { RS = "\001" } { i = index($0, from); if (i == 0) exit 3; printf "%s%s%s", substr($0, 1, i - 1), to, substr($0, i + length(from)) }' \
+  "$BIN" > "$MUTD/status-obligations.sh" && ! cmp -s "$BIN" "$MUTD/status-obligations.sh" \
+  || t_fail "mutation target not found or changed nothing: gh_pick"
+[ "$(case_starve "$MUTD/status-obligations.sh")" != ok ] && t_pass || t_fail "RED: oldest-first reads still passed the case"
+
 t_section "hermetic: no real gh, claude or launchctl ran"
 t_eq "the poison was never touched" no "$([ -e "$T_TMP/touched" ] && echo yes || echo no)"
 

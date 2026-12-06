@@ -267,6 +267,9 @@ if [ ! -e "$STATE/compact-auto.off" ] && [ -f "$HERE/session-autocompact.sh" ] &
   # Only as the message's last non-blank line: a quoted or explained marker is not the agent's word.
   _lastl="$(printf '%s\n' "$MSG" | awk 'NF { l = $0 } END { sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l); print l }')"
   case "$_lastl" in '[compact-ok]'|'[cleanup-ok] [compact-ok]') RUNC=1 ;; esac
+  # The agent's word ends the turn: no save-now continuation beside it, whose reply ends [compact-ok] again and types a
+  # second /compact (harbor#1630). The trigger stays unconsumed; a compaction drops ctx below it anyway.
+  if [ -n "$RUNC" ] && [ -n "$SAVEMSG" ]; then SAVEMSG=""; SAVE="${PSAVE:-}"; fi
   if [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; } && [ "$CTX" -ge "$ASKPCT" ]; then
     case "$ASKED" in ''|*[!0-9]*) ASKED="" ;; esac

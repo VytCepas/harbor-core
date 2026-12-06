@@ -35,18 +35,18 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | skills/ | component | source | living | 66 |
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
-| registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 720 |
+| registry | registries/ | component | source | versioned | 86 |
+| test | tests/ | component | source | living | 722 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 314 |
+| script | bin/ | component | source | living | 315 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 98 |
+| reference | docs/reference/ | component | generated | generated | 99 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 340 |
+| (no kind) | - | - | - | - | 313 |
 
 ## Folders
 
@@ -56,15 +56,15 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 318 | 32 | 2 |
+| `bin/` | 319 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 72 | 6 | 1 |
-| `contracts/` | 133 | 15 | 2 |
-| `docs/` | 336 | 26 | 9 |
+| `context-rules/` | 70 | 6 | 1 |
+| `contracts/` | 134 | 15 | 2 |
+| `docs/` | 337 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `go/` | 22 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
-| `launchd/` | 25 | 11 | 1 |
+| `launchd/` | 8 | 5 | 1 |
 | `mods/` | 7 | 1 | 2 |
 | `patches/` | 17 | 4 | 1 |
 | `policy/` | 3 | 1 | 1 |
@@ -73,9 +73,9 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `runners/` | 2 | 1 | 1 |
 | `skills/` | 66 | 10 | 1 |
 | `standards/` | 32 | 1 | 1 |
-| `systemd/` | 15 | 1 | 1 |
+| `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 720 | 30 | 1 |
+| `tests/` | 722 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -86,33 +86,33 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 19 | 49 | 3 | 6 | 0 | 13 |
 | admission | control-plane | 28 | 96 | 0 | 7 | 0 | 179 |
-| agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
-| alert | observability | 2 | 3 | 0 | 3 | 0 | 0 |
-| audit | control-plane | 10 | 16 | 0 | 29 | 1 | 2 |
+| agent | control-plane | 1 | 2 | 0 | 12 | 0 | 0 |
+| alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
+| audit | control-plane | 10 | 16 | 0 | 27 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 2 | 5 | 0 | 1 | 65 | 0 |
-| ci | coordination | 17 | 48 | 2 | 23 | 1 | 7 |
-| context | control-plane | 6 | 19 | 1 | 4 | 1 | 54 |
+| check | observability | 3 | 6 | 0 | 1 | 66 | 0 |
+| ci | coordination | 17 | 49 | 2 | 22 | 1 | 7 |
+| context | control-plane | 6 | 18 | 1 | 4 | 1 | 53 |
 | deploy | control-plane | 16 | 32 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
-| eval | control-plane | 11 | 8 | 0 | 2 | 0 | 0 |
+| eval | control-plane | 11 | 8 | 0 | 1 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 12 | 0 | 2 |
-| gate | control-plane | 19 | 13 | 0 | 5 | 0 | 6 |
+| gate | control-plane | 19 | 13 | 0 | 4 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 1 | 0 | 0 |
-| lint | control-plane | 26 | 75 | 0 | 20 | 3 | 39 |
+| lint | control-plane | 26 | 75 | 0 | 18 | 3 | 39 |
 | member | control-plane | 21 | 94 | 1 | 13 | 6 | 3 |
-| memory | memory-store | 7 | 11 | 1 | 26 | 0 | 1 |
+| memory | memory-store | 7 | 11 | 1 | 25 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
 | policy | policy-function | 3 | 4 | 3 | 137 | 0 | 7 |
 | proposal | proposal-pipeline | 1 | 2 | 0 | 0 | 0 | 0 |
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
-| standard | policy-function | 18 | 29 | 128 | 16 | 14 | 65 |
-| status | observability | 16 | 43 | 0 | 14 | 0 | 1 |
+| standard | policy-function | 18 | 29 | 128 | 10 | 14 | 65 |
+| status | observability | 16 | 44 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
 
@@ -191,8 +191,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/agent-idle-check.sh`
 - `context-rules/user/agent-brief.md`
 - `context-rules/user/agent-brief.sh`
-- `context-rules/user/agent-cap.md`
-- `context-rules/user/agent-cap.sh`
 - `context-rules/user/agent-model-required.md`
 - `context-rules/user/agent-model.sh`
 - `contracts/agent-architectures.tsv`
@@ -210,7 +208,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/alert-probe.sh`
 - `docs/reference/check-rows/alert-probe.txt`
 - `docs/src/alert.html`
-- `launchd/com.harbor.alert.probe.plist`
 
 ### audit
 
@@ -233,8 +230,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `launchd/com.harbor.audit.collector-checkpoint.plist`
 - `launchd/com.harbor.audit.collector.plist`
 - `launchd/com.harbor.audit.otlp-receiver.plist`
-- `launchd/com.harbor.audit.reject-check-weekly.plist`
-- `launchd/com.harbor.audit.triage.plist`
 - `skills/audit-claims/SKILL.md`
 - `skills/audit-review-fanout/SKILL.md`
 
@@ -248,6 +243,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 
 ### check
 
+- `bin/check-manual-run.sh`
 - `bin/check-registry-generate.sh`
 - `bin/check-run.sh`
 - `docs/reference/checks.md`
@@ -295,7 +291,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/ci-scaffolder-nightly.txt`
 - `docs/reference/check-rows/ci-scaffolder-third-party-updates.txt`
 - `launchd/com.harbor.ci.governor.plist`
-- `launchd/com.harbor.ci.release-names.plist`
 
 ### context
 
@@ -393,7 +388,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-suggest-replay.sh`
 - `bin/eval-tally.sh`
 - `docs/reference/check-rows/eval-redteam-corpus.txt`
-- `launchd/com.harbor.eval.redteam-corpus.plist`
 
 ### event
 
@@ -438,7 +432,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `hooks/commit-msg`
 - `hooks/pre-commit`
 - `hooks/pre-push`
-- `launchd/com.harbor.gate.repo-drift.plist`
 
 ### housekeeping
 
@@ -532,8 +525,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/lint-pr-issue-link.txt`
 - `docs/reference/check-rows/lint-pr-no-ai-attribution.txt`
 - `docs/reference/check-rows/lint-rule-health.txt`
-- `launchd/com.harbor.lint.findings.plist`
-- `launchd/com.harbor.lint.rule-health.plist`
 
 ### member
 
@@ -585,7 +576,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/memory-route.txt`
 - `docs/reference/check-rows/memory-secret-scan.txt`
 - `hooks/memory-harvest/memory-harvest.sh`
-- `launchd/com.harbor.memory.secret-scan.plist`
 - `tools/memory/memory-engine.test.ts`
 - `tools/memory/memory-engine.ts`
 
@@ -794,12 +784,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/standard-script-uncalled.txt`
 - `docs/reference/check-rows/standard-seam-fresh.txt`
 - `docs/reference/check-rows/standard-vendor-scaffolder-fresh.txt`
-- `launchd/com.harbor.standard.coverage.plist`
-- `launchd/com.harbor.standard.fleet-names.plist`
-- `launchd/com.harbor.standard.label-registered.plist`
-- `launchd/com.harbor.standard.schedule-registered.plist`
-- `launchd/com.harbor.standard.script-uncalled.plist`
-- `launchd/com.harbor.standard.seam-fresh.plist`
 - `standards/knowledge-base.md`
 - `standards/modularity.md`
 - `standards/naming.md`
@@ -852,6 +836,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/status-tasks.sh`
 - `bin/status-usage-aggregate.sh`
 - `docs/reference/check-rows/status-disk.txt`
+- `docs/reference/check-rows/status-fleet-pass.txt`
 - `docs/reference/check-rows/status-fleet-snapshot.txt`
 - `docs/reference/check-rows/status-fleet-watch.txt`
 - `docs/reference/check-rows/status-network.txt`
@@ -860,8 +845,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/status-usage.txt`
 - `launchd/com.harbor.status.fleet-snapshot.plist`
 - `launchd/com.harbor.status.network.plist`
-- `launchd/com.harbor.status.usage-sessions.plist`
-- `launchd/com.harbor.status.usage.plist`
 - `skills/status-suggest-scan/SKILL.md`
 
 ### test
@@ -892,7 +875,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 56 |
-| `contracts/` | 99 |
+| `contracts/` | 100 |
 | `docs/` | 136 |
 | `fixtures/` | 271 |
 | `go/` | 21 |
@@ -902,7 +885,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `relay/` | 4 |
 | `runners/` | 2 |
 | `skills/` | 1 |
-| `systemd/` | 15 |
+| `systemd/` | 7 |
 | `templates/` | 11 |
 | `tests/` | 28 |
 | `tools/` | 31 |
