@@ -230,6 +230,10 @@ if [ -z "$CHANGED" ]; then
   ALL_WHY="changeset is empty or undeterminable (base: $BASE)"
 elif [ ! -r "$DECL" ]; then
   ALL_WHY="no readable declarations at contracts/suite-paths.txt"
+elif printf '%s\n' "$CHANGED" | grep -q '[[:space:]]'; then
+  # One path per line. A space-joined list read as one path matched bin/* and skipped the suites that
+  # declare its files (2026-12-06, an agent's zsh call); a path with a space is rare, so both run everything.
+  ALL_WHY="a changed path holds whitespace, so the changeset is not one path per line (HARBOR_TEST_CHANGED is newline-separated)"
 fi
 
 # APPENDED: the keys appended to an APPENDABLE file (one per line); APPEND_ON=1 when the changeset
