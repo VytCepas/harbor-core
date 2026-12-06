@@ -37,6 +37,7 @@ tests/memory/log-token-save/log-token-save.test.sh
 tests/admission/api-route/api-route.test.sh
 tests/context/peers/peers.test.sh
 tests/admission/baseline/baseline.test.sh
+tests/admission/baseline/b9-binary.test.sh
 tests/admission/baseline/install.test.sh
 tests/admission/baseline/b6.test.sh
 tests/admission/baseline/b8.test.sh
@@ -104,6 +105,8 @@ tests/status/usage-aggregate/usage-aggregate.test.sh
 tests/status/network/network.test.sh
 tests/status/disk/disk.test.sh
 tests/status/tasks/tasks.test.sh
+tests/status/due/due.test.sh
+tests/status/statusline/due.test.sh
 tests/test/suite-select/suite-select.test.sh
 tests/ci/verified/verified.test.sh
 tests/ci/runner/image.test.sh
@@ -429,6 +432,7 @@ tests/eval/pass-score/output-contract.test.sh
 tests/eval/hook-replay/output-contract.test.sh
 tests/eval/tally/output-contract.test.sh
 tests/audit/triage-run/output-contract.test.sh
+tests/audit/reject-check/weekly.test.sh
 tests/skill/fire/output-contract.test.sh
 tests/status/usage-aggregate/output-contract.test.sh
 tests/scope/pack/skill-packs.test.sh
@@ -451,6 +455,7 @@ tests/drift/reconcile/contract.test.sh
 tests/drift/status/status.test.sh
 tests/ci/runners/scale.test.sh
 tests/ci/runners/tidy.test.sh
+tests/ci/runners/power.test.sh
 tests/standard/rename/window.test.sh
 tests/standard/rename/collapse.test.sh
 tests/standard/rename/env-window.test.sh
@@ -602,3 +607,6 @@ tests/member/connectors/connectors.test.sh
 tests/access/cli/oauth.test.sh
 tests/access/get/get.test.sh
 tests/access/get/review.test.sh
+tests/admission/bash-binary/drift.test.sh
+tests/check/manual/run.test.sh
+tests/status/fleet-snapshot/manual.test.sh

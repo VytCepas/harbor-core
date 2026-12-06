@@ -17,6 +17,7 @@ _gcg='"\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/github_command_guard.sh"'
 _gw guarded-hook settings.json "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":$_gcg}]}]}}"
 _gw guarded-local settings.local.json "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":$_gcg}]}]}}"
 _gw guarded-plugin settings.json '{"enabledPlugins":{"project-init-lifecycle@project-init":true}}'
+_gw guarded-renamed settings.json '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/admission-github-command.sh"}]}]}}'
 _gw guard-post-only settings.json "{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":$_gcg}]}]}}"
 _gw guard-named-only settings.json '{"permissions":{"allow":["Bash(.agents/hooks/github_command_guard.sh)"]}}'
 _gw plugin-disabled settings.json '{"enabledPlugins":{"project-init-lifecycle@project-init":false}}'

@@ -94,7 +94,7 @@ wrun() {
   # one writer file: unset, each run writes <script>.<pid>.jsonl and a pid wrap under load reorders the glob below (harbor#1568)
   HARBOR_AUDIT_STREAM_SESSION=fleet-test CLAUDE_CONFIG_DIR="$WR" HARBOR_SCOPE_CACHE_DIR="$WR/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$WR/orch" \
     HARBOR_HOUSEKEEPING_CLEAN_HOME="$WR/home" HARBOR_HOUSEKEEPING_CLEAN_SCRATCH="$WR/scratch" HARBOR_HOUSEKEEPING_CLEAN_GH=none \
-    HARBOR_SCOPE_FLEET_FILE="$WR/fleet.yaml" "$SH" "$SRC/status-fleet-snapshot-refresh.sh" >/dev/null 2>&1
+    HARBOR_SCOPE_FLEET_FILE="$WR/fleet.yaml" "$SH" "$SRC/status-fleet-snapshot-refresh.sh" --fleet >/dev/null 2>&1
 }
 for _wd in 'null-padded:[{"status":{"dirty":false}},null]' 'all-null:[null]' \
            'scalar:[{"status":{}},1]' 'nested-array:[[]]'; do
@@ -116,8 +116,7 @@ _hist="$(cat "$WR"/MEMORY/OBSERVABILITY/*/streams/fleet.snapshots/*/*.jsonl 2>/d
 t_eq "two published refreshes, two history lines (the four refused ones wrote none)" 2 "$(printf '%s\n' "$_hist" | grep -c '"stream":"fleet.snapshots"')"
 t_eq "a history line carries counts" '{"repos":1,"dirty":0,"ahead":0,"behind":0}' "$(printf '%s\n' "$_hist" | head -n 1 | jq -c .attrs)"
 t_eq "and never a project name" 0 "$(printf '%s\n' "$_hist" | grep -c '"name"')"
-case "$(head -1 "$WR/.helm-sweep" 2>/dev/null)" in "sweep items="*" unread="*" due="*" at="*) _sw=yes ;; *) _sw=no ;; esac
-t_eq "the refresher records a sweep into its config dir" yes "$_sw"
+t_eq "the refresher no longer records a sweep (housekeeping.clean is a manual job since 2026-12-05)" no "$([ -e "$WR/.helm-sweep" ] && echo yes || echo no)"
 t_eq "the refresher's sweep leaves no lock behind" no "$(yn [ -e "$WR/.helm-sweep.lock" ])"
 # The limit of the promise: a well-formed array with wrong TYPES renders glyphs, by design.
 printf '%s' '[{"status":{"dirty":"yes","ahead":"many"},"drift":{"total":"lots"}}]' > "$FS"
