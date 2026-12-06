@@ -18,7 +18,7 @@ HERE="$(CDPATH='' cd -P -- "$HERE" && pwd -P)"
 . "$HERE/library-log.sh"
 . "$HERE/library-gate.sh"
 log_init gate-approve
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
 _hex40() { case "$1" in *[!0-9abcdef]*) return 1 ;; esac; [ "${#1}" -eq 40 ]; }
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
