@@ -23,7 +23,7 @@ audit.reject-check-weekly	7d	harbor run audit.reject-check-weekly	1.0 CPU-s, 100
 audit.triage	1d	harbor run audit.triage	6.7 CPU-s, 35 MB; judges the whole guard-decision ledger
 ci.github-plan	7d	harbor run ci.github-plan	0.2 CPU-s, 43 MB offline (a failed read; the live one is a network call); two network reads of the account plan and main's protection; a plan change is rare
 ci.main-tip-verdict	1d	harbor run ci.main-tip-verdict	1.2 CPU-s, 44 MB; a network read per fleet repo: is every recent main tip green
-ci.queue	1h	harbor run ci.queue	3.3 CPU-s, 45 MB online (2026-12-05, a read per fleet repo; 0.1 CPU-s offline). PR #1688's idle `harbor runners down` suggestion needs a cache/ci-queue.json under 900 s old, so it fires only after this runs; how long until this box's CI runners are free; a read per fleet repo
+ci.queue	1h	harbor run ci.queue	3.3 CPU-s, 45 MB online (2026-12-05, a read per fleet repo; 0.1 CPU-s offline); how long until this box's CI runners are free; a read per fleet repo
 ci.release-names	7d	harbor run ci.release-names	14.2 CPU-s, 45 MB; checks release tag and title names across the fleet
 ci.runner-switch	1d	harbor run ci.runner-switch	0.12 CPU-s, 44 MB for the personal verdict (`ci-runner-switch.sh --print`; the live run adds a network read and can set HARBOR_CI_RUNNER). The per-org verdict, `ci.runner-switch-org`, stayed automatic: 0.19 CPU-s, 45 MB inside status.fleet-snapshot; reads the month's Actions minutes and can set the HARBOR_CI_RUNNER repo variable
 ci.runner-tidy	7d	harbor run ci.runner-tidy	0.6 CPU-s, 25 MB as a dry run (the apply step cleans runner containers for minutes); removes runner garbage from the Colima VM

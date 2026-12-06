@@ -105,7 +105,7 @@
 #   sleeper (`idle`); any tick that sees work clears the clock. The sleeper wakes at most every 300 s (one `cat`), and
 #   once the clock passes the runners' own `idle-down` minutes (.harbor-ci-runners, default 30, 0 = off) it probes again
 #   and runs `ci-runners.sh down --apply`, which itself refuses a busy runner. Stop only: starting stays `harbor runners
-#   up --apply`, whose standby suggests it when a job waits. runners_auto_down=0 here turns this off (the suggestion stays).
+#   up --apply`, whose standby suggests it when a job waits. runners_auto_down=0 here turns this off.
 #
 # OUTPUT. One `[check:ci.governor]` line in cache/checks.log per change of budget or runner state, never per
 # tick; cache/ci-governor.json for the statusline. POSIX sh; docker, gh, ioreg, sysctl, pgrep, iostat, pmset,
@@ -250,8 +250,8 @@ COLIMA_AUTO="$(int "$(cfg colima_auto 0)")"       # 1 = an idle tick may restart
 VM_RETRY="$(int "$(cfg vm_retry 3600)")"
 PRUNE_EVERY="$(int "$(cfg prune_every 0)")"       # seconds; 0 = never (turning it on is a recurring job: the operator's yes)
 COLIMA="${HARBOR_CI_COLIMA:-colima}"
-AUTO_DOWN="$(int "$(cfg runners_auto_down 1)")"   # 1 = idle runners are switched off after idle-down minutes; 0 = only suggested
-# The seconds are ci-runners.sh's own: HARBOR_CI_IDLE_SEC, else its `idle-down` minutes line, so the suggestion and the switch-off read one number.
+AUTO_DOWN="$(int "$(cfg runners_auto_down 1)")"   # 1 = idle runners are switched off after idle-down minutes; 0 = they are left up
+# The seconds: HARBOR_CI_IDLE_SEC, else the `idle-down` minutes line of ci-runners.sh's config (.harbor-ci-runners).
 IDLE_DOWN="$(awk '$1 == "idle-down" { v = $2; exit } END { print v }' "$CFG/.harbor-ci-runners" 2>/dev/null || :)"
 case "$IDLE_DOWN" in ''|*[!0-9]*) IDLE_DOWN=30 ;; esac; IDLE_DOWN=$(( IDLE_DOWN * 60 ))
 case "${HARBOR_CI_IDLE_SEC:-}" in ''|*[!0-9]*) ;; *) IDLE_DOWN="$HARBOR_CI_IDLE_SEC" ;; esac

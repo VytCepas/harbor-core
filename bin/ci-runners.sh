@@ -14,8 +14,8 @@
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
 # org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
 # logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
-# idle-down MINUTES (default 30, 0 off: runners up, idle and nothing queued that long makes `tick` SUGGEST `harbor runners down --apply`; tick never stops them,
-# ci-governor.sh does when runners_auto_down=1, its default, and `up --apply` wakes it so its idle clock starts).
+# idle-down MINUTES (default 30, 0 off; read by ci-governor.sh only, which switches idle runners off when runners_auto_down=1, its default, and `up --apply` wakes
+# it so its idle clock starts; `tick` neither stops runners nor suggests it).
 # MANUAL POWER (operator decision 2026-12-05): Colima and the runners do not start at login, they start with `up --apply`. While `down` has left
 # the stamp, `tick` is one light read (standby): queued self-hosted jobs no runner can take -> cache/ci-runners-suggest.json (`suggest: up`) and the
 # glyph's CI NO RUNNER, no docker-down alarm. Why and the operator step that removes the brew login job: docs/design/ci-tests-on-this-host.md.

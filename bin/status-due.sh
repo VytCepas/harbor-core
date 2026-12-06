@@ -9,7 +9,7 @@
 #         = `failed` (cannot be a finding); otherwise at + cadence <= now. A stamp that does not parse is `unreadable`
 #         and is listed (running the job rewrites it); the statusline stays silent for it.
 # ORDER:  never run, then unreadable, then by seconds overdue (a failed run counts from when it failed), then registry order.
-# SUGGEST: a fresh ci-runners-suggest.json adds one last row, state `suggest` (id runners-up|runners-down, command `harbor runners up|down --apply`).
+# SUGGEST: a fresh ci-runners-suggest.json adds one last row, state `suggest` (id runners-up, command `harbor runners up --apply`).
 # JSON:   an array, [] when nothing is due: {id, command, why, cadence, state: never|unreadable|exit|failed|overdue|suggest|registry-unreadable, due ("overdue 3d"),
 #         last ("ok 5d ago"), overdue_s (null for never and unreadable), last_at (epoch or null), last_rc (int or null)}.
 # EXIT:   0 when it read the registry, even with jobs due (a due job is a suggestion, not a fault); 3 when the registry is missing or
@@ -124,18 +124,17 @@ if [ -n "$REGBAD" ]; then
 fi
 
 # The runners suggestion (ci-runners-suggest.json, written by bin/ci-runners.sh): one extra row after the jobs, state `suggest`, when the file is a
-# fresh (900s), read (unread false) object with suggest up or down. The command is spelled here from the verb, never taken from the file; the
+# fresh (900s), read (unread false) object with suggest up. The command is spelled here from the verb, never taken from the file; the
 # statusline token reads the same file by the same rules (tests/status/statusline/due.test.sh holds the two together).
 if [ -f "$CACHE_DIR/ci-runners-suggest.json" ] && command -v jq >/dev/null 2>&1; then
   _sg="$(jq -r --argjson now "$NOW" '
       if type == "object" and (.at | type) == "number" and .at >= 0 and .at == (.at | floor) and .at <= $now and ($now - .at) <= 900
-         and .unread == false and (.suggest == "up" or .suggest == "down")
+         and .unread == false and .suggest == "up"
       then [.suggest, ((.text // "") | tostring | gsub("[\t\n\r]"; " "))] | join("\t") else empty end' "$CACHE_DIR/ci-runners-suggest.json" 2>/dev/null || true)"
   if [ -n "$_sg" ]; then
-    _sgk="${_sg%%"$TAB"*}"; _sgt="${_sg#*"$TAB"}"
-    if [ "$_sgk" = up ]; then _sgw="jobs wait while the runners are off"; else _sgw="the runners are up, idle, and nothing is queued"; fi
+    _sgt="${_sg#*"$TAB"}"; _sgw="jobs wait while the runners are off"
     LN=$((LN + 1))
-    ROWS="$ROWS-1$TAB$LN${TAB}runners-$_sgk${TAB}suggest$TAB$TAB$TAB${TAB}${TAB}suggested${TAB}n/a${TAB}harbor runners $_sgk --apply$TAB${_sgt:-$_sgw}
+    ROWS="$ROWS-1$TAB$LN${TAB}runners-up${TAB}suggest$TAB$TAB$TAB${TAB}${TAB}suggested${TAB}n/a${TAB}harbor runners up --apply$TAB${_sgt:-$_sgw}
 "
   fi
 fi

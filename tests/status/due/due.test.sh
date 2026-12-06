@@ -132,7 +132,7 @@ REG=""
 
 t_section "the runners suggestion is one extra row, state suggest"
 SUGF="$CACHE/ci-runners-suggest.json"
-sug() { printf '{"at":%s,"state":"off","off_since":null,"unread":%s,"waiting":null,"suggest":"%s","command":"harbor runners up --apply","text":"2 CI job(s) wait: a b","idle_since":null}\n' "$1" "$2" "$3" > "$SUGF"; }
+sug() { printf '{"at":%s,"state":"off","off_since":null,"unread":%s,"waiting":null,"suggest":"%s","command":"harbor runners up --apply","text":"2 CI job(s) wait: a b"}\n' "$1" "$2" "$3" > "$SUGF"; }
 fresh; stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 3600)) 0
 sug $((NOW - 60)) false up
 O="$(due)"
@@ -140,7 +140,7 @@ t_has "nothing due, then the suggestion" "$O" "nothing due"
 t_has "the suggestion row names its command" "$O" "run: harbor runners up --apply    # 2 CI job(s) wait: a b"
 t_eq "--json carries it" '{"id":"runners-up","command":"harbor runners up --apply","why":"2 CI job(s) wait: a b","cadence":null,"state":"suggest","due":"suggested","last":"n/a","overdue_s":null,"last_at":null,"last_rc":null}' "$(due --json | jq -c '.[0]')"
 sug $((NOW - 60)) false down
-t_eq "down names the down command" "harbor runners down --apply" "$(due --json | jq -r '.[0].command')"
+t_eq "a down suggestion (removed, harbor#1630) adds nothing" "" "$(due --json | jq -r '.[0].id // ""')"
 sug $((NOW - 60)) false up
 rm -f "$RUNS/fleet-watch.json"
 t_eq "jobs come first, the suggestion last" "fleet-watch runners-up" "$(ids)"

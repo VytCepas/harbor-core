@@ -218,35 +218,26 @@ t_eq "a stamp with no repo lines falls back to reading the fleet" "1 VytCepas/al
 
 t_section "standby ends when a runner runs again, and a full tick is back"
 fleet; run down --apply >/dev/null; rm -f "$FX/docker.fail"; container alpha-linux port-linux-runner:local running
+printf '{"at":%s,"state":"off","unread":false,"suggest":"up"}\n' "$NOW" > "$SUG"
 AT=$((NOW + 300)) run tick >/dev/null
+t_eq "the full tick drops the standby's suggestion with the stamp" no "$([ -f "$SUG" ] && echo yes || echo no)"
 t_eq "the stamp is dropped" no "$([ -f "$STAMP" ] && echo yes || echo no)"
 t_eq "the full tick wrote its drift cache" yes "$([ -f "$CACHE/ci-runners.json" ] && echo yes || echo no)"
 
 t_section "no stamp, docker down: the alarm is still the alarm"
 fleet; : > "$FX/docker.fail"; AT=$NOW run tick >/dev/null; AT=$((NOW + 300)) run tick >/dev/null
 t_eq "docker down on two ticks, no stamp: docker_down is true" true "$(jq -r .docker_down "$AL")"
-t_eq "...and the suggestion file says unreachable, with no command to suggest" "unreachable null" "$(sug '"\(.state) \(.suggest)"')"
+t_eq "...and the full tick leaves no suggestion file" no "$([ -f "$SUG" ] && echo yes || echo no)"
 
-t_section "idle with nothing queued: a suggestion to go down, never a stop"
+t_section "idle with nothing queued: no suggestion to go down, and nothing is stopped (the governor's idle-down is its own, harbor#1630)"
 fleet; printf 'idle-down 5\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
-quiet() { printf '{"at":%s,"repos":[{"repo":"VytCepas/alpha","runners":1,"left":0,"eta":null}]}\n' "$1" > "$CACHE/ci-queue.json"; }
-quiet "$NOW"; AT=$NOW run tick >/dev/null
-t_eq "first idle sighting: on, no suggestion yet" "on null $NOW" "$(sug '"\(.state) \(.suggest) \(.idle_since)"')"
-quiet "$((NOW + 240))"; AT=$((NOW + 240)) run tick >/dev/null
-t_eq "four minutes: still none" null "$(sug .suggest)"
-quiet "$((NOW + 330))"; AT=$((NOW + 330)) run tick >/dev/null
-t_eq "five and a half minutes idle: suggests down" "down harbor runners down --apply" "$(sug '"\(.suggest) \(.command)"')"
-t_has "...in words" "$(sug .text)" "idle 5 min"
-t_eq "one line said so" 1 "$(grep -c 'idle: every runner idle' "$CACHE/checks.log" || true)"
+printf '{"at":%s,"repos":[{"repo":"VytCepas/alpha","runners":1,"left":0,"eta":null}]}\n' "$NOW" > "$CACHE/ci-queue.json"
+AT=$NOW run tick >/dev/null
+printf '{"at":%s,"repos":[{"repo":"VytCepas/alpha","runners":1,"left":0,"eta":null}]}\n' "$((NOW + 2400))" > "$CACHE/ci-queue.json"
+AT=$((NOW + 2400)) run tick >/dev/null
+t_eq "forty minutes idle, idle-down 5: no suggestion file" no "$([ -f "$SUG" ] && echo yes || echo no)"
+t_eq "...no idle line in the log" 0 "$(grep -c 'idle: every runner idle' "$CACHE/checks.log" || true)"
 t_eq "...and no runner was stopped" 0 "$(nstop)"
-: > "$FX/busy.alpha-linux"; quiet "$((NOW + 600))"; AT=$((NOW + 600)) run tick >/dev/null
-t_eq "a busy runner resets it" "null null" "$(sug '"\(.suggest) \(.idle_since)"')"
-rm -f "$FX/busy.alpha-linux"; printf '{"at":%s,"repos":[{"repo":"VytCepas/alpha","runners":1,"left":2,"eta":%s}]}\n' "$((NOW + 900))" "$((NOW + 1500))" > "$CACHE/ci-queue.json"
-AT=$((NOW + 900)) run tick >/dev/null
-t_eq "queued work resets it too" "null null" "$(sug '"\(.suggest) \(.idle_since)"')"
-quiet "$((NOW + 1200))"; AT=$((NOW + 1200)) run tick >/dev/null; printf 'idle-down 0\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
-quiet "$((NOW + 2400))"; AT=$((NOW + 2400)) run tick >/dev/null
-t_eq "idle-down 0 switches the suggestion off" null "$(sug .suggest)"
 
 t_section "the cache dir follows the config dir, as the readers resolve it"
 fleet; rm -rf "$CLAUDE_CONFIG_DIR/cache"; : > "$FX/docker.fail"
@@ -254,9 +245,6 @@ FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_CI_DOCKER="$DOCKER" HARBOR_TEST_NOW="$NOW" 
 t_eq "with no HARBOR_SCOPE_CACHE_DIR the stamp lands under CLAUDE_CONFIG_DIR/cache" yes "$([ -f "$CLAUDE_CONFIG_DIR/cache/ci-runners-off.stamp" ] && echo yes || echo no)"
 t_eq "...and not under HOME/.claude/cache" no "$([ -f "$HOME/.claude/cache/ci-runners-off.stamp" ] && echo yes || echo no)"
 rm -f "$CLAUDE_CONFIG_DIR/cache/ci-runners-off.stamp"
-
-t_section "the header names the command the suggestion file carries"
-t_eq "idle suggestion: harbor runners down --apply, in the header and in the file" "1 harbor runners down --apply" "$(grep -c 'SUGGEST `harbor runners down --apply`' "$T_ROOT/bin/ci-runners.sh") $(grep -o 'command: "harbor runners down --apply"' "$T_ROOT/bin/ci-runners-watch-lib.sh" | sed 's/command: "//; s/"$//' | head -n 1)"
 
 t_section "the stubs were told every call"
 t_eq "no unexpected gh, docker or colima call" 0 "$(nlines "$FX/unexpected.log")"

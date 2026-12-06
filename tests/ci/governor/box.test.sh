@@ -202,7 +202,7 @@ t_has "...status says off" "$(gov status)" "idle-down off (runners_auto_down=0"
 reset; echo 'idle-down 0' > "$RCONF"; tick; tick 1800
 t_eq "the runners' idle-down 0: off too" "none 0" "$(since) $(nrun down)"
 reset; echo 'idle-down 10' > "$RCONF"; tick; tick 600
-t_eq "idle-down 10: switched off at 600s, the one number the suggestion reads" 1 "$(nrun 'down --apply')"
+t_eq "idle-down 10: switched off at 600s, the config's minutes" 1 "$(nrun 'down --apply')"
 rm -f "$RCONF"
 
 reset; : > "$CACHE/ci-runners-off.stamp"; tick
@@ -230,7 +230,7 @@ t_eq "an unreadable clock is dropped, nothing switched off on it" "none 0" "$(si
 tick
 t_eq "...and the next idle tick starts a new one" "$AT" "$(since)"
 reset; HARBOR_CI_IDLE_SEC=600; export HARBOR_CI_IDLE_SEC; tick; tick 600
-t_eq "HARBOR_CI_IDLE_SEC=600 (what the suggestion reads too): switched off after 600s" 1 "$(nrun 'down --apply')"
+t_eq "HARBOR_CI_IDLE_SEC=600 switched off after 600s" 1 "$(nrun 'down --apply')"
 unset HARBOR_CI_IDLE_SEC
 reset; : > "$FX/runners.nostamp"; tick; tick 1800
 t_eq "down --apply exits 0 but leaves no stamp: a WARN, not a switched-off line" "1 0" "$(nl 'left no off stamp') $(nl 'switched off (ci-runners.sh')"

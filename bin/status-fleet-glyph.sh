@@ -7,7 +7,7 @@
 # YOU (what waits on the operator; absent when empty, so colour there means act), BOX (network, RC, CPU, GPU, RAM, disk, CI, fleet).
 # Emoji only for two-state facts and the nautical nouns (🏠🔒🔓 📱📵 📶 ⛵ ⚓); each is East-Asian-width W, so tiers count it as 2 columns.
 # Alarms are WORDS, never icons. Only yellow and red carry colour.
-# `RUNNERS up` (YOU) / `RUNNERS down ·idle 40m` (BOX): the runners suggestion, from ci-runners-suggest.json.
+# `RUNNERS up` (YOU): the runners suggestion, from ci-runners-suggest.json.
 # `DUE <id> ·<age> +N` on YOU: the most overdue manual job (`harbor due` lists them all, with the command to type); `DUE <id> exit 1 ·2h` yellow after a run that reported findings, `failed` red after rc 2 or more, `·never` with no stamp.
 # Deliberately absent, do not fix: a stored countdown (the harness cancels in-flight scripts, so store WHEN and compute time-left at print time),
 # burn rate, an absolute token count beside ctx, a `>200k` token (the suite asserts its absence), `blocks N`, a cached floor verdict (the hash runs live).
@@ -698,7 +698,7 @@ fi
 
 # ── RUNNERS · the runners suggestion (bin/ci-runners.sh writes <cache>/ci-runners-suggest.json; `harbor due` lists it with its command) ──
 # Files only, no fork. `suggest: up` (jobs wait while the runners are off): `RUNNERS up`, yellow, on YOU, unless `CI NO RUNNER` already says it on this render.
-# `suggest: down` (runners up, idle, nothing queued): `RUNNERS down ·idle 40m`, grey on BOX. Nothing for a missing, malformed, unread or over-900s-old file.
+# Nothing for a missing, malformed, unread or over-900s-old file, and none for any suggest but `up`.
 RUNUP=""; _rnf="$CACHE_DIR/ci-runners-suggest.json"   # RUNUP: said after DUE, below
 if [ -f "$_rnf" ] && [ -r "$_rnf" ]; then
   _rns=""; _rnl=""
@@ -718,17 +718,6 @@ if [ -f "$_rnf" ] && [ -r "$_rnf" ]; then
       if [ "$_rnok" = 1 ] && [ "$_rnat" -le "$NOW_EPOCH" ] && [ $((NOW_EPOCH - _rnat)) -le 900 ]; then
         case "$_rnsg" in
           up)   case "$CIALM" in *"CI NO RUNNER"*) ;; *) RUNUP=1 ;; esac ;;
-          down) _rng=""
-                _rnt="${_rns#*\"idle_since\":}"; _rni="${_rnt%%[!0-9]*}"
-                case "$_rni" in ''|*[!0-9]*) ;; *)
-                  if [ "${#_rni}" -le 12 ] && [ "$_rni" -le "$NOW_EPOCH" ]; then
-                    _rnd=$((NOW_EPOCH - _rni))
-                    if   [ "$_rnd" -lt 3600 ];  then _rng=" ·idle $((_rnd / 60))m"
-                    elif [ "$_rnd" -lt 86400 ]; then _rng=" ·idle $((_rnd / 3600))h"
-                    else                             _rng=" ·idle $((_rnd / 86400))d"; fi
-                  fi ;;
-                esac
-                ci_ambient "RUNNERS down$_rng" ;;
         esac
       fi ;;
   esac

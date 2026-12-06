@@ -120,10 +120,10 @@ SUGF="$CFG/cache/ci-runners-suggest.json"
 rm -f "$CFG/cache/ci-runner-alarm.json"
 rtok() { shown | plain | grep -o 'RUNNERS [^│]*' | sed 's/ *$//'; }          # the token alone, '' when absent
 dueagrees() { HARBOR_STATUS_DUE_REGISTRY="$T_TMP/none.tsv" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_TEST_NOW="$NOW" sh "$SRC/status-due.sh" --json 2>/dev/null | jq -r '[.[] | select(.state == "suggest") | .id] | join(",")'; }
-sug() { # <at> <state> <unread> <suggest-json> <idle-json> — the file as ci-runners-suggest.json writes it
-  printf '{"at":%s,"state":"%s","off_since":null,"unread":%s,"waiting":null,"suggest":%s,"command":"harbor runners up --apply","text":"2 CI job(s) wait: a b","idle_since":%s}\n' "$1" "$2" "$3" "$4" "$5" > "$SUGF"
+sug() { # <at> <state> <unread> <suggest-json> — the file as ci-runners-suggest.json writes it
+  printf '{"at":%s,"state":"%s","off_since":null,"unread":%s,"waiting":null,"suggest":%s,"command":"harbor runners up --apply","text":"2 CI job(s) wait: a b"}\n' "$1" "$2" "$3" "$4" > "$SUGF"
 }
-sug $((NOW - 60)) off false '"up"' null
+sug $((NOW - 60)) off false '"up"'
 t_eq "up: the word, alone" "RUNNERS up" "$(rtok)"
 t_has "up is yellow" "$(shown)" "${ESC}[33mRUNNERS up"
 t_eq "up is on the YOU row" "RUNNERS up" "$(shown | plain | sed -n 3p)"
@@ -137,39 +137,27 @@ t_eq "...so up is not said twice" "" "$(rtok)"
 rm -f "$CFG/cache/ci-runner-alarm.json"
 t_eq "without the alarm it is back" "RUNNERS up" "$(rtok)"
 
-sug $((NOW - 60)) on false '"down"' $((NOW - 2400))
-t_eq "down: idle minutes" "RUNNERS down ·idle 40m" "$(rtok)"
-t_has "down is grey, not yellow" "$(shown)" "${ESC}[90mRUNNERS down"
-t_has "down is on the BOX row, with the fleet tile" "$(shown | plain | grep 'RUNNERS down')" "⚓1"
-t_eq "harbor due lists it too" "runners-down" "$(dueagrees)"
-sug $((NOW - 60)) on false '"down"' $((NOW - 3 * 3600))
-t_eq "idle hours" "RUNNERS down ·idle 3h" "$(rtok)"
-sug $((NOW - 60)) on false '"down"' $((NOW - 2 * 86400))
-t_eq "idle days" "RUNNERS down ·idle 2d" "$(rtok)"
-sug $((NOW - 60)) on false '"down"' null
-t_eq "no idle_since: the word alone" "RUNNERS down" "$(rtok)"
-sug $((NOW - 60)) on false '"down"' $((NOW + 500))
-t_eq "an idle_since in the future is dropped, not shown as 0m" "RUNNERS down" "$(rtok)"
-sug $((NOW - 60)) on false '"down"' $((NOW - 2400))
-COLS=60; t_eq "down is inventory: the narrow tier drops it" "" "$(rtok)"; COLS=""
+sug $((NOW - 60)) on false '"down"'
+t_eq "a down suggestion (removed, harbor#1630) renders nothing" "" "$(rtok)"
+t_eq "...and harbor due lists nothing" "" "$(dueagrees)"
 
 t_section "RUNNERS: nothing for a file that says nothing, is stale, unread or damaged"
-sug $((NOW - 60)) off false null null
+sug $((NOW - 60)) off false null
 t_eq "suggest null" "" "$(rtok)"
 t_eq "...and harbor due agrees" "" "$(dueagrees)"
-sug $((NOW - 60)) off true '"up"' null
+sug $((NOW - 60)) off true '"up"'
 t_eq "unread: the answer is not today's" "" "$(rtok)"
 t_eq "...harbor due agrees" "" "$(dueagrees)"
-sug $((NOW - 900)) off false '"up"' null
+sug $((NOW - 900)) off false '"up"'
 t_eq "exactly 900s old still counts" "RUNNERS up" "$(rtok)"
 t_eq "...harbor due agrees" "runners-up" "$(dueagrees)"
-sug $((NOW - 901)) off false '"up"' null
+sug $((NOW - 901)) off false '"up"'
 t_eq "901s old is stale" "" "$(rtok)"
 t_eq "...harbor due agrees" "" "$(dueagrees)"
-sug $((NOW + 5)) off false '"up"' null
+sug $((NOW + 5)) off false '"up"'
 t_eq "a file from the future is not believed" "" "$(rtok)"
 t_eq "...harbor due agrees" "" "$(dueagrees)"
-sug $((NOW - 60)) off false '"sideways"' null
+sug $((NOW - 60)) off false '"sideways"'
 t_eq "an unknown suggestion word" "" "$(rtok)"
 t_eq "...harbor due agrees" "" "$(dueagrees)"
 rm -f "$SUGF"
@@ -192,7 +180,7 @@ REG=""
 
 t_section "DUE and RUNNERS together"
 fresh; ok_all; stamp fleet-watch $((NOW - 5 * 86400)) 0
-sug $((NOW - 60)) off false '"up"' null
+sug $((NOW - 60)) off false '"up"'
 t_eq "both tokens, jobs first" "DUE fleet-watch ·3d │ RUNNERS up" "$(shown | plain | sed -n 3p)"
 rm -f "$SUGF"
 
