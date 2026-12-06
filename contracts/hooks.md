@@ -264,6 +264,12 @@ to carry is kept — but it gated the wrong thing. Those questions are about whe
 a harbor plugin lives and which repos get git hooks; none of them blocked the
 `run:`-pack route, which is why that route shipped while they stayed open.
 
+**The floor's `PreToolUse` Bash and Monitor guard can be a binary** (D6). floor-install builds `<cfg>/bin/admission-bash`
+from `go/admission-bash/` with the go.mod-pinned toolchain. It wires `admission-hook.sh <cfg>/bin/admission-bash`
+instead of `admission-bash.sh` only when the build passes its install-time self-check against the sh guard. The sh guard
+stays installed as the fallback. The binary is content-pinned like the guards. How it is built, pinned and replaced:
+[admission-bash-binary.md](../docs/explanation/admission-bash-binary.md).
+
 ---
 
 ## Channels — what is proven here, and what is only documented
