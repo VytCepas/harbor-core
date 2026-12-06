@@ -115,6 +115,118 @@ t_has "--list names a job that never ran" "$out" "never run"
 echo 0 > "$T_TMP/rc"; run ci.queue
 t_has "--list shows a stamped job's exit" "$(run --list | grep '^ci.queue ')" "exit 0"
 
+t_section "the private layer's jobs: a row of its manual-jobs.tsv runs only a script installed in the config dir (harbor#1630)"
+# the installed layout: the runner reads the copy deploy made, bin/manual-jobs-private.tsv beside itself
+TAB="$(printf '\t')"
+printf '#!/bin/sh\nprintf "%%s\\n" "$0 $*" >> "%s/calls"\nexit "$(cat "%s/rc" 2>/dev/null || echo 0)"\n' "$T_TMP" "$T_TMP" > "$CFG/bin/priv-script.sh"
+{ printf '# the private layer: id cadence command why\n'
+  printf 'priv.job\t1d\tpriv-script.sh --live x=1\ta private job\n'
+  printf 'priv.second\t2h\tpriv-script.sh\tthe second private job\n'
+  printf 'ci.queue\t1h\tpriv-script.sh\ta row that shadows a core id\n'
+  printf 'bad.path\t1d\t../escape.sh\ta path is not a script name\n'
+  printf 'bad.cadence\t0d\tpriv-script.sh\ta cadence of zero\n'
+  printf 'bad.columns\t1d\tpriv-script.sh\n'; } > "$CFG/bin/manual-jobs-private.tsv"
+rm -rf "$CACHE/manual-runs"; : > "$T_TMP/calls"; echo 0 > "$T_TMP/rc"
+run priv.job; _rc=$?
+t_eq "a private job runs" 0 "$_rc"
+t_has "...its installed script, with the row's arguments" "$(cat "$T_TMP/calls")" "$CFG/bin/priv-script.sh --live x=1"
+t_eq "...and is stamped under its id" '"priv.job"' "$(st priv.job .id)"
+echo 4 > "$T_TMP/rc"; run priv.second; _rc=$?
+t_eq "a private job's exit code is the verb's" 4 "$_rc"
+t_eq "...and is stamped" 4 "$(st priv.second .rc)"
+echo 0 > "$T_TMP/rc"
+out="$(run --list)"
+t_has "--list names a private job, marked" "$(printf '%s\n' "$out" | grep '^priv.job ')" "(private layer)"
+t_has "...with its last run, from the stamp" "$(printf '%s\n' "$out" | grep '^priv.job ')" "exit 0"
+t_has "...a failed one shows its exit" "$(printf '%s\n' "$out" | grep '^priv.second ')" "exit 4"
+t_has "...and core's jobs are still there" "$out" "ci.queue"
+t_eq "...a shadowing row is listed once, as core's" 1 "$(printf '%s\n' "$out" | grep -c '^ci.queue ')"
+t_eq "...a refused row is not listed" 0 "$(printf '%s\n' "$out" | grep -c '^bad\.')"
+
+t_section "a private id that shadows a core id is refused, and core's row runs"
+: > "$T_TMP/calls"; run ci.queue; _rc=$?
+t_eq "the core job runs" 0 "$_rc"
+t_has "...core's script" "$(cat "$T_TMP/calls")" "ci-queue.sh"
+t_hasnt "...never the private row's" "$(cat "$T_TMP/calls")" "priv-script.sh"
+t_has "...and the refusal is said" "$(cat "$T_TMP/err")" "ci.queue is a core manual job"
+
+t_section "a private row that does not parse is dropped and said, every run"
+: > "$T_TMP/calls"; run bad.path; _rc=$?
+t_eq "a row with a path for a script is no job: exit 2" 2 "$_rc"
+t_eq "...nothing ran" "" "$(cat "$T_TMP/calls")"
+t_has "...and the row is named" "$(cat "$T_TMP/err")" "line 5"
+run bad.cadence; _rc=$?
+t_eq "a zero cadence is no job either" 2 "$_rc"
+run priv.job >/dev/null; _e="$(cat "$T_TMP/err")"
+t_has "a good private job still runs, and the bad rows are still said (path)" "$_e" "bare script name"
+t_has "...(cadence)" "$_e" "the cadence is <N>h or <N>d, not 0d"
+t_has "...(columns)" "$_e" "wants 4 tab-separated columns"
+run lint.rule-health >/dev/null; _e="$(cat "$T_TMP/err")"
+t_has "a CORE job run says it too" "$_e" "private manual-jobs.tsv"
+
+t_section "the validator: --private-rows judges each shape"
+pv() { printf '%s\n' "$1" > "$T_TMP/pv.tsv"; sh "$RUN" --private-rows --file "$T_TMP/pv.tsv" 2>/dev/null | cut -f1; }
+t_eq "a good row" ok "$(pv 'a.b-c_1	3h	x.sh --live --n=2 -v a,b	why')"
+t_eq "a comment and a blank line are free" "" "$(printf '# c\n\n' > "$T_TMP/pv.tsv"; sh "$RUN" --private-rows --file "$T_TMP/pv.tsv")"
+t_eq "an id with a slash" bad "$(pv 'a/b	1d	x.sh	why')"
+t_eq "an id that starts with a dash" bad "$(pv '-a	1d	x.sh	why')"
+t_eq "a cadence in minutes" bad "$(pv 'a	5m	x.sh	why')"
+t_eq "a script with a path" bad "$(pv 'a	1d	/bin/x.sh	why')"
+t_eq "a script in the layer's own tree" bad "$(pv 'a	1d	bin/x.sh	why')"
+t_eq "a glob in an argument" bad "$(pv 'a	1d	x.sh *	why')"
+t_eq "a quote in an argument" bad "$(pv "a	1d	x.sh 'a b'	why")"
+t_eq "a shell metacharacter in an argument" bad "$(pv 'a	1d	x.sh ;rm	why')"
+t_eq "two spaces make an empty argument" bad "$(pv 'a	1d	x.sh  a	why')"
+t_eq "an empty why" bad "$(pv 'a	1d	x.sh	')"
+t_eq "a fifth column" bad "$(pv 'a	1d	x.sh	why	extra')"
+t_eq "a core id" bad "$(pv 'status.usage	1d	x.sh	why')"
+t_eq "an id twice: the first stands, the second is refused" "ok bad" "$(printf 'a\t1d\tx.sh\tw\na\t1d\ty.sh\tw\n' > "$T_TMP/pv.tsv"; sh "$RUN" --private-rows --file "$T_TMP/pv.tsv" 2>/dev/null | cut -f1 | paste -sd' ' -)"
+t_eq "a directory for the file is said, not read as none" bad "$(mkdir -p "$T_TMP/pvd"; sh "$RUN" --private-rows --file "$T_TMP/pvd" 2>/dev/null | cut -f1)"
+t_eq "a file that is not there is nothing, silently" "" "$(sh "$RUN" --private-rows --file "$T_TMP/pv.none" 2>&1)"
+
+t_section "a private job's script is installed in the config dir, never beside the runner, never in the layer"
+# the runner's own directory holds the script and the table; the config dir has no bin: nothing but the config dir's bin may supply a private job's script
+rm -rf "$T_TMP/co2" "$T_TMP/emptycfg2" "$CACHE/manual-runs"; mkdir -p "$T_TMP/co2" "$T_TMP/emptycfg2"
+cp "$RUN" "$T_ROOT/bin/library-log.sh" "$T_TMP/co2/"
+printf '#!/bin/sh\necho ran >> "%s/calls"\n' "$T_TMP" > "$T_TMP/co2/only-beside.sh"
+printf 'priv.beside\t1d\tonly-beside.sh\tits script is beside the runner, not installed\n' > "$T_TMP/co2/manual-jobs-private.tsv"
+: > "$T_TMP/calls"
+CLAUDE_CONFIG_DIR="$T_TMP/emptycfg2" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$T_TMP/co2/check-manual-run.sh" priv.beside >/dev/null 2>"$T_TMP/err"; _rc=$?
+t_eq "exit 2: a refusal" 2 "$_rc"
+t_eq "...nothing ran" "" "$(cat "$T_TMP/calls")"
+t_eq "...nothing was stamped" no "$([ -e "$CACHE/manual-runs" ] && echo yes || echo no)"
+t_has "...and it says why" "$(cat "$T_TMP/err")" "a private job runs only an installed script"
+
+t_section "the installed runner reads the installed copy and never the live layer"
+rm -rf "$T_TMP/live" "$CACHE/manual-runs"; mkdir -p "$T_TMP/live"
+printf 'live.job\t1d\tpriv-script.sh\ta row only the live checkout has\n' > "$T_TMP/live/manual-jobs.tsv"
+: > "$T_TMP/calls"
+CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$CFG/bin/check-manual-run.sh" live.job >/dev/null 2>&1; _rc=$?
+t_eq "a row only the live checkout has is an unknown job: exit 2" 2 "$_rc"
+t_eq "...and nothing ran" "" "$(cat "$T_TMP/calls")"
+t_eq "...and --list does not show it" 0 "$(CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$CFG/bin/check-manual-run.sh" --list 2>/dev/null | grep -c live.job)"
+# harbor itself runs from a checkout: a checkout run takes the config dir's installed copy when there is one, so the live layer cannot add a job after a deploy
+rm -rf "$T_TMP/co/bin" "$T_TMP/co/contracts"; mkdir -p "$T_TMP/co/bin" "$T_TMP/co/contracts"; cp "$RUN" "$T_ROOT/bin/library-log.sh" "$T_TMP/co/bin/"; : > "$T_TMP/co/contracts/manual-jobs.tsv"
+: > "$T_TMP/calls"
+CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$T_TMP/co/bin/check-manual-run.sh" live.job >/dev/null 2>&1; _rc=$?
+t_eq "a checkout run with an installed copy ignores a row only the live layer has: exit 2" 2 "$_rc"
+t_eq "...and nothing ran" "" "$(cat "$T_TMP/calls")"
+t_has "...while the installed copy's rows resolve" "$(CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$T_TMP/co/bin/check-manual-run.sh" --list 2>/dev/null)" "priv.second"
+mv "$CFG/bin/manual-jobs-private.tsv" "$T_TMP/installed-copy.tsv"
+# a checkout with no installed copy is the one place the live layer is read
+rm -rf "$T_TMP/co/bin" "$T_TMP/co/contracts"; mkdir -p "$T_TMP/co/bin" "$T_TMP/co/contracts"; cp "$RUN" "$T_ROOT/bin/library-log.sh" "$T_TMP/co/bin/"; : > "$T_TMP/co/contracts/manual-jobs.tsv"
+CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$T_TMP/co/bin/check-manual-run.sh" live.job >/dev/null 2>&1; _rc=$?
+t_eq "a checkout run reads the live layer: the row runs" 0 "$_rc"
+t_has "...its script from the config dir's bin" "$(cat "$T_TMP/calls")" "$CFG/bin/priv-script.sh"
+t_has "...and --list shows it" "$(CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$T_TMP/co/bin/check-manual-run.sh" --list 2>/dev/null)" "live.job"
+rm -rf "$T_TMP/live"
+CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_SCOPE_PRIVATE="$T_TMP/live" sh "$T_TMP/co/bin/check-manual-run.sh" --list >"$T_TMP/out" 2>"$T_TMP/err"; _rc=$?
+t_eq "a layer with no manual-jobs.tsv is no private jobs: exit 0" 0 "$_rc"
+t_eq "...said nowhere" "" "$(cat "$T_TMP/err")"
+rm -f "$CFG/bin/manual-jobs-private.tsv"
+run lint.rule-health >/dev/null
+t_eq "no installed copy is no private jobs, said nowhere" "" "$(grep -i 'private' "$T_TMP/err")"
+
 t_section "the dispatcher: harbor run is a verb, and its unknown-id refusal is exit 2"
 HARBOR_SCOPE_CACHE_DIR="$CACHE" CLAUDE_CONFIG_DIR="$CFG" sh "$T_ROOT/bin/harbor" run no.such.job >/dev/null 2>&1; _rc=$?
 t_eq "harbor run <unknown> exits 2" 2 "$_rc"

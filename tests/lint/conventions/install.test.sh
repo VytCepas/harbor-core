@@ -229,6 +229,30 @@ for _x9s in 'every 900s' '08:47 daily' 'weekly, Mondays' '**09:23 daily, launchd
   t_has "a launchd time ($_x9s) still owes its plist" "$(_x9)" 'NO COMMIT: com.harbor.zz-fixture-cron.plist'
 done
 
+t_section "X9: a manual schedule is accepted for a row of core's manual-jobs.tsv or of the private layer's (harbor#1630)"
+cp "$ROOT/bin/check-manual-run.sh" "$ROOT/bin/library-log.sh" "$X9R/bin/"; mkdir -p "$X9R/contracts"; : > "$X9R/contracts/manual-jobs.tsv"
+X9P="$TMP/x9private"; rm -rf "$X9P"; mkdir -p "$X9P"
+reg '| `zz-fixture-pm` | a thing | **manual: `harbor run zz-fixture-pm`**, due after 1d | stdout | it broke |'
+export HARBOR_SCOPE_PRIVATE="$X9P"
+t_has "a manual row in neither file is reported, naming both" "$(_x9)" "zz-fixture-pm says it is manual but is no row of contracts/manual-jobs.tsv or of the private layer's manual-jobs.tsv"
+printf 'zz-fixture-pm\t1d\tzz-run.sh\tnot measured\n' > "$X9P/manual-jobs.tsv"
+t_hasnt "a row of the private layer's manual-jobs.tsv accepts it" "$(_x9)" 'zz-fixture-pm says it is manual'
+t_hasnt "...with no plist owed" "$(_x9)" 'NO COMMIT'
+t_has "...and it is counted as not launchd-scheduled" "$(_x9)" '1 registered check(s): 1 not launchd-scheduled'
+printf 'zz-other\t1d\tzz-run.sh\tnot measured\n' > "$X9P/manual-jobs.tsv"
+t_has "a private row for another id does not" "$(_x9)" 'zz-fixture-pm says it is manual'
+printf 'zz-fixture-pm\t0d\tzz-run.sh\tnot measured\n' > "$X9P/manual-jobs.tsv"
+t_has "a private row that does not parse is said, with its line" "$(_x9)" "the private layer's manual-jobs.tsv line 1 is refused"
+t_has "...and does not accept the manual schedule" "$(_x9)" 'zz-fixture-pm says it is manual'
+printf 'zz-fixture-pm\t1d\tzz-run.sh\tnot measured\n' > "$X9P/manual-jobs.tsv"
+printf 'fixture\n' > "$X9R/launchd/com.harbor.zz-fixture-pm.plist"
+t_has "a private manual job that still has a plist is scheduled, not manual" "$(_x9)" 'zz-fixture-pm is a manual job and still has a tracked plist'
+rm -f "$X9R/launchd/com.harbor.zz-fixture-pm.plist"
+printf 'status.usage\t1d\tzz-run.sh\ta core id\n' > "$X9P/manual-jobs.tsv"
+t_has "a private row that shadows a core id is refused, said" "$(_x9)" "the private layer's manual-jobs.tsv line 1 is refused (status.usage is a core manual job"
+rm -f "$X9P/manual-jobs.tsv"; unset HARBOR_SCOPE_PRIVATE
+rm -f "$X9R/contracts/manual-jobs.tsv" "$X9R/bin/check-manual-run.sh"
+
 t_section "X9: the installed copy is compared with what the tracked template RENDERS to (harbor#630)"
 mkdir -p "$X9R/contracts" "$HOME/Library/LaunchAgents"
 cp "$ROOT/bin/deploy-launchd-render.sh" "$ROOT/bin/scope-roots.sh" "$ROOT/bin/library-log.sh" "$X9R/bin/"; cp "$ROOT/contracts/roots.tsv" "$X9R/contracts/"

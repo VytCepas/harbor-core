@@ -12,7 +12,10 @@ status: unreviewed
 automatically").** A check runs on its own only if it is a monitor or scan costing at most 1 CPU-second and 64 MB peak RSS a run and makes no
 fan-out (no linter, test suite, build or network loop over every repo); the measured cost of every job is in the PR that drew the line. Every other
 check is **manual**: its schedule cell says `manual: harbor run <id>`, its row is in `contracts/manual-jobs.tsv` with the cadence after which the
-statusline or the UI suggests it, and nothing but the operator runs it (`harbor run <id>` stamps `cache/manual-runs/<id>.json`).
+statusline or the UI suggests it, and nothing but the operator runs it (`harbor run <id>` stamps `cache/manual-runs/<id>.json`). A check of the private
+layer is manual the same way, and its row is in the layer's own `manual-jobs.tsv`, never in core's (`contracts/private-layer.md`; deploy installs it as
+`bin/manual-jobs-private.tsv`, and it runs only a script installed in the config dir's `bin/`); the lint `drift.launchd-plist` accepts its `manual:` schedule
+cell for an id in either file.
 
 One row per check. **A check that is not here is not built** — the constitution
 rule this file exists for is in `CLAUDE.md` under "Fix the system, not your

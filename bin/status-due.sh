@@ -2,7 +2,12 @@
 # status-due.sh (harbor#293, statusline surfaces) — `harbor due`: the manual jobs that are due, most overdue first, each with the exact command to type.
 # The registry is contracts/manual-jobs.tsv (id TAB cadence TAB command TAB why; cadence <N>h or <N>d; `#` comments), the
 # stamp per run is <cache>/manual-runs/<id>.json = {"id":..,"at":<epoch>,"rc":<exit code>}. `harbor run <id>` writes it.
-# Reads two kinds of file and starts nothing but `sort` and one formatter: no network, no per-job process.
+# Reads two kinds of file and starts nothing but `sort` and one formatter: no network, no per-job process. With a private layer's manual-jobs.tsv present
+# it also runs `check-manual-run.sh --private-rows` once, which owns the row format, so a row is judged here as `harbor run` judges it.
+# THE PRIVATE LAYER'S ROWS (harbor#1630): <layer>/manual-jobs.tsv (id, cadence, script and arguments, why; see check-manual-run.sh) is read after core's, from the
+# installed copy (<config dir>/bin/manual-jobs-private.tsv, or the one beside this script once installed) and, from a checkout with no installed copy, from the live layer. A row core refuses (it shadows a core id, or does
+# not parse) is not listed and is said: text `registry unreadable: private manual-jobs.tsv line N: <why>`, exit 3. Absent is no private jobs, said nowhere.
+# HARBOR_STATUS_DUE_REGISTRY, when set, names the ONLY registry read: no private file is looked for.
 #
 # USAGE:  status-due.sh [--json | --print]        --print is the default
 # DUE:    no stamp = never run; rc 1 = `exit` (the job ran and reported something: check-run.sh exits 1 for findings); any other rc != 0
@@ -16,6 +21,7 @@
 #         unreadable (the output says so: text `registry unreadable: <why>`, json one row of state registry-unreadable first); 2 usage.
 # ENV:    HARBOR_STATUS_DUE_REGISTRY=<file> the registry (default: ../contracts/manual-jobs.tsv beside this script, then
 #         manual-jobs.tsv beside this script once installed); a file that is not there is exit 3, never "nothing due".
+#         HARBOR_SCOPE_PRIVATE=<dir> the private layer a checkout run reads manual-jobs.tsv from (default ${PORT_ROOT:-$HOME/port}/harbor-private).
 #         HARBOR_SCOPE_CACHE_DIR / CLAUDE_CONFIG_DIR place the stamps; HARBOR_TEST_NOW=<epoch> freezes the clock.
 # The statusline token (bin/status-fleet-glyph.sh, `DUE <id> ·<age>`) reads the same two files by the same rules, inline.
 set -eu
@@ -48,6 +54,21 @@ fi
 REGBAD=""; RC=0
 if [ -z "$REG" ]; then REGBAD="no manual-jobs.tsv found beside this script (../contracts/ or the installed copy)"
 elif [ ! -f "$REG" ] || [ ! -r "$REG" ]; then REGBAD="$REG is missing or unreadable"; fi
+
+# The private layer's rows, normalised to the registry's columns (the command is always `harbor run <id>`). Same file rule as check-manual-run.sh.
+PRIVNORM=""; PRIVBAD=""
+if [ -z "${HARBOR_STATUS_DUE_REGISTRY:-}" ] && [ -z "$REGBAD" ]; then
+  if [ -f "$_d/../contracts/manual-jobs.tsv" ]; then
+    if [ -f "$CFG/bin/manual-jobs-private.tsv" ]; then _pf="$CFG/bin/manual-jobs-private.tsv"
+    else _pf="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"; fi
+  else _pf="$_d/manual-jobs-private.tsv"; fi
+  if [ -e "$_pf" ]; then
+    if [ -f "$_d/check-manual-run.sh" ] && _pr="$(sh "$_d/check-manual-run.sh" --private-rows --file "$_pf" 2>/dev/null)"; then
+      PRIVNORM="$(printf '%s\n' "$_pr" | awk -F'\t' '$1 == "ok" { printf "%s\t%s\tharbor run %s\t%s\n", $2, $3, $2, $5 }')"
+      PRIVBAD="$(printf '%s\n' "$_pr" | awk -F'\t' '$1 == "bad" { printf "%sline %s: %s", (n++ ? "; " : "private manual-jobs.tsv: "), $2, $3 }')"
+    else PRIVBAD="private manual-jobs.tsv exists but could not be checked (check-manual-run.sh --private-rows did not answer)"; fi
+  fi
+fi
 
 dur() { # <seconds> — sets _D: Nm under an hour, Nh under a day, Nd
   if [ "$1" -lt 3600 ]; then _D="$(($1 / 60))m"; elif [ "$1" -lt 86400 ]; then _D="$(($1 / 3600))h"; else _D="$(($1 / 86400))d"; fi
@@ -114,11 +135,15 @@ if [ -z "$REGBAD" ]; then
     esac
     ROWS="$ROWS$key$TAB$LN$TAB$id$TAB$state$TAB$ovr$TAB$at$TAB$rc$TAB$_n$_u$TAB$_dt$TAB$_lt$TAB$cmd$TAB${why:-}
 "
-  done < "$REG"
+  done <<EOF_ROWS
+$(cat "$REG")
+$PRIVNORM
+EOF_ROWS
 fi
 
-if [ -n "$REGBAD" ]; then
-  ROWS="${ROWS}99999999999${TAB}0${TAB}registry${TAB}registry-unreadable${TAB}${TAB}${TAB}${TAB}${TAB}registry unreadable${TAB}n/a${TAB}${TAB}${REGBAD}
+BADMSG="$REGBAD"; [ -z "$PRIVBAD" ] || BADMSG="${BADMSG:+$BADMSG; }$PRIVBAD"
+if [ -n "$BADMSG" ]; then
+  ROWS="${ROWS}99999999999${TAB}0${TAB}registry${TAB}registry-unreadable${TAB}${TAB}${TAB}${TAB}${TAB}registry unreadable${TAB}n/a${TAB}${TAB}${BADMSG}
 "
   RC=3
 fi
@@ -152,7 +177,7 @@ if [ "$MODE" = json ]; then
       id: .[2], command: .[10], why: (.[11] // ""), cadence: (if .[7] == "" then null else .[7] end), state: .[3],
       due: .[8], last: .[9],
       overdue_s: (.[4] | num), last_at: (.[5] | num), last_rc: (.[6] | num)})'
-  [ "$RC" = 0 ] || { log_fail "registry unreadable: $REGBAD"; log_fix "restore contracts/manual-jobs.tsv, or point HARBOR_STATUS_DUE_REGISTRY at it"; log_end || :; }
+  [ "$RC" = 0 ] || { log_fail "registry unreadable: $BADMSG"; log_fix "restore contracts/manual-jobs.tsv, or point HARBOR_STATUS_DUE_REGISTRY at it; a private row: fix the layer's manual-jobs.tsv"; log_end || :; }
   exit "$RC"
 fi
 
@@ -170,5 +195,5 @@ printf '%s\n' "$SORTED" | awk -F'\t' '
       printf "    run: %s%s\n", cmd[i], (why[i] != "" ? "    # " why[i] : "")
     }
   }'
-[ "$RC" = 0 ] || { log_fail "registry unreadable: $REGBAD"; log_fix "restore contracts/manual-jobs.tsv, or point HARBOR_STATUS_DUE_REGISTRY at it"; log_end || :; }
+[ "$RC" = 0 ] || { log_fail "registry unreadable: $BADMSG"; log_fix "restore contracts/manual-jobs.tsv, or point HARBOR_STATUS_DUE_REGISTRY at it; a private row: fix the layer's manual-jobs.tsv"; log_end || :; }
 exit "$RC"
