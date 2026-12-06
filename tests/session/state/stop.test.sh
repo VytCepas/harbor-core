@@ -192,6 +192,12 @@ printf '10\n' > "$ST/ctx/ac-2"; run ac-2 plain 'Done.
 [compact-ok]'
 typed ac-2; t_has "the agent may say it unasked, at any context size" "$(cat "$T/osa.calls")" '/dev/ttys999'
 : > "$T/osa.calls"
+: > "$CFG/.helm-dispatch/rules/event.session-save-now.rule"; touch -t 201901010000 "$REPO/docs/how-to/handover.md"
+printf '95\n' > "$ST/ctx/ac-sv"; run ac-sv plain 'Saved.
+[compact-ok]'
+t_eq "[compact-ok] with the save-now trigger due: no continuation, so no second [compact-ok] and no second /compact" "" "$(cat "$T/out")"
+typed ac-sv; t_eq "...and /compact is typed once" 1 "$(grep -c ttys999 "$T/osa.calls" | tr -d ' ')"
+rm -f "$CFG/.helm-dispatch/rules/event.session-save-now.rule"; : > "$T/osa.calls"
 run ac-q plain 'When the task is done I end with [compact-ok] on its own line.'
 run ac-q2 plain '[compact-ok]
 and then more text'
