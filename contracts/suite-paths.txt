@@ -251,7 +251,7 @@ tests/deploy/deploy/standard.test.sh bin/* contracts/* policy/constitution.md sk
 tests/deploy/deploy/prune.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh bin/drift-install.sh tests/deploy/deploy/prune.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/deploy/uninstall.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/uninstall.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/install-lib/install-lib.test.sh  bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh
-tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh
+tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*
 tests/doc/index-generate/index-generate.test.sh bin/doc-index-generate.sh bin/library-log.sh tests/doc/index-generate/index-generate.test.sh tests/lib/core.sh
 tests/skill/eval-runners/eval-runners.test.sh evals/* fixtures/eval-runners/* tests/skill/eval-runners/eval-runners.test.sh tests/lib/core.sh
 tests/skill/catalog/catalog.test.sh bin/skill-catalog.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh contracts/roots.tsv contracts/skill-book-router.tsv skills/skill-catalog/SKILL.md contracts/agent-tools.tsv contracts/cli.md bin/harbor tests/skill/catalog/catalog.test.sh tests/lib/core.sh
