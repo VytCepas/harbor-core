@@ -3,7 +3,7 @@
 # launchd-scheduled row either has a systemd user timer that runs the same argv on the same
 # schedule, or says why it has none. The plist is the source; the unit is held to it.
 # The names are derived from the id, both ways (harbor#961 W5): the plist is launchd/com.harbor.<id>.plist and the
-# units are systemd/harbor-<unit>.{service,timer}, where <unit> is the id with each dot a dash (audit.collector, harbor-audit-collector).
+# units are systemd/harbor-<unit>.{service,timer}, where <unit> is the id with each dot a dash (audit.triage, harbor-audit-triage).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 R="${SCHED_ROOT:-$T_ROOT}"
 CK="$R/docs/reference/checks.md"
@@ -23,8 +23,8 @@ t_eq "the register parsed" yes "$([ "$(printf '%s\n' "$reg" | grep -c .)" -ge 20
 t_eq "the register ids equal the Platforms ids" \
   "$(printf '%s\n' "$reg" | awk '{print $1}' | sort)" "$(printf '%s\n' "$plat" | cut -f1 | sort)"
 t_eq "no id is listed twice" "" "$(printf '%s\n' "$plat" | cut -f1 | sort | uniq -d)"
-t_eq "every platforms cell is one of the five declared values" "" \
-  "$(printf '%s\n' "$plat" | awk -F'\t' '$2 !~ /^(macOS, Linux|macOS only|macOS; Linux undecided|manual|inherits: .+)$/ { print $1 ": " $2 }')"
+t_eq "every platforms cell is one of the four declared values" "" \
+  "$(printf '%s\n' "$plat" | awk -F'\t' '$2 !~ /^(macOS, Linux|macOS only|macOS; Linux undecided|inherits: .+)$/ { print $1 ": " $2 }')"
 
 # plist → "argv<TAB>schedule<TAB>runatload", with the template's @HOME@ (harbor#630) replaced by systemd's %h.
 # Flattened and comment-stripped first: a plist may split a <key> and its value across lines.
@@ -108,9 +108,9 @@ done
 t_eq "no unit without a 'macOS, Linux' row" "" "$_orph"
 
 t_section "the plist reader is not blind (a parser that returns nothing would make every unit 'equal')"
-t_eq "status.fleet-snapshot's plist reads as the argv, interval and run-at-load it holds" \
-  "$(printf '/bin/sh %%h/.claude/bin/status-fleet-snapshot-refresh.sh\tevery 300s\tyes')" "$(plist_facts "$R/launchd/com.harbor.status.fleet-snapshot.plist")"
-t_eq "audit.collector-checkpoint's reads its calendar time" "daily 04:00" "$(plist_facts "$R/launchd/com.harbor.audit.collector-checkpoint.plist" | cut -f2)"
+t_eq "alert.probe's plist reads as the argv, interval and run-at-load it holds" \
+  "$(printf '/bin/sh %%h/.claude/bin/alert-notify.sh\tevery 900s\tyes')" "$(plist_facts "$R/launchd/com.harbor.alert.probe.plist")"
+t_eq "audit.triage's reads its calendar time" "daily 05:23" "$(plist_facts "$R/launchd/com.harbor.audit.triage.plist" | cut -f2)"
 
 t_section "every event rule's schedule names its trigger events and its disable command (harbor#1044)"
 _nr=0

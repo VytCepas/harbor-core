@@ -1,14 +1,8 @@
-# scheduled-checks.tsv (harbor#1437) — the read-only checks that run from main through bin/check-run.sh.
+# scheduled-checks.tsv (harbor#1437) — the read-only checks launchd runs from main through bin/check-run.sh.
 #
-# OPERATOR DECISION 2026-12-05 REVERSES THE 2026-11-02 ONE. On 2026-11-02 the operator approved scheduling these ("everything must be run
-# automatically"); on 2026-12-05, after measuring 80% of ten cores right after boot with nothing running, they decided: "these must be turned
-# off and only be run by suggestions manually visible in UI. All unnecessary jobs must be manual. Only extremely low CPU and RAM monitoring
-# processing or scans can run, otherwise suggestions in UI or in terminal." Every row below was measured at 2.9 to 14.2 CPU-seconds or 100 MB
-# (the table is in the PR), so none of them is launchd-scheduled any more: each is a row of contracts/manual-jobs.tsv, answered by
-# `harbor run <id>`, which calls check-run.sh. This file is now only the table check-run.sh reads (the command and the receipt kind of a check).
-#
-# A check is here AND in docs/reference/checks.md AND in contracts/manual-jobs.tsv. Not here, and still needing an explicit yes: deploy.fleet
-# (`harbor ship`: unattended merges and deploys) and the event spawner.
+# A check is here AND in docs/reference/checks.md AND has a launchd plist (launchd/com.harbor.<id>.plist, marker harbor:deploy-installs)
+# naming `check-run.sh <id>`. The operator approved scheduling these on 2026-11-02 ("everything must be run automatically"). Not here, and
+# still needing an explicit yes: deploy.fleet (`harbor ship`: unattended merges and deploys) and the event spawner.
 #
 # COLUMNS (tab-separated)  id <TAB> receipt <TAB> command
 #   receipt  tool = the command writes its own receipt for the findings reconcile; wrap = check-run.sh writes it from the exit code

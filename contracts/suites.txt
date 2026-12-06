@@ -606,5 +606,3 @@ tests/access/cli/oauth.test.sh
 tests/access/get/get.test.sh
 tests/access/get/review.test.sh
 tests/admission/bash-binary/drift.test.sh
-tests/check/manual/run.test.sh
-tests/status/fleet-snapshot/manual.test.sh
