@@ -4,8 +4,9 @@
 #   sh gate-merge-check.sh <pr>              exit 0 = safe to merge, 1 = refused
 #   sh gate-merge-check.sh --merge <pr>      check, then merge only if it passes
 #   sh gate-merge-check.sh --merge <pr> --force
-#                                       merge anyway; the override is written
-#                                       into the merge commit, not just printed
+#                                       merge past a red check; the override is written
+#                                       into the merge commit. It does not lift the
+#                                       amendment or the review refusal (harbor#1704)
 #   sh gate-merge-check.sh --protection      is branch protection still there at all?
 #   --required-only                     only the checks that BLOCK, not every check
 #   --subject <text> --delete-branch --match-head-commit <sha>
@@ -29,7 +30,8 @@
 # EVERY check is judged by default, not only the required ones: with --required it reported ok while a
 # non-required check was red. --required-only keeps the narrow "what blocks" question.
 # A ruleset's review rule is read from the rules endpoint, which an App token can read where protection 403s: a PR
-# GitHub reports BLOCKED with no approval on its head is refused before GitHub refuses it (harbor#1701).
+# GitHub reports BLOCKED with fewer approvals on its head than the rule needs is refused before GitHub refuses it
+# (harbor#1701, #1704).
 set -eu
 MC_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # The log goes to stderr, where the refusals always went (contracts/logging.md, LOG1).
@@ -37,7 +39,7 @@ MC_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 LOG_FD=2
 . "$MC_DIR/library-log.sh"
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 BRANCH="${HARBOR_GATE_BRANCH:-main}"
 DO_MERGE=0; FORCE=0; PR=""; MODE=check; SUBJECT=""; MATCH=""; DELETE=0; REQUIRED_ONLY=0
@@ -324,15 +326,25 @@ if [ -n "$AMEND_REFUSE" ]; then
 fi
 
 # THE REVIEW GATE (harbor#1701). A ruleset's pull_request rule is invisible to the checks above, and protection 403s for
-# an App token, so GitHub refused #1698 after a green verdict. A rule that wants a review, GitHub's BLOCKED and no approval
-# on the head is that refusal, said first; --force cannot lift what GitHub enforces. CODEOWNERS is not evaluated: an
-# approval by a non-owner passes here and GitHub still refuses. An unreadable endpoint or state refuses nothing.
-REVIEW_REFUSE=""
-_rrules="$(gh api "repos/$R/rules/branches/$BRANCH" 2>/dev/null)" || _rrules=""
+# an App token, so GitHub refused #1698 after a green verdict. A rule that wants a review, GitHub's BLOCKED and fewer
+# approvers on the head than it needs is that refusal, said first; --force cannot lift what GitHub enforces. CODEOWNERS
+# is not evaluated: an approval by a non-owner passes here and GitHub still refuses. An unreadable endpoint or state
+# refuses nothing, but says so (harbor#1704).
+REVIEW_REFUSE=""; REVIEW_NOTE=""
+if ! _rrules="$(gh api "repos/$R/rules/branches/$BRANCH" 2>/dev/null)"; then
+  _rrules=""; REVIEW_NOTE="review gate skipped: $R's rules on $BRANCH could not be read (gh api repos/$R/rules/branches/$BRANCH)"
+elif ! printf '%s' "$_rrules" | jq -e 'type == "array"' >/dev/null 2>&1; then
+  # A 200 that is not the rule list (a proxy page, an empty body) is unreadable too, not "no rule" (#1705 review).
+  _rrules=""; REVIEW_NOTE="review gate skipped: $R's rules on $BRANCH were not a JSON list (gh api repos/$R/rules/branches/$BRANCH)"
+fi
 _rneed="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | (.parameters // {})
   | (if .require_code_owner_review == true then "a code-owner review" else empty end),
     (if (.required_approving_review_count // 0) > 0 then "\(.required_approving_review_count) approving review(s)" else empty end)]
   | unique | join(" and ")' 2>/dev/null || printf '')"
+# The approvers needed: the largest count any rule asks, and at least one when a code-owner review is asked.
+_rmin="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | (.parameters // {})
+  | [(.required_approving_review_count // 0), (if .require_code_owner_review == true then 1 else 0 end)] | max] | max // 0' 2>/dev/null || printf '')"
+case "$_rmin" in ''|*[!0-9]*) _rmin=1 ;; esac
 if [ -n "$_rneed" ]; then
   # GitHub computes the state lazily: the first read answers UNKNOWN, a later one the verdict (measured on #1697).
   _rtry=0
@@ -342,11 +354,17 @@ if [ -n "$_rneed" ]; then
     _rtry=$((_rtry + 1)); [ "$_rstate" = UNKNOWN ] && [ "$_rtry" -lt 3 ] || break
     sleep 1
   done
-  _rappr="$(printf '%s' "$_rmeta" | jq -r '.headRefOid as $h | [.reviews[]? | select(.state == "APPROVED" and .commit.oid == $h)] | length' 2>/dev/null || printf '')"
+  # Approvers on the head, as GitHub counts them: each person's LATEST approve, request-changes or dismissal decides, so
+  # a later request for changes cancels an approval; a comment does not (#1705 review). group_by keeps order within a person.
+  _rappr="$(printf '%s' "$_rmeta" | jq -r '.headRefOid as $h
+    | [.reviews[]? | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+    | group_by(.author.login // "") | map(last) | map(select(.state == "APPROVED" and .commit.oid == $h)) | length' 2>/dev/null || printf '')"
   case "$_rappr" in ''|*[!0-9]*) _rappr=0 ;; esac
-  if [ "$_rstate" = BLOCKED ] && [ "$_rappr" -eq 0 ]; then
-    REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has no approval on its head: GitHub reports it BLOCKED and will refuse the merge"
-  fi
+  case "$_rstate" in
+    BLOCKED) [ "$_rappr" -ge "$_rmin" ] \
+      || REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has $_rappr approval(s) on its head: GitHub reports it BLOCKED and will refuse the merge" ;;
+    ''|UNKNOWN) REVIEW_NOTE="review gate skipped: $R's ruleset on $BRANCH requires $_rneed, but GitHub's merge state for #$PR was still ${_rstate:-unreadable} after $_rtry read(s)" ;;
+  esac
 fi
 
 if [ "$VERDICT" = pass ]; then
@@ -356,6 +374,7 @@ else
   log_fix "re-run once the check passes; sh bin/gate-merge-check.sh --merge $PR --force overrides and records it"
   printf '%s\n' "$WHY" | sed 1d | sed 's/^ *//' | while IFS= read -r _wl; do [ -z "$_wl" ] || log_note "$_wl"; done
 fi
+[ -z "$REVIEW_NOTE" ] || log_note "$REVIEW_NOTE"
 if [ -n "$REVIEW_REFUSE" ]; then
   log_fail "REFUSED  $REVIEW_REFUSE"
   log_fix "approve it as yourself, not as the App, whose approval is no code-owner review: gh pr review $PR -R $R --approve; --force does not lift this"
