@@ -40,8 +40,11 @@ runner containers (`restart unless-stopped`) had started with it and one was alr
   `cache/ci-runners-suggest.json` (`suggest: "up"`, `text`, `command`) and the glyph's `cache/ci-runner-alarm.json` (`stuck`, so `CI NO RUNNER n`), and does NOT raise DOCKER DOWN or RUNNER DOWN: the
   state is meant. A runner container running again drops the stamp; the full tick stays manual (`harbor run ci.runners`). Measured 2026-12-05 against the live GitHub (org on self-hosted, 10 repos, nothing queued):
   0.82 CPU-s and 48 MB peak per standby tick, of which 0.34 s is the script's own start-up; with all 18 repos read it is 1.2 CPU-s.
-- With the runners up, idle and nothing queued for `idle-down` minutes (config line, default 30, 0 off) the same file says `suggest: "down"`. Nothing is stopped
-  by itself; `ci-governor.sh vm resize` never starts a stopped VM either.
+- With the runners up, idle and nothing queued for `idle-down` minutes (config line, default 30, 0 off) the same file says `suggest: "down"`, and the
+  governor switches them off by itself (operator decision 2026-12-05, `runners_auto_down=1` in `.harbor-ci-governor`, the default; `0` leaves only the
+  suggestion). Its clock starts on a tick that sees every runner idle with no core held, any tick that sees work clears it, and at the deadline a fresh
+  probe and `down --apply` (which refuses a busy runner) decide. Neither switches a stopped VM or runner on: `up --apply` stays the
+  operator's, and `ci-governor.sh vm resize` leaves a stopped VM stopped (with `colima_auto=1` it may restart a RUNNING one to its held size).
 
 **What manual costs.** A repo whose `CI_RUNS_ON` is `self-hosted`, or whose workflow asks for the labels, queues its jobs while the runners are off.
 `tick` does not switch a repo TO self-hosted while its runner is down (`do_switch` needs the runner online), so the minutes rule alone never strands CI; a repo

@@ -101,9 +101,10 @@ fleet; : > "$PLIST"; OUT="$(run list)"
 t_has "list says it too" "$OUT" "Colima still starts at login"
 
 t_section "up: with the VM down it starts Colima and brings every runner back"
-fleet; run down --apply >/dev/null; rm -f "$FX/colima.log"
+fleet; run down --apply >/dev/null; rm -f "$FX/colima.log" "$EVENTS/trigger"
 OUT="$(run up)"; RC=$?
 t_eq "a dry run exits 0" 0 "$RC"
+t_eq "...and wakes no governor" 0 "$(nlines "$EVENTS/trigger")"
 t_has "...says it would start Colima" "$OUT" "would start Colima"
 t_eq "...and starts nothing" "0 yes" "$(ncol start) $([ -f "$STAMP" ] && echo yes || echo no)"
 OUT="$(run up --apply)"; RC=$?
@@ -112,6 +113,7 @@ t_eq "Colima was started once" 1 "$(ncol start)"
 t_eq "the fleet runners are running again" "running running" "$(cstate alpha-linux) $(cstate beta-linux)"
 t_eq "...and the governance runner too, without --include-governance" running "$(cstate harbor-linux)"
 t_eq "the stamp is gone" no "$([ -f "$STAMP" ] && echo yes || echo no)"
+t_eq "...and one line on the governor's trigger, so its idle clock starts (runners_auto_down)" 1 "$(nlines "$EVENTS/trigger")"
 t_eq "no stub call off script" 0 "$(nlines "$FX/unexpected.log")"
 
 t_section "up: an extra the fleet does not list comes back from the stamp"

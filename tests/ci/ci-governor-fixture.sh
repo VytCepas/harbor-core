@@ -152,7 +152,16 @@ case "$1" in
   start) echo "72550 /x/runners/harbor-mac/bin/Runner.Listener run" >> "$FX/procs" ;;
 esac
 EOF
-chmod +x "$T_BIN"/* "$RUNNERS/harbor-mac/svc.sh"
+# ci-runners.sh, as the idle-down sleeper calls it: records each call in $FX/runners.calls; `down --apply` leaves the off stamp
+# as the real one does ($FX/runners.nostamp: exits 0 and leaves none), and $FX/runners.fail fails it. Outside $FX (reset removes $FX), and set for every suite, so no tick reaches the real one.
+cat > "$T_TMP/ci-runners-fake.sh" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$FX/runners.calls"
+[ ! -f "$FX/runners.fail" ] || exit 1
+[ "$*" != "down --apply" ] || [ -f "$FX/runners.nostamp" ] || : > "$HARBOR_SCOPE_CACHE_DIR/ci-runners-off.stamp"
+EOF
+HARBOR_CI_RUNNERS_BIN="$T_TMP/ci-runners-fake.sh"; export HARBOR_CI_RUNNERS_BIN
+chmod +x "$T_BIN"/* "$RUNNERS/harbor-mac/svc.sh" "$T_TMP/ci-runners-fake.sh"
 
 MACL="72550 /x/runners/harbor-mac/bin/Runner.Listener run --startuptype service"
 GTML="72780 /x/runners/other-mac/bin/Runner.Listener run --startuptype service"
