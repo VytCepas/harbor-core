@@ -32,11 +32,11 @@ t_eq "the fixture really dropped admission-install.sh" no "$(hasre "$(grep '^FIL
 t_has "…and then test-sandbox-make.sh's \$SRC/admission-install.sh call is reported" "$(_x7lines)" 'invokes $SRC/admission-install.sh'
 mv "$X7R/bin/deploy-runtime-install.sh.bak" "$X7R/bin/deploy-runtime-install.sh"
 
-t_section "X7: \$SRC_DIR is followed too, which is how status-obligations.sh stayed unshipped (harbor#1115)"
-t_hasnt "\$SRC_DIR/status-obligations.sh is silent while deploy-runtime-install.sh ships it" "$_X7_PRISTINE" 'status-obligations.sh'
-sed -i.bak '/^FILES=/s/ status-obligations\.sh//' "$X7R/bin/deploy-runtime-install.sh"
-t_hasnt "the fixture really dropped status-obligations.sh" "$(grep '^FILES=' "$X7R/bin/deploy-runtime-install.sh")" 'status-obligations.sh'
-t_has "…and then status-fleet-snapshot-refresh.sh's \$SRC_DIR call is reported" "$(_x7lines)" 'invokes $SRC_DIR/status-obligations.sh'
+t_section "X7: \$SRC_DIR is followed too, which is how drift-renew-check.sh stayed unshipped (harbor#1115)"
+t_hasnt "\$SRC_DIR/drift-renew-check.sh is silent while deploy-runtime-install.sh ships it" "$_X7_PRISTINE" 'drift-renew-check.sh'
+sed -i.bak '/^FILES=/s/ drift-renew-check\.sh//' "$X7R/bin/deploy-runtime-install.sh"
+t_hasnt "the fixture really dropped drift-renew-check.sh" "$(grep '^FILES=' "$X7R/bin/deploy-runtime-install.sh")" 'drift-renew-check.sh'
+t_has "…and then status-fleet-snapshot-refresh.sh's \$SRC_DIR call is reported" "$(_x7lines)" 'invokes $SRC_DIR/drift-renew-check.sh'
 mv "$X7R/bin/deploy-runtime-install.sh.bak" "$X7R/bin/deploy-runtime-install.sh"
 printf '\nsh "$SRC_DIR/x7-planted-srcdir.sh" || true\n' >> "$X7R/bin/status-fleet-snapshot-refresh.sh"
 t_has "a planted \$SRC_DIR call to an unshipped script is reported" "$(_x7lines)" 'invokes $SRC_DIR/x7-planted-srcdir.sh'

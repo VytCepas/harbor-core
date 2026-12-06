@@ -7,6 +7,8 @@
 # YOU (what waits on the operator; absent when empty, so colour there means act), BOX (network, RC, CPU, GPU, RAM, disk, CI, fleet).
 # Emoji only for two-state facts and the nautical nouns (🏠🔒🔓 📱📵 📶 ⛵ ⚓); each is East-Asian-width W, so tiers count it as 2 columns.
 # Alarms are WORDS, never icons. Only yellow and red carry colour.
+# `RUNNERS up` (YOU): the runners suggestion, from ci-runners-suggest.json.
+# `DUE <id> ·<age> +N` on YOU: the most overdue manual job (`harbor due` lists them all, with the command to type); `DUE <id> exit 1 ·2h` yellow after a run that reported findings, `failed` red after rc 2 or more, `·never` with no stamp.
 # Deliberately absent, do not fix: a stored countdown (the harness cancels in-flight scripts, so store WHEN and compute time-left at print time),
 # burn rate, an absolute token count beside ctx, a `>200k` token (the suite asserts its absence), `blocks N`, a cached floor verdict (the hash runs live).
 # All arithmetic and formatting happen in jq: used_percentage is unrounded (41.699999999999996), so POSIX `[ -ge ]` errors into silence,
@@ -20,6 +22,7 @@
 #   HARBOR_STATUS_GLYPH_COLS=<n>  override the terminal width (the suite pins this).
 #   HARBOR_STATUS_GLYPH_STALE_S   fleet-cache staleness ceiling, default 900.
 #   HARBOR_TEST_NOW=<epoch>     freeze the clock (the suite pins this).
+#   HARBOR_STATUS_DUE_REGISTRY=<f>  the manual-jobs registry the DUE token reads (default ../contracts/manual-jobs.tsv, or manual-jobs.tsv beside this script once installed); the suites pin it.
 #   HARBOR_STATUS_GLYPH_MACHINE=0 drop the machine segments of row 3 (the other suites set this);
 #                          the CI tokens still show there, so row 3 is gone only when both are empty.
 #   HARBOR_STATUS_GLYPH_MACHINE_REFRESH=0  never spawn the CPU sampler; read its cache only.
@@ -470,6 +473,74 @@ if [ -f "$CFG/.helm-sweep" ]; then
   esac
 fi
 
+# ── ▶ due · manual jobs that are due (contracts/manual-jobs.tsv, stamps <cache>/manual-runs/<id>.json; `harbor due` lists them) ──
+# Files only, no fork: the registry and one stamp per job are read with `read` and parameter expansion, the same rules as bin/status-due.sh.
+# ONE token, the most overdue job: `DUE fleet-watch ·3d`, `DUE fleet-watch ·never`, `DUE fleet-watch failed ·2h`, then ` +N` for the rest.
+# Yellow; `exit 1` (the job ran and reported something, check-run.sh exits 1 for findings) stays yellow, red only for `failed` (an rc that cannot be a finding). Absent registry, missing cache or an unreadable stamp render nothing (an unreadable stamp is skipped here, listed by `harbor due`).
+# Order is status-due.sh: never run first, then seconds overdue (a failed run counts from when it failed), ties in registry order.
+DUETOK=""; DUELV=yel
+_dreg="${HARBOR_STATUS_DUE_REGISTRY:-}"
+if [ -z "$_dreg" ]; then
+  case "$0" in */*) _dd="${0%/*}" ;; *) _dd=. ;; esac
+  for _dc in "$_dd/../contracts/manual-jobs.tsv" "$_dd/manual-jobs.tsv"; do
+    [ -f "$_dc" ] && { _dreg="$_dc"; break; }
+  done
+fi
+if [ -n "$_dreg" ] && [ -r "$_dreg" ]; then
+  _dn=0; _dbk=-1; _dbid=""; _dbs=""; _dbo=0; _dbr=""; _dtab='	'
+  while IFS="$_dtab" read -r _di _dcad _dx || [ -n "${_di:-}" ]; do
+    case "${_di:-}" in ''|'#'*|*[!A-Za-z0-9._-]*) continue ;; esac
+    case "${_dcad:-}" in *[hd]) _dnn="${_dcad%?}"; _duu="${_dcad#"$_dnn"}" ;; *) continue ;; esac
+    case "$_dnn" in ''|*[!0-9]*) continue ;; esac
+    [ "${#_dnn}" -le 6 ] && [ "$_dnn" -gt 0 ] || continue
+    if [ "$_duu" = h ]; then _dcs=$((_dnn * 3600)); else _dcs=$((_dnn * 86400)); fi
+    _dst=""; _dov=0; _dky=0; _drc=""
+    if [ ! -e "$CACHE_DIR/manual-runs/$_di.json" ]; then _dst=never; _dky=9999999999
+    else
+      _ds=""
+      if [ -r "$CACHE_DIR/manual-runs/$_di.json" ]; then
+        _dl=""; while IFS= read -r _dl || [ -n "${_dl:-}" ]; do _ds="$_ds$_dl"; done < "$CACHE_DIR/manual-runs/$_di.json" 2>/dev/null || _ds=""
+      fi
+      while :; do case "$_ds" in *" "*) _ds="${_ds%% *}${_ds#* }" ;; *) break ;; esac; done
+      case "$_ds" in
+        "{"*"}")
+          _dok=1
+          case "$_ds" in *"\"id\":\"$_di\""*) ;; *) _dok=0 ;; esac
+          case "$_ds" in *\"at\":*) ;; *) _dok=0 ;; esac
+          case "$_ds" in *\"rc\":*) ;; *) _dok=0 ;; esac
+          _dt="${_ds#*\"at\":}"; _dat="${_dt%%[!0-9]*}"
+          _dt="${_ds#*\"rc\":}"; _drc="${_dt%%[!0-9-]*}"
+          case "$_dat" in ''|*[!0-9]*) _dok=0 ;; esac
+          [ "${#_dat}" -le 12 ] || _dok=0
+          case "$_drc" in ''|-|*[!0-9-]*|?*-*) _dok=0 ;; esac
+          [ "${#_drc}" -le 6 ] || _dok=0
+          if [ "$_dok" = 1 ] && [ "$_dat" -le "$NOW_EPOCH" ]; then
+            if [ "$_drc" -ne 0 ]; then
+              if [ "$_drc" -eq 1 ]; then _dst=exit; else _dst=failed; fi
+              _dov=$((NOW_EPOCH - _dat))
+            elif [ $((_dat + _dcs)) -le "$NOW_EPOCH" ]; then _dst=overdue; _dov=$((NOW_EPOCH - _dat - _dcs)); fi
+            _dky=$_dov
+          fi ;;
+      esac
+    fi
+    [ -n "$_dst" ] || continue
+    _dn=$((_dn + 1))
+    if [ "$_dky" -gt "$_dbk" ]; then _dbk=$_dky; _dbid="$_di"; _dbs="$_dst"; _dbo=$_dov; _dbr="$_drc"; fi
+  done < "$_dreg"
+  if [ "$_dn" -gt 0 ]; then
+    if   [ "$_dbo" -lt 3600 ];  then _dg="$((_dbo / 60))m"
+    elif [ "$_dbo" -lt 86400 ]; then _dg="$((_dbo / 3600))h"
+    else                             _dg="$((_dbo / 86400))d"; fi
+    case "$_dbs" in
+      never)  DUETOK="DUE $_dbid ·never" ;;
+      exit)   DUETOK="DUE $_dbid exit $_dbr ·$_dg" ;;
+      failed) DUETOK="DUE $_dbid failed ·$_dg"; DUELV=red ;;
+      *)      DUETOK="DUE $_dbid ·$_dg" ;;
+    esac
+    [ "$_dn" -le 1 ] || DUETOK="$DUETOK +$((_dn - 1))"
+  fi
+fi
+
 # ── ⧗ obligations · work that was opened and has not been closed (harbor#1050, docs/reference/checks.md row status.obligations) ──
 # status-obligations.sh writes the cache inside fleet-snapshot's run and stores epochs; the overdue age is computed here at print time. OVERDUE is the alarm, with its age.
 # A cache over 900s old claims neither a queue nor an alarm; an unreadable source still shows OVERDUE.
@@ -625,6 +696,33 @@ if [ -f "$CACHE_DIR/disk-free.json" ] && command -v jq >/dev/null 2>&1; then
 fi
 
 
+# ── RUNNERS · the runners suggestion (bin/ci-runners.sh writes <cache>/ci-runners-suggest.json; `harbor due` lists it with its command) ──
+# Files only, no fork. `suggest: up` (jobs wait while the runners are off): `RUNNERS up`, yellow, on YOU, unless `CI NO RUNNER` already says it on this render.
+# Nothing for a missing, malformed, unread or over-900s-old file, and none for any suggest but `up`.
+RUNUP=""; _rnf="$CACHE_DIR/ci-runners-suggest.json"   # RUNUP: said after DUE, below
+if [ -f "$_rnf" ] && [ -r "$_rnf" ]; then
+  _rns=""; _rnl=""
+  while IFS= read -r _rnl || [ -n "${_rnl:-}" ]; do _rns="$_rns$_rnl"; done < "$_rnf" 2>/dev/null || _rns=""
+  [ "${#_rns}" -le 4096 ] || _rns=""
+  while :; do case "$_rns" in *" "*) _rns="${_rns%% *}${_rns#* }" ;; *) break ;; esac; done
+  case "$_rns" in
+    "{"*"}")
+      _rnok=1
+      case "$_rns" in *'"unread":false'*) ;; *) _rnok=0 ;; esac
+      case "$_rns" in *'"at":'*) ;; *) _rnok=0 ;; esac
+      case "$_rns" in *'"suggest":"'*) ;; *) _rnok=0 ;; esac
+      _rnt="${_rns#*\"at\":}"; _rnat="${_rnt%%[!0-9]*}"
+      _rnt="${_rns#*\"suggest\":\"}"; _rnsg="${_rnt%%\"*}"
+      case "$_rnat" in ''|*[!0-9]*) _rnok=0 ;; esac
+      [ "${#_rnat}" -le 12 ] || _rnok=0
+      if [ "$_rnok" = 1 ] && [ "$_rnat" -le "$NOW_EPOCH" ] && [ $((NOW_EPOCH - _rnat)) -le 900 ]; then
+        case "$_rnsg" in
+          up)   case "$CIALM" in *"CI NO RUNNER"*) ;; *) RUNUP=1 ;; esac ;;
+        esac
+      fi ;;
+  esac
+fi
+
 # ── the alarm zone ────────────────────────────────────────────────────────────
 
 # Cache written by status-fleet-snapshot-refresh.sh (harbor#44): the answer needs a `git rev-list` and a LaunchAgents walk. RED: a renewal not done is a merged guard that gates nothing here.
@@ -664,6 +762,8 @@ fi
 
 [ -n "$SWEEPTOK" ] && alarm "$SWEEPTOK"
 [ -n "$OBLTOK" ] && alarm "$OBLTOK"
+[ -z "$DUETOK" ] || alarm "$DUETOK" "$DUELV"
+[ -z "$RUNUP" ] || alarm "RUNNERS up" yel
 
 # Overrides only: `blocks N` was a monotonic lifetime counter nothing could move. An override is the operator saying a rule is wrong; it renders nothing until one happens.
 if [ -f "$OBS" ] && command -v jq >/dev/null 2>&1; then
