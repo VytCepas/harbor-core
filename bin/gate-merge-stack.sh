@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, squash only, each on its own green CI.
+# gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, by the plan's `method` (default squash), each on
+# its own green CI.
 # Reached as `harbor merge-stack <check|rehearse|merge|verify> <plan>`. Ported from the 2026-10-06 night-stack kit.
 #
 #   check    <plan>            read-only: state, CI and mergeability of every PR; exit 1 if any is not ready
