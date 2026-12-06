@@ -78,7 +78,9 @@
 # level or a CPU speed limit under thermal_speed_min (90) % (`pmset -g therm`), the last two on one sample. The
 # ladder, each rung undone on recovery and the whole change one log line: (a) budget to min_budget at once;
 # (b) SIGSTOP every process under a local `run` slot, SIGCONT after, and at most stop_max (300) s;
-# (c) every Linux runner to linux_emergency_cpus (0.5); (d) a busy managed Mac job's Runner.Worker tree to
+# (c) every Linux runner to linux_emergency_cpus (0.5) — but a CPU spike whose kernel (iostat sy) share of busy is at or
+# over thrash_sys_share (60) % with memory pressure at mem_warn (2) or over is MEMORY THRASH (2026-12-04: 68% sys, swap 37/38 GB, fseventsd at 35 GB): its why names
+# the largest memory holder, and rung (c) keeps the caps unless linux_thrash_cpus (0 = keep) sets one; (d) a busy managed Mac job's Runner.Worker tree to
 # darwin background (`taskpolicy -b -p`), `taskpolicy -B` after. No job is killed; `docker pause` is not used
 # (a paused runner sends GitHub no heartbeat, and how long GitHub waits is unmeasured). Recovery needs
 # clear_secs (60) with no hot sample, then the slow raise above. A sample over 60s old counts as clear.
@@ -241,6 +243,8 @@ COLIMA="${HARBOR_CI_COLIMA:-colima}"
 THERMAL_SPEED_MIN="$(cfg thermal_speed_min 90)"
 CLEAR_SECS="$(int "$(cfg clear_secs 60)")"
 LINUX_EMERG_CPUS="$(awk -v x="$(cfg linux_emergency_cpus 0.5)" 'BEGIN { printf "%g", x }')"
+THRASH_SYS_SHARE="$(int "$(cfg thrash_sys_share 60)")"
+LINUX_THRASH_CPUS="$(awk -v x="$(cfg linux_thrash_cpus 0)" 'BEGIN { printf "%g", x }')"   # 0 = a thrash keeps the caps
 STOP_MAX="$(int "$(cfg stop_max 300)")"
 TRIGGER="${HARBOR_CI_GOVERNOR_TRIGGER:-$HOME/runners/harbor-linux/events/trigger}"
 [ "$MIN_BUDGET" -ge 1 ] || MIN_BUDGET=1
@@ -288,10 +292,11 @@ signals() {
 # sysctl and pmset well under 10ms. Every sample: CPU busy and memory pressure, one process each; iostat's last line
 # is the 1s sample, parsed in the shell (harbor#1633: the sampler ran ~19 processes a sample).
 fast_signals() {
-  _io="$(iostat -n0 -c 2 -w 1 2>/dev/null || true)"; CPU_BUSY=""
+  _io="$(iostat -n0 -c 2 -w 1 2>/dev/null || true)"; CPU_BUSY=""; CPU_SYS=""
   set -f; set -- ${_io##*"
 "}; set +f
   case "${1:-x}${3:-x}" in *[!0-9]*) ;; *) CPU_BUSY=$(( 100 - $3 )) ;; esac
+  case "${2:-x}" in *[!0-9]*) ;; *) CPU_SYS=$2 ;; esac
   MEM_LEVEL="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || true)"
   case "$MEM_LEVEL" in ''|*[!0-9]*) MEM_LEVEL="" ;; esac
 }
@@ -318,10 +323,10 @@ mem_signals() {
 # which a stale sampler (over 60s) cannot hold on.
 emergency_state() {
   [ -z "${EM_LOADED:-}" ] || return 0
-  EM_ON=0; EM_SINCE=0; EM_WHY=""
+  EM_ON=0; EM_SINCE=0; EM_WHY=""; EM_KIND=""
   _sa="$(num_or "$(ek sampled_at)" 0)"
   if [ $(( NOW - _sa )) -le 60 ]; then
-    EM_ON="$(num_or "$(ek on)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"; EM_WHY="$(ek why)"
+    EM_ON="$(num_or "$(ek on)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"; EM_WHY="$(ek why)"; EM_KIND="$(ek kind)"
   fi
 }
 
@@ -332,7 +337,7 @@ cmd_sample() {
   NOW="$(now)"
   if [ -z "${EM_LOADED:-}" ]; then
     EM_ON="$(num_or "$(ek on)" 0)"; EM_HOT="$(num_or "$(ek hot)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"
-    EM_CLEAR="$(num_or "$(ek clear_since)" "")"; EM_WHY="$(ek why)"; EM_LOADED=1
+    EM_CLEAR="$(num_or "$(ek clear_since)" "")"; EM_WHY="$(ek why)"; EM_KIND="$(ek kind)"; EM_LOADED=1
   fi
   # One `sample`, and the sampler's first: every signal. Then the slow ones every slow_every samples, between which
   # MODE is the last read's (or the last tick's).
@@ -351,7 +356,16 @@ cmd_sample() {
   _was="$EM_ON"
   if [ -n "$_hard" ] || [ "$EM_HOT" -ge "$SPIKE_SAMPLES" ]; then
     EM_CLEAR=""
-    if [ "$EM_ON" = 0 ]; then EM_ON=1; EM_SINCE="$NOW"; EM_WHY="${_hard}${_hard:+${_cpu:+, }}${_cpu}"; fi
+    if [ "$EM_ON" = 0 ]; then EM_ON=1; EM_SINCE="$NOW"; EM_WHY="${_hard}${_hard:+${_cpu:+, }}${_cpu}"; EM_KIND=cpu
+      [ -z "$_hard" ] || EM_KIND=hard
+      # Memory thrash: the busy CPU is mostly the kernel's (compression, swap). Throttling CI frees no memory, so name the holder.
+      # The VM's own CPU reads partly as kernel time (2026-12-04: VM 285%, sys 46%), so memory pressure must agree.
+      if [ "$EM_KIND" = cpu ] && [ -n "$CPU_SYS" ] && [ $(( CPU_SYS * 100 )) -ge $(( THRASH_SYS_SHARE * CPU_BUSY )) ] \
+         && [ -n "$MEM_LEVEL" ] && [ "$MEM_LEVEL" -ge "$MEM_WARN" ]; then
+        EM_KIND=thrash; _big="$(top -l 1 -o mem -n 1 -stats command,mem 2>/dev/null | tail -1 | tr -s ' ' | sed 's/ *$//')"
+        EM_WHY="memory thrash: ${_cpu}, ${CPU_SYS}% kernel${_big:+; largest memory: $_big}"
+      fi
+    fi
   elif [ "$EM_ON" = 1 ]; then
     # Any hot sample, even one short of spike_samples, restarts the clear clock.
     if [ -n "$_cpu" ]; then EM_CLEAR=""; else
@@ -364,9 +378,9 @@ cmd_sample() {
       "${CPU_BUSY:-?}" "$MODE" "${MEM_LEVEL:-?}" "${THERM:-none}" "$EM_ON" "${EM_WHY:+ ($EM_WHY)}"
   else
     flat "$EM_WHY"; _fw="$FLAT"; flat "$THERM"
-    printf 'sampled_at=%s\non=%s\nhot=%s\nsince=%s\nclear_since=%s\nwhy=%s\ncpu=%s\nmem=%s\ntherm=%s\n' \
+    printf 'sampled_at=%s\non=%s\nhot=%s\nsince=%s\nclear_since=%s\nwhy=%s\ncpu=%s\nmem=%s\ntherm=%s\nkind=%s\nsys=%s\n' \
       "$NOW" "$EM_ON" "$EM_HOT" "$EM_SINCE" "$EM_CLEAR" "$_fw" "$CPU_BUSY" "$MEM_LEVEL" \
-      "$FLAT" > "$EMERG.tmp.$$" && mv -f "$EMERG.tmp.$$" "$EMERG"
+      "$FLAT" "$EM_KIND" "$CPU_SYS" > "$EMERG.tmp.$$" && mv -f "$EMERG.tmp.$$" "$EMERG"
   fi
   TICKED=0
   if [ "$EM_ON" != "$_was" ]; then
@@ -588,7 +602,10 @@ EOF
       *) LINUX_OUT="$LINUX_OUT$_c $_cls $_b
 "; continue ;; esac
     [ "$_cap" -le "$WANT_VM" ] || WANT_VM=$_cap
-    [ "${EM_ON:-0}" != 1 ] || _cap="$LINUX_EMERG_CPUS"          # rung (c)
+    if [ "${EM_ON:-0}" = 1 ]; then                              # rung (c); a memory thrash keeps the caps by default
+      if [ "${EM_KIND:-}" != thrash ]; then _cap="$LINUX_EMERG_CPUS"
+      elif gt "$LINUX_THRASH_CPUS" 0; then _cap="$LINUX_THRASH_CPUS"; fi
+    fi
     if [ -n "$VM_CPUS" ] && gt "$_cap" "$VM_CPUS"; then _cap=$VM_CPUS; fi
     _plan="$_plan$_c $_b $_cur $_cap $_cls $_lf
 "
