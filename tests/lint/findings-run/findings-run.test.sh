@@ -175,9 +175,12 @@ t_eq "nothing ran" "" "$(cat "$CALLS")"
 t_eq "refused" refused "$(jq -r .status "$STATE")"
 t_has "naming the URL" "$OUT" "could not fetch main from $TMP/nowhere.git"
 
-t_section "it is a manual job (harbor run lint.findings, 2026-12-05): no plist, and the installer ships the script the runner calls"
-t_eq "no plist is left to schedule it" no "$([ -f "$T_ROOT/launchd/com.harbor.lint.findings.plist" ] && echo yes || echo no)"
-t_eq "the runner's table runs lint-findings-run.sh for lint.findings" 1 "$(awk -F'\t' '$1 == "lint.findings" && $2 == "lint-findings-run.sh"' "$T_ROOT/bin/check-manual-run.sh" | grep -c .)"
+t_section "the schedule runs the installed copy, and the installer ships it"
+# The plist is a template (harbor#630): what launchd runs is what it renders to, so that is what is read.
+FPL="$(sh "$T_ROOT/bin/deploy-launchd-render.sh" "$T_ROOT/launchd/com.harbor.lint.findings.plist")"
+t_has "the plist names ~/.claude/bin/lint-findings-run.sh" "$FPL" "$HOME/.claude/bin/lint-findings-run.sh</string>"
+t_hasnt "its PATH searches no ~/.local/bin, where a session can Write a git" "$(printf '%s\n' "$FPL" | grep -A0 '<key>PATH</key>')" ".local/bin"
+t_has "positive control: the PATH line was read" "$(printf '%s\n' "$FPL" | grep -A0 '<key>PATH</key>')" "/usr/bin:/bin"
 t_has "runtime-install's payload carries it" "$(grep '^FILES=' "$T_ROOT/bin/deploy-runtime-install.sh")" " lint-findings-run.sh "
 
 t_done

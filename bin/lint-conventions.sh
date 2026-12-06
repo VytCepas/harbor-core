@@ -5248,9 +5248,7 @@ _x9_rows="$(printf '%s\n' "$_x9_reg" | awk -F'|' '
     # The schedule only, never its falsifier: a launchd row whose falsifier mentions a SQL
     # "singular test" or a "CI gate" must still owe its plist (review #929).
     sub(/falsifier.*/, "", sched)
-    # A manual job (operator decision 2026-12-05): no plist is owed, but the row must be one of contracts/manual-jobs.tsv, checked below.
-    if (sched ~ /\*\*manual: /) print id " manual"
-    else if (sched ~ /not scheduled/ || sched ~ /every commit and push/ || sched ~ /SessionStart/ \
+    if (sched ~ /not scheduled/ || sched ~ /every commit and push/ || sched ~ /SessionStart/ \
         || sched ~ /singular test/ || sched ~ /CI gate/)
       print id " other"
     else if (match(sched, /inside `[a-z0-9.-]+`\047s run/)) {
@@ -5275,18 +5273,6 @@ else
       if [ -n "$(_plist_of "$_x9_host")" ]; then _x9_other=$(( _x9_other + 1 )); continue; fi
       _adv drift.launchd-plist "rides-unscheduled:$_x9_id"; _advp '  ADVISORY [drift.launchd-plist] %s runs inside %s, which has no tracked plist — so neither has a schedule in any commit\n' "$_x9_id" "$_x9_host"
       _x9_untracked=$(( _x9_untracked + 1 )); continue
-    elif [ "$_x9_kind" = manual ]; then
-      # Accepted instead of a plist, and only when it is a row of contracts/manual-jobs.tsv: a register row that says "manual" with no
-      # row there is a job nobody is ever told is due. One that still has a tracked plist is not manual, it is scheduled.
-      if ! awk -F'\t' -v id="$_x9_id" '$1 == id { f = 1 } END { exit !f }' "$ROOT/contracts/manual-jobs.tsv" 2>/dev/null; then
-        _adv drift.launchd-plist "manual-unlisted:$_x9_id"; _advp '  ADVISORY [drift.launchd-plist] %s says it is manual but is no row of contracts/manual-jobs.tsv, so nothing will ever suggest it\n' "$_x9_id"
-        _x9_untracked=$(( _x9_untracked + 1 )); continue
-      fi
-      if [ -n "$(_plist_of "$_x9_id")" ]; then
-        _adv drift.launchd-plist "manual-scheduled:$_x9_id"; _advp '  ADVISORY [drift.launchd-plist] %s is a manual job and still has a tracked plist, which would run it by itself\n' "$_x9_id"
-        _x9_untracked=$(( _x9_untracked + 1 )); continue
-      fi
-      _x9_other=$(( _x9_other + 1 )); continue
     elif [ "$_x9_kind" = other ]; then
       # Registered, governed, and not a launchd job. Counted so the register's
       # own arithmetic stays visible: silence about these would make the total
