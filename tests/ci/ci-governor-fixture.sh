@@ -72,7 +72,13 @@ cat > "$T_BIN/iostat" <<'EOF'
 #!/bin/sh
 echo x >> "$FX/iostat.calls"
 printf '      cpu    load average\n us sy id   1m   5m   15m\n 10 10 80  1.00 1.00 1.00\n'
-b="$(cat "$FX/cpu")"; printf ' %d 0 %d  1.00 1.00 1.00\n' "$b" "$((100 - b))"
+b="$(cat "$FX/cpu")"; y=0; [ -f "$FX/sys" ] && y="$(cat "$FX/sys")"   # $FX/sys: the kernel's part of busy
+printf ' %d %d %d  1.00 1.00 1.00\n' "$((b - y))" "$y" "$((100 - b))"
+EOF
+# top -l 1 -o mem -n 1 -stats command,mem: the header, then the largest memory holder.
+cat > "$T_BIN/top" <<'EOF'
+#!/bin/sh
+printf 'COMMAND MEM\nfseventsd 35G\n'
 EOF
 cat > "$T_BIN/pmset" <<'EOF'
 #!/bin/sh
@@ -99,13 +105,13 @@ case "$1" in
 esac
 EOF
 # colima: `list --json` answers $FX/colima.cpus and .mem (GiB); start --cpu C --memory M sets them; every call is a line of
-# $FX/colima.calls; $FX/colima.startfail fails a sized start. uv: records each call.
+# $FX/colima.calls; $FX/colima.startfail fails a sized start; $FX/colima.status (default Running) is what list reports. uv: records each call.
 cat > "$T_BIN/colima" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$FX/colima.calls"
 case "$1" in
   list) [ -f "$FX/colima.cpus" ] || exit 1
-        printf '{"name":"default","status":"Running","cpus":%s,"memory":%s,"runtime":"docker"}\n' "$(cat "$FX/colima.cpus")" "$(( $(cat "$FX/colima.mem") * 1073741824 ))" ;;
+        printf '{"name":"default","status":"%s","cpus":%s,"memory":%s,"runtime":"docker"}\n' "$(cat "$FX/colima.status" 2>/dev/null || echo Running)" "$(cat "$FX/colima.cpus")" "$(( $(cat "$FX/colima.mem") * 1073741824 ))" ;;
   stop) ;;
   start) [ $# -gt 1 ] || exit 0; [ ! -f "$FX/colima.startfail" ] || exit 1
          while [ $# -gt 0 ]; do case "$1" in --cpu) echo "$2" > "$FX/colima.cpus"; shift ;; --memory) echo "$2" > "$FX/colima.mem"; shift ;; esac; shift; done ;;
