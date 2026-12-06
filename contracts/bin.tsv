@@ -245,7 +245,7 @@ bin/session-autocompact.sh	command	floor	types /compact into a session's Termina
 bin/session-check.sh	command	floor	rule event.session-check: lint what a finished session changed. On session.state -> done, for the session's repo (when it carries	harbor#1043
 bin/session-ci-watch.sh	command	floor	rule event.session-ci-watch: when a session opens a PR, wait for its checks and say how they ended. On a pr.opened event whose	harbor#1043
 bin/session-cleanup-report.sh	command	floor	rule event.session-cleanup-report: what a finished session left behind	harbor#1043
-bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows, on the agent's word. session-cleanup.sh <session_id>	harbor#456
+bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows, on the agent's word or on every pr.merged (rule event.merge-cleanup). session-cleanup.sh <session_id>	harbor#456
 bin/session-notify.sh	command	floor	rule event.session-notify: a banner when a session starts waiting on the operator or is done. Runs only as the dispatcher's	harbor#1043
 bin/session-react-lib.sh	library	floor	what the session.* reaction handlers share. Sourced, never run. . "$HERE/session-react-lib.sh"	harbor#1043
 bin/session-save-now.sh	command	floor	rule event.session-save-now: the audit trail of a "write the handoff now" nudge. The nudge itself is the Stop hook's	harbor#1043
