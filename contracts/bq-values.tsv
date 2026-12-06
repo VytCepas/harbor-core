@@ -1449,5 +1449,5 @@ rule	1439	check.audit.reject-check-weekly	live	standards/naming/controls.tsv
 rule	1440	audit.reject-check-weekly	live	standards/naming/controls.tsv, the id less its family
 rule	1441	check.fleet-pass	live	standards/naming/controls.tsv
 rule	1442	fleet-pass	live	standards/naming/controls.tsv, the id less its family
-rule	1443	check.event.merge-cleanup	live	standards/naming/controls.tsv
-rule	1444	event.merge-cleanup	live	standards/naming/controls.tsv, the id less its family
+rule	1443	context.agent-cap	live	standards/naming/controls.tsv
+rule	1444	agent-cap	live	standards/naming/controls.tsv, the id less its family

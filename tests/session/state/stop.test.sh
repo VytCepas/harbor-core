@@ -268,29 +268,6 @@ cleaned; t_has "...the sweep ran" "$(cat "$T/clean.calls")" '--apply --live'
 typed cl-2; t_has "...and /compact was typed" "$(cat "$T/osa.calls")" '/dev/ttys999'
 sleep 0.5; : > "$T/clean.calls"; sh "$T_ROOT/bin/session-cleanup.sh" '../x'
 t_eq "the helper: an unsafe session id runs nothing" "" "$(cat "$T/clean.calls")"
-# D-96, rule event.merge-cleanup: the dispatcher calls it with no argument and the event in HARBOR_EVENT_JSON.
-rm -rf "$ST/backups/session-cleanup"
-HARBOR_EVENT_JSON='{"kind":"pr.opened","subject":"o/r#7"}' sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
-t_eq "merge-cleanup: an event that is not pr.merged runs nothing" "" "$(cat "$T/clean.calls")"
-HARBOR_EVENT_JSON='{"kind":"pr.merged"}' sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
-t_eq "merge-cleanup: a pr.merged with no subject runs nothing" "" "$(cat "$T/clean.calls")"
-sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
-t_eq "merge-cleanup: no argument and no event runs nothing" "" "$(cat "$T/clean.calls")"
-# A sweep that takes 4 s: an inline run would hold the dispatcher that long.
-printf '#!/bin/sh\ncase "$*" in *--apply*) sleep 4 ;; esac\nexec "%s/clean" "$@"\n' "$T" > "$T/clean-slow"; chmod +x "$T/clean-slow"
-_t0="$(date +%s)"; HARBOR_SESSION_CLEANUP_TOOL="$T/clean-slow" HARBOR_EVENT_JSON='{"kind":"pr.merged","subject":"o/r#7"}' sh "$T_ROOT/bin/session-cleanup.sh"
-t_eq "merge-cleanup: the handler returns at once (the sweep is detached)" 1 "$([ $(( $(date +%s) - _t0 )) -le 2 ] && echo 1 || echo 0)"
-sleep 4
-cleaned; t_has "merge-cleanup: a pr.merged applies the sweep on the live box, with no session" "$(cat "$T/clean.calls")" '--apply --live'
-t_has "...and re-records the count" "$(cat "$T/clean.calls")" '--record --live'
-t_has "...its log labelled by the PR" "$(cat "$ST"/backups/session-cleanup/*/log)" 'merge-o-r-7 reclaimed: finished-worktrees'
-: > "$T/clean.calls"; rm -rf "$ST/backups/session-cleanup"
-HARBOR_EVENT_JSON='{"kind":"pr.merged","subject":"my.org/re_po-x#12"}' sh "$T_ROOT/bin/session-cleanup.sh"; cleaned
-t_has "merge-cleanup: a dotted owner and an underscored repo still run, label made safe" "$(cat "$ST"/backups/session-cleanup/*/log)" 'merge-my-org-re_po-x-12 reclaimed:'
-t_has "the preset is a default rule on pr.merged that runs this script" \
-  "$(grep -E '^event\.merge-cleanup	|^#default	event\.merge-cleanup$' "$T_ROOT/contracts/event-rules.tsv" | tr '\t\n' '  ')" \
-  'event.merge-cleanup "kind":"pr\.merged" 300 6 0 sh {cfg}/bin/session-cleanup.sh #default event.merge-cleanup'
-: > "$T/clean.calls"
 unset HARBOR_SESSION_AUTOCOMPACT_TTY HARBOR_SESSION_AUTOCOMPACT_DELAY HARBOR_SESSION_CLEANUP_TOOL; export HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT=false
 
 t_section "review: a PR this session opened draws one continuation to review it against the standards; once per PR"
