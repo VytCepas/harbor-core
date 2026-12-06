@@ -101,8 +101,7 @@ if [ "${1:-}" = "--sum" ]; then
 fi
 
 # The selector must not judge its own change. A changeset touching the
-# declarations, this script, its suite, the linter that enforces the format, or
-# the workflow runs everything — otherwise the first thing a broken selector can
+# declarations, this script, its suite, or the workflow runs everything — otherwise the first thing a broken selector can
 # do is exempt the change that broke it. bin/test-suite-run.sh and its quick list decide
 # what CI runs and where, so they are the selector's inputs too, as are the lists the
 # workflow reads its required groups and dash suites from (harbor#961).
@@ -111,8 +110,10 @@ fi
 # never what runs, and a lane that adds a protected file regenerates it (21 of the last 60 merged
 # PRs, to 2026-10-13). It is declared like any path now (classify.test.sh checks it is current);
 # anything else that lands under .github/ is unclassified, so it still runs everything.
+# bin/lint-conventions.sh is NOT here (harbor#1685): a linter change selects like any bin/ path (~112
+# suites, not 575), the suites that check this file's format are `always`, and CI lints every run.
 SELF='contracts/suite-paths.txt contracts/suites.txt bin/test-suite-select.sh
-tests/test/suite-select/suite-select.test.sh bin/lint-conventions.sh .github/workflows/* .github/actions/*
+tests/test/suite-select/suite-select.test.sh .github/workflows/* .github/actions/*
 bin/test-suite-run.sh bin/test-suite-cache.sh contracts/suites-quick.txt
 contracts/suites-tally.txt contracts/suites-dash.txt'
 

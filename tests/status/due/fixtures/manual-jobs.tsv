@@ -1,0 +1,4 @@
+# fixture registry for the due suites
+fleet-watch	2d	harbor run fleet-watch	lint the fleet
+usage-aggregate	12h	harbor run usage-aggregate	aggregate usage
+weekly-standards	7d	harbor run weekly-standards	weekly standard checks

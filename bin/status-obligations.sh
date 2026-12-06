@@ -576,7 +576,7 @@ RETAIN="${HARBOR_STATUS_OBLIGATION_RETAIN:-1296000}"       # seconds a closed ro
 STEP=$((RETAIN / 15)); [ "$STEP" -ge 1 ] || STEP=1                # the retention edge moves in steps of a 15th of the window (a day for 15 days), so a quiet tick changes no byte
 LOCK_GRACE="${HARBOR_STATUS_OBLIGATION_LOCK_GRACE:-10}"  # a lock whose owner cannot be read is live until it is this old
 LOCK_MAX="${HARBOR_STATUS_OBLIGATION_LOCK_MAX:-900}"     # a lock older than this is taken over, whatever its pid says
-GH_MAX=25                                                # gh reads per source per run, oldest row first
+GH_MAX=25                                                # gh reads per source per run: operator rows, then a rotating cursor (gh_pick)
 GH_PAR=6                                                 # of them in flight at once
 RECORD_MAX_AGE=129600                                    # a sweep record older than 36h answers nothing
 for _v in READ_TO BUDGET GRACE QUIET RETAIN LOCK_GRACE LOCK_MAX; do
@@ -616,10 +616,11 @@ src_set() { # <source> <true|false> <reason> [extra-json] — what one source an
   _x="${4:-}"; [ -n "$_x" ] || _x='{}'
   jq -n -c --argjson ok "$2" --arg reason "$3" --argjson extra "$_x" '{ok: $ok, reason: $reason} + $extra' > "$T/src/$1.json"
 }
-live_rows() { # <source> — the subjects of live rows whose kind the register reconciles by <source>, oldest first; gh-pr: the PR each stands for
-  jq -r --arg s "$1" --slurpfile reg "$T/reg.json" "$PRKEY"'
+live_rows() { # <source> [op|rest] — the subjects of live rows whose kind the register reconciles by <source>, oldest first; gh-pr: the PR each stands for
+  jq -r --arg s "$1" --arg w "${2:-}" --slurpfile reg "$T/reg.json" "$PRKEY"'
     ($reg[0] | map(select(.reconcile | split(",") | any(.[]; . == $s)) | .kind)) as $kinds
-    | [.obligations[] | select((.state | IN("open", "overdue")) and (.kind as $k | $kinds | any(.[]; . == $k)))]
+    | [.obligations[] | select((.state | IN("open", "overdue")) and (.kind as $k | $kinds | any(.[]; . == $k)))
+       | select($w == "" or (($w == "op") == (.owner == "operator")))]
     | sort_by(.opened_ts) | .[] | (if $s == "gh-pr" then pr_key else .subject end) | select(length > 0)' "$CURRENT"
 }
 
@@ -816,8 +817,22 @@ gh_read_one() { # <source> <subject> <seconds> <prefix> - one read, in the backg
 # ok:false when any read failed, and says how many. The reads are independent round trips (~1 s each, 25 in a row measured
 # 2026-11-28), so they run GH_PAR at a time; each batch gets the time the budget has left, and the answers are collected in
 # row order, so the answer file is the serial run's.
+# The GH_MAX rows a run reads: operator-owned rows first (an approval is on the statusline), then the rest from a cursor
+# in $DIR/gh-cursor.<source> that moves on by what it read. Oldest-first alone starved every younger row behind GH_MAX
+# PRs that stay open (93 live pr rows held 6 approvals for merged PRs open for days, 2026-12-05). A lost cursor restarts at 0.
+gh_pick() { # <gh-pr|gh-run>
+  live_rows "$1" op > "$T/pick.op"; live_rows "$1" rest > "$T/pick.rest"
+  head -n "$GH_MAX" "$T/pick.op"
+  _no="$(wc -l < "$T/pick.op" | tr -d ' ')"; _nr="$(wc -l < "$T/pick.rest" | tr -d ' ')"; _room=$((GH_MAX - _no))
+  [ "$_nr" -gt 0 ] && [ "$_room" -gt 0 ] || return 0
+  _cf="$DIR/gh-cursor.$1"; _c="$(cat "$_cf" 2>/dev/null || :)"
+  case "$_c" in ''|*[!0-9]*) _c=0 ;; esac
+  _c=$((_c % _nr))
+  { tail -n "+$((_c + 1))" "$T/pick.rest"; [ "$_c" -eq 0 ] || head -n "$_c" "$T/pick.rest"; } | head -n "$_room"
+  printf '%s\n' "$(((_c + _room) % _nr))" > "$_cf.tmp" && mv -f "$_cf.tmp" "$_cf"
+}
 read_gh() { # <gh-pr|gh-run>
-  _src="$1"; live_rows "$_src" | head -n "$GH_MAX" > "$T/list.$_src"
+  _src="$1"; gh_pick "$_src" > "$T/list.$_src"
   _gd="$T/gh.$_src"; rm -rf "$_gd"; mkdir "$_gd"
   : > "$T/ans.$_src"; _n=0; _bad=0; _last=""; _to=0
   while IFS= read -r _s; do
