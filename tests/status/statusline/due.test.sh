@@ -178,6 +178,38 @@ t_eq "...harbor due agrees" "runners-up" "$(dueagrees)"
 rm -f "$SUGF"
 REG=""
 
+t_section "the private layer's manual jobs join the token, by the same rules (harbor#1630)"
+# the installed layout: the glyph, core's registry and the private copy deploy made, in one bin/; no override, so the copy beside the script is read
+GI="$T_TMP/ginst/bin"; mkdir -p "$GI"; cp "$SRC/status-fleet-glyph.sh" "$GI/"; cp "$REGF" "$GI/manual-jobs.tsv"
+printf '# private\ncu-doctor\t1d\tcu-doctor-run.sh\tnot measured\n' > "$GI/manual-jobs-private.tsv"
+gtok() { printf '%s' "{$WS}" | env -u HARBOR_STATUS_DUE_REGISTRY HARBOR_STATUS_GLYPH_COLS=200 CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_TEST_NOW="$NOW" "$@" "$SH" "${GL:-$GI/status-fleet-glyph.sh}" 2>/dev/null | plain | sed -n 's/.*\(DUE [^│]*\).*/\1/p' | sed 's/ *$//'; }
+fresh; ok_all
+t_eq "a private job with no stamp is a never-run token" "DUE cu-doctor ·never" "$(gtok)"
+stamp cu-doctor $((NOW - 3600)) 0
+t_eq "stamped inside its cadence: no token" "" "$(gtok)"
+stamp cu-doctor $((NOW - 86400 - 7200)) 0
+t_eq "overdue by 2h: the token names it and the age" "DUE cu-doctor ·2h" "$(gtok)"
+stamp fleet-watch $((NOW - 5 * 86400)) 0
+t_eq "a core job more overdue leads, the private one is the +1" "DUE fleet-watch ·3d +1" "$(gtok)"
+stamp fleet-watch $((NOW - 3600)) 0; stamp cu-doctor $((NOW - 600)) 3
+t_eq "a failed private run is failed, and red" "DUE cu-doctor failed ·10m" "$(gtok)"
+printf '%s' "{$WS}" | env -u HARBOR_STATUS_DUE_REGISTRY HARBOR_STATUS_GLYPH_COLS=200 CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_TEST_NOW="$NOW" "$SH" "$GI/status-fleet-glyph.sh" 2>/dev/null | grep -q "${ESC}\[31mDUE cu-doctor failed" && _r=yes || _r=no
+t_eq "...red" yes "$_r"
+fresh; ok_all; stamp weekly-standards $((NOW - 7200)) 0
+printf 'weekly-standards\t1h\tpriv.sh\ta private row with a core registry id, due on its own cadence\ncu-doctor\t1d\n' > "$GI/manual-jobs-private.tsv"
+t_eq "a private id the core registry has is skipped, and a row with no command or why is skipped" "" "$(gtok)"
+printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\n' > "$GI/manual-jobs-private.tsv"
+t_eq "HARBOR_STATUS_DUE_REGISTRY names the only registry: the private copy is not read" "" "$(printf '%s' "{$WS}" | HARBOR_STATUS_DUE_REGISTRY="$GI/manual-jobs.tsv" HARBOR_STATUS_GLYPH_COLS=200 CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_TEST_NOW="$NOW" "$SH" "$GI/status-fleet-glyph.sh" 2>/dev/null | plain | sed -n 's/.*\(DUE [^│]*\).*/\1/p')"
+rm -rf "$T_TMP/glive"; mkdir -p "$T_TMP/glive"; printf 'live-only\t1d\tpriv.sh\tonly the live checkout has it\n' > "$T_TMP/glive/manual-jobs.tsv"
+t_eq "an installed glyph ignores HARBOR_SCOPE_PRIVATE" "DUE cu-doctor ·never" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/glive" gtok)"
+GC="$T_TMP/gco"; rm -rf "$GC"; mkdir -p "$GC/bin" "$GC/contracts"; cp "$SRC/status-fleet-glyph.sh" "$GC/bin/"; cp "$REGF" "$GC/contracts/manual-jobs.tsv"
+GL="$GC/bin/status-fleet-glyph.sh"
+t_eq "a checkout glyph reads the live layer" "DUE live-only ·never" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/glive" gtok)"
+t_eq "...and a layer with no file adds nothing" "" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/nolayer" gtok)"
+mkdir -p "$T_TMP/gcfgi/bin"; printf 'inst-job\t1d\tx.sh\tin the installed copy\n' > "$T_TMP/gcfgi/bin/manual-jobs-private.tsv"
+t_eq "a checkout glyph with an installed copy in the config dir reads it, not the live layer" "DUE inst-job ·never" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/glive" gtok CLAUDE_CONFIG_DIR="$T_TMP/gcfgi")"
+GL=""; rm -rf "$T_TMP/glive" "$T_TMP/gcfgi"
+
 t_section "DUE and RUNNERS together"
 fresh; ok_all; stamp fleet-watch $((NOW - 5 * 86400)) 0
 sug $((NOW - 60)) off false '"up"'

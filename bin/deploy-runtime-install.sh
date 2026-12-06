@@ -406,7 +406,7 @@ done
 CK_SRC="$SRC/../docs/reference/checks.md"
 CK_TMP="$(mktemp "${TMPDIR:-/tmp}/runtime-install-checks.XXXXXX")" || { log_fail "could not make a temp file for the composed register"; log_nofix "TMPDIR"; log_end; exit 1; }
 RC_TMP="$(mktemp "${TMPDIR:-/tmp}/runtime-install-required.XXXXXX")" || { log_fail "could not make a temp file for the composed required-checks list"; log_nofix "TMPDIR"; log_end; exit 1; }
-trap 'rm -f "$CK_TMP" "$RC_TMP" "$RC_TMP.new" "$CK_TMP.in" "$CK_TMP.hooks" "$CK_TMP".core.*' EXIT
+trap 'rm -f "$CK_TMP" "$RC_TMP" "$RC_TMP.new" "$CK_TMP.in" "$CK_TMP.hooks" "$CK_TMP.mj" "$CK_TMP".core.*' EXIT
 # The packs installed here (checks.d/<repo-id>.md, written by pack.sh) are composed in too, so reinstalling the runtime never drops their rows.
 if _ck_err="$(sh "$SRC/check-registry-generate.sh" --core "$SRC/../docs/reference/checks.md" --packs "$DIR/checks.d" 2>&1 >"$CK_TMP")"; then CK_SRC="$CK_TMP"
 else
@@ -422,6 +422,20 @@ else
   il_refuse "the private layer's required-checks.tsv does not compose with core's: $(printf '%s' "$_rc_err" | sed -n 's/^.*FAIL[: ]*//p' | head -1)" \
     "sh $SRC/gate-required-generate.sh   # names the line; the private layer is contracts/private-layer.md"
 fi
+# THE PRIVATE LAYER'S MANUAL JOBS INSTALL AS A COPY (harbor#1630): bin/manual-jobs-private.tsv is <private layer>/manual-jobs.tsv byte for byte, so `harbor run`,
+# `harbor due` and the statusline read the jobs from beside themselves, as they read core's, and a row added to the live checkout does nothing until this runs
+# (a session can edit that checkout; it cannot write here). A row check-manual-run.sh refuses (a core id, a path as the script, no why) refuses the install, as a
+# checks.md row that does not compose does. No file in the layer removes the installed copy, and says which jobs that drops.
+MJ_PRIV="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"; MJ_DEST="$DIR/bin/manual-jobs-private.tsv"; MJ_IN=""; MJ_GONE=0; [ -e "$MJ_PRIV" ] || MJ_GONE=1
+if [ -e "$MJ_PRIV" ]; then
+  if _mj_rows="$(sh "$SRC/check-manual-run.sh" --private-rows --file "$MJ_PRIV" 2>/dev/null)" \
+     && [ -z "$(printf '%s\n' "$_mj_rows" | awk -F'\t' '$1 == "bad"')" ]; then MJ_IN="$MJ_PRIV"
+  else
+    il_refuse "the private layer's manual-jobs.tsv has a row that harbor run refuses: $(printf '%s\n' "$_mj_rows" | awk -F'\t' '$1 == "bad" { printf "line %s: %s", $2, $3; exit }')" \
+      "sh $SRC/check-manual-run.sh --private-rows --file '$MJ_PRIV'   # names every row; the format is contracts/private-layer.md"
+  fi
+fi
+_mj_ids() { awk -F'\t' '!/^#/ && NF >= 4 { print $1 }' "$1" 2>/dev/null | sort -u; }
 data_src() { case "$1" in standards/naming/*:bin/standards/naming/*) _cf="${1%%:*}"; _cf="${_cf##*/}"; sh "$_KIT" --root "$SRC/.." --core-file "$_cf" > "$CK_TMP.core.$_cf" && printf '%s' "$CK_TMP.core.$_cf" ;; *) case "${1%%:*}" in docs/reference/checks.md) printf '%s' "$CK_SRC" ;; contracts/required-checks.tsv) printf '%s' "$RC_SRC" ;; *) printf '%s' "$SRC/../${1%%:*}" ;; esac ;; esac; } # <checkout path>:<config-dir path> -> the bytes to install
 for f in $FILES; do
   if [ ! -f "$DIR/bin/$f" ]; then log_note "bin/$f (new)"
@@ -434,6 +448,15 @@ done
 for _p in $DATA; do
   if [ -f "$DIR/${_p#*:}" ]; then log_note "${_p#*:} (replace)"; else log_note "${_p#*:} (new)"; fi
 done
+if [ -n "$MJ_IN" ]; then
+  if [ -f "$MJ_DEST" ]; then log_note "bin/manual-jobs-private.tsv (replace)"; else log_note "bin/manual-jobs-private.tsv (new)"; fi
+fi
+if [ -f "$MJ_DEST" ] && { [ -n "$MJ_IN" ] || [ "$MJ_GONE" = 1 ]; }; then
+  if [ -n "$MJ_IN" ]; then _mj_ids "$MJ_IN" > "$CK_TMP.mj"; _mjdrop="$(_mj_ids "$MJ_DEST" | comm -23 - "$CK_TMP.mj" | paste -sd' ' -)"
+  else _mjdrop="$(_mj_ids "$MJ_DEST" | paste -sd' ' -)"; fi
+  [ -z "$_mjdrop" ] || log_warn "bin/manual-jobs-private.tsv DROPS the private manual job(s) $_mjdrop: harbor run no longer resolves them (the row left the layer's manual-jobs.tsv, or the layer is not found)"
+  [ -n "$MJ_IN" ] || log_note "bin/manual-jobs-private.tsv (removed: the private layer has no manual-jobs.tsv)"
+fi
 if [ "$RC_SRC" = "$RC_TMP" ] && ! cmp -s "$RC_TMP" "$SRC/../contracts/required-checks.tsv"; then
   log_note "bin/required-checks.tsv is composed: core plus $(( $(grep -c '^[^#[:space:]]' "$RC_TMP") - $(grep -c '^[^#[:space:]]' "$SRC/../contracts/required-checks.tsv") )) row(s) from the private layer"
 fi
@@ -518,6 +541,7 @@ done
 for _p in $SUITE $DATA; do
   if [ -f "$DIR/${_p#*:}" ] && ! cmp -s "$(data_src "$_p")" "$DIR/${_p#*:}"; then il_backup "$DIR/${_p#*:}" || { log_end; exit 1; }; fi
 done
+if [ -f "$MJ_DEST" ] && { [ "$MJ_GONE" = 1 ] || { [ -n "$MJ_IN" ] && ! cmp -s "$MJ_IN" "$MJ_DEST"; }; }; then il_backup "$MJ_DEST" || { log_end; exit 1; }; fi
 for f in $FILES; do il_install_exec "$(_src "$f")" "$DIR/bin/$f"; il_manifest "bin/$f"; done
 log_ok "copied $(printf '%s\n' $FILES | wc -l | tr -d ' ') files into $DIR/bin"
 # The old names this payload's renames left (harbor#949); a pinned one is floor-install's.
@@ -535,6 +559,10 @@ for _p in $DATA; do
   il_manifest "${_p#*:}"
 done
 log_ok "data files read beside bin/: $(for _p in $DATA; do printf '%s ' "${_p#*:}"; done | sed 's/ $//')"
+if [ -n "$MJ_IN" ]; then
+  cp "$MJ_IN" "$MJ_DEST"; chmod 0644 "$MJ_DEST"; il_manifest "bin/manual-jobs-private.tsv"
+  log_ok "bin/manual-jobs-private.tsv: the private layer's $(_mj_ids "$MJ_IN" | wc -l | tr -d ' ') manual job(s), read by harbor run and harbor due"
+elif [ "$MJ_GONE" = 1 ] && [ -f "$MJ_DEST" ]; then rm -f "$MJ_DEST"; log_ok "bin/manual-jobs-private.tsv removed: the private layer has no manual-jobs.tsv"; fi
 log_ok "the restore-path suite and its harness: $(for _p in $SUITE; do printf '%s ' "${_p#*:}"; done | sed 's/ $//')"
 # ── the suite payload manifest · DATA, derived here, read by failure-capture ──
 # FC-5 subtracts the test suite's own traffic from the recurrence count, because
