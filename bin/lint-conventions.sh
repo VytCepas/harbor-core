@@ -5264,20 +5264,6 @@ if [ -z "$_x9_rows" ]; then
   _adv drift.launchd-plist no-rows; _advp '  ADVISORY [drift.launchd-plist] docs/reference/checks.md has no registry rows this rule can read — the register or its table shape moved\n'
 else
   _x9_n=0; _x9_other=0; _x9_untracked=0; _x9_drift=0; _x9_unread=0
-  # The private layer's manual jobs (harbor#1630) count as manual jobs too: its manual-jobs.tsv, judged by the runner that reads it. A row it refuses is said here, so a
-  # typo is never read as "this job is not manual".
-  _x9_privok=" "; _x9_pf="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"
-  if [ -e "$_x9_pf" ] && [ -f "$ROOT/bin/check-manual-run.sh" ]; then
-    _x9_pr="$(sh "$ROOT/bin/check-manual-run.sh" --private-rows --file "$_x9_pf" 2>/dev/null)" || _x9_pr=""
-    _x9_privok="$(printf '%s\n' "$_x9_pr" | awk -F'\t' 'BEGIN { printf " " } $1 == "ok" { printf "%s ", $2 }')"
-    _x9_pbad="$(printf '%s\n' "$_x9_pr" | awk -F'\t' '$1 == "bad" { print $2 "\t" $3 }')"
-    while IFS="$(printf '\t')" read -r _x9_ln _x9_why; do
-      [ -n "$_x9_ln" ] || continue
-      _adv drift.launchd-plist "manual-private-row:$_x9_ln"; _advp '  ADVISORY [drift.launchd-plist] the private layer'"'"'s manual-jobs.tsv line %s is refused (%s), so it is no manual job\n' "$_x9_ln" "$_x9_why"
-    done <<EOF_X9
-$_x9_pbad
-EOF_X9
-  fi
   _x9_tmp="${TMPDIR:-/tmp}/harbor-x9.$$"
   printf '%s\n' "$_x9_rows" | { while read -r _x9_id _x9_kind; do
     [ -n "$_x9_id" ] || continue
@@ -5292,9 +5278,8 @@ EOF_X9
     elif [ "$_x9_kind" = manual ]; then
       # Accepted instead of a plist, and only when it is a row of contracts/manual-jobs.tsv: a register row that says "manual" with no
       # row there is a job nobody is ever told is due. One that still has a tracked plist is not manual, it is scheduled.
-      if ! awk -F'\t' -v id="$_x9_id" '$1 == id { f = 1 } END { exit !f }' "$ROOT/contracts/manual-jobs.tsv" 2>/dev/null \
-         && case "$_x9_privok" in *" $_x9_id "*) false ;; *) true ;; esac; then
-        _adv drift.launchd-plist "manual-unlisted:$_x9_id"; _advp '  ADVISORY [drift.launchd-plist] %s says it is manual but is no row of contracts/manual-jobs.tsv or of the private layer'"'"'s manual-jobs.tsv, so nothing will ever suggest it\n' "$_x9_id"
+      if ! awk -F'\t' -v id="$_x9_id" '$1 == id { f = 1 } END { exit !f }' "$ROOT/contracts/manual-jobs.tsv" 2>/dev/null; then
+        _adv drift.launchd-plist "manual-unlisted:$_x9_id"; _advp '  ADVISORY [drift.launchd-plist] %s says it is manual but is no row of contracts/manual-jobs.tsv, so nothing will ever suggest it\n' "$_x9_id"
         _x9_untracked=$(( _x9_untracked + 1 )); continue
       fi
       if [ -n "$(_plist_of "$_x9_id")" ]; then

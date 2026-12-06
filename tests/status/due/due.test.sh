@@ -159,63 +159,6 @@ printf '{"at":%s,"unread":false,"suggest":"up","command":"rm -rf /"}\n' $((NOW -
 t_eq "the command is spelled from the verb, never taken from the file" "harbor runners up --apply" "$(due --json | jq -r '.[-1].command')"
 rm -f "$SUGF"
 
-t_section "the private layer's manual jobs are listed beside core's (harbor#1630)"
-# the installed layout: status-due.sh, the runner that judges the rows, core's registry and the private copy deploy made, all in one bin/
-IB="$T_TMP/inst/bin"; mkdir -p "$IB"
-cp "$TOOL" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/check-manual-run.sh" "$IB/"; cp "$FIX" "$IB/manual-jobs.tsv"
-printf '# private\ncu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nweekly-private\t7d\tpriv.sh --live\tweekly\n' > "$IB/manual-jobs-private.tsv"
-idue() { HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$IB/status-due.sh" "$@" 2>&1; }
-ijson() { HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$IB/status-due.sh" --json 2>/dev/null; }   # stdout alone
-iids() { ijson | jq -r '[.[].id] | join(" ")'; }
-fresh
-t_eq "a private job with no stamp is never run, after core's rows" "fleet-watch usage-aggregate weekly-standards cu-doctor weekly-private" "$(iids)"
-O="$(idue)"
-t_has "the count includes it" "$O" "5 manual jobs due, most overdue first"
-t_has "its command is spelled from the verb, whatever the script is" "$O" "run: harbor run cu-doctor    # not measured"
-t_eq "--json carries id, cadence and state" '{"id":"cu-doctor","cadence":"1d","state":"never","command":"harbor run cu-doctor"}' "$(ijson | jq -c '.[] | select(.id == "cu-doctor") | {id, cadence, state, command}')"
-stamp fleet-watch $((NOW - 3600)) 0; stamp usage-aggregate $((NOW - 3600)) 0; stamp weekly-standards $((NOW - 3600)) 0; stamp cu-doctor $((NOW - 3600)) 0; stamp weekly-private $((NOW - 3600)) 0
-t_eq "stamped inside its cadence it is not due" "nothing due" "$(idue)"
-stamp cu-doctor $((NOW - 86400 - 7200)) 0
-t_has "past its cadence it is overdue by the difference" "$(idue)" "cu-doctor              overdue 2h"
-stamp cu-doctor $((NOW - 600)) 3
-t_has "a failed run is failed, as for a core job" "$(idue)" "cu-doctor              failed 10m ago"
-t_eq "the private layer's stamp is the same cache/manual-runs/<id>.json" 3 "$(jq -r .rc "$RUNS/cu-doctor.json")"
-
-t_section "a private row core refuses is not listed, and it is said out loud"
-printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nstatus.usage\t1d\tpriv.sh\ta core id\nbad.path\t1d\t../x.sh\ta path\n' > "$IB/manual-jobs-private.tsv"
-fresh
-O="$(idue)"; _rc=0; idue >/dev/null || _rc=$?
-t_has "the shadowing row is named" "$O" "status.usage is a core manual job"
-t_has "...and the path row" "$O" "bare script name"
-t_has "...under the private file's name" "$O" "registry unreadable: private manual-jobs.tsv: line 2"
-t_eq "the exit is the registry-unreadable exit, 3" 3 "$_rc"
-t_eq "the good private row and core's are still listed" "fleet-watch usage-aggregate weekly-standards cu-doctor" "$(ijson | jq -r '[.[] | select(.state != "registry-unreadable") | .id] | join(" ")')"
-t_eq "--json leads with a registry-unreadable row" registry-unreadable "$(ijson | jq -r '.[0].state')"
-t_eq "core's own id is listed once (the refused row is not a second row)" 0 "$(ijson | jq -r '[.[] | select(.id == "status.usage")] | length')"
-
-t_section "no private file is no private jobs, said nowhere"
-rm -f "$IB/manual-jobs-private.tsv"; fresh
-t_eq "exactly core's rows" "fleet-watch usage-aggregate weekly-standards" "$(iids)"
-_rc=0; idue >/dev/null || _rc=$?
-t_eq "exit 0" 0 "$_rc"
-t_hasnt "nothing about the private layer" "$(idue)" "private"
-
-t_section "HARBOR_STATUS_DUE_REGISTRY names the only registry read"
-printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\n' > "$IB/manual-jobs-private.tsv"
-t_eq "with it set the private copy beside the script is not looked at" "fleet-watch usage-aggregate weekly-standards" "$(HARBOR_STATUS_DUE_REGISTRY="$FIX" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$IB/status-due.sh" --json 2>&1 | jq -r '[.[].id] | join(" ")')"
-
-t_section "an installed run reads the installed copy, a checkout run reads the live layer"
-rm -rf "$T_TMP/live"; mkdir -p "$T_TMP/live"; printf 'live-only\t1d\tpriv.sh\tonly the live checkout has it\n' > "$T_TMP/live/manual-jobs.tsv"
-t_eq "an installed run ignores HARBOR_SCOPE_PRIVATE" "fleet-watch usage-aggregate weekly-standards cu-doctor" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/live" ijson | jq -r '[.[].id] | join(" ")')"
-CB="$T_TMP/co"; rm -rf "$CB"; mkdir -p "$CB/bin" "$CB/contracts"
-cp "$TOOL" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/check-manual-run.sh" "$CB/bin/"; cp "$FIX" "$CB/contracts/manual-jobs.tsv"
-t_eq "a checkout run reads the live layer's file" "fleet-watch usage-aggregate weekly-standards live-only" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/live" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$CB/bin/status-due.sh" --json 2>&1 | jq -r '[.[].id] | join(" ")')"
-t_eq "...and a layer with no file adds nothing" "fleet-watch usage-aggregate weekly-standards" "$(HARBOR_SCOPE_PRIVATE="$T_TMP/nolayer" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$CB/bin/status-due.sh" --json 2>&1 | jq -r '[.[].id] | join(" ")')"
-# harbor runs from a checkout: an installed copy in the config dir wins over the live layer, which is read only when none was installed
-mkdir -p "$T_TMP/cfgi/bin"; printf 'inst-job\t1d\tx.sh\tin the installed copy\n' > "$T_TMP/cfgi/bin/manual-jobs-private.tsv"; mkdir -p "$T_TMP/live"; printf 'live-only\t1d\tpriv.sh\tonly the live checkout has it\n' > "$T_TMP/live/manual-jobs.tsv"
-t_eq "a checkout run with an installed copy lists it and not the live layer's row" "fleet-watch usage-aggregate weekly-standards inst-job" "$(CLAUDE_CONFIG_DIR="$T_TMP/cfgi" HARBOR_SCOPE_PRIVATE="$T_TMP/live" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="$NOW" sh "$CB/bin/status-due.sh" --json 2>/dev/null | jq -r '[.[].id] | join(" ")')"
-rm -rf "$T_TMP/live" "$T_TMP/cfgi"
-
 t_section "it reads files and starts nothing else"
 t_eq "no network or service client in the script" "" "$(grep -vE '^[[:space:]]*#' "$TOOL" | grep -E '(^|[^a-z-])(curl|wget|gh|ssh|launchctl|docker|git) ' || true)"
 t_exit "an unknown option is a usage error" 2 sh "$TOOL" --frobnicate

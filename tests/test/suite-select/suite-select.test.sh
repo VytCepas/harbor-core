@@ -51,6 +51,8 @@ t_eq "an unclassified path" 5 "$(runs 'newdir/thing.conf')"
 t_eq "a change to the declarations" 5 "$(runs 'contracts/suite-paths.txt')"
 t_eq "a change to the selector" 5 "$(runs 'bin/test-suite-select.sh')"
 t_eq "a workflow change" 5 "$(runs '.github/workflows/governance.yml')"
+t_eq "a space-joined changeset (not one path per line)" 5 "$(runs 'bin/admission-bash.sh skills/example-skill/SKILL.md')"
+t_has "...and says why" "$(sel 'bin/admission-bash.sh skills/example-skill/SKILL.md' --list)" 'not one path per line'
 # The linter is not the selector's input (harbor#1685): it selects like any bin/ path.
 t_hasnt "a change to the linter is not the selector's own input" "$(sel 'bin/lint-conventions.sh' --list)" "selector's own inputs"
 t_eq "...a bin/* suite runs for it" RUN "$(verdict 'bin/lint-conventions.sh' alpha-test.sh)"

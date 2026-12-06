@@ -46,19 +46,6 @@ g rm -q bin/guard-c.sh; g commit -qm rm-c; g branch -f ref-main HEAD
 reset_install; printf 'guard-c v1\n' > "$CFG/bin/guard-c.sh"
 t_has "a deleted file is told apart" "$(drift)" "deleted from the repo"
 
-t_section "the private layer's manual jobs are held to the layer's file, not to a commit (harbor#1630)"
-MJL="$T/mjlayer"; mkdir -p "$MJL"; printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\n' > "$MJL/manual-jobs.tsv"
-mjdrift() { HARBOR_SCOPE_PRIVATE="$MJL" sh "$R/bin/drift-install.sh" --dir "$CFG" --ref ref-main 2>&1; }
-reset_install; cp "$MJL/manual-jobs.tsv" "$CFG/bin/manual-jobs-private.tsv"; out="$(mjdrift)"
-t_has "an installed copy equal to the layer's file is current, not unsourced" "$out" "current=3 stale=0 modified=0 unsourced=0"
-printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nnew-job\t1d\tx.sh\tadded since\n' > "$MJL/manual-jobs.tsv"; out="$(mjdrift)"
-t_has "a layer that changed since the install makes the copy stale" "$out" "  FAIL: stale manual-jobs-private.tsv ("
-t_has "...saying why" "$out" "the private layer's manual-jobs.tsv is not these bytes"
-t_has "...counted stale, never unsourced" "$out" "current=2 stale=1 modified=0 unsourced=0"
-rm -f "$MJL/manual-jobs.tsv"
-t_has "a layer with no file leaves the copy stale too" "$(mjdrift)" "  FAIL: stale manual-jobs-private.tsv ("
-rm -rf "$MJL"
-
 t_section "a ref that does not resolve aborts"
 reset_install
 out="$(sh "$R/bin/drift-install.sh" --dir "$CFG" --ref no/such/ref 2>&1)"; r=$?

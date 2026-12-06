@@ -478,30 +478,18 @@ fi
 # ONE token, the most overdue job: `DUE fleet-watch ·3d`, `DUE fleet-watch ·never`, `DUE fleet-watch failed ·2h`, then ` +N` for the rest.
 # Yellow; `exit 1` (the job ran and reported something, check-run.sh exits 1 for findings) stays yellow, red only for `failed` (an rc that cannot be a finding). Absent registry, missing cache or an unreadable stamp render nothing (an unreadable stamp is skipped here, listed by `harbor due`).
 # Order is status-due.sh: never run first, then seconds overdue (a failed run counts from when it failed), ties in registry order.
-# The private layer's manual-jobs.tsv (harbor#1630) is read after core's by the same rules: from the installed copy (<config dir>/bin/manual-jobs-private.tsv, or the one
-# beside this script), from the live layer only in a checkout with no installed copy, and not at all when HARBOR_STATUS_DUE_REGISTRY names the registry. A private id core has is
-# skipped, a row with no command or why is skipped; whether the command is a bare installed script is judged by `harbor due`, not here (this token stays silent).
 DUETOK=""; DUELV=yel
-_dreg="${HARBOR_STATUS_DUE_REGISTRY:-}"; _dpriv=""
+_dreg="${HARBOR_STATUS_DUE_REGISTRY:-}"
 if [ -z "$_dreg" ]; then
   case "$0" in */*) _dd="${0%/*}" ;; *) _dd=. ;; esac
   for _dc in "$_dd/../contracts/manual-jobs.tsv" "$_dd/manual-jobs.tsv"; do
     [ -f "$_dc" ] && { _dreg="$_dc"; break; }
   done
-  if [ -f "$_dd/../contracts/manual-jobs.tsv" ]; then
-    if [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv" ]; then _dpriv="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv"
-    else _dpriv="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"; fi
-  else _dpriv="$_dd/manual-jobs-private.tsv"; fi
 fi
-_dn=0; _dbk=-1; _dbid=""; _dbs=""; _dbo=0; _dbr=""; _dtab='	'; _dseen=" "
-_due_scan() { # <registry file> <1 for the private layer's>
+if [ -n "$_dreg" ] && [ -r "$_dreg" ]; then
+  _dn=0; _dbk=-1; _dbid=""; _dbs=""; _dbo=0; _dbr=""; _dtab='	'
   while IFS="$_dtab" read -r _di _dcad _dx || [ -n "${_di:-}" ]; do
     case "${_di:-}" in ''|'#'*|*[!A-Za-z0-9._-]*) continue ;; esac
-    if [ "$2" = 1 ]; then
-      case "$_dseen" in *" $_di "*) continue ;; esac
-      case "${_dx:-}" in ?*"$_dtab"?*) ;; *) continue ;; esac
-    fi
-    _dseen="$_dseen$_di "
     case "${_dcad:-}" in *[hd]) _dnn="${_dcad%?}"; _duu="${_dcad#"$_dnn"}" ;; *) continue ;; esac
     case "$_dnn" in ''|*[!0-9]*) continue ;; esac
     [ "${#_dnn}" -le 6 ] && [ "$_dnn" -gt 0 ] || continue
@@ -538,11 +526,7 @@ _due_scan() { # <registry file> <1 for the private layer's>
     [ -n "$_dst" ] || continue
     _dn=$((_dn + 1))
     if [ "$_dky" -gt "$_dbk" ]; then _dbk=$_dky; _dbid="$_di"; _dbs="$_dst"; _dbo=$_dov; _dbr="$_drc"; fi
-  done < "$1"
-}
-if [ -n "$_dreg" ] && [ -r "$_dreg" ]; then
-  _due_scan "$_dreg" 0
-  [ -z "$_dpriv" ] || [ ! -f "$_dpriv" ] || [ ! -r "$_dpriv" ] || _due_scan "$_dpriv" 1
+  done < "$_dreg"
   if [ "$_dn" -gt 0 ]; then
     if   [ "$_dbo" -lt 3600 ];  then _dg="$((_dbo / 60))m"
     elif [ "$_dbo" -lt 86400 ]; then _dg="$((_dbo / 3600))h"

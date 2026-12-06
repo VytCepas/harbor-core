@@ -222,14 +222,6 @@ while IFS= read -r rel; do
   case "$_CUR" in *"$NL$rel$NL"*) n_current=$((n_current + 1)); continue ;; esac
   # bin/ files keep the name they have always been reported by, nested ones too (W1 installs docs/reference/checks.md there).
   case "$rel" in bin/*) b="${rel#bin/}" ;; *) b="$rel" ;; esac
-  # The private layer's manual jobs (harbor#1630) are installed from the layer, which no commit of this repo holds: current when the layer's file is
-  # these bytes, stale when it is not (a row added or retired since the install, or the layer is gone).
-  if [ "$rel" = bin/manual-jobs-private.tsv ]; then
-    _mjl="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"
-    if [ -f "$_mjl" ] && cmp -s "$_mjl" "$live"; then n_current=$((n_current + 1)); continue; fi
-    findings="${findings}stale$TAB$b${TAB}the private layer's manual-jobs.tsv is not these bytes (or the layer has none); a redeploy installs it$TAB$rel${TAB}-$NL"
-    n_stale=$((n_stale + 1)); continue
-  fi
   src="$(_src_of "$rel")"
   _CUT=0; case "$rel" in bin/standards/naming/*.tsv) _CUT=1 ;; esac   # bin/controls.tsv is the same repo file installed UNCUT
   live_blob="$(git -C "$REPO" hash-object -- "$live" 2>/dev/null)" || continue
