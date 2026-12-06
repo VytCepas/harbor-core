@@ -212,7 +212,7 @@ t_eq "Linux: the refresher's watch is active timers over installed ones" "watch 
 rm -rf "$SU"
 
 t_section "8 · the statusline renders it as STALE, and renders nothing at zero (harbor#293)"
-glyph() { printf '{}' | HARBOR_STATUS_GLYPH_MACHINE=0 CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$T/nocache" sh "$T_ROOT/bin/status-fleet-glyph.sh" 2>/dev/null; }
+glyph() { printf '{}' | HARBOR_STATUS_DUE_REGISTRY=/nonexistent HARBOR_STATUS_GLYPH_MACHINE=0 CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$T/nocache" sh "$T_ROOT/bin/status-fleet-glyph.sh" 2>/dev/null; }
 printf 'renew 3 floor11·jobs1\n' > "$CFG/.helm-renew"
 _s="$(glyph)"
 t_has "the token is rendered verbatim" "$_s" "STALE floor11·jobs1"

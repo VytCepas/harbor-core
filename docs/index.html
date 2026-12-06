@@ -812,7 +812,6 @@ already had in mind.</p>
 <tr><td>repo · platform</td><td><code>post-merge-state.md</code></td><td><code>PostToolUse</code></td><td><code>cmd-prefix gh pr merge</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>access-route-pointer.md</code></td><td><code>PostToolUse</code></td><td><code>always</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>agent-brief.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
-<tr><td>box</td><td><code>agent-cap.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>agent-model-required.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>browser-last-tier.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>browser-route-platform-chrome.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
@@ -870,6 +869,7 @@ scripts here are deliberately reachable only by name.</p>
 <tr><td><code>harbor cite</code></td><td><code>doc-cite-verify.sh</code></td><td>no</td><td>citation drift against docs/reference/citations.md (network)</td></tr>
 <tr><td><code>harbor observe</code></td><td><code>admission-observe-report.sh</code></td><td>no</td><td>the guard-decision ledger</td></tr>
 <tr><td><code>harbor dash</code></td><td><code>status-dashboard-generate.sh</code></td><td>no</td><td>render build/dashboard.html (--open to open it)</td></tr>
+<tr><td><code>harbor due</code></td><td><code>status-due.sh</code></td><td>yes</td><td>manual jobs that are due, most overdue first, each with the command to type (--json)</td></tr>
 <tr><td><code>harbor deploy</code></td><td><code>deploy.sh</code></td><td>no</td><td>install everything onto this box, from any directory: --live plans, --apply --live installs</td></tr>
 <tr><td><code>harbor install</code></td><td><code>deploy.sh --only floor</code></td><td>no</td><td>install the floor through deploy: --live plans, --apply --live installs</td></tr>
 <tr><td><code>harbor uninstall</code></td><td><code>deploy.sh --only floor --uninstall</code></td><td>no</td><td>remove the floor through deploy: --live plans, --apply --live removes</td></tr>
@@ -1506,6 +1506,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/status/network/network.test.sh</code></td><td><code>bin/status-network.sh bin/event-bus.sh bin/library-log.sh tests/status/network/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/disk/disk.test.sh</code></td><td><code>bin/status-disk.sh bin/library-log.sh tests/status/disk/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/tasks/tasks.test.sh</code></td><td><code>bin/status-tasks.sh tests/status/tasks/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/due/due.test.sh</code></td><td><code>bin/status-due.sh bin/harbor contracts/manual-jobs.tsv tests/status/due/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/status/statusline/due.test.sh</code></td><td><code>bin/status-due.sh bin/status-fleet-glyph.sh contracts/manual-jobs.tsv tests/hooks/statusline* tests/status/statusline/* tests/status/due/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/test/suite-select/suite-select.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/ci/verified/verified.test.sh</code></td><td><code>bin/ci-verified.sh tests/ci/verified/verified.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runner/image.test.sh</code></td><td><code>runners/* contracts/suites.txt tests/ci/runner/image.test.sh tests/access/browser/browser.test.sh bin/browser* bin/access-browser* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
@@ -2003,7 +2005,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/bash-binary/drift.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/* tests/guards/* standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/check/manual/run.test.sh</code></td><td><code>bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/agent-cap.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/agent-cap.* tests/context/injection-rule/agent-cap.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2963,6 +2964,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/status-console.sh</code></td><td>status-console.sh (harbor#738) — <code>harbor ui</code>: Harbor's live state as read-only panels on a localhost page.</td></tr>
 <tr><td><code>bin/status-dashboard-generate.sh</code></td><td>VIZ-1 (harbor#59 follow-on) — render Harbor's numbers as a local HTML page.</td></tr>
 <tr><td><code>bin/status-disk.sh</code></td><td>status-disk.sh (harbor#1060) — check status.disk: free space on the Mac's data volume under a floor (operator decision 2026-11-23).</td></tr>
+<tr><td><code>bin/status-due.sh</code></td><td>status-due.sh (harbor#293, statusline surfaces) — <code>harbor due</code>: the manual jobs that are due, most overdue first, each with the exact command to type.</td></tr>
 <tr><td><code>bin/status-fleet-glyph.sh</code></td><td>L0-5 (harbor#21, extended harbor#59, redesigned harbor#293) — Claude Code statusline.</td></tr>
 <tr><td><code>bin/status-fleet-snapshot-refresh.sh</code></td><td>L0-5-interim (harbor#21) — write the fleet snapshot cache the statusline glyph reads.</td></tr>
 <tr><td><code>bin/status-fleet-watch.sh</code></td><td>status-fleet-watch.sh (harbor#1437) — the hourly fleet watch pass, scheduled by harbor: check id status.fleet-watch.</td></tr>

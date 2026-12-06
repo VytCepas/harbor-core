@@ -36,17 +36,17 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 86 |
-| test | tests/ | component | source | living | 723 |
+| test | tests/ | component | source | living | 725 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 315 |
+| script | bin/ | component | source | living | 316 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 99 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 315 |
+| (no kind) | - | - | - | - | 313 |
 
 ## Folders
 
@@ -56,9 +56,9 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 319 | 32 | 2 |
+| `bin/` | 320 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 72 | 6 | 1 |
+| `context-rules/` | 70 | 6 | 1 |
 | `contracts/` | 134 | 15 | 2 |
 | `docs/` | 337 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 723 | 30 | 1 |
+| `tests/` | 725 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -86,13 +86,13 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 19 | 49 | 3 | 6 | 0 | 13 |
 | admission | control-plane | 28 | 96 | 0 | 7 | 0 | 179 |
-| agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
+| agent | control-plane | 1 | 2 | 0 | 12 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 27 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 3 | 6 | 0 | 1 | 66 | 0 |
 | ci | coordination | 17 | 49 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 19 | 1 | 4 | 1 | 54 |
+| context | control-plane | 6 | 18 | 1 | 4 | 1 | 53 |
 | deploy | control-plane | 16 | 32 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
@@ -112,7 +112,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
 | standard | policy-function | 18 | 29 | 128 | 10 | 14 | 65 |
-| status | observability | 16 | 44 | 0 | 13 | 0 | 1 |
+| status | observability | 17 | 47 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
 
@@ -191,8 +191,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/agent-idle-check.sh`
 - `context-rules/user/agent-brief.md`
 - `context-rules/user/agent-brief.sh`
-- `context-rules/user/agent-cap.md`
-- `context-rules/user/agent-cap.sh`
 - `context-rules/user/agent-model-required.md`
 - `context-rules/user/agent-model.sh`
 - `contracts/agent-architectures.tsv`
@@ -824,6 +822,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/status-console.sh`
 - `bin/status-dashboard-generate.sh`
 - `bin/status-disk.sh`
+- `bin/status-due.sh`
 - `bin/status-fleet-glyph.sh`
 - `bin/status-fleet-snapshot-refresh.sh`
 - `bin/status-fleet-watch.sh`

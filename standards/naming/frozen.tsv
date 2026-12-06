@@ -17,6 +17,7 @@ cli:constitution	cli	constitution	2026-10-17	core
 cli:dash	cli	dash	2026-10-17	core
 cli:deploy	cli	deploy	2026-10-17	core
 cli:doctor	cli	doctor	2026-10-17	core
+cli:due	cli	due	2026-12-05	core
 cli:event	cli	event	2026-10-17	core
 cli:find	cli	find	2026-10-17	core
 cli:fresh	cli	fresh	2026-10-17	core

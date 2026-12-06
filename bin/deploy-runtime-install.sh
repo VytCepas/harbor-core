@@ -250,8 +250,10 @@ SUITE="tests/deploy/restore/recover.test.sh:bin/recover-test.sh tests/lib/core.s
 # manifest blob, never a working tree whose branch would decide which presets are valid (harbor#1044 review r3 #5).
 # repo-slug.txt: harbor's own owner/name, which log-lib's repo_slug reads beside an installed tool (main-tip-verdict, runner-switch,
 # gh-plan, ci-governor and findings-run), where no checkout's origin can name it; nothing a session can write may (harbor#1149).
-DATA="contracts/obligation-kinds.tsv:bin/obligation-kinds.tsv contracts/merge-stack-union.txt:bin/merge-stack-union.txt contracts/required-checks.tsv:bin/required-checks.tsv docs/reference/checks.md:bin/docs/reference/checks.md contracts/event-rules.tsv:bin/event-rules.tsv contracts/session-waiting.tsv:bin/session-waiting.tsv contracts/repo-slug.txt:bin/repo-slug.txt contracts/roots.tsv:bin/roots.tsv standards/naming/repo-kinds.tsv:bin/repo-kinds.tsv standards/naming/controls.tsv:bin/controls.tsv contracts/agent-architectures.tsv:bin/agent-architectures.tsv"
+DATA="contracts/obligation-kinds.tsv:bin/obligation-kinds.tsv contracts/merge-stack-union.txt:bin/merge-stack-union.txt contracts/required-checks.tsv:bin/required-checks.tsv docs/reference/checks.md:bin/docs/reference/checks.md contracts/event-rules.tsv:bin/event-rules.tsv contracts/session-waiting.tsv:bin/session-waiting.tsv contracts/repo-slug.txt:bin/repo-slug.txt contracts/roots.tsv:bin/roots.tsv standards/naming/repo-kinds.tsv:bin/repo-kinds.tsv standards/naming/controls.tsv:bin/controls.tsv contracts/agent-architectures.tsv:bin/agent-architectures.tsv contracts/manual-jobs.tsv:bin/manual-jobs.tsv"
 for _cr in $CORE_REGS; do DATA="$DATA standards/naming/$_cr:bin/standards/naming/$_cr"; done
+# manual-jobs.tsv: the statusline's DUE token reads it beside itself once installed (it has no checkout above it). On the DATA line,
+# not appended after it: drift-install reads the mapping from that one line, and an appended pair read as unsourced.
 
 # scope-roots.sh (harbor#966) with its table bin/roots.tsv: ci-runners, fleet-snapshot-refresh and deploy-fleet find a sibling checkout
 # through the repo registry from here; scope-roots.sh reads roots.tsv beside itself when it has no contracts/ above it.
