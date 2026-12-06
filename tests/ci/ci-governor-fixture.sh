@@ -105,13 +105,13 @@ case "$1" in
 esac
 EOF
 # colima: `list --json` answers $FX/colima.cpus and .mem (GiB); start --cpu C --memory M sets them; every call is a line of
-# $FX/colima.calls; $FX/colima.startfail fails a sized start. uv: records each call.
+# $FX/colima.calls; $FX/colima.startfail fails a sized start; $FX/colima.status (default Running) is what list reports. uv: records each call.
 cat > "$T_BIN/colima" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$FX/colima.calls"
 case "$1" in
   list) [ -f "$FX/colima.cpus" ] || exit 1
-        printf '{"name":"default","status":"Running","cpus":%s,"memory":%s,"runtime":"docker"}\n' "$(cat "$FX/colima.cpus")" "$(( $(cat "$FX/colima.mem") * 1073741824 ))" ;;
+        printf '{"name":"default","status":"%s","cpus":%s,"memory":%s,"runtime":"docker"}\n' "$(cat "$FX/colima.status" 2>/dev/null || echo Running)" "$(cat "$FX/colima.cpus")" "$(( $(cat "$FX/colima.mem") * 1073741824 ))" ;;
   stop) ;;
   start) [ $# -gt 1 ] || exit 0; [ ! -f "$FX/colima.startfail" ] || exit 1
          while [ $# -gt 0 ]; do case "$1" in --cpu) echo "$2" > "$FX/colima.cpus"; shift ;; --memory) echo "$2" > "$FX/colima.mem"; shift ;; esac; shift; done ;;
@@ -152,7 +152,16 @@ case "$1" in
   start) echo "72550 /x/runners/harbor-mac/bin/Runner.Listener run" >> "$FX/procs" ;;
 esac
 EOF
-chmod +x "$T_BIN"/* "$RUNNERS/harbor-mac/svc.sh"
+# ci-runners.sh, as the idle-down sleeper calls it: records each call in $FX/runners.calls; `down --apply` leaves the off stamp
+# as the real one does ($FX/runners.nostamp: exits 0 and leaves none), and $FX/runners.fail fails it. Outside $FX (reset removes $FX), and set for every suite, so no tick reaches the real one.
+cat > "$T_TMP/ci-runners-fake.sh" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$FX/runners.calls"
+[ ! -f "$FX/runners.fail" ] || exit 1
+[ "$*" != "down --apply" ] || [ -f "$FX/runners.nostamp" ] || : > "$HARBOR_SCOPE_CACHE_DIR/ci-runners-off.stamp"
+EOF
+HARBOR_CI_RUNNERS_BIN="$T_TMP/ci-runners-fake.sh"; export HARBOR_CI_RUNNERS_BIN
+chmod +x "$T_BIN"/* "$RUNNERS/harbor-mac/svc.sh" "$T_TMP/ci-runners-fake.sh"
 
 MACL="72550 /x/runners/harbor-mac/bin/Runner.Listener run --startuptype service"
 GTML="72780 /x/runners/other-mac/bin/Runner.Listener run --startuptype service"
