@@ -426,17 +426,32 @@ t_eq "GitHub not blocking (no code-owned file touched) passes: a gate that block
 printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":2,"require_code_owner_review":false}}]' > "$RULES"
 state BLOCKED '[]'
 t_has "a count rule is named with its count" "$(mc 156)" "requires 2 approving review(s)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "1 approval of 2 needed, BLOCKED: refused (harbor#1704 F2: only 0 was)" 1 "$(rc 156)"
+t_has "...saying how many it has" "$(mc 156)" "has 1 approval(s) on its head"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "one person approving twice is one approver: refused" 1 "$(rc 156)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"APPROVED","author":{"login":"b"},"commit":{"oid":"h1"}}]'
+t_eq "2 of 2: passes" 0 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":2,"require_code_owner_review":true}}]' > "$RULES"
+state BLOCKED '[]'
+t_has "a code-owner rule and a count rule are named together (F12)" "$(mc 156)" "requires 2 approving review(s) and a code-owner review and #156"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "...and the count still binds: 1 of 2 refused" 1 "$(rc 156)"
 printf '%s' '[{"type":"deletion"},{"type":"non_fast_forward"}]' > "$RULES"
 mc 156 >/dev/null
 t_eq "no review rule: passes" 0 "$(rc 156)"
 t_hasnt "...without reading the PR's state" "$(glog)" "mergeStateStatus"
+t_hasnt "...and with no skip note" "$(mc 156)" "review gate skipped"
 rm -f "$RULES"
 t_eq "an unreadable rules endpoint refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (F3: it was silent)" "$(mc 156)" "review gate skipped: VytCepas/harbor's rules on main could not be read"
 printf '%s' "$CODEOWNER" > "$RULES"
 state BLOCKED '[]'; printf '{"mergeStateStatus":"UNKNOWN","headRefOid":"h1","reviews":[]}' > "$PRMETA.first"
 t_eq "a first read of UNKNOWN is read again: BLOCKED, refused" 1 "$(rc 156)"
 state UNKNOWN '[]'; mc 156 >/dev/null
 t_eq "a state that stays UNKNOWN refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (F4: it was silent)" "$(mc 156)" "merge state for #156 was still UNKNOWN after 3 read(s)"
 t_eq "...after three reads, not one" 3 "$(grep -c 'mergeStateStatus' "$LOG")"
 rows "$REDROW"; state BLOCKED '[]'
 t_has "a red check and the review rule are both reported" "$(mc 156)" "security-floor suite"

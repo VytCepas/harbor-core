@@ -293,8 +293,13 @@ gate_pr_paths() { # <sha> → every path the change at <sha> touches against its
 # any other head is needs-rebase (exit 3), never synced. The plan's checkout is the gate's own tree of what GitHub holds
 # on the default branch, so no local checkout, and no edit in one, can change what the merge is judged against.
 gate_merge_pr() {
+  # merge-stack lands squash and merge-commit only; gate-repo-drift also accepts rebase, which then read as a red PR
+  # (harbor#1704 F11). Refused here, by name.
+  _gm="$(gate_conf "$GATE_ROOT" method | head -1)"
+  case "${_gm:-squash}" in squash|merge-commit) ;; *) gate_ledger "$3" "$R $1 $2" refused-method
+    die "$R: .agents/ship.config method '$_gm' is not one merge-stack lands (squash or merge-commit): nothing is merged" "set method squash or merge-commit in $R's .agents/ship.config" ;; esac
   { printf 'repo %s\ncheckout %s\npr %s head %s\n' "$R" "$GATE_ROOT" "$1" "$2"; [ -z "$GATE_WF" ] || printf 'workflow %s\n' "$GATE_WF"
-    _gm="$(gate_conf "$GATE_ROOT" method | head -1)"; [ -z "$_gm" ] || printf 'method %s\n' "$_gm"; } >"$GATE_TMP/plan"
+    [ -z "$_gm" ] || printf 'method %s\n' "$_gm"; } >"$GATE_TMP/plan"
   _gmr=0; sh "$GATE_BIN/gate-merge-stack.sh" merge "$GATE_TMP/plan" </dev/null >&2 || _gmr=$?
   case "$_gmr" in
     0) [ "$(gh pr view "$1" -R "$R" --json state --jq .state 2>/dev/null)" = MERGED ] \
