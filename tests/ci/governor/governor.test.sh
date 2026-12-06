@@ -258,5 +258,20 @@ verdict="$( STATE_DIR="$T_TMP/slotlock"; mkdir -p "$STATE_DIR"; L="$STATE_DIR/sl
   command kill "$LIVE" 2>/dev/null; echo "$a $b $c" )"
 t_eq "live kept; dead file and dead directory taken" "kept taken taken" "$verdict"
 
+t_section "status says it cannot look, never 0 containers or NOT running (harbor#1685)"
+reset; : > "$FX/docker.down"
+t_has "docker ps failing: the linux line says unreadable" "$(gov status)" "unreadable here: docker"
+t_hasnt "...and does not claim 0 containers" "$(gov status)" "0 container(s)"
+reset
+t_hasnt "control: docker up still counts its containers" "$(gov status)" "unreadable here: docker"
+mkdir -p "$CACHE/ci-governor"
+# pid 1 refuses kill -0 to a non-root user ("not permitted"), as a sandbox refuses a live listener; root may signal it.
+if [ "$(id -u)" != 0 ]; then
+  printf '1 Thu Jan 1 00:00:00 1970\n' > "$CACHE/ci-governor/listener"
+  t_has "a listener this process may not signal is unreadable, not NOT running" "$(gov status)" "listener unreadable here (pid 1"
+fi
+printf '999999 Thu Jan 1 00:00:00 1970\n' > "$CACHE/ci-governor/listener"
+t_has "control: a pid that does not exist is NOT running" "$(gov status)" "listener NOT running"
+
 t_red check.ci-governor   # the falsifier this suite names for them (harbor#1422)
 t_done

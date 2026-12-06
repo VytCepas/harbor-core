@@ -112,6 +112,15 @@ t_exit "the sized start fails: exit 1" 1 gov vm resize
 t_eq "...and it is started again as it was, so the runners come back" 1 "$(ncol 'start$')"
 t_eq "...with a WARN line" 1 "$(nl 'WARN vm: the Colima restart')"
 
+t_section "vm: a stopped VM (runners switched off by hand) is never started by a resize or an idle tick"
+reset; tick; echo 8 > "$FX/colima.cpus"; echo 8 > "$FX/colima.mem"; conf colima_cpus=4 colima_memory=4; echo Stopped > "$FX/colima.status"
+t_exit "resize on a stopped VM: nothing to do, exit 0" 0 gov vm resize
+t_has "...says it is left stopped" "$(gov vm resize)" "vm: stopped, left as it is"
+t_eq "...and never stops or starts it" 0 "$(ncol 'st')"
+conf colima_auto=1; HARBOR_CI_GOVERNOR_SYNC=1; export HARBOR_CI_GOVERNOR_SYNC; tick; tick
+t_eq "colima_auto=1 on a stopped VM: ticks do not start it" 0 "$(ncol 'st')"
+rm -f "$FX/colima.status"; unset HARBOR_CI_GOVERNOR_SYNC
+
 t_section "vm: an idle tick resizes only with colima_auto=1, at most once a vm_retry"
 reset; tick; echo 8 > "$FX/colima.cpus"; echo 8 > "$FX/colima.mem"; conf colima_cpus=4 colima_memory=4
 HARBOR_CI_GOVERNOR_SYNC=1; export HARBOR_CI_GOVERNOR_SYNC
@@ -149,6 +158,85 @@ t_has "prune --dry-run says what it would do" "$o" "would: docker build cache ol
 t_eq "...and runs none of it" 2 "$(ndk builder)"
 : > "$FX/prune.fail"
 t_has "a docker prune that fails is a WARN, the rest still runs" "$(gov prune)" "WARN docker build cache older than 7 days pruned failed"
+unset HARBOR_CI_GOVERNOR_SYNC
+
+t_section "idle-down: runners idle for the idle-down minutes are switched off; work, a slot or the switch keeps them up"
+nrun() { if [ -f "$FX/runners.calls" ]; then grep -c "^$1" "$FX/runners.calls"; else echo 0; fi; }
+since() { cat "$SD/runners_idle_since" 2>/dev/null || echo none; }
+RCONF="$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; rm -f "$RCONF"
+HARBOR_CI_GOVERNOR_SYNC=1; export HARBOR_CI_GOVERNOR_SYNC
+reset; tick
+t_eq "an idle tick starts the clock at its own time" "$AT" "$(since)"
+T1="$AT"; tick 1799
+t_eq "1799s idle: the clock keeps its start, nothing is switched off" "$T1 0" "$(since) $(nrun down)"
+t_has "...and status shows the clock" "$(gov status)" "idle-down runners idle 1799s of 1800s"
+tick 1
+t_eq "1800s idle (the default 30 min): down --apply, once" 1 "$(nrun 'down --apply')"
+t_eq "...the clock is cleared" none "$(since)"
+t_eq "...one log line" 1 "$(nl 'runners idle 30 min with nothing held: switched off')"
+: > "$FX/docker.down"; tick; tick
+t_eq "off (the stamp) with docker not answering: no clock, no second down" "none 1" "$(since) $(nrun down)"
+t_eq "...and no docker WARN for the intended state" 0 "$(nl 'docker ps failed')"
+t_has "...status says the runners are off" "$(gov status)" "idle-down the runners are off"
+rm -f "$FX/docker.down" "$CACHE/ci-runners-off.stamp"
+
+reset; tick; : > "$FX/lbusy"; tick
+t_eq "a busy runner clears the clock" none "$(since)"
+rm -f "$FX/lbusy"; tick; tick 1800
+t_eq "idle again: a new clock, from that tick" 1 "$(nrun 'down --apply')"
+reset; tick; : > "$FX/lbusy"; AT=$((AT + 1800)); gov idle >/dev/null
+t_eq "busy at the deadline (the sleeper's own probe, no tick between): nothing switched off" 0 "$(nrun down)"
+t_eq "...and its clock is cleared for the next idle tick" none "$(since)"
+rm -f "$FX/lbusy"
+
+reset; tick
+sleep 60 & SP=$!
+printf '%s\n%s\n%s\n' "$SP" "$(LC_ALL=C ps -o lstart= -p "$SP" | tr -s ' ')" "a suite" > "$SD/slots/$SP"
+tick; tick 1800
+t_eq "a local slot taken (a suite may use docker): no clock, nothing switched off" "none 0" "$(since) $(nrun down)"
+kill "$SP" 2>/dev/null; wait "$SP" 2>/dev/null; rm -f "$SD/slots/$SP"
+
+reset; conf runners_auto_down=0; tick; tick 1800
+t_eq "runners_auto_down=0: no clock, nothing switched off" "none 0" "$(since) $(nrun down)"
+t_has "...status says off" "$(gov status)" "idle-down off (runners_auto_down=0"
+reset; echo 'idle-down 0' > "$RCONF"; tick; tick 1800
+t_eq "the runners' idle-down 0: off too" "none 0" "$(since) $(nrun down)"
+reset; echo 'idle-down 10' > "$RCONF"; tick; tick 600
+t_eq "idle-down 10: switched off at 600s, the one number the suggestion reads" 1 "$(nrun 'down --apply')"
+rm -f "$RCONF"
+
+reset; : > "$CACHE/ci-runners-off.stamp"; tick
+t_eq "the off stamp with docker answering and every runner idle: the tick starts no clock" none "$(since)"
+tick 1800
+t_eq "...and nothing is switched off" 0 "$(nrun down)"
+reset; tick; : > "$CACHE/ci-runners-off.stamp"; AT=$((AT + 1800)); gov idle >/dev/null
+t_eq "switched off by hand while the clock ran: the sleeper does nothing once the clock runs out" 0 "$(nrun down)"
+t_eq "...and drops its clock" none "$(since)"
+reset; tick; conf runners_auto_down=0; AT=$((AT + 1800)); gov idle >/dev/null
+t_eq "runners_auto_down=0 set while the clock ran: nothing switched off" 0 "$(nrun down)"
+reset; tick; echo 'idle-down 0' > "$RCONF"; AT=$((AT + 1800)); gov idle >/dev/null
+t_eq "...and idle-down 0 the same" 0 "$(nrun down)"
+rm -f "$RCONF"
+reset; tick 0; printf 'sampled_at=%s\non=1\nwhy=cpu 99%% busy\n' "$((AT + 30))" > "$SD/emergency"; tick
+t_eq "an emergency on with every runner idle: no clock" none "$(since)"
+reset; echo false > "$FX/lrun"; ctr beta-linux; tick; tick 1800
+t_eq "harbor-linux stopped, beta-linux idle: a stopped runner is not work, so they are switched off" 1 "$(nrun 'down --apply')"
+reset; tick; AT=$((AT + 10))
+t_has "1790s left: the sleeper sleeps 300s, then reads the clock again" "$(gov idle)" "idle: would sleep 300s"
+AT=$((AT + 1700))
+t_has "...and 90s left: sleeps 90s" "$(gov idle)" "idle: would sleep 90s"
+reset; tick; echo junk > "$SD/runners_idle_since"; tick 1800
+t_eq "an unreadable clock is dropped, nothing switched off on it" "none 0" "$(since) $(nrun down)"
+tick
+t_eq "...and the next idle tick starts a new one" "$AT" "$(since)"
+reset; HARBOR_CI_IDLE_SEC=600; export HARBOR_CI_IDLE_SEC; tick; tick 600
+t_eq "HARBOR_CI_IDLE_SEC=600 (what the suggestion reads too): switched off after 600s" 1 "$(nrun 'down --apply')"
+unset HARBOR_CI_IDLE_SEC
+reset; : > "$FX/runners.nostamp"; tick; tick 1800
+t_eq "down --apply exits 0 but leaves no stamp: a WARN, not a switched-off line" "1 0" "$(nl 'left no off stamp') $(nl 'switched off (ci-runners.sh')"
+reset; : > "$FX/runners.fail"; tick; tick 1800
+t_eq "down --apply fails: a WARN line" 1 "$(nl 'WARN runners idle 30 min: ci-runners.sh down --apply failed')"
+t_eq "...and the clock is cleared (the next idle tick starts a new one)" none "$(since)"
 unset HARBOR_CI_GOVERNOR_SYNC
 
 t_done

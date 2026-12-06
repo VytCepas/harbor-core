@@ -303,9 +303,10 @@ Why: `./docs/explanation/ideal-state-prompting.md`.
 
 Long forms: `./docs/explanation/case-law.md`.
 
-- **Language by layer, not by decree.** The security floor is **pure POSIX `sh`**;
-  the trio is **Python**; vendored skill-tools are **TypeScript on Bun**. Match
-  the layer you are in.
+- **Language by layer, not by decree.** The security floor is **pure POSIX `sh`**,
+  or Go built on the box and held byte-equal to its sh twin; the trio is
+  **Python**; vendored skill-tools are **TypeScript on Bun**. Match the layer you
+  are in.
 - **Tests and CI have one box-level guide.** Read
   `./docs/design/ci-tests-on-this-host.md` before running a suite or reading a red.
 - **Plan means stop.** No execution without approval.

@@ -157,6 +157,21 @@ t_hasnt "a whole copy of a core register is held to the whole file, not the cut"
 printf 'legacy-9\tname.case\n' >> "$CFG/bin/exemptions.tsv"
 t_has "...the control: an edited whole copy reads modified" "$(drift)" "  FAIL: modified exemptions.tsv"
 
+t_section "a built binary is held to its source tree at its manifest commit (D6)"
+# bin/admission-bash is compiled on the box, so no git blob is its bytes; the deploy that built it read `unsourced` and rolled back.
+reset_install; mkdir -p "$R/go/admission-bash"; printf 'package main\n' > "$R/go/admission-bash/main.go"
+g add go; g commit -qm go-v1; _c1="$(g rev-parse HEAD)"; g branch -f ref-main HEAD
+printf 'built bytes\n' > "$CFG/bin/admission-bash"
+printf '# header\n%s 100755 bin/admission-bash floor-install %s\n' 0123456789abcdef0123456789abcdef01234567 "$_c1" > "$CFG/.harbor-manifest"
+out="$(drift)"
+t_hasnt "built from the source the ref has, it is never unsourced" "$out" "unsourced admission-bash"
+t_hasnt "...nor stale" "$out" "stale admission-bash"
+printf 'package main // v2\n' > "$R/go/admission-bash/main.go"; g add go; g commit -qm go-v2; g branch -f ref-main HEAD
+t_has "the source changed at the ref: it reads stale" "$(drift)" "  FAIL: stale admission-bash (built from go/admission-bash at"
+rm -f "$CFG/.harbor-manifest"
+t_has "control: with no manifest row it has no source, and reads unsourced" "$(drift)" "  FAIL: unsourced admission-bash (in no commit"
+rm -f "$CFG/bin/admission-bash"
+
 t_section "a cut that fails inside a background job is never the answer (harbor#737)"
 # The uncut register installed whole is MODIFIED against the cut. If the prefetch job's cut fails and the job reports the bare blob
 # instead, the uncut bytes read current and the verdict turns green; the loop must rerun the cut inline, as it always did.

@@ -8,7 +8,7 @@ cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/status-fleet-snapshot-refresh.sh" "
 printf '#!/bin/sh\necho call >> "%s/calls"\nsleep 3\nprintf "[{\\"id\\":1}]"\n' "$W" > "$W/orch"; chmod +x "$W/orch"
 run() { # [env assignments...]: one refresh as its callers start it
   env CLAUDE_CONFIG_DIR="$W/cfg" HARBOR_SCOPE_CACHE_DIR="$W/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$W/orch" \
-    HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" "$@" sh "$W/bin/status-fleet-snapshot-refresh.sh" >/dev/null 2>&1
+    HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" "$@" sh "$W/bin/status-fleet-snapshot-refresh.sh" --fleet >/dev/null 2>&1
 }
 calls() { grep -c . "$W/calls" 2>/dev/null || echo 0; }
 settle() { n=0; while [ -e "$W/cache/fleet-snapshot-refresh.lock" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done; }
