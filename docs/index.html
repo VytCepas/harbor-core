@@ -812,6 +812,7 @@ already had in mind.</p>
 <tr><td>repo · platform</td><td><code>post-merge-state.md</code></td><td><code>PostToolUse</code></td><td><code>cmd-prefix gh pr merge</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>access-route-pointer.md</code></td><td><code>PostToolUse</code></td><td><code>always</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>agent-brief.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
+<tr><td>box</td><td><code>agent-cap.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>agent-model-required.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>browser-last-tier.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
 <tr><td>box</td><td><code>browser-route-platform-chrome.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>never</td></tr>
@@ -2002,6 +2003,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/bash-binary/drift.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/* tests/guards/* standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/check/manual/run.test.sh</code></td><td><code>bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/context/injection-rule/agent-cap.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/agent-cap.* tests/context/injection-rule/agent-cap.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 

@@ -608,3 +608,4 @@ tests/access/get/review.test.sh
 tests/admission/bash-binary/drift.test.sh
 tests/check/manual/run.test.sh
 tests/status/fleet-snapshot/manual.test.sh
+tests/context/injection-rule/agent-cap.test.sh
