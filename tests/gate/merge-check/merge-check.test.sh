@@ -40,7 +40,8 @@ case "\$1 \$2" in
                 cat "$PRFILES" 2>/dev/null; exit 0 ;;
   "pr view")    [ -f "$PRMETA.first" ] && { cat "$PRMETA.first"; rm -f "$PRMETA.first"; exit 0; }  # one read, then PRMETA
                 cat "$PRMETA" 2>/dev/null; exit 0 ;;
-  "pr merge")   echo "merged"; exit 0 ;;
+  "pr merge")   [ -f "$T_TMP/merge.fail" ] && { echo "X Pull request is not mergeable" >&2; exit 1; }
+                echo "merged"; exit 0 ;;
 esac
 case "\$1" in
   api) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
@@ -108,6 +109,17 @@ t_has "the empty case explains itself" "$(mc 156)" 'no required checks have repo
 t_section "--merge does not merge on a refusal"
 rows "$GREEN";  mc --merge 156 >/dev/null; t_eq "--merge merges a PR whose checks pass" 1 "$(merges)"
 rows "$REDROW"; mc --merge 156 >/dev/null; t_eq "--merge does not merge a failing required check" 0 "$(merges)"
+# D-96: the gate's merge is a producer of pr.merged (rule event.merge-cleanup); a refused merge emits nothing.
+BUS="$HOME/.local/state/harbor/events"
+merged_ev() { cat "$BUS"/*.jsonl 2>/dev/null | jq -r 'select(.kind == "pr.merged") | .subject + " " + .src' | tr '\n' ' ' | sed 's/ $//'; }
+rm -rf "$BUS"; rows "$REDROW"; mc --merge 156 >/dev/null
+t_eq "...and a refused merge puts no pr.merged on the bus" "" "$(merged_ev)"
+rows "$GREEN"; mc --merge 156 >/dev/null
+t_eq "a merge puts pr.merged <repo>#<n> on the bus, from the gate" "VytCepas/harbor#156 gate-merge-check" "$(merged_ev)"
+rm -rf "$BUS"; : > "$T_TMP/merge.fail"; _mrc="$(rc --merge 156)"
+t_eq "a merge GitHub refuses puts no pr.merged on the bus" "" "$(merged_ev)"
+t_eq "...and the gate exits with gh's failure" 1 "$_mrc"
+rm -f "$T_TMP/merge.fail"; rm -rf "$BUS"
 rows "";        mc --merge 156 >/dev/null; t_eq "--merge does not merge a PR with no verdict" 0 "$(merges)"
 rows "$REDROW"
 t_has "the refusal names the override flag" "$(mc --merge 156)" '--force'

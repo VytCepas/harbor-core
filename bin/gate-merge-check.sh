@@ -393,3 +393,8 @@ set -- "$PR" --repo "$R" "--$STRATEGY"
 [ -n "$MATCH" ]   && set -- "$@" --match-head-commit "$MATCH"
 [ -n "$BODY" ]    && set -- "$@" --body "$BODY"
 gh pr merge "$@"
+# Reached only when gh merged (set -e), so say so on the bus: rule event.merge-cleanup needs pr.merged, and its other
+# producer, status-obligations, is a manual job since 2026-12-05 (#1689). emit always exits 0 (D-96).
+case "$0" in */*) _here="${0%/*}" ;; *) _here=. ;; esac
+[ -f "$_here/event-bus.sh" ] && sh "$_here/event-bus.sh" emit pr.merged "$R#$PR" --src gate-merge-check --repo "${R#*/}" >/dev/null 2>&1
+exit 0
