@@ -179,7 +179,7 @@ floor_in_repo() {
   return 1
 }
 
-# floor_repo_wires <hook> <plugin> - exit 0 iff the governing repo WIRES that guard (harbor#954, D-46). A marker alone is not a guard.
+# floor_repo_wires "<hook> [<hook>...]" <plugin> - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
 # Read from the rendered settings at the repo floor_in_repo found: a PreToolUse hook whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND listed in installed_plugins.json.
 # A symlinked .claude or settings file is refused. No jq or bad JSON: not wired, stay armed.
 floor_repo_wires() {
@@ -194,9 +194,15 @@ floor_repo_wires() {
   done
   [ $# -gt 0 ] || return 1
   # Cheap gate first: this runs on every Bash call in a marked repo; jq only runs on a hit.
-  "$FLOOR_GREP" -qF -e "$_rwh" -e "$_rwp" "$@" 2>/dev/null || return 1
+  # <hook> may list several space-separated names of one guard (a renamed guard keeps its old name; yard#1146).
+  _rwhit=1
+  for _rwn in $_rwh "$_rwp"; do
+    if "$FLOOR_GREP" -qF -e "$_rwn" "$@" 2>/dev/null; then _rwhit=0; break; fi
+  done
+  [ "$_rwhit" = 0 ] || return 1
   _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" '
-    if ([.[] | .hooks.PreToolUse[]?.hooks[]?.command // empty | strings | select(contains($h))] | length) > 0
+    ($h | split(" ") | map(select(length > 0))) as $hs
+    | if ([.[] | .hooks.PreToolUse[]?.hooks[]?.command // empty | strings | select(. as $c | any($hs[]; . as $n | $c | contains($n)))] | length) > 0
     then "hook"
     else reduce .[] as $s ({}; . + ($s.enabledPlugins // {})) | to_entries[]
          | select(.value == true and (.key | startswith($p + "@"))) | .key
