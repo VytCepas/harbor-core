@@ -52,8 +52,6 @@ describe("the panel table", () => {
     expect(cells("fleet", {})).toEqual(["unknown", "unknown", "unknown", "unknown", "unknown"]);
     expect(cells("sessions", { name: "s", status: "idle", kind: "k", tree: "/home/x", branch: "b" })).toEqual(["s", "idle", "k", "~/x", "b"]);
     expect(cells("prs", { number: 5, title: "t", headRefName: "b", isDraft: true, updatedAt: "u" })).toEqual(["5", "t", "b", "draft", "u"]);
-    expect(cells("due", { id: "fleet-watch", due: "overdue 3d", last: "ok 5d ago", command: "harbor run fleet-watch" })).toEqual(["fleet-watch", "overdue 3d", "ok 5d ago", "harbor run fleet-watch"]);
-    expect(cells("due", {})).toEqual(["unknown", "unknown", "unknown", "unknown"]);
     expect(cells("tasks", { slug: "s", done: 2, total: 5, title: "T", path: "p" })).toEqual(["s", "2/5", "T", "p"]);
     expect(cells("tasks", { state: "malformed", problem: "no checklist" })[1]).toBe("malformed: no checklist");
   });
@@ -62,10 +60,6 @@ describe("the panel table", () => {
     expect(head("monitors", "", [])).toBe("none");
     expect(head("jobs", "", [{ loaded: true }, { loaded: false }])).toBe("1 of 2 loaded");
     expect([head("fleet", "", [{}]), head("sessions", "", [{}, {}]), head("prs", "", []), head("prs", "", {})]).toEqual(["1 repos", "2 live", "0 open", undefined]);
-    expect([head("due", "", []), head("due", "", [{}, {}]), head("due", "", {})]).toEqual(["none due", "2 due", undefined]);
-    expect(head("due", "", [{ state: "registry-unreadable" }, { state: "suggest" }])).toBe("registry unreadable");
-    expect(byId("due").okExits).toEqual([0, 3]); // exit 3 is the unreadable registry, which the panel shows as a row and never as unavailable
-    expect([head("due", "", [{ state: "suggest" }]), head("due", "", [{}, { state: "suggest" }])]).toEqual(["none due · suggestion", "1 due · suggestion"]);
     expect(head("tasks", "", [{ state: "malformed" }, {}])).toBe("1 malformed · 1 active");
     expect(head("floor", "x\nfloor-verify: 2 ok, 1 failed, 0 warnings")).toBe("1 failed · 2 ok");
     expect([head("context", "3 ok, 0 failed, 2 warnings"), head("context", "3 ok, 0 failed, 0 warnings"), head("context", "no summary")]).toEqual(["3 ok · 2 warn", "3 ok", undefined]);

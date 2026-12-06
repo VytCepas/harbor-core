@@ -105,7 +105,6 @@ checkout (`~/port/harbor`) or your worktree of it.
 | Verb | Use when | Run |
 |---|---|---|
 | `harbor status` | you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) | `harbor status [--json]; harbor status obligations --json` |
-| `harbor due` | the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue | `harbor due [--json]` |
 | `harbor doctor` | a dependency may be missing and you need to know what breaks without it | `harbor doctor [--json]` |
 | `harbor verify` | you must know whether the security floor is on for this box | `harbor verify` |
 | `harbor check` | you must know whether the installed box works (floor, doctor, shims, roots), read-only | `harbor check --live` |
@@ -203,7 +202,6 @@ does not carry the path sends you back to the top.
 - `status-suggest-scan` — `~/.claude/skills/status-suggest-scan/SKILL.md` — a person asks what they repeat or what Harbor could take over.
 - `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
 - `harbor status` — you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
-- `harbor due` — the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue — `harbor due [--json]`
 - `harbor doctor` — a dependency may be missing and you need to know what breaks without it — `harbor doctor [--json]`
 - `harbor verify` — you must know whether the security floor is on for this box — `harbor verify`
 - `harbor check` — you must know whether the installed box works (floor, doctor, shims, roots), read-only — `harbor check --live`

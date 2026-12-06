@@ -105,8 +105,6 @@ tests/status/usage-aggregate/usage-aggregate.test.sh
 tests/status/network/network.test.sh
 tests/status/disk/disk.test.sh
 tests/status/tasks/tasks.test.sh
-tests/status/due/due.test.sh
-tests/status/statusline/due.test.sh
 tests/test/suite-select/suite-select.test.sh
 tests/ci/verified/verified.test.sh
 tests/ci/runner/image.test.sh

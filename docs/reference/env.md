@@ -331,7 +331,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_STATUS_DISK_PATH` | path | `/System/Volumes/Data` | Volume status-disk.sh reads free space of; $HOME where that path does not exist | status |  | tests only |
 | `HARBOR_STATUS_DISK_DF` | test-only | `df` | df command status-disk.sh runs (called with -Pk <volume>); a suite stub | status |  | tests only |
 | `HARBOR_STATUS_TASKS_ROOT` | path | `$HOME/Deliverables` | Root status-tasks.sh reads task plans (<root>/<day>-<slug>/PLAN.md) from and creates them under | status |  | tests only |
-| `HARBOR_STATUS_DUE_REGISTRY` | path | `contracts/manual-jobs.tsv` | Manual-jobs registry that status-due.sh and the statusline DUE token read (id, cadence, command, why); default is ../contracts/manual-jobs.tsv beside the script, then manual-jobs.tsv beside the script (the installed copy); a missing or unreadable file is exit 3 and `registry unreadable` in harbor due, and no token on the statusline | status |  | tests only |
 | `HARBOR_TEST_CHANGED` | value | none | Newline-separated list of changed file paths that test-suite-select uses instead of the git diff; pre-push sets it | test |  | tests only |
 | `HARBOR_TEST_CPU_MAX` | path | `/sys/fs/cgroup/cpu.max` | Path of the cgroup cpu.max file test-suite-run reads to size its job pool (default /sys/fs/cgroup/cpu.max) | test |  | tests only |
 | `HARBOR_TEST_CURL` | test-only | `curl` | curl command used in place of curl by ci-verified and access-browser-hosts-add; tests swap in a fake (default curl) | test |  | tests only |

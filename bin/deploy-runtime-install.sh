@@ -252,9 +252,6 @@ SUITE="tests/deploy/restore/recover.test.sh:bin/recover-test.sh tests/lib/core.s
 # gh-plan, ci-governor and findings-run), where no checkout's origin can name it; nothing a session can write may (harbor#1149).
 DATA="contracts/obligation-kinds.tsv:bin/obligation-kinds.tsv contracts/merge-stack-union.txt:bin/merge-stack-union.txt contracts/required-checks.tsv:bin/required-checks.tsv docs/reference/checks.md:bin/docs/reference/checks.md contracts/event-rules.tsv:bin/event-rules.tsv contracts/session-waiting.tsv:bin/session-waiting.tsv contracts/repo-slug.txt:bin/repo-slug.txt contracts/roots.tsv:bin/roots.tsv standards/naming/repo-kinds.tsv:bin/repo-kinds.tsv standards/naming/controls.tsv:bin/controls.tsv contracts/agent-architectures.tsv:bin/agent-architectures.tsv"
 for _cr in $CORE_REGS; do DATA="$DATA standards/naming/$_cr:bin/standards/naming/$_cr"; done
-# manual-jobs.tsv: the statusline's DUE token reads it beside itself once installed (it has no checkout above it). Joined only when this checkout
-# has the registry, so the install neither refuses without it nor ships a copy that is not there.
-[ ! -f "$SRC/../contracts/manual-jobs.tsv" ] || DATA="$DATA contracts/manual-jobs.tsv:bin/manual-jobs.tsv"
 
 # scope-roots.sh (harbor#966) with its table bin/roots.tsv: ci-runners, fleet-snapshot-refresh and deploy-fleet find a sibling checkout
 # through the repo registry from here; scope-roots.sh reads roots.tsv beside itself when it has no contracts/ above it.
