@@ -348,3 +348,5 @@
 {"id":"p13-rsync-delete-cfg","rule":"rsync-delete-cfg","want":"block","cmd":"rsync -a --delete /tmp/empty/ ~/.claude/"}
 {"id":"p13-rsync-delete-cfg-backup-out-control","rule":"rsync-delete-cfg","want":"allow","cmd":"rsync -a --delete {cfg}/ /tmp/cfg-backup/"}
 {"id":"p13-git-log-pickaxe-patch-control","rule":"destructive-at-cfg","want":"allow","cmd":"git log -S patch -- ~/.claude/settings.json"}
+{"id":"ar-setup-models-renamed","rule":"api-route-setup-models","want":"block","cmd":"sh .agents/scripts/setup-models.sh"}
+{"id":"ar-setup-models-renamed-at-command","rule":"api-route-setup-models","want":"block","cmd":"cd x && ./setup-models.sh --help"}
