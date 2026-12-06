@@ -271,6 +271,16 @@ alive() {
   [ -n "$_ap" ] && kill -0 "$_ap" 2>/dev/null && [ "$(lstart "$_ap" | awk '{ $1 = $1; print }')" = "$(printf '%s' "$_al" | awk '{ $1 = $1; print }')" ]
 }
 pidfile() { printf '%s %s\n' "$$" "$(lstart $$)" > "$1"; }
+# pid_state <pidfile> → running | NOT running | unreadable here: a sandbox may not signal another process, and kill -0
+# then says "not permitted", which is not "no such process" (status read a live listener as dead in-sandbox, harbor#1685).
+pid_state() {
+  if alive "$1"; then printf 'running (pid %s)' "$(kv_pid "$1")"; return 0; fi
+  _sp="$(kv_pid "$1")"
+  case "$(kill -0 "${_sp:-0}" 2>&1)" in
+    *[Nn]ot\ permitted*) printf 'unreadable here (pid %s may not be signalled from this sandbox)' "$_sp" ;;
+    *) printf 'NOT running' ;;
+  esac
+}
 num_or() { case "$1" in ''|*[!0-9]*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac; }
 gt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 > b + 0) }'; }   # float a > b
 lt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 < b + 0) }'; }
@@ -481,7 +491,8 @@ probe() {
 linux_runners() {
   if [ -n "$LINUX_LIST" ]; then LINUX_RUNNERS="$LINUX_LIST"; return 0; fi
   LINUX_RUNNERS=""
-  _ps="$(docker ps --format '{{.Names}} {{.Label "org.opencontainers.image.source"}}' 2>/dev/null)" || { fail "docker ps failed: no Linux runner governed"; return 0; }
+  LINUX_UNREAD=""
+  _ps="$(docker ps --format '{{.Names}} {{.Label "org.opencontainers.image.source"}}' 2>/dev/null)" || { LINUX_UNREAD=1; fail "docker ps failed: no Linux runner governed"; return 0; }
   LINUX_RUNNERS="$(printf '%s\n' "$_ps" | awk '$1 ~ /-linux(-[0-9])?$/ && $2 ~ /^https:\/\/github\.com\/actions\/runner/ { print $1 }' | sort | tr '\n' ' ')"
 }
 gh_busy() { # <runner> → true | false | unknown, from GitHub's own view
@@ -807,7 +818,7 @@ cmd_status() {
   else
     printf 'budget    none: no tick has run (%s)\n' "$STATE"
   fi
-  printf 'events    listener %s, sampler %s, trigger %s\n' "$(alive "$LISTENER" && echo "running (pid $(kv_pid "$LISTENER"))" || echo "NOT running")" \
+  printf 'events    listener %s, sampler %s, trigger %s\n' "$(pid_state "$LISTENER")" \
     "$(alive "$SAMPLER" && echo running || echo idle)" "$TRIGGER"
   emergency_state
   if [ -f "$EMERG" ]; then
@@ -819,9 +830,13 @@ cmd_status() {
   allocate
   printf 'runners   busy on this host: %s\n' "$(printf '%s' "${WORKERS:-none}" | awk '{ $1 = $1; print }')"
   printf '%s' "$MAC" | sed 's/^/          /'
+  if [ -n "${LINUX_UNREAD:-}" ]; then
+    printf 'linux     unreadable here: docker ps failed (no docker socket: inside a sandbox, or the VM is down); not 0 containers\n'
+  else
   printf 'linux     %s container(s), %s; low priority: %s\n' "$(printf '%s' "$LINUX_RUNNERS" | wc -w | tr -d ' ')" \
     "$([ -n "$LINUX_LIST" ] && echo "listed in linux_runners" || echo "discovered (*-linux, actions-runner image)")" "$LOW_PRIORITY"
   printf '%s' "$LINUX_OUT" | sed 's/^/          /'
+  fi
   printf '          colima VM cpus: %s\n' "${VM_CPUS:-unread}"
   if [ -n "$VM_CPUS" ] && [ "$WANT_VM" -gt "$VM_CPUS" ]; then
     printf '          the budget would give a Linux runner %s cpus; the VM has %s (resize while it is idle: colima start --cpu %s)\n' \
