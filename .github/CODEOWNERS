@@ -286,6 +286,7 @@
 /bin/worktree.sh @VytCepas
 /contracts/agent-architectures.tsv @VytCepas
 /contracts/event-rules.tsv @VytCepas
+/contracts/manual-jobs.tsv @VytCepas
 /contracts/merge-stack-union.txt @VytCepas
 /contracts/obligation-kinds.tsv @VytCepas
 /contracts/repo-slug.txt @VytCepas

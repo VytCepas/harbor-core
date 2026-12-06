@@ -328,6 +328,7 @@ bin/wait-for	operator-run	derived: linked into ~/.local/bin as wait-for by contr
 bin/worktree.sh	installed	derived: called by bin/govern-hook.sh
 contracts/agent-architectures.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/event-rules.tsv	installed	derived: shipped by deploy-runtime-install.sh
+contracts/manual-jobs.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/merge-stack-union.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/obligation-kinds.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/repo-slug.txt	installed	derived: shipped by deploy-runtime-install.sh
