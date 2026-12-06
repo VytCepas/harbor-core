@@ -891,7 +891,6 @@ scripts here are deliberately reachable only by name.</p>
 <tr><td><code>harbor logs</code></td><td><code>bq-logs.sh</code></td><td>no</td><td>harbor's BigQuery logs from this Mac: push (a dry run unless --apply), id (harbor#1278)</td></tr>
 <tr><td><code>harbor merge-stack</code></td><td><code>gate-merge-stack.sh</code></td><td>no</td><td>merge a plan's PRs in order, each on its own green CI: check, rehearse, merge, verify (docs/design/merge-stack.md)</td></tr>
 <tr><td><code>harbor ship</code></td><td><code>deploy-fleet.sh</code></td><td>no</td><td>merge and deploy opted-in fleet repos unattended, restore a red deploy, queue protected work (docs/design/deploy-fleet.md)</td></tr>
-<tr><td><code>harbor runners</code></td><td><code>ci-runners.sh</code></td><td>no</td><td>the box's Linux CI runners and Colima by hand: down [--apply] [--force] stops them and the VM, up [--apply] starts them; list, tick, refresh, tidy</td></tr>
 </tbody></table>
 </div>
 
@@ -1846,7 +1845,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/drift/status/status.test.sh</code></td><td><code>bin/drift-status.sh bin/library-log.sh standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/scale.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/tidy.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/ci/runners/power.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/standard/rename/window.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/collapse.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/env-window.test.sh</code></td><td><code>always</code></td></tr>
@@ -2405,7 +2403,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>ci-runners-fleet-lib.sh</code></td><td>ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), <code>list</code>, and the mount lines.</td></tr>
 <tr><td><code>ci-runners-github-lib.sh</code></td><td>ci-runners-github-lib.sh (harbor#1060) — what the runners do on GitHub: <code>switch</code> (CI_RUNS_ON), <code>rerun-refused</code>, <code>rerun-lost</code>.</td></tr>
 <tr><td><code>ci-runners-provision-lib.sh</code></td><td>ci-runners-provision-lib.sh (harbor#1060) — container lifecycle: sync_hook, <code>up</code>, <code>refresh</code>, the governance runners, <code>down</code>, <code>tidy</code>.</td></tr>
-<tr><td><code>ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, <code>tick</code>, and the standby tick while the runners are off by hand.</td></tr>
+<tr><td><code>ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, and <code>tick</code>.</td></tr>
 <tr><td><code>ci-runners.sh</code></td><td>ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.</td></tr>
 <tr><td><code>ci-wait.sh</code></td><td>ci-wait.sh (harbor#1367) — a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.</td></tr>
 <tr><td><code>context-budget.sh</code></td><td>context-budget.sh — measure what Harbor costs EVERY session.</td></tr>
@@ -2743,7 +2741,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/ci-runners-fleet-lib.sh</code></td><td>ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), <code>list</code>, and the mount lines.</td></tr>
 <tr><td><code>bin/ci-runners-github-lib.sh</code></td><td>ci-runners-github-lib.sh (harbor#1060) — what the runners do on GitHub: <code>switch</code> (CI_RUNS_ON), <code>rerun-refused</code>, <code>rerun-lost</code>.</td></tr>
 <tr><td><code>bin/ci-runners-provision-lib.sh</code></td><td>ci-runners-provision-lib.sh (harbor#1060) — container lifecycle: sync_hook, <code>up</code>, <code>refresh</code>, the governance runners, <code>down</code>, <code>tidy</code>.</td></tr>
-<tr><td><code>bin/ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, <code>tick</code>, and the standby tick while the runners are off by hand.</td></tr>
+<tr><td><code>bin/ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, and <code>tick</code>.</td></tr>
 <tr><td><code>bin/ci-runners.sh</code></td><td>ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.</td></tr>
 <tr><td><code>bin/ci-runs-on.sh</code></td><td>ci-runs-on.sh (harbor#1060) — make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.</td></tr>
 <tr><td><code>bin/ci-verified.sh</code></td><td>ci-verified.sh (harbor#679) — is this push to main a tree CI already passed on its PR? Then do not run it twice.</td></tr>

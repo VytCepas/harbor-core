@@ -1,7 +1,6 @@
 #!/usr/bin/env sh
 # ci-runners-provision-lib.sh (harbor#1060) — container lifecycle: sync_hook, `up`, `refresh`, the governance runners, `down`, `tidy`.
 # One file on purpose (lint-module-shape --seam: the container helpers up, refresh, down and tidy share are private to it). Sourced by ci-runners.sh, never run: it sets no shell option and reads the entry point's variables ($T, $CONF, $GH, $DOCKER, ...).
-# platform: macOS-only — the manual power verbs name Homebrew's login job for Colima (brew services); the container verbs run anywhere docker does.
 . "$(dirname -- "$0")/library-log.sh"   # a second source keeps the run's counts (library-log.sh)
 
 # Every container runs the job hook from the shared events mount, so this copy is the one they run: kept equal to
@@ -231,119 +230,11 @@ do_down() {
   logline "$c removed ($slug)"; log_ok "$c removed"
 }
 
-# ── power: Colima and the runners by hand (operator decision 2026-12-05) ─────────────────────────
-# Measured the same day: the VM took 114% CPU right after boot, ten runner containers (restart unless-stopped) starting with it, one already in
-# a mutation job. Nothing starts them at login now; `down` stops runner containers FIRST (a stopped container stays stopped when the VM comes
-# back, whoever starts the VM) and then the VM, `up --apply` starts the VM and every runner `down` stopped. The stamp is that decision: it names
-# the containers, `tick` shrinks to standby while it stands (ci-runners-watch-lib.sh), and `up` removes it once everything it names is back.
-COLIMA="${HARBOR_CI_COLIMA:-colima}"
-OFF_STAMP="$CACHE_DIR/ci-runners-off.stamp"
-AUTOSTART="${HARBOR_CI_AUTOSTART_PLIST:-$HOME/Library/LaunchAgents/sh.brew.colima.plist}"   # Homebrew's login job: `colima start -f`, KeepAlive
-runner_name() { case "$1" in *-linux|*-linux-[0-9]|harbor-gate|harbor-gate-[0-9]) return 0 ;; esac; return 1; }
-# the login job brings Colima back at every login, and back again after `colima stop` (KeepAlive): said, never removed from here
-autostart_warn() {
-  [ -f "$AUTOSTART" ] || return 0
-  log_warn "Colima still starts at login, and again when stopped: $AUTOSTART is installed, so the runners are not manual yet"
-  log_fix "brew services stop colima   # removes the login job; look first that no runner is running a job: sh $0 down"
-}
-stamp_names() { awk '$1 == "stopped" { print $2 }' "$OFF_STAMP" 2>/dev/null || :; }
-# _off_write <file of names> — the stamp: when, which containers were stopped, and the repos whose queue the standby tick reads (when the fleet is readable)
-_off_write() {
-  rm -f "$T/ss"; if (load_fleet) >/dev/null 2>&1; then standby_slugs; fi
-  { printf 'at %s\n' "$NOW"; while read -r _c; do printf 'stopped %s\n' "$_c"; done < "$1"
-    [ ! -s "$T/ss" ] || while read -r _c; do printf 'repo %s\n' "$_c"; done < "$T/ss"; } > "$OFF_STAMP.$$" && mv -f "$OFF_STAMP.$$" "$OFF_STAMP" \
-    || { rm -f "$OFF_STAMP.$$"; log_warn "could not write $OFF_STAMP"; }
-}
-
-# power_on — `up` when docker does not answer: start Colima (a dry run says so and stops there: no container list to read yet), and bring back the
-# governance and gate runners too when the box was switched off. 0 ready, 1 Colima would not start.
-power_on() {
-  if "$DOCKER" ps -q >/dev/null 2>&1; then [ ! -f "$OFF_STAMP" ] || INCGOV=1; return 0; fi
-  INCGOV=1
-  if [ "$APPLY" != 1 ]; then log_note "docker does not answer: would start Colima ($COLIMA start), then every runner"; log_note "dry run: pass --apply to do it"; POWER_SKIP=1; return 0; fi
-  _nm=""; [ ! -r "$NET_MODE" ] || read -r _ne _nm _nw < "$NET_MODE" 2>/dev/null || :
-  [ "$_nm" != metered ] || log_warn "the network is metered: every job downloads its toolchain again, over mobile data"
-  log_note "starting Colima"
-  "$COLIMA" start > "$T/colima.out" 2>&1 || { log_fail "$COLIMA start failed: $(tail -n 1 "$T/colima.out")"; log_fix "$COLIMA status; $COLIMA start"; return 1; }
-  "$DOCKER" ps -q >/dev/null 2>&1 || { log_fail "Colima started and docker still does not answer"; log_fix "$COLIMA status; docker context ls"; return 1; }
-  logline "Colima started by hand"; log_ok "Colima started"
-}
-# restart_stamped — after `up --apply`: every container the stamp names that is still stopped is started (an extra the fleet does not list is
-# never created by up, only by the operator), then the stamp goes. A dry run changes nothing.
-restart_stamped() {
-  [ -f "$OFF_STAMP" ] || return 0
-  if [ "$APPLY" != 1 ]; then log_note "the runners were switched off by hand ($(stamp_names | tr '\n' ' ')): up --apply brings them back"; return 0; fi
-  _rf=0
-  for _c in $(stamp_names); do
-    _st="$(live_state "$_c")"
-    case "$_st" in running) continue ;; esac
-    if [ -z "$_st" ]; then   # unreadable, or gone: only a docker that lists its containers without it says gone
-      if "$DOCKER" ps -a --format '{{.Names}}' > "$T/pa.txt" 2>/dev/null && ! awk -v n="$_c" '$1 == n { f = 1 } END { exit !f }' "$T/pa.txt"; then
-        log_note "$_c is gone (removed since), nothing to start"; continue
-      fi
-      log_fail "$_c: its state could not be read, so it is not known to be running"; log_fix "docker inspect $_c; docker start $_c"; _rf=1; continue
-    fi
-    if "$DOCKER" start "$_c" >/dev/null 2>&1; then logline "$_c started"; log_ok "$_c started"; else log_fail "$_c would not start"; log_fix "docker logs $_c"; _rf=1; fi
-  done
-  [ "$_rf" = 0 ] || return 1
-  rm -f "$OFF_STAMP"; logline "runners back on (switched off by hand earlier)"; log_ok "the runners are back; the manual-off stamp is cleared"
-}
-
-# do_down_all — `down` with no name: every running runner container is stopped, then Colima, unless a job is running (--force ends it).
-# One docker read; GitHub is not asked, so it works with no network. A container whose process list cannot be read counts as running a job.
-do_down_all() {
-  FAILED=0
-  if ! "$DOCKER" ps -a --format '{{.Names}} {{.Image}} {{.State}}' > "$T/ps.txt" 2>/dev/null; then
-    # a docker that does not answer is not a VM that is off: only colima's own "is not running" says so; anything else is unknown, and no stamp
-    "$COLIMA" status > "$T/cs.out" 2>&1 && _cs=0 || _cs=$?
-    if [ "$_cs" = 0 ] || ! grep -qi 'is not running' "$T/cs.out"; then
-      log_fail "docker does not answer and Colima is not known to be down ($COLIMA status: $(tail -n 1 "$T/cs.out" | cut -c1-120)); nothing was stopped, no stamp left"
-      log_fix "$COLIMA status; docker ps"; return 1
-    fi
-    log_note "Colima is not running: nothing to stop"
-    [ "$APPLY" = 1 ] || { log_note "dry run: pass --apply to leave the stamp"; return 0; }
-    : > "$T/dn.done"; _off_write "$T/dn.done"; log_ok "stamp left: ticks stay light until sh $0 up --apply"; autostart_warn; return 0
-  fi
-  : > "$T/dn.run"; : > "$T/dn.busy"; : > "$T/dn.other"
-  while read -r c _i st; do
-    [ "$st" = running ] || continue
-    runner_name "$c" || { echo "$c" >> "$T/dn.other"; continue; }
-    echo "$c" >> "$T/dn.run"
-    if "$DOCKER" top "$c" > "$T/dn.top" 2>/dev/null; then
-      ! grep -q 'Runner\.Worker' "$T/dn.top" || echo "$c" >> "$T/dn.busy"
-    else echo "$c (process list unread)" >> "$T/dn.busy"; fi
-  done < "$T/ps.txt"
-  if [ -s "$T/dn.busy" ] && [ "$FORCE" = 0 ]; then
-    log_fail "running a job: $(tr '\n' ',' < "$T/dn.busy" | sed 's/,$//; s/,/, /g'); nothing was stopped"
-    log_fix "wait and look again: sh $0 down; or end the job: sh $0 down --apply --force"; return 1
-  fi
-  [ ! -s "$T/dn.busy" ] || log_warn "--force: ending the job of $(tr '\n' ',' < "$T/dn.busy" | sed 's/,$//; s/,/, /g')"
-  _n="$(wc -l < "$T/dn.run" | tr -d ' ')"
-  if [ -s "$T/dn.other" ]; then _vm=other; else _vm=stop; fi
-  if [ "$APPLY" != 1 ]; then
-    log_note "would stop $_n runner container(s): $(tr '\n' ' ' < "$T/dn.run")"
-    if [ "$_vm" = stop ]; then log_note "then stop Colima"; else log_note "Colima stays up: it also runs $(tr '\n' ' ' < "$T/dn.other")"; fi
-    log_note "dry run: pass --apply to do it"; autostart_warn; return 0
-  fi
-  : > "$T/dn.done"
-  while read -r c; do
-    if "$DOCKER" stop "$c" >/dev/null 2>&1; then echo "$c" >> "$T/dn.done"; logline "$c stopped (runners off by hand)"; else log_fail "$c would not stop"; log_fix "docker stop $c"; FAILED=1; fi
-  done < "$T/dn.run"
-  _off_write "$T/dn.done"
-  log_ok "$(wc -l < "$T/dn.done" | tr -d ' ') of $_n runner container(s) stopped"
-  if [ "$FAILED" != 0 ]; then log_skip "Colima left up: a runner did not stop"
-  elif [ "$_vm" = other ]; then log_skip "Colima left up: it also runs $(tr '\n' ' ' < "$T/dn.other")(stop them, then $COLIMA stop)"
-  elif "$COLIMA" stop >/dev/null 2>&1; then logline "Colima stopped (runners off by hand)"; log_ok "Colima stopped"
-  else log_fail "$COLIMA stop failed"; log_fix "$COLIMA stop"; FAILED=1; fi
-  log_note "start again with sh $0 up --apply, or harbor runners up --apply; queued CI waits until then, tick will say so"
-  autostart_warn
-  [ "$FAILED" = 0 ]
-}
-
 
 # ── tidy: what a runner container leaves behind, weekly (check ci.runner-tidy, harbor#1060, operator decision 2026-11-23) ──
 # Measured that day: the VM's data disk held 99 GB, a trim returned 74. Always safe: staging, old versions, old diag logs, an over-cap json log;
 # only an idle runner (read inside it, before each directory) loses caches, never on a metered network. Why and what: docs/reference/check-rows/ci-runner-tidy.txt
+COLIMA="${HARBOR_CI_COLIMA:-colima}"
 DATADISK="${HARBOR_CI_DATADISK:-$HOME/.colima/_lima/_disks/colima/datadisk}"
 TIDY_STAMP="$CACHE_DIR/ci-runner-tidy.stamp"
 NET_MODE="${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/net/mode"   # status-network.sh's file: `epoch metered|unmetered why`

@@ -49,13 +49,8 @@ case "$*" in
     st="$(echo "$2" | sed 's#.*status=##; s#&.*##')"
     if [ -f "$FX/queue.fail" ]; then echo "gh: HTTP 500" >&2; exit 1; fi
     if [ -f "$FX/queue/$n.$st.json" ]; then cat "$FX/queue/$n.$st.json"; else echo '{"workflow_runs":[]}'; fi ;;
-  "api repos/"*"/actions/runs?per_page="*)   # a repo's newest runs, unfiltered: the queue/ files of both statuses, each run stamped with its status
-    n="$(skey "$2")"; [ "$n" != OFF-SCRIPT ] || off "$@"
-    if [ -f "$FX/queue.fail" ]; then echo "gh: HTTP 500" >&2; exit 1; fi
-    for st in queued in_progress; do [ ! -f "$FX/queue/$n.$st.json" ] || jq -c --arg st "$st" '.workflow_runs[] | .status = $st' "$FX/queue/$n.$st.json"; done | jq -s '{workflow_runs: .}' | { if [ "$3" = --jq ]; then jq -r "$4"; else cat; fi; } ;;   # --jq as gh runs it
   "api repos/"*"/actions/runs/"*"/jobs")
     [ "$(skey "$2")" != OFF-SCRIPT ] || off "$@"
-    [ ! -f "$FX/jobs.fail" ] || { echo "gh: HTTP 502" >&2; exit 1; }   # a jobs read GitHub will not answer
     id="$(echo "$2" | sed 's#.*/runs/##; s#/jobs##')"; cat "$FX/jobs/$id.json" ;;
   "api repos/"*"/check-runs/"*"/annotations --jq "*)
     [ "$(skey "$2")" != OFF-SCRIPT ] || off "$@"
@@ -77,9 +72,6 @@ echo "$*" >> "$FX/docker.log"
 C="$FX/containers"; touch "$C"
 case "$1 $2" in
   "ps -a") awk -F' ' '{printf "%s\t%s\t%s\n", $1, $2, $3}' "$C" ;;
-  "ps -q") ;;                                                      # does the daemon answer (docker.fail above says no)
-  "ps --format") awk '$3 == "running" { print $1 }' "$C" ;;        # the running containers' names
-  "stop "*) echo "$2" >> "$FX/stops.log"; sed "s/^$2 \([^ ]*\) .*/$2 \1 exited/" "$C" > "$C.n"; mv "$C.n" "$C" ;;
   "top "*) if [ -f "$FX/busyafter.$2" ]; then n="$(cat "$FX/busyafter.$2")"   # idle for the first N looks, busy after: a job taken mid-run
              if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$FX/busyafter.$2"; else : > "$FX/busy.$2"; fi; fi
            [ -f "$FX/busy.$2" ] && echo "runner 1 Runner.Worker" || echo "runner 1 Runner.Listener"; true ;;
@@ -87,8 +79,7 @@ case "$1 $2" in
                    grep -qx "$3" "$FX/images" 2>/dev/null || { echo "No such image" >&2; exit 1; } ;;
   "inspect --format") case "$3" in '{{.Image}}') cat "$FX/cid.$4" 2>/dev/null || echo sha256:cur ;;
       '{{.HostConfig.Memory}}') cat "$FX/memory.$4" 2>/dev/null || echo 0 ;;
-      '{{.State.Status}}') [ ! -f "$FX/state.fail.$4" ] || exit 1   # state.fail.<c>: its state cannot be read
-                           awk -v n="$4" '$1 == n { print $3; exit }' "$C" ;;   # running, exited: the state in the containers file
+      '{{.State.Status}}') awk -v n="$4" '$1 == n { print $3; exit }' "$C" ;;   # running, exited: the state in the containers file
       '{{.LogPath}}') cat "$FX/logpath.$4" 2>/dev/null; true ;;                  # logpath.<c>: where the VM keeps its json log
       *gov-events*) cat "$FX/events.$4" 2>/dev/null; true ;;
       *) cat "$FX/mounts.$4" 2>/dev/null; true ;; esac ;;
@@ -201,8 +192,8 @@ stale() { echo sha256:old > "$FX/cid.$1"; }
 container() { printf '%s %s %s\n' "$1" "$2" "$3" >> "$FX/containers"; }
 reset() {
   rm -rf "$FX/runners" "$FX/var" "$FX/runs" "$FX/jobs" "$FX/ann" "$FX/queue"
-  rm -f "$FX/docker.fail" "$FX/docker.runfail" "$FX/tagid" "$FX"/cid.* "$FX"/mounts.* "$FX"/memory.* "$FX"/events.* "$FX/queue.fail" "$FX"/*.log "$FX"/*.asked "$FX"/colima.* "$FX/containers" "$FX"/busy.* "$FX"/busyafter.* "$FX"/ghflip.* "$FX/runners.fail" "$FX/rerun.fail" "$FX"/envfile.* "$FX/unexpected.log" "$FX"/jobs.fail "$FX"/state.fail.* "$FX"/wedge.* "$FX"/ps.* "$FX"/stubborn.* "$FX"/memcur.* "$FX/vmmem" "$FX/update.fail" \
-        "$CACHE"/checks.log "$CACHE"/ci-*.json "$CACHE"/ci-runners-off.stamp "$CACHE"/runner-switch*.json "$CACHE"/ci-reruns.tsv "$CACHE"/ci-lost-*.tsv "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
+  rm -f "$FX/docker.fail" "$FX/docker.runfail" "$FX/tagid" "$FX"/cid.* "$FX"/mounts.* "$FX"/memory.* "$FX"/events.* "$FX/queue.fail" "$FX"/*.log "$FX"/*.asked "$FX/containers" "$FX"/busy.* "$FX"/busyafter.* "$FX"/ghflip.* "$FX/runners.fail" "$FX/rerun.fail" "$FX"/envfile.* "$FX/unexpected.log" "$FX"/wedge.* "$FX"/ps.* "$FX"/stubborn.* "$FX"/memcur.* "$FX/vmmem" "$FX/update.fail" \
+        "$CACHE"/checks.log "$CACHE"/ci-*.json "$CACHE"/runner-switch*.json "$CACHE"/ci-reruns.tsv "$CACHE"/ci-lost-*.tsv "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
   mkdir -p "$FX/var"; printf 'port-linux-runner:local\nport-linux-runner:interim\n' > "$FX/images"
   AT=$NOW
 }

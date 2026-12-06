@@ -2,9 +2,7 @@
 # ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.
 #
 # Verbs: list [--json] (desired against actual, writes nothing) | up [--apply] (create missing <repo>-linux containers, start stopped
-# ones, set an adopted one's memory live; when docker does not answer it first starts Colima and then brings back EVERY runner, governance
-# ones too, that `down` stopped) | down [--apply] [--force] (no name: stop every runner container, then Colima, and leave
-# cache/ci-runners-off.stamp; refuses while a runner executes a job, --force ends the job) | down <repo|org> [--apply] (REMOVE one container and its registration; refuses a busy runner) | refresh [--apply] [--include-governance]
+# ones, set an adopted one's memory live) | down <repo|org> [--apply] (refuses a busy runner) | refresh [--apply] [--include-governance]
 # (recreate containers on a stale image, one at a time, skipping busy ones; tick never runs it) | switch [--apply] (CI_RUNS_ON=self-hosted
 # per ci-runner-switch.sh's verdict) | rerun-refused, rerun-lost [--apply] (once, last 48h) | tick (switch + both reruns + drift report;
 # run by status-fleet-snapshot-refresh.sh) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
@@ -13,11 +11,7 @@
 # THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
 # org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
-# logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
-# idle-down MINUTES (default 30, 0 off: runners up, idle and nothing queued that long makes `tick` SUGGEST `harbor runners down --apply`; it never stops them).
-# MANUAL POWER (operator decision 2026-12-05): Colima and the runners do not start at login, they start with `up --apply`. While `down` has left
-# the stamp, `tick` is one light read (standby): queued self-hosted jobs no runner can take -> cache/ci-runners-suggest.json (`suggest: up`) and the
-# glyph's CI NO RUNNER, no docker-down alarm. Why and the operator step that removes the brew login job: docs/design/ci-tests-on-this-host.md.
+# logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win).
 # A container that exists is ADOPTED (up never recreates, stops or removes one); CPUS are set at creation, the governor moves them live. Per owner: personal repos follow cache/runner-switch.json, an org cache/runner-switch.<ORG>.json. No billing is read or written here.
 # Removed notes: docs/explanation/code-cases/bin-ci-runners.md
 # THE TOKEN goes GitHub -> 0600 file -> docker --env-file -> deleted: never an argv, a URL, a log line or the screen.
@@ -34,14 +28,13 @@ case "${1:-}" in
              exit 0 ;;
 esac
 CMD="${1:-}"; [ "$#" -gt 0 ] && shift
-APPLY=0; JSON=0; INCGOV=0; IFDUE=0; FORCE=0; TARGET=""
+APPLY=0; JSON=0; INCGOV=0; IFDUE=0; TARGET=""
 for _a in "$@"; do
   # shellcheck disable=SC2034 # APPLY: read by the ci-runners-*-lib.sh this sources
   case "$_a" in
     --apply) APPLY=1 ;;
     --json) JSON=1 ;;
     --include-governance) INCGOV=1 ;;
-    --force) FORCE=1 ;;
     --if-due) IFDUE=1 ;;
     -*) log_fail "unknown option $_a"; log_fix "sh $0 --help"; exit 2 ;;
     *) TARGET="$_a" ;;
@@ -50,12 +43,11 @@ done
 case "$CMD" in
   list|up|refresh|switch|rerun-refused|rerun-lost|tick|tidy) ;;
   unwedge) case "$TARGET" in *[!A-Za-z0-9._-]*|''|-*) log_fail "unwedge needs a container name (letters, digits . _ -)"; log_fix "sh $0 unwedge <name>-linux"; exit 2 ;; esac ;;
-  down) case "$TARGET" in *[!A-Za-z0-9._-]*) log_fail "down needs a repo name (letters, digits . _ -), or none to stop everything"; log_fix "sh $0 down <repo>"; exit 2 ;; esac
+  down) case "$TARGET" in *[!A-Za-z0-9._-]*|'') log_fail "down needs a repo name (letters, digits . _ -)"; log_fix "sh $0 down <repo>"; exit 2 ;; esac
         case "$TARGET" in harbor|harbor-[0-9]) log_fail "$TARGET-linux is a governance runner, not a fleet runner"; log_fix "docker rm -f harbor-linux-N, then governance 1 in the config (see --help)"; exit 2 ;; esac ;;
   *) log_fail "unknown command '$CMD'"; log_fix "sh $0 --help"; exit 2 ;;
 esac
 
-[ "$FORCE" = 0 ] || { [ "$CMD" = down ] && [ -z "$TARGET" ]; } || { log_fail "--force belongs to a bare down only (it ends a running job)"; log_fix "sh $0 down --apply --force"; exit 2; }
 [ "$IFDUE" = 0 ] || [ "$CMD" = tidy ] || { log_fail "--if-due belongs to tidy only"; log_fix "sh $0 tidy --apply --if-due"; exit 2; }
 [ "$INCGOV" = 0 ] || [ "$CMD" = refresh ] || [ "$CMD" = up ] || { log_fail "--include-governance belongs to refresh and up only"; log_fix "sh $0 refresh --apply --include-governance"; exit 2; }
 
@@ -67,7 +59,7 @@ DOCKER="${HARBOR_CI_DOCKER:-docker}"
 GOV_REPO="${HARBOR_CI_SWITCH_REPO:-$OWNER/harbor}"   # the repo harbor's own checks run on (the governance runners)
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CONF="$CFG/.harbor-ci-runners"
-CACHE_DIR="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}"
+CACHE_DIR="${HARBOR_SCOPE_CACHE_DIR:-$HOME/.claude/cache}"
 LOG="$CACHE_DIR/checks.log"
 # shellcheck disable=SC2034 # SNAP: read by the ci-runners-*-lib.sh this sources
 SNAP="${HARBOR_STATUS_FLEET_SNAPSHOT:-$CACHE_DIR/fleet-snapshot.json}"
@@ -124,16 +116,12 @@ _here="$(dirname -- "$0")"
 . "$_here/ci-runners-watch-lib.sh"
 RC=0
 case "$CMD" in
-  down) if [ -z "$TARGET" ]; then do_down_all; else do_down; fi ;;
+  down) do_down ;;
   tick) do_tick ;;
   tidy) do_tidy ;;
   unwedge) do_unwedge ;;
-  *) POWER_SKIP=0
-     [ "$CMD" != up ] || power_on || RC=$?
-     if [ "$RC" = 0 ] && [ "$POWER_SKIP" = 0 ]; then
-       collect
-       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
-     fi ;;
+  *) collect
+     case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; } ;; up) do_up ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac ;;
 esac || RC=$?
 [ "$JSON" = 1 ] || log_end || RC=1
 exit "$RC"

@@ -434,7 +434,6 @@ tests/drift/reconcile/contract.test.sh bin/library-log.sh bin/memory-route.sh bi
 tests/drift/status/status.test.sh bin/drift-status.sh bin/library-log.sh standards/naming/controls.tsv tests/lib/core.sh
 tests/ci/runners/scale.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/ci/runners/tidy.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
-tests/ci/runners/power.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/standard/rename/window.test.sh always
 tests/standard/rename/collapse.test.sh always
 tests/standard/rename/env-window.test.sh always
