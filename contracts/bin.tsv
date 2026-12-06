@@ -245,7 +245,7 @@ bin/session-autocompact.sh	command	floor	types /compact into a session's Termina
 bin/session-check.sh	command	floor	rule event.session-check: lint what a finished session changed. On session.state -> done, for the session's repo (when it carries	harbor#1043
 bin/session-ci-watch.sh	command	floor	rule event.session-ci-watch: when a session opens a PR, wait for its checks and say how they ended. On a pr.opened event whose	harbor#1043
 bin/session-cleanup-report.sh	command	floor	rule event.session-cleanup-report: what a finished session left behind	harbor#1043
-bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows, on the agent's word or on every pr.merged (rule event.merge-cleanup). session-cleanup.sh <session_id>	harbor#456
+bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows, on the agent's word. session-cleanup.sh <session_id>	harbor#456
 bin/session-notify.sh	command	floor	rule event.session-notify: a banner when a session starts waiting on the operator or is done. Runs only as the dispatcher's	harbor#1043
 bin/session-react-lib.sh	library	floor	what the session.* reaction handlers share. Sourced, never run. . "$HERE/session-react-lib.sh"	harbor#1043
 bin/session-save-now.sh	command	floor	rule event.session-save-now: the audit trail of a "write the handoff now" nudge. The nudge itself is the Stop hook's	harbor#1043
@@ -286,6 +286,7 @@ bin/status-suggest.sh	command	floor	the suggestions stop tool and its state: sto
 bin/status-subagent-glyph.sh	command	floor	Claude Code SUBAGENT statusline: one row per live agent. settings.json: "subagentStatusLine": { "type": "command"	harbor#293
 bin/status-suggest-scan.sh	command	floor	repeated work in recent sessions, reduced to closed-vocabulary shapes: at most 3 candidates a skill, hook or job could take over. Read-only.	harbor#1485
 bin/status-tasks.sh	command	floor	task plans: one PLAN.md checklist per deep task, read by `harbor ui` and the statusline.	harbor#1648
+bin/status-due.sh	command	floor	harbor due: the manual jobs that are due, most overdue first, with the command to type; read by the statusline token and `harbor ui`.	-
 bin/status-usage-aggregate.sh	command	floor	durable per-day token usage, attributed.	harbor#44
 bin/status-network.sh	command	floor	the check status.network: on a metered network pause the jobs that pull megabytes, report other heavy processes, resume them off it.	harbor#1582
 bin/status-disk.sh	command	floor	the check status.disk: free space on the Mac's data volume under a floor (30 GB), one checks.log line on a change and the statusline's DISK LOW.	harbor#1060

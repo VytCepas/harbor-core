@@ -80,7 +80,7 @@ killswitch_on() { [ -e "$KILL" ] || [ -e "$KILL_LIVE" ]; }
 # command can reach an agent by any path, copy, PATH edit, npx or node, so no denylist holds. Each must be the
 # bytes its installer recorded in {cfg}/.harbor-manifest. Kept equal to contracts/event-rules.tsv's handlers
 # by registry.test.sh; adding one is a reviewed change here and there, never a rule file.
-HANDLERS='status-fleet-snapshot-refresh.sh alert-notify.sh session-notify.sh session-save-now.sh session-ci-watch.sh session-cleanup-report.sh session-check.sh session-cleanup.sh'
+HANDLERS='status-fleet-snapshot-refresh.sh alert-notify.sh session-notify.sh session-save-now.sh session-ci-watch.sh session-cleanup-report.sh session-check.sh'
 # A handler or agent starts from env -i and gets only these (harbor#1044 review #5): no key or token reaches it.
 # OAuth still works: macOS reads the login keychain as $USER, keyed to CLAUDE_CONFIG_DIR when set; Linux reads
 # $HOME/.claude/.credentials.json (code.claude.com/docs/en/authentication, "Credential management").

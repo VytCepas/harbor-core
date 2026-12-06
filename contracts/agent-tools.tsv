@@ -4,6 +4,7 @@
 # Columns, tab-separated, one header row. kind is verb or tool. name is a verb (or `verb subverb`, e.g. `event ci`) or a bin/ file name. use_when is one sentence, no tab. invocation is the exact command; run bin/ tools from the harbor checkout (~/port/harbor) or your worktree of it. Row order is the table order. Names no client, company or account.
 kind	name	use_when	invocation
 verb	status	you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items)	harbor status [--json]; harbor status obligations --json
+verb	due	the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue	harbor due [--json]
 verb	doctor	a dependency may be missing and you need to know what breaks without it	harbor doctor [--json]
 verb	verify	you must know whether the security floor is on for this box	harbor verify
 verb	check	you must know whether the installed box works (floor, doctor, shims, roots), read-only	harbor check --live
@@ -60,3 +61,4 @@ tool	scope-roots.sh	you need a governed repo's checkout path, or a named root, w
 tool	memory.sh	you need what the notes store already knows about a subject before you start	memory <query>
 verb	logs	you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery	harbor logs push; harbor logs id
 verb	run	the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now	harbor run <id> (harbor run --list shows every job and when it last ran)
+verb	runners	Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back	harbor runners up --apply; harbor runners down --apply
