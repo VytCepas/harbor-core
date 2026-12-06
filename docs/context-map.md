@@ -36,7 +36,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 85 |
-| test | tests/ | component | source | living | 719 |
+| test | tests/ | component | source | living | 720 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -46,7 +46,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 98 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 338 |
+| (no kind) | - | - | - | - | 340 |
 
 ## Folders
 
@@ -58,7 +58,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `agents/` | 1 | 1 | 1 |
 | `bin/` | 318 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 70 | 6 | 1 |
+| `context-rules/` | 72 | 6 | 1 |
 | `contracts/` | 133 | 15 | 2 |
 | `docs/` | 336 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 15 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 719 | 30 | 1 |
+| `tests/` | 720 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -86,13 +86,13 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 19 | 49 | 3 | 6 | 0 | 13 |
 | admission | control-plane | 28 | 96 | 0 | 7 | 0 | 179 |
-| agent | control-plane | 1 | 2 | 0 | 12 | 0 | 0 |
+| agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 29 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 2 | 5 | 0 | 1 | 65 | 0 |
 | ci | coordination | 17 | 48 | 2 | 23 | 1 | 7 |
-| context | control-plane | 6 | 18 | 1 | 4 | 1 | 53 |
+| context | control-plane | 6 | 19 | 1 | 4 | 1 | 54 |
 | deploy | control-plane | 16 | 32 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
@@ -191,6 +191,8 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/agent-idle-check.sh`
 - `context-rules/user/agent-brief.md`
 - `context-rules/user/agent-brief.sh`
+- `context-rules/user/agent-cap.md`
+- `context-rules/user/agent-cap.sh`
 - `context-rules/user/agent-model-required.md`
 - `context-rules/user/agent-model.sh`
 - `contracts/agent-architectures.tsv`
