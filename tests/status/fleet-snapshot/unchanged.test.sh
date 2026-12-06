@@ -9,7 +9,7 @@ printf '#!/bin/sh\ncat "%s/orch.out"\n' "$W" > "$W/orch"; chmod +x "$W/orch"
 CACHE="$W/cache/fleet-snapshot.json"
 run() { # <script> — one refresh as launchd starts it
   env CLAUDE_CONFIG_DIR="$W/cfg" HARBOR_SCOPE_CACHE_DIR="$W/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$W/orch" \
-    HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" HARBOR_CI_GOVERNOR_ADMITTED=1 sh "$1" --fleet >/dev/null 2>&1
+    HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" HARBOR_CI_GOVERNOR_ADMITTED=1 sh "$1" >/dev/null 2>&1
 }
 inode() { ls -i "$1" | awk '{ print $1 }'; }
 recent() { [ -n "$(find "$1" -newer "$W/ref" 2>/dev/null)" ] && echo yes || echo no; }

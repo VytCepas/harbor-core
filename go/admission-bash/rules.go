@@ -106,8 +106,8 @@ func (g *guard) rulesCatastrophic() {
 	if g.hit(arCmd + arP + `(node|bun|deno)[[:space:]]+([^;&|]*[[:space:]])?[^[:space:];&|]*claude-code-router/`) {
 		g.block("running claude-code-router by path: its first run rewrites Claude Code's API route for every session on this box", "api-route-router.flat")
 	}
-	if g.hit(arCmd + `((` + arP + `(sh|bash|zsh|dash|ksh)|source|\.)[[:space:]]+(-[^[:space:]]*[[:space:]]+)*)?` + arP + `setup_models\.sh([[:space:]]|$)`) {
-		g.block("setup_models.sh installs claude-code-router and ignores --help; running it locked every session on this box out of the API", "api-route-setup-models.flat")
+	if g.hit(arCmd + `((` + arP + `(sh|bash|zsh|dash|ksh)|source|\.)[[:space:]]+(-[^[:space:]]*[[:space:]]+)*)?` + arP + `setup[-_]models\.sh([[:space:]]|$)`) {
+		g.block("setup_models.sh (setup-models.sh under the naming standard) installs claude-code-router and ignores --help; running it locked every session on this box out of the API", "api-route-setup-models.flat")
 	}
 	if g.hit(`(^|[^[:alnum:]_])claude[[:space:]]+config[[:space:]]+(set|add)[^;&|]*(apiKeyHelper|env|_BASE_URL|PROXY)`) {
 		g.block("claude config set of an API route, key helper or proxy: where Claude Code sends requests is the operator's to change", "api-route-config.flat")

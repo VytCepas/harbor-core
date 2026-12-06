@@ -59,7 +59,7 @@ hub	hub.sh	no	the company hub: init, sync, status, sign, check, pin-check, leave
 logs	bq-logs.sh	no	harbor's BigQuery logs from this Mac: push (a dry run unless --apply), id (harbor#1278)
 merge-stack	gate-merge-stack.sh	no	merge a plan's PRs in order, each on its own green CI: check, rehearse, merge, verify (docs/design/merge-stack.md)
 ship	deploy-fleet.sh	no	merge and deploy opted-in fleet repos unattended, restore a red deploy, queue protected work (docs/design/deploy-fleet.md)
-run	check-manual-run.sh	no	run a manual job by id and stamp it: harbor run <id> (contracts/manual-jobs.tsv), harbor run --list
+runners	ci-runners.sh	no	the box's Linux CI runners and Colima by hand: down [--apply] [--force] stops them and the VM, up [--apply] starts them; list, tick, refresh, tidy
 "
 
 # Where the target scripts live. An installed copy at ~/.local/bin/harbor is not
