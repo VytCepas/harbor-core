@@ -64,7 +64,8 @@
 #
 # IN docs/reference/checks.md AS `housekeeping.clean`, AND THE LINE IT DRAWS. The REPORT runs on a schedule:
 # --record writes a one-line count the statusline renders as 🧹N, and SWEEP when
-# it is time. The DELETE does not, and nothing scheduled ever passes --apply.
+# it is time. The DELETE does not, and nothing scheduled passes --apply, except the
+# event.merge-cleanup rule, which runs session-cleanup.sh on every pr.merged (D-96, RECLAIM only).
 # Counting is observation; deciding what to remove stays human-gated —
 # CONSTITUTION "Encoding a fix is a human-gated act", with more force for a tool
 # whose verb is rm.
