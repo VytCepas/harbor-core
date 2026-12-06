@@ -2434,7 +2434,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>failure-observe.sh</code></td><td>FO-1 (harbor#465) — the PostToolUseFailure sink: one durable record per failed</td></tr>
 <tr><td><code>gate-merge-check.sh</code></td><td>gate-merge-check.sh — refuse to merge a PR that has no green verdict (CI-3, harbor#150)</td></tr>
 <tr><td><code>gate-merge-stack-resolve.py</code></td><td></td></tr>
-<tr><td><code>gate-merge-stack.sh</code></td><td>gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, squash only, each on its own green CI.</td></tr>
+<tr><td><code>gate-merge-stack.sh</code></td><td>gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, by the plan's <code>method</code> (default squash), each on</td></tr>
 <tr><td><code>gate-merged-check.sh</code></td><td>merged-check (harbor#213) - is this branch's work already in BASE? Judged by CONTENT, not reachability:</td></tr>
 <tr><td><code>housekeeping-clean.sh</code></td><td>housekeeping-clean.sh (harbor#456) — the machine-decidable half of skills/housekeeping.</td></tr>
 <tr><td><code>library-admission.sh</code></td><td>library-admission.sh (harbor#3) - shared helpers for the POSIX floor guards; sourced by bin/guard-*.sh after their kill-switch line.</td></tr>
@@ -2820,7 +2820,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/gate-classify.sh</code></td><td>gate-classify.sh (harbor#1018) — which of these paths may only the operator merge or deploy (ship contract §2)?</td></tr>
 <tr><td><code>bin/gate-codeowners.sh</code></td><td>gate-codeowners.sh (harbor#1018) — .github/CODEOWNERS, DERIVED from the protected-paths register, so GitHub itself</td></tr>
 <tr><td><code>bin/gate-merge-check.sh</code></td><td>gate-merge-check.sh — refuse to merge a PR that has no green verdict (CI-3, harbor#150)</td></tr>
-<tr><td><code>bin/gate-merge-stack.sh</code></td><td>gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, squash only, each on its own green CI.</td></tr>
+<tr><td><code>bin/gate-merge-stack.sh</code></td><td>gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, by the plan's <code>method</code> (default squash), each on</td></tr>
 <tr><td><code>bin/gate-merge.sh</code></td><td>gate-merge.sh (harbor#1018) — the unattended merge: a PR whose change touches no protected path, green on its</td></tr>
 <tr><td><code>bin/gate-merged-check.sh</code></td><td>merged-check (harbor#213) - is this branch's work already in BASE? Judged by CONTENT, not reachability:</td></tr>
 <tr><td><code>bin/gate-pr-plan.sh</code></td><td>gate-pr-plan.sh (harbor#1413) — how a pull request lands, derived from the live repo, never typed from memory.</td></tr>

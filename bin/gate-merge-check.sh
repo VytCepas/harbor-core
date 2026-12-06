@@ -28,6 +28,8 @@
 # required context. Protection 403, or requiring nothing, gates on contracts/required-checks.tsv (harbor#1060).
 # EVERY check is judged by default, not only the required ones: with --required it reported ok while a
 # non-required check was red. --required-only keeps the narrow "what blocks" question.
+# A ruleset's review rule is read from the rules endpoint, which an App token can read where protection 403s: a PR
+# GitHub reports BLOCKED with no approval on its head is refused before GitHub refuses it (harbor#1701).
 set -eu
 MC_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # The log goes to stderr, where the refusals always went (contracts/logging.md, LOG1).
@@ -321,12 +323,44 @@ if [ -n "$AMEND_REFUSE" ]; then
   exit 1
 fi
 
+# THE REVIEW GATE (harbor#1701). A ruleset's pull_request rule is invisible to the checks above, and protection 403s for
+# an App token, so GitHub refused #1698 after a green verdict. A rule that wants a review, GitHub's BLOCKED and no approval
+# on the head is that refusal, said first; --force cannot lift what GitHub enforces. CODEOWNERS is not evaluated: an
+# approval by a non-owner passes here and GitHub still refuses. An unreadable endpoint or state refuses nothing.
+REVIEW_REFUSE=""
+_rrules="$(gh api "repos/$R/rules/branches/$BRANCH" 2>/dev/null)" || _rrules=""
+_rneed="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | (.parameters // {})
+  | (if .require_code_owner_review == true then "a code-owner review" else empty end),
+    (if (.required_approving_review_count // 0) > 0 then "\(.required_approving_review_count) approving review(s)" else empty end)]
+  | unique | join(" and ")' 2>/dev/null || printf '')"
+if [ -n "$_rneed" ]; then
+  # GitHub computes the state lazily: the first read answers UNKNOWN, a later one the verdict (measured on #1697).
+  _rtry=0
+  while :; do
+    _rmeta="$(gh pr view "$PR" --repo "$R" --json mergeStateStatus,headRefOid,reviews 2>/dev/null || printf '')"
+    _rstate="$(printf '%s' "$_rmeta" | jq -r '.mergeStateStatus // empty' 2>/dev/null || printf '')"
+    _rtry=$((_rtry + 1)); [ "$_rstate" = UNKNOWN ] && [ "$_rtry" -lt 3 ] || break
+    sleep 1
+  done
+  _rappr="$(printf '%s' "$_rmeta" | jq -r '.headRefOid as $h | [.reviews[]? | select(.state == "APPROVED" and .commit.oid == $h)] | length' 2>/dev/null || printf '')"
+  case "$_rappr" in ''|*[!0-9]*) _rappr=0 ;; esac
+  if [ "$_rstate" = BLOCKED ] && [ "$_rappr" -eq 0 ]; then
+    REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has no approval on its head: GitHub reports it BLOCKED and will refuse the merge"
+  fi
+fi
+
 if [ "$VERDICT" = pass ]; then
   log_ok "#$PR — $ROWS check(s) pass, $REQROWS of them required"
 else
   log_fail "REFUSED  $(printf '%s\n' "$WHY" | sed -n 1p)"
   log_fix "re-run once the check passes; sh bin/gate-merge-check.sh --merge $PR --force overrides and records it"
   printf '%s\n' "$WHY" | sed 1d | sed 's/^ *//' | while IFS= read -r _wl; do [ -z "$_wl" ] || log_note "$_wl"; done
+fi
+if [ -n "$REVIEW_REFUSE" ]; then
+  log_fail "REFUSED  $REVIEW_REFUSE"
+  log_fix "approve it as yourself, not as the App, whose approval is no code-owner review: gh pr review $PR -R $R --approve; --force does not lift this"
+  log_end || :
+  exit 1
 fi
 log_end || :
 
@@ -359,8 +393,3 @@ set -- "$PR" --repo "$R" "--$STRATEGY"
 [ -n "$MATCH" ]   && set -- "$@" --match-head-commit "$MATCH"
 [ -n "$BODY" ]    && set -- "$@" --body "$BODY"
 gh pr merge "$@"
-# Reached only when gh merged (set -e), so say so on the bus: rule event.merge-cleanup needs pr.merged, and its other
-# producer, status-obligations, is a manual job since 2026-12-05 (#1689). emit always exits 0 (D-96).
-case "$0" in */*) _here="${0%/*}" ;; *) _here=. ;; esac
-[ -f "$_here/event-bus.sh" ] && sh "$_here/event-bus.sh" emit pr.merged "$R#$PR" --src gate-merge-check --repo "${R#*/}" >/dev/null 2>&1
-exit 0

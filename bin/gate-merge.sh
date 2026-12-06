@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # gate-merge.sh (harbor#1018) — the unattended merge: a PR whose change touches no protected path, green on its
-# exact head, squash-merged at that head. A protected PR is queued for the operator instead (ship contract §4).
+# exact head, merged at that head by the ship.config `method` (default squash). A protected PR is queued for the
+# operator instead (ship contract §4).
 #
 #   <cfg>/bin/gate-merge.sh <owner/repo> <pr>
 #
@@ -16,7 +17,7 @@ LOG_FD=2   # stdout carries only a queued approve command
 . "$HERE/library-log.sh"
 . "$HERE/library-gate.sh"
 log_init gate-merge
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 [ $# -eq 2 ] && gate_repo_ok "$1" && case "$2" in ''|*[!0-9]*) false ;; esac \
   || { usage >&2; exit 2; }

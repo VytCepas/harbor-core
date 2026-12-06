@@ -288,7 +288,8 @@ gate_pr_paths() { # <sha> → every path the change at <sha> touches against its
   printf '%s' "$_gj" | jq -r '.files[] | .filename, (.previous_filename // empty)'
 }
 # gate_merge_pr <n> <sha> <action>: through merge-stack (contract §5b.10), on a plan pinned to <sha>: `pr N head <sha>`.
-# merge-stack judges every workflow on that head green, runs merge-check, and squashes with --match-head-commit <sha>;
+# merge-stack judges every workflow on that head green, runs merge-check, and merges by the ship.config `method`
+# (default squash) with --match-head-commit <sha>;
 # any other head is needs-rebase (exit 3), never synced. The plan's checkout is the gate's own tree of what GitHub holds
 # on the default branch, so no local checkout, and no edit in one, can change what the merge is judged against.
 gate_merge_pr() {

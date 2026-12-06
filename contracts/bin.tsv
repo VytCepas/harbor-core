@@ -159,8 +159,8 @@ bin/gate-classify.sh	command	floor	which of these paths may only the operator me
 bin/gate-codeowners.sh	command	floor	.github/CODEOWNERS, DERIVED from the protected-paths register, so GitHub itself asks the operator's review for a protected change	harbor#1018
 bin/gate-merge-check.sh	command	floor	refuse to merge a PR that has no green verdict (CI-3, harbor#150)	harbor#150
 bin/gate-merge-stack-resolve.py	command	trio	resolve merge conflicts where both sides only added list entries, keeping both (merge-stack)	harbor#1060
-bin/gate-merge-stack.sh	command	floor	merge a plan's PRs in order, squash only, each on its own green CI. Reached as `harbor merge-stack <check|rehearse|merge|verify>	harbor#1060
-bin/gate-merge.sh	command	floor	the unattended merge: an unprotected PR green on its exact head is squash-merged at that head, a protected one is queued	harbor#1018
+bin/gate-merge-stack.sh	command	floor	merge a plan's PRs in order, by the plan's `method` (default squash), each on its own green CI. Reached as `harbor merge-stack <check|rehearse|merge|verify>	harbor#1060
+bin/gate-merge.sh	command	floor	the unattended merge: an unprotected PR green on its exact head is merged at that head by the ship.config `method` (default squash), a protected one is queued	harbor#1018
 bin/gate-merged-check.sh	command	floor	answer "is this branch's work already in BASE?" by CONTENT, because this repository's merge method is not fixed.	harbor#213
 bin/gate-pr-plan.sh	command	floor	how a pull request lands, derived from the live repo, never typed from memory.	harbor#1413
 bin/gate-pr-wait.sh	command	floor	wait on a pull request until the FIRST thing that needs a person or an agent: a review thread, a failed check, or a green finish.	harbor#552

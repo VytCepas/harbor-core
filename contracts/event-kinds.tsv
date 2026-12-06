@@ -22,7 +22,7 @@ agent.result	point	<rule id>:<event id>	bin/event-dispatch.sh	an agent a dispatc
 tool.background.start	start	<session_id>:<tool_use_id>	bin/event-hook.sh	a background tool began
 tool.background.done	terminal	<session_id>:<tool_use_id>	bin/event-hook.sh	a background tool finished
 pr.opened	start	<owner>/<repo>#<n>	bin/event-hook.sh	a session opened a PR (`gh pr create` whose output ends in its URL)
-pr.merged	terminal	<owner>/<repo>#<n>	bin/status-obligations.sh bin/gate-merge-check.sh	the reconcile saw GitHub report the PR MERGED, or the merge gate just merged it
+pr.merged	terminal	<owner>/<repo>#<n>	bin/status-obligations.sh	the reconcile saw GitHub report the PR MERGED
 pr.closed	terminal	<owner>/<repo>#<n>	bin/status-obligations.sh	the reconcile saw GitHub report the PR CLOSED unmerged
 ci.job.start	start	<owner>/<repo>:<run_id>:<job>	bin/ci-governor.sh bin/ci-governor-hook.sh	a job began on a runner this box hosts
 ci.job.done	terminal	<owner>/<repo>:<run_id>:<job>	bin/ci-governor.sh bin/ci-governor-hook.sh	a job finished on a runner this box hosts: the moment to read a PR's checks
