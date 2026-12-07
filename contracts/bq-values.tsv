@@ -1453,3 +1453,5 @@ rule	1443	context.agent-cap	live	standards/naming/controls.tsv
 rule	1444	agent-cap	live	standards/naming/controls.tsv, the id less its family
 rule	1445	check.event.merge-cleanup	live	standards/naming/controls.tsv
 rule	1446	event.merge-cleanup	live	standards/naming/controls.tsv, the id less its family
+rule	1447	context.worktree-add-by-hand	live	standards/naming/controls.tsv
+rule	1448	worktree-add-by-hand	live	standards/naming/controls.tsv, the id less its family

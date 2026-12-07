@@ -20,6 +20,9 @@ deny costs one re-ask, and its reason names each option and the label it lacks.
 array, not a predicate. `once: never`, because every question is its own. A question with no options
 is out of scope.
 
+THE DENY CARRIES A FILL-IN TEMPLATE (harbor#1706): 196 of 717 asks were refused and re-sent almost unchanged. No note can come
+BEFORE the first ask: a PreToolUse note rides beside the result, and a SessionStart one is a standing charge on every session.
+
 It checks that the parts are PRESENT, not that they are honest. A strawman option with every label
 passes; the standard in grilling.md is what forbids it, and nothing mechanical can.
 Disable: delete this file and decision-question.sh, then `harbor inject --live --apply`.
