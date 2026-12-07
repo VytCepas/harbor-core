@@ -58,7 +58,7 @@ lint-port-paths.sh          IDLE  the harbor#619 move gate (docs/reference/check
 drift-port-root.sh          IDLE  the harbor#966 workspace drift check (docs/reference/checks.md `drift.port-root`): typed by hand, because the tree under PORT_ROOT is box state and a lint rule on it would be red in CI for a reason no commit can fix; nothing schedules it
 gate-pr-wait.sh             VERB  run by hand or by an agent after a push: returns on the first review thread, failed check or green (harbor#552)
 doc-report-verify.sh     IDLE  does a generated artefact meet contracts/reports.md — no caller; tests/doc/report-verify/ proves it, nothing runs it on a real artefact
-lint-rule-health.sh         IDLE  which lint rules are not earning their keep (harbor#577); scheduled weekly by launchd through check-run.sh (contracts/scheduled-checks.tsv, approved 2026-11-02), so no script names it
+lint-rule-health.sh         IDLE  which lint rules are not earning their keep (harbor#577); manual since 2026-12-05: `harbor run lint.rule-health` runs it through check-run.sh (contracts/scheduled-checks.tsv), so no script names it
 skill-fire.sh          IDLE  does a candidate skill actually fire; the tier decision's verifier
 audit-stream-export.py       VERB  the operator runs it when preparing a public artefact (harbor#1181, 4f and 3a' releases)
 doc-visual-check.sh        VERB  renders every generated HTML surface for a human to look at
@@ -67,13 +67,13 @@ lint-pr.sh      IDLE  validates a PR title, body and branch (harbor#978); nothin
 policy-resolve.sh  IDLE  the one config order (harbor#1001); its fixture runs it, no CLI calls it yet because the CLIs that read config are other repos or later waves
 access-browser-flow.sh VERB  an agent or the operator runs it: record a flow once and replay it from a file on a signed-out disposable browser (harbor#1445); no schedule, no caller
 gate-pr-plan.sh         VERB  the hand-over step: an agent runs it to derive the operator's merge, approve and re-run commands (harbor#1413); the Stop gate wiring is harbor#1284
-gate-repo-drift.sh       VERB  the operator runs it: each governed repo's GitHub rules, declared in ship.config, against live, with the commands that close each drift (harbor#1418); and launchd runs it on a schedule through check-run.sh (contracts/scheduled-checks.tsv, approved 2026-11-02)
+gate-repo-drift.sh       VERB  the operator runs it: each governed repo's GitHub rules, declared in ship.config, against live, with the commands that close each drift (harbor#1418); and `harbor run gate.repo-drift` runs it through check-run.sh (contracts/scheduled-checks.tsv; manual since 2026-12-05, no schedule)
 eval-hook-latency.sh     VERB  the operator (or the lane that changes the snapshot step) types it: `run` measures what the snapshot adds to a discarding git command in admission-destroy.sh against the 50 ms p50 budget of harbor#1290; the suite proves the arithmetic, never a wall-clock figure
 eval-git-verbs-probe.sh   VERB  the operator types it after a deploy or a register edit: every row of contracts/verbs/git.md decided free, asked, denied or blocked from the deployed rules and the wired hooks (harbor#1291); `--live` reads the box's own settings
 doc-register-index.sh   VERB  regenerates contracts/README.md and docs/reference/registers.md (harbor#1424); doc-fresh-verify.sh runs its --check from contracts/fresh-checks.tsv
 standard-decision-migrate.sh  VERB  one-shot: an operator or an agent runs it on a repo whose records predate the shared shape (harbor#1429); `--check` is the idempotence proof
 standard-schema.sh IDLE  the producer's schema check (harbor#1425): validates contracts/schemas fixtures against the schema harbor owns; its suite runs in the governance suites job on every PR, but no script or hook calls the tool itself
-standard-seams-fresh.sh IDLE  the weekly seam freshness check standard.seam-fresh (harbor#1425); scheduled weekly by launchd through check-run.sh (contracts/scheduled-checks.tsv), so no script names it
+standard-seams-fresh.sh IDLE  the weekly seam freshness check standard.seam-fresh (harbor#1425); manual since 2026-12-05: `harbor run standard.seam-fresh` runs it through check-run.sh (contracts/scheduled-checks.tsv), so no script names it
 access-chrome-mcp.py        VERB  the harbor_chrome MCP server launcher, registered once with `claude mcp add` by the operator (harbor#1301); no script calls it
 access-chrome-mcp.ts        VERB  the harbor_chrome server itself, started by access-chrome-mcp.py (harbor#1421); a launcher in another language is not a call C8 can see
 access-github-app/gh                 VERB  the in-session GitHub App gh shim, copied to ~/.local/bin by access-github-app-install.sh under the name `gh` (harbor#1225)
@@ -94,3 +94,5 @@ member-update.sh  VERB  IT runs it as root during the pilot; its schedule needs 
 hub-release.sh  VERB  the hub admin runs it by hand once per release: it ends at the hub branch the admin signs, so nothing can schedule it (harbor#1278)
 access-desktop.sh           VERB  harbor desktop's client, called by access-desktop-mcp.ts (harbor#1440); a caller in another language is not a call C8 can see
 access-desktop-mcp.ts       VERB  the harbor_desktop MCP server, registered once with `claude mcp add` by the operator (harbor#1440); no script calls it
+audit-reject-check.sh    VERB  the weekly reject check audit.reject-check-weekly; manual since 2026-12-05: `harbor run audit.reject-check-weekly` runs it through check-run.sh (contracts/scheduled-checks.tsv), so no script names it
+ci-health.sh                VERB  the operator types it to read a week of CI health (harbor#1706); nothing schedules a read per repo

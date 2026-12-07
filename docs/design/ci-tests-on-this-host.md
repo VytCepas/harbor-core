@@ -23,9 +23,46 @@ Local suites and CI jobs share one Mac. `bin/ci-governor.sh` budgets cores for b
 - **Never kill another session's run.** An unscoped `pkill` by one session has killed another's suite runs before (exit 144,
   `xargs: Terminated`). Scope any kill to a pid you started.
 
+## Colima and the runners start on demand
+
+Operator decisions 2026-12-05 (nothing starts at login or boot) and 2026-12-07 (a waiting job starts them, without the operator): **Colima and the runners start only when a self-hosted job has waited over `HARBOR_CI_STANDBY_SEC` (120 s), harbor's own `public-ci` included, and the governor's idle-down (30 min) switches them off again.** `auto-up 0` in `.harbor-ci-runners` turns the start off. Why never at boot: measured 2026-12-05, right after boot the Colima VM took 114% CPU, ten
+runner containers (`restart unless-stopped`) had started with it and one was already in a mutation job. `ci-runners.sh` carries the verbs
+(`harbor runners` is the same script, one table row in `contracts/verbs.tsv`):
+
+- `harbor runners down [--apply] [--force]` stops every runner container (`*-linux`, `*-linux-N`, `harbor-gate*`, governance ones included), then Colima.
+  It refuses while a runner executes a job (docker's own process list, no network needed), naming it; `--force` ends the job. It leaves
+  `cache/ci-runners-off.stamp` (when, and which containers). Containers are stopped before the VM so that they stay stopped whoever starts the VM next.
+  Another container in the VM (a dev database) keeps the VM up: said, never stopped. `harbor runners down <repo>` is still the old verb that REMOVES one container.
+- `harbor runners up [--apply]` starts Colima when docker does not answer, then creates or starts every runner, governance and gate ones too, and starts
+  whatever the stamp names that is still stopped (an extra the fleet does not list), then drops the stamp. Both are a dry run until `--apply`.
+- **The standby tick** (`ci-runners.sh tick`, every 300s) runs while the runners are off: the stamp stands, OR docker does not answer with no stamp (a VM that went down by itself; `status-fleet-snapshot-refresh.sh` tests the stamp, else one `docker ps -q`, and runs nothing while docker answers). It is one light read, not the drift read: one `gh api` read of the newest runs of each repo that was on self-hosted at the last full tick
+  (the stamp keeps the list; the governance repo, `public-ci` jobs with `harbor-pool`, is always in it), and for an open run old enough its jobs. A self-hosted job queued over 120s (`HARBOR_CI_STANDBY_SEC`) is work waiting for runners that are off, and the tick runs `ci-runners.sh up --apply` once for it
+  (starts Colima if docker is silent, every runner, drops the stamp; one `[check:ci.runners]` line). A failed start is recorded in `cache/ci-runners-autoup.json` and is not tried again for `HARBOR_CI_AUTOUP_BACKOFF` s (1800), and the glyph's `cache/ci-runner-alarm.json` raises `docker_down` (DOCKER DOWN, or RUNNER DOWN when docker answers) meanwhile; a hand-run `up --apply` that works clears both.
+  While nothing waits it writes `cache/ci-runners-suggest.json` and the alarm cache's `stuck` count, and raises no docker alarm: the state is meant. A runner container running again drops the stamp; the full tick stays manual (`harbor runners up` for the hand route, `harbor run ci.runners` for the full tick). Measured 2026-12-05 against the live GitHub (org on self-hosted, 10 repos, nothing queued):
+  0.82 CPU-s and 48 MB peak per standby tick, of which 0.34 s is the script's own start-up; with all 18 repos read it is 1.2 CPU-s. Re-measured 2026-12-07 (`/usr/bin/time -l`, live GitHub, docker stubbed silent, nothing queued over the limit): 0.31 CPU-s, 47 MB with the stamp's repo list; 0.35 CPU-s, 48 MB with no stamp, whose list is kept in `cache/ci-runners-standby.json` for 6 h (a fleet walk, ~0.96 CPU-s, only when it is older); the refresh script's `docker ps -q` before it is 0.02 CPU-s, 26 MB.
+- **The kill-switch:** `auto-up 0` (or `off`) in `.harbor-ci-runners`, beside `idle-down`: the tick then only suggests, and an unstamped docker-down is the old full tick with its docker-down alarm again. Nothing starts at boot or login: no `RunAtLoad`, only a waiting job starts the VM.
+- With the runners up and idle for `idle-down` minutes (config line, default 30, 0 off) the governor switches them off by itself (operator decision
+  2026-12-05, `runners_auto_down=1` in `.harbor-ci-governor`, the default; `0` turns it off). Its clock starts on a tick that sees every runner idle with no core held, any tick that sees work clears it, and at the deadline a fresh
+  probe and `down --apply` (which refuses a busy runner) decide. The governor itself never switches a stopped VM or runner on (only the standby tick above does;
+  `ci-governor.sh vm resize` leaves a stopped VM stopped, and with `colima_auto=1` it may restart a RUNNING one to its held size).
+  `ci-runners.sh tick` makes no idle suggestion: it had one, which needed a `cache/ci-queue.json` under 900s old, and only the manual `ci.queue` job writes that, so it
+  almost never showed (removed, operator decision 2026-12-06).
+
+**What off costs.** A repo whose `CI_RUNS_ON` is `self-hosted`, or whose workflow asks for the labels, queues its jobs while the runners are off, at most about 120s plus one 300s tick before the standby starts them (with `auto-up 0`, until the operator does).
+`tick` does not switch a repo TO self-hosted while its runner is down (`do_switch` needs the runner online), so the minutes rule alone never strands CI; a repo
+already on self-hosted waits for the start, and the suggestion file says so. `harbor runners up --apply`, or `gh variable delete CI_RUNS_ON -R <owner>/<repo>` for hosted minutes, ends it.
+
+**The login job is the operator's step.** Homebrew's `sh.brew.colima` (`~/Library/LaunchAgents/sh.brew.colima.plist`, `colima start -f`, KeepAlive) starts Colima at
+login and starts it again after `colima stop`, so while it is installed `down` cannot hold the VM off. `down`, `up` and `list` say so while the plist is there. In a terminal:
+`harbor runners down` (nothing may be running), then `brew services stop colima` (removes the job), then `ls ~/Library/LaunchAgents | grep colima` shows nothing.
+With the job gone, `status-network.sh` has nothing to pause or resume for it (it resumes only a job whose plist exists), so it does not bring it back. Put it back with `brew services start colima`.
+
 ## Suites and lint
 
-- Suites: `sh bin/test-suite-run.sh --select` (the changeset's suites; every uncertainty selects all). Flags: `sed -n 2,17p bin/test-suite-run.sh`.
+- Suites, locally: `sh bin/test-suite-run.sh --select <suite-or-path>...`, the suites of the files you touched. The bare
+  `--select` (the whole changeset; every uncertainty selects all) is what CI runs on GitHub-hosted runners. Locally it
+  repeats that work: one `bin/` file selects ~111 suites, ~5,450 CPU-s (`HARBOR_TEST_CHANGED=bin/x.sh sh
+  bin/test-suite-select.sh --list`). Flags: `sed -n 2,17p bin/test-suite-run.sh`.
   Never a hand-rolled `xargs` loop over the manifest (`contracts/suites.txt`): one ran nothing and reported green.
 - Lint: `sh bin/lint-conventions.sh`.
 

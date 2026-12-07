@@ -39,8 +39,9 @@
 # ctx_pct >= HARBOR_SESSION_AUTOCOMPACT_PERCENT (35), no save-now this turn and not already a continuation, ONE Stop
 # continuation asks the agent whether the task is finished; once per 10-point growth step (compact_ask in the
 # record; a fall in ctx re-arms it). RUN: when the agent's message ENDS with the line [compact-ok], this hook
-# starts bin/session-autocompact.sh detached, which types /compact into the session's Terminal tab. Off for
-# both: $STATE/compact-auto.off.
+# starts bin/session-autocompact.sh detached, which types /compact into the session's Terminal tab. FLOOR: never
+# below HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT (30) or with ctx unknown; the marker is then ignored and nothing
+# asks (operator, 2026-12-07). Off for both: $STATE/compact-auto.off.
 #
 # CLEANUP  the same shape, on a different trigger. ASK: on a done or idle turn, when a PR this session opened
 # (a pr.opened event carrying its session_id) has a pr.merged event newer than the last ask (cleanup_ask in the
@@ -263,10 +264,17 @@ fi
 # compact: ask the agent at a finished turn; run on its [compact-ok].
 ASKED="${PASK:-}"; ASKMSG=""; RUNC=""
 ASKPCT="${HARBOR_SESSION_AUTOCOMPACT_PERCENT:-35}"; case "$ASKPCT" in ''|*[!0-9]*) ASKPCT=35 ;; esac
+MINPCT="${HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT:-30}"; case "$MINPCT" in ''|*[!0-9]*) MINPCT=30 ;; esac
+[ "$ASKPCT" -ge "$MINPCT" ] || ASKPCT="$MINPCT"
 if [ ! -e "$STATE/compact-auto.off" ] && [ -f "$HERE/session-autocompact.sh" ] && [ "$NRUN" -eq 0 ]; then
   # Only as the message's last non-blank line: a quoted or explained marker is not the agent's word.
   _lastl="$(printf '%s\n' "$MSG" | awk 'NF { l = $0 } END { sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l); print l }')"
   case "$_lastl" in '[compact-ok]'|'[cleanup-ok] [compact-ok]') RUNC=1 ;; esac
+  # The floor binds the agent's word too: a summary carrying [compact-ok] compacted a session at 27%.
+  if [ -n "$RUNC" ] && { [ -z "$CTX" ] || [ "$CTX" -lt "$MINPCT" ]; }; then RUNC=""; fi
+  # The agent's word ends the turn: no save-now continuation beside it, whose reply ends [compact-ok] again and types a
+  # second /compact (harbor#1630). The trigger stays unconsumed; a compaction drops ctx below it anyway.
+  if [ -n "$RUNC" ] && [ -n "$SAVEMSG" ]; then SAVEMSG=""; SAVE="${PSAVE:-}"; fi
   if [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; } && [ "$CTX" -ge "$ASKPCT" ]; then
     case "$ASKED" in ''|*[!0-9]*) ASKED="" ;; esac

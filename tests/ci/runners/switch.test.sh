@@ -157,12 +157,12 @@ t_has "the missing org runner is in the drift line" "$(cat "$CACHE/checks.log")"
 t_has "...beside the missing extra repo's" "$(cat "$CACHE/checks.log")" "zarija-linux"
 t_eq "no stub call was off script" 0 "$(nlines "$FX/unexpected.log")"
 
-t_section "tick with docker down: a repo still falls back to hosted, and no drift is invented"
-fleet; verdict github-hosted; echo self-hosted > "$FX/var/alpha"; : > "$FX/docker.fail"
+t_section "tick with docker down (auto-up 0: the full tick, not the standby): a repo still falls back to hosted, and no drift is invented"
+fleet; printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; verdict github-hosted; echo self-hosted > "$FX/var/alpha"; : > "$FX/docker.fail"
 run tick >/dev/null
 t_eq "its runner is on GitHub's list, so CI_RUNS_ON is unset" unset "$(varnow alpha)"
 t_eq "...and a dead docker is not reported as three missing containers" 0 "$(grep -c 'drift' "$CACHE/checks.log" || true)"
-fleet; verdict self-hosted; : > "$FX/docker.fail"; run tick >/dev/null
+fleet; printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; verdict self-hosted; : > "$FX/docker.fail"; run tick >/dev/null
 t_eq "control: the other way needs a running container, so nothing is switched" unset "$(varnow alpha)"
 t_eq "docker down fails list outright" 2 "$(run list >/dev/null; echo $?)"
 t_done

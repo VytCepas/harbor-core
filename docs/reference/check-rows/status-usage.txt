@@ -1,4 +1,4 @@
 watches: durable per-day token usage, attributed
-schedule: 04:17 daily
+schedule: **manual: `harbor run status.usage`** (operator decision 2026-12-05, reversing 2026-11-02), due after 1d, listed in `contracts/manual-jobs.tsv`; not scheduled: no launchd job, systemd timer or tick of any other job runs it. Measured 2026-12-05: over 53 CPU-s and 123 MB (stopped at 150 s), over the line for an automatic job (1 CPU-second, 64 MB, no fan-out)
 notifies: none — cache only
 red: —

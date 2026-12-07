@@ -29,6 +29,7 @@
 #   gcloud auth login ...                  refused, exit 77, prints the gcx forms
 #   gcx <role> gcloud auth login <acct>    allowed when <acct> is the dir's account
 #   gcloud <anything else>                 exec of the real gcloud, argv untouched
+#   gcloud <anything>, confined shell      refused, exit 69, names gcx <role> and the sandbox-off route
 #   GCLOUD_WRAPPER_ROOT                    identity root override, for the suite
 set -u
 
@@ -182,6 +183,17 @@ $FORMS
 EOF
     log_end || :; exit 77
   fi
+fi
+
+# A confined shell (the Bash sandbox) cannot read the config dir, and gcloud then dies with NamedConfigFileAccessError
+# on active_config even for `--version`; say the route first. Measured: 226 such failures in 14 days of transcripts.
+_c="${CLOUDSDK_CONFIG:-${HOME:-}/.config/gcloud}"
+if [ -d "$_c" ] && ! ls "$_c" >/dev/null 2>&1; then
+  _open "confined"
+  log_fail "this shell is confined: $_c is not readable here, and gcloud reads and writes active_config in it"
+  log_fix "gcx <role> gcloud ...   # its own Bash call: gcx runs with a scratch config and the hook-minted token (roles: the access register)"
+  log_fix "or re-run this one call with the Bash sandbox disabled"
+  log_end || :; exit 69
 fi
 
 REAL=$(_real_gcloud) || {

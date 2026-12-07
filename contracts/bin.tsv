@@ -39,7 +39,7 @@ bin/access-redact.sh	command	floor	mask credentials (provider token shapes, secr
 bin/access.sh	command	floor	`harbor access`: the access register, the one list of every identity an agent may use, and the only door to a secret's name.	harbor#1205
 bin/admission-ask.sh	command	floor	PreToolUse(Bash|Monitor|mcp__*) ASK gate: a permissions.ask match gets the dialog; in auto mode, a deny, or one run after the operator's yes to a question quoting it (never gate-approve.sh).	harbor#1545
 bin/admission-api-route.sh	command	floor	PostToolUse(Bash|Write|Edit|MultiEdit) and SessionStart. Claude Code's own API route is not a setting anything a session runs may	harbor#545
-bin/admission-bash.sh	command	floor	PreToolUse(Bash) shell-injection / local-exec guard. Ports upstream DANGEROUS_PATTERNS @ a4e8e74 (safety-classifier.ts:44-76)	harbor#3
+bin/admission-bash.sh	command	floor	PreToolUse(Bash) shell-injection / local-exec guard. Ports upstream DANGEROUS_PATTERNS @ a4e8e74 (safety-classifier.ts:44-76). The reference and fallback for its Go port, go/admission-bash, which floor-install builds into <cfg>/bin/admission-bash (D6)	harbor#3
 bin/admission-cloud.sh	command	floor	PreToolUse(Bash) ASK-gate for destructive cloud operations.	harbor#194
 bin/admission-decide.sh	command	floor	the one decision function of the floor: a fired rule mode is read from its controls.tsv row.	harbor#1030
 bin/admission-deliverables.sh	command	floor	PreToolUse(Write|Edit|MultiEdit|Bash) FILING gate	harbor#402
@@ -73,11 +73,14 @@ bin/audit-stream-export.py	command	trio	one registered stream, made releasable	h
 bin/audit-stream-lib.sh	library	floor	the one append contract, docs/design/telemetry.md. Sourced, never run. harbor_emit <stream> [<attrs-json>] one envelope line to	harbor#1181
 bin/audit-triage-run.sh	command	floor	run the ledger JUDGE off the session path, leave one line a SessionStart hook can read in microseconds. M5 built the judging	harbor#44
 bin/audit-triage.sh	command	floor	JUDGE the guard-decision ledger.	harbor#44
+bin/audit-reject-check.sh	command	floor	the weekly live consent-reject check: the live-walk tool's fenced walk of every client site in the per-box list, a delta with ages against the last run, one ticket comment	harbor#1658
+bin/check-manual-run.sh	command	floor	`harbor run <id>`: run one manual job (contracts/manual-jobs.tsv) and stamp that it ran under cache/manual-runs/.	
 bin/check-registry-generate.sh	command	floor	the one check registry: core docs/reference/checks.md plus the private layer's rows plus every installed pack's rows.	harbor#1149
-bin/check-run.sh	command	floor	the scheduled entry of the read-only checks that run from main: one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
+bin/check-run.sh	command	floor	the entry of the read-only checks that run from main, by `harbor run <id>` (no longer scheduled, 2026-12-05): one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060
 bin/ci-governor-hook.sh	command	floor	a runner job hook: tells bin/ci-governor.sh a job started or finished. host runner: ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file>	harbor#1032
 bin/ci-governor.sh	command	floor	a CPU-core budget that every CI job and local suite run on this Mac goes through.	harbor#1032
+bin/ci-health.sh	command	floor	a week of harbor CI health from the GitHub API: public-ci and governance medians, p90, legs, and the runs over 40 min, in Vilnius time.	harbor#1706
 bin/ci-lost-job.sh	command	floor	was this red check a job no runner ever took?	harbor#675
 bin/ci-main-tip-verdict.sh	command	floor	does every recent commit on main carry	harbor#586
 bin/ci-mirror.sh	command	floor	mirror a harbor PR's core files to the public harbor-core repo, where hosted CI is free. ci-mirror.sh [--dry-run] <pr> stage	harbor#1149
@@ -157,8 +160,8 @@ bin/gate-classify.sh	command	floor	which of these paths may only the operator me
 bin/gate-codeowners.sh	command	floor	.github/CODEOWNERS, DERIVED from the protected-paths register, so GitHub itself asks the operator's review for a protected change	harbor#1018
 bin/gate-merge-check.sh	command	floor	refuse to merge a PR that has no green verdict (CI-3, harbor#150)	harbor#150
 bin/gate-merge-stack-resolve.py	command	trio	resolve merge conflicts where both sides only added list entries, keeping both (merge-stack)	harbor#1060
-bin/gate-merge-stack.sh	command	floor	merge a plan's PRs in order, squash only, each on its own green CI. Reached as `harbor merge-stack <check|rehearse|merge|verify>	harbor#1060
-bin/gate-merge.sh	command	floor	the unattended merge: an unprotected PR green on its exact head is squash-merged at that head, a protected one is queued	harbor#1018
+bin/gate-merge-stack.sh	command	floor	merge a plan's PRs in order, by the plan's `method` (default squash), each on its own green CI. Reached as `harbor merge-stack <check|rehearse|merge|verify>	harbor#1060
+bin/gate-merge.sh	command	floor	the unattended merge: an unprotected PR green on its exact head is merged at that head by the ship.config `method` (default squash), a protected one is queued	harbor#1018
 bin/gate-merged-check.sh	command	floor	answer "is this branch's work already in BASE?" by CONTENT, because this repository's merge method is not fixed.	harbor#213
 bin/gate-pr-plan.sh	command	floor	how a pull request lands, derived from the live repo, never typed from memory.	harbor#1413
 bin/gate-pr-wait.sh	command	floor	wait on a pull request until the FIRST thing that needs a person or an agent: a review thread, a failed check, or a green finish.	harbor#552
@@ -213,7 +216,7 @@ bin/lint-suggest-table.sh	command	floor	hold every row of a suggestion table to 
 bin/memory-lint.sh	command	floor	the deterministic anti-rot gate over a memory store. No LLM, no Bun, no network: every finding is a fact about the files	harbor#6
 bin/memory-log-token-save.sh	command	floor	put the work-log token in the store as worklog-token without ever showing it, and without leaving it on the clipboard.	harbor#431
 bin/memory-route.sh	command	floor	does a session started IN a governed repo load the memory store, or does it start blind?	harbor#1031
-bin/memory-secret-scan.sh	command	floor	the work-log's whole-history gitleaks scan, nightly; while it is loaded the pre-push scans only a push's range (124ey1kjcu0 P3).	harbor#25
+bin/memory-secret-scan.sh	command	floor	the work-log's whole-history gitleaks scan, nightly or by hand; while it is loaded, or within a day of the pre-push's own clean full scan, the pre-push scans only a push's range (124ey1kjcu0 P3).	harbor#25
 bin/memory-store-check.sh	command	floor	bound the memory store. SIZE and AGE, which is the half nothing measured.	harbor#150
 bin/memory.sh	command	floor	the L0 memory front door. One door, two rungs. `memory <query>` runs the Bun engine when Bun is present	harbor#6
 bin/name-check	command	floor	does a string conform to its surface's allowlist validator? A PATH command (no extension, so no family needed, harbor/D-11), installed as	harbor#1259
@@ -243,7 +246,7 @@ bin/session-autocompact.sh	command	floor	types /compact into a session's Termina
 bin/session-check.sh	command	floor	rule event.session-check: lint what a finished session changed. On session.state -> done, for the session's repo (when it carries	harbor#1043
 bin/session-ci-watch.sh	command	floor	rule event.session-ci-watch: when a session opens a PR, wait for its checks and say how they ended. On a pr.opened event whose	harbor#1043
 bin/session-cleanup-report.sh	command	floor	rule event.session-cleanup-report: what a finished session left behind	harbor#1043
-bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows, on the agent's word. session-cleanup.sh <session_id>	harbor#456
+bin/session-cleanup.sh	command	floor	runs the sweep's RECLAIM rows on the agent's word, or one merged PR's worktree and branch on every pr.merged (rule event.merge-cleanup). session-cleanup.sh <session_id>	harbor#456
 bin/session-notify.sh	command	floor	rule event.session-notify: a banner when a session starts waiting on the operator or is done. Runs only as the dispatcher's	harbor#1043
 bin/session-react-lib.sh	library	floor	what the session.* reaction handlers share. Sourced, never run. . "$HERE/session-react-lib.sh"	harbor#1043
 bin/session-save-now.sh	command	floor	rule event.session-save-now: the audit trail of a "write the handoff now" nudge. The nudge itself is the Stop hook's	harbor#1043
@@ -275,7 +278,7 @@ bin/status-console.sh	command	floor	`harbor ui`: Harbor's live state as panels o
 bin/status-dashboard-generate.sh	command	floor	render Harbor's numbers as a local HTML page.	harbor#59
 bin/status-fleet-glyph.sh	command	floor	Claude Code statusline. Deliberately one file (docs/explanation/modularity.md): `lint-module-shape.sh --seam` finds no seam	harbor#21
 bin/status-fleet-snapshot-refresh.sh	command	floor	write the fleet snapshot cache the statusline glyph reads. The glyph NEVER invokes the orchestrator; only this refresher does, on	harbor#21
-bin/status-fleet-watch.sh	command	floor	the hourly fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed on the fleet snapshot tick.	harbor#1437
+bin/status-fleet-watch.sh	command	floor	the fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed, run by hand with `harbor run status.fleet-watch`.	harbor#1437
 bin/status-generate.sh	command	floor	generate docs/generated/status.md, the ONE place Harbor states a number about itself.	harbor#3
 bin/status-monitors.sh	command	floor	the console's Monitoring and Schedules rows: each check joined to its receipt and its launchd job.	harbor#738
 bin/status-obligations.sh	command	floor	the obligations ledger: a projection of the event bus.	harbor#1050
@@ -284,6 +287,7 @@ bin/status-suggest.sh	command	floor	the suggestions stop tool and its state: sto
 bin/status-subagent-glyph.sh	command	floor	Claude Code SUBAGENT statusline: one row per live agent. settings.json: "subagentStatusLine": { "type": "command"	harbor#293
 bin/status-suggest-scan.sh	command	floor	repeated work in recent sessions, reduced to closed-vocabulary shapes: at most 3 candidates a skill, hook or job could take over. Read-only.	harbor#1485
 bin/status-tasks.sh	command	floor	task plans: one PLAN.md checklist per deep task, read by `harbor ui` and the statusline.	harbor#1648
+bin/status-due.sh	command	floor	harbor due: the manual jobs that are due, most overdue first, with the command to type; read by the statusline token and `harbor ui`.	-
 bin/status-usage-aggregate.sh	command	floor	durable per-day token usage, attributed.	harbor#44
 bin/status-network.sh	command	floor	the check status.network: on a metered network pause the jobs that pull megabytes, report other heavy processes, resume them off it.	harbor#1582
 bin/status-disk.sh	command	floor	the check status.disk: free space on the Mac's data volume under a floor (30 GB), one checks.log line on a change and the statusline's DISK LOW.	harbor#1060
