@@ -163,29 +163,6 @@ rd_load() {
   _rd_home="$(_rd_lc "$HOME")"
   _rd_phome="$(_rd_lc "$(CDPATH= cd -P -- "$HOME" 2>/dev/null && pwd -P)")"
 }
-# A `*` inside a root row's folder (`//mnt/c/users/*/appdata/**`) is one name, as gitignore reads it, so those rows are matched name by name: a shell
-# pattern's `*` would also cross `/`, and block a project's own `appdata` folder (harbor#1581).
-# _rd_seg <path> <folder pattern>: 0 iff the path is the folder or under it. _rd_pre <folder> <folder pattern>: 0 iff a walk from the folder can reach it.
-_rd_seg() {
-  _sp="${1#/}"; _sq="${2#/}"
-  while [ -n "$_sq" ]; do
-    [ -n "$_sp" ] || return 1
-    # shellcheck disable=SC2254 # the row is a pattern, from a table only an admin can write
-    case "${_sp%%/*}" in ${_sq%%/*}) ;; *) return 1 ;; esac
-    case "$_sq" in */*) _sq="${_sq#*/}" ;; *) _sq='' ;; esac
-    case "$_sp" in */*) _sp="${_sp#*/}" ;; *) _sp='' ;; esac
-  done
-}
-_rd_pre() {
-  _sp="${1#/}"; _sp="${_sp%/}"; _sq="${2#/}"
-  while [ -n "$_sp" ]; do
-    [ -n "$_sq" ] || return 1
-    # shellcheck disable=SC2254 # as above
-    case "${_sp%%/*}" in ${_sq%%/*}) ;; *) return 1 ;; esac
-    case "$_sq" in */*) _sq="${_sq#*/}" ;; *) _sq='' ;; esac
-    case "$_sp" in */*) _sp="${_sp#*/}" ;; *) _sp='' ;; esac
-  done
-}
 _rd_hit() { # <lowercased absolute path>. A folder row (`x/**`) covers the folder too: a search of it reads what is under it.
   while IFS= read -r _rh_r; do
     case "$_rh_r" in
@@ -202,7 +179,6 @@ _rd_hit() { # <lowercased absolute path>. A folder row (`x/**`) covers the folde
         # shellcheck disable=SC2254 # as above
         case "$1" in $_rh_x|$_rh_x/*|$_rh_y) return 0 ;; esac ;;
       '//'*) _rh_x="${_rh_r#/}"; _rh_y="${_rh_x%/\*}"
-        case "$_rh_y" in *\**) _rd_seg "$1" "$_rh_y" && return 0; continue ;; esac
         # shellcheck disable=SC2254 # as above
         case "$1" in $_rh_x|$_rh_x/*|$_rh_y) return 0 ;; esac ;;
       *) exit 1 ;;   # an anchor this reader doesn't know: as a crash, never a pass
@@ -249,9 +225,7 @@ rd_reaches() {
     case "$_rr_r" in
       '//*/'*) continue ;;
       '~/'*) set -- "$_rd_home/${_rr_r#\~/}" "$_rd_phome/${_rr_r#\~/}" ;;
-      '//'*) _rr_y="${_rr_r#/}"; _rr_y="${_rr_y%/\*}"
-        case "$_rr_y" in *\**) { _rd_pre "$_rr_l" "$_rr_y" || _rd_pre "$_rr_p" "$_rr_y"; } && return 0; continue ;; esac
-        set -- "${_rr_r#/}" ;;
+      '//'*) set -- "${_rr_r#/}" ;;
       *) exit 1 ;;
     esac
     for _rr_h in "$@"; do
@@ -718,7 +692,6 @@ $TARGETS_ALL"
               if (!dd && x ~ /^-./) {
                 if (x ~ /^(-e|-f|--regexp|--file|--expression)$/) { pat = 0; if (x ~ /^(-f|--file)$/ && j < na[i]) print "T\t" arg[i, j + 1]; j++ }
                 else if (c ~ /grep$/ && (x ~ /^-[a-zA-Z]*[rR]/ || x ~ /^--(dereference-)?recursive$/)) rec = 1
-                else if (c == "cp" && (x ~ /^-[a-zA-Z]*[rRa]/ || x ~ /^--(recursive|archive)$/)) rec = 1   # a folder copy reads the rows under it (harbor#1581)
                 continue
               }
               o[++n] = x
