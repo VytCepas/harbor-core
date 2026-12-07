@@ -62,6 +62,10 @@ stub 0 'ok  #253 — 12 check(s) pass, 2 of them required'
 out="$(fire PreToolUse 'gh pr merge 253 --squash' "$MC")"
 t_hasnt "a green PR is not interrupted" "$out" 'permissionDecision'
 t_has "the pass is stated, not assumed" "$out" 'consulted for #253'
+t_hasnt "...and claims no skipped review gate it did not see" "$out" 'WITHOUT its review gate'
+stub 0 'note: review gate skipped: rules could not be read'
+out="$(fire PreToolUse 'gh pr merge 253 --squash' "$MC")"
+t_has "a pass that skipped the review gate says so (#1705 review)" "$out" 'passed WITHOUT its review gate for #253 (review gate skipped: rules could not be read)'
 stub 2 'merge-check: gh is not installed'
 out="$(fire PreToolUse 'gh pr merge 253' "$MC")"
 t_hasnt "a tooling fault fails OPEN" "$out" 'permissionDecision'

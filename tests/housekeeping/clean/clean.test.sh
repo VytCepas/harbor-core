@@ -207,6 +207,7 @@ case "$*" in
     [ "${STUB_FAIL:-}" = prs504once ] && [ "$(wc -l < "$STUB/prs.calls")" -le 1 ] && { echo "HTTP 504: Gateway Timeout" >&2; exit 1; }
     cat "$STUB/prs.json" ;;
   "pr list -R acme/widget --state open "*) cat "$STUB/open.json" ;;
+  "pr view "*" -R acme/widget --json number,state,headRefName,headRefOid,updatedAt") cat "$STUB/pr-$3.json" ;;
   "api graphql --paginate -f owner=acme -f name=widget "*) cat "$STUB/issues.json" ;;
   *) echo "gh stub: unexpected call: $*" >&2; exit 1 ;;
 esac
@@ -325,6 +326,34 @@ t_eq "...and the failed row is not reported as RECLAIM" 0 \
   "$(printf '%s\n' "$_j" | jq -r 'select(.subject == "widget-wt-done" and .verdict == "RECLAIM") | .subject' | wc -l | tr -d ' ')"
 t_eq "...it is a KEEP row saying so" "KEEP" "$(printf '%s\n' "$_j" | jq -r 'select(.subject == "widget-wt-done") | .verdict')"
 t_eq "--json without --apply still exits 0" 0 "$(GHR --json >/dev/null 2>&1; echo $?)"
+
+t_section "23f --pr: one merged PR's worktree and branch, one gh read, nothing else (D-96)"
+chmod 755 "$H/widget-wt-done" 2>/dev/null; rm -rf "$H/widget-wt-done"; git -C "$GR" worktree prune
+git -C "$GR" branch -q -D wt-done 2>/dev/null; git -C "$GR" branch -q wt-done "$W1"; gg worktree add -q "$H/widget-wt-done" wt-done
+for _n in 4 5 6; do jq -c --argjson n "$_n" '.[] | select(.number == $n)' "$STUB/prs.json" > "$STUB/pr-$_n.json"; done
+: > "$STUB/prs.calls"
+_pj="$(GHR --pr acme/widget#5 --json)"
+t_eq "--pr of a dirty worktree's PR: its one row, RISK" "RISK finished-worktrees widget-wt-dirty" \
+  "$(printf '%s\n' "$_pj" | jq -r '.verdict + " " + .class + " " + .subject' | tr '\n' ' ' | sed 's/ $//')"
+t_eq "...from one PR read, never the PR list" 0 "$(wc -l < "$STUB/prs.calls" | tr -d ' ')"
+GHR --pr acme/widget#5 --apply >/dev/null
+t_eq "--pr --apply leaves the RISK worktree" present "$(there "$H/widget-wt-dirty")"
+t_eq "...and every worktree of another PR, even a RECLAIM one" present "$(there "$H/widget-wt-done")"
+GHR --pr acme/widget#6 --apply >/dev/null
+t_eq "--pr of an OPEN PR removes nothing" present "$(there "$H/widget-wt-open")"
+GHR --pr other/repo#4 --apply >/dev/null
+t_eq "--pr of a repo not on this box removes nothing" present "$(there "$H/widget-wt-done")"
+gg branch landed3 main; GHR --pr ACME/Widget#4 --apply >/dev/null
+t_eq "--pr of the merged, clean worktree's PR removes it (owner and repo case-blind)" gone "$(there "$H/widget-wt-done")"
+t_exit "...and its local branch" 1 git -C "$GR" rev-parse --verify -q wt-done
+t_eq "...and nothing else: later work pushed but in no PR stays" present "$(there "$H/widget-wt-after-pushed")"
+t_eq "...the landed branch a full --apply would take stays" present "$(git -C "$GR" rev-parse --verify -q landed3 >/dev/null && echo present || echo gone)"
+t_exit "--pr without a number is refused" 2 env HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --pr acme/widget
+t_exit "--pr with shell text in it is refused" 2 env HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --pr 'acme/widget#4;x'
+t_exit "--pr with a nested path is refused" 2 env HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --pr 'a/b/c#4'
+t_exit "--pr does not combine with --record" 2 env HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --pr acme/widget#4 --record
+chmod 755 "$H/widget-wt-done" 2>/dev/null; rm -rf "$H/widget-wt-done"; git -C "$GR" worktree prune
+git -C "$GR" branch -q -D wt-done 2>/dev/null; git -C "$GR" branch -q wt-done "$W1"; gg worktree add -q "$H/widget-wt-done" wt-done
 
 t_section "24 a failed GitHub read is UNREAD, never clean (harbor#626)"
 Ju="$(with HARBOR_HOUSEKEEPING_CLEAN_GH="$T_BIN/gh" STUB_FAIL=prs sh "$TOOL" --json)"
