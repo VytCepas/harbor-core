@@ -49,13 +49,33 @@ printf 'more\n' > "$R2/b.md"; git -C "$R2" add -A; git -C "$R2" commit -q -m b; 
 t_exit "a new ref over a secret only a stale origin/* has blocks" 1 sh -c 'cd "$1" && printf "%s\n" "$2" | PATH="$3:$PATH" sh "$4" origin "$5"' _ "$R2" "refs/heads/topic $S3 refs/heads/topic $Z" "$BS/on" "$PP" "$O2"
 
 t_section "pre-push: no backstop, the whole history"
+ST="$R/.git/harbor-fullscan-clean"; rm -f "$ST"
 t_exit "with the nightly job not loaded, a secret already on the remote blocks again" 1 pp "refs/heads/main $C3 refs/heads/main $C2" off
+t_eq "...and a failed whole-history scan leaves no stamp" no "$([ -f "$ST" ] && echo yes || echo no)"
 NOLC="$T_TMP/nolc"; mkdir -p "$NOLC"; for _b in sh git gitleaks cat sed id tr; do ln -s "$(command -v "$_b")" "$NOLC/$_b"; done
 nolc() { sh -c 'cd "$1" && printf "%s\n" "$2" | PATH="$3" sh "$4" origin' _ "$1" "$2" "$NOLC" "$PP"; }
 t_exit "...and with no launchctl at all (Linux), it blocks too" 1 nolc "$R" "refs/heads/main $C3 refs/heads/main $C2"
 K0="$T_TMP/clean0"; git init -q "$K0"; git -C "$K0" config user.email t@t; git -C "$K0" config user.name t
 printf 'clean\n' > "$K0/a.md"; git -C "$K0" add -A; git -C "$K0" commit -q -m a; K1="$(git -C "$K0" rev-parse HEAD)"
 t_exit "...while a clean history still goes through" 0 nolc "$K0" "refs/heads/main $K1 refs/heads/main $Z"
+
+t_section "pre-push: a clean whole-history scan is the backstop for a day"
+# The job is manual (contracts/manual-jobs.tsv), so without this every push re-scanned the whole history (2026-12-07: ~17 CPU-s).
+D="$T_TMP/day"; git init -q "$D"; git -C "$D" config user.email t@t; git -C "$D" config user.name t
+printf 'clean\n' > "$D/a.md"; git -C "$D" add -A; git -C "$D" commit -q -m a; D1="$(git -C "$D" rev-parse HEAD)"
+dp() { ( cd "$D" && printf '%s\n' "$1" | PATH="$BS/off:$PATH" HARBOR_MEMORY_FULL_SCAN_MIN="${2:-1440}" sh "$PP" origin "$O" ) >/dev/null 2>&1; }
+DS="$D/.git/harbor-fullscan-clean"
+t_exit "no backstop: a clean whole history goes through" 0 dp "refs/heads/main $D1 refs/heads/main $Z"
+t_eq "...and stamps the clean full scan" yes "$([ -f "$DS" ] && echo yes || echo no)"
+printf 'exported %s\n' "$TOK" > "$D/leak.md"; git -C "$D" add -A; git -C "$D" commit -q -m leak; D2="$(git -C "$D" rev-parse HEAD)"
+printf 'more\n' > "$D/b.md"; git -C "$D" add -A; git -C "$D" commit -q -m b; D3="$(git -C "$D" rev-parse HEAD)"
+t_exit "a fresh stamp: only the pushed range is scanned, so a secret below it passes" 0 dp "refs/heads/main $D3 refs/heads/main $D2"
+t_exit "...while a secret IN the pushed range still blocks" 1 dp "refs/heads/main $D2 refs/heads/main $D1"
+touch -t 202001010000 "$DS"
+t_exit "a stale stamp: the whole history again, so the secret below the range blocks" 1 dp "refs/heads/main $D3 refs/heads/main $D2"
+t_eq "...and the failed full scan removes the stamp" no "$([ -f "$DS" ] && echo yes || echo no)"
+: > "$DS"
+t_exit "HARBOR_MEMORY_FULL_SCAN_MIN=0 turns the stamp off: the whole history" 1 dp "refs/heads/main $D3 refs/heads/main $D2" 0
 
 SAFE="$T_TMP/nogl"; mkdir -p "$SAFE"; for _b in sh git cat sed date mktemp mkdir mv rm tr awk cut head dirname uname id chmod ls; do ln -s "$(command -v "$_b")" "$SAFE/$_b"; done
 t_exit "gitleaks missing blocks the push (fail-closed)" 1 sh -c 'cd "$1" && printf "%s\n" "$2" | PATH="$3" sh "$4" origin' _ "$R" "refs/heads/main $C3 refs/heads/main $C2" "$SAFE" "$PP"

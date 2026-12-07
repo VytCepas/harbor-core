@@ -1,0 +1,42 @@
+#!/usr/bin/env sh
+# A worktree added by hand (harbor#1706): `git [-C d] worktree add ...` as a command word. The path is derived; `<harbor checkout>` when none is found.
+# PRECISION OVER REACH (CONSTITUTION 2.11): quoted text and heredocs are data. stdin is the hook payload; stdout is the note.
+set -u
+
+CMD="$(jq -r '.tool_input.command // empty' 2>/dev/null | head -c 65536 || true)"
+[ -n "$CMD" ] || exit 0
+CMD="$(printf '%s\n' "$CMD" | awk '
+  /<<-?[ ]*['\''"]?[A-Za-z_][A-Za-z0-9_]*['\''"]?/ && !skip {
+    t = $0; sub(/^.*<<-?[ ]*/, "", t); gsub(/['\''"]/, "", t); sub(/[^A-Za-z0-9_].*$/, "", t)
+    if (t != "") { term = t; skip = 1; print; next }
+  }
+  skip { s = $0; gsub(/^[ \t]+|[ \t]+$/, "", s); if (s == term) skip = 0; next }
+  { print }' | sed -e "s/'[^']*'//g" -e 's/"[^"]*"//g')"
+case "$CMD" in *worktree*add*) ;; *) exit 0 ;; esac
+
+HIT="$(printf '%s\n' "$CMD" | tr ';&|(){}' '\n\n\n\n\n\n\n' | awk '
+  { n = split($0, w, /[ \t]+/); i = 1
+    while (i <= n && (w[i] == "" || w[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w[i] == "time" || w[i] == "nohup" || w[i] == "env")) i++
+    if (i > n) next
+    b = w[i]; sub(/^.*\//, "", b)
+    if (b != "git") next
+    for (j = i + 1; j <= n; j++) {
+      if (w[j] == "-C" || w[j] == "-c") { j++; continue }
+      if (w[j] == "" || w[j] ~ /^-/) continue
+      if (w[j] == "worktree" && w[j + 1] == "add") print "hit"
+      break } }')"
+[ -n "$HIT" ] || exit 0
+
+# The main checkout is the common git dir's parent: derived, never a path written here.
+GC="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+WT=''; [ -z "$GC" ] || WT="${GC%/.git}/bin/worktree.sh"
+[ -f "$WT" ] || WT="$HOME/port/harbor/bin/worktree.sh"
+[ -f "$WT" ] || WT='<harbor checkout>/bin/worktree.sh'
+
+# A single-quoted format: lint admission.no-dirname reads an unquoted `sh $WT` as a hook running worktree.sh.
+printf '%s\n' 'Add a worktree with `sh '"$WT"' new <branch>`, not by hand: it branches off origin/main, puts the tree under
+$PORT_ROOT/.worktrees/<repo>/, links the memory store of the new tree and checks the branch name. A bare `git worktree add`
+inside the Claude sandbox fails halfway (`.git/config` and `.git/worktrees` are read-only there), leaving a branch
+with no upstream and no tree, and was the common way to start one here (1,059 direct calls, 113 failed halfway, in 14 days).
+`worktree.sh new` writes the same paths, so run it with the sandbox disabled. In a repo other than harbor, prefix
+`HARBOR_SCOPE_ROOT=<repo root>`; it never touches the main checkout.'

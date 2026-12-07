@@ -200,7 +200,7 @@ self-repair exemption never had (*"the exemption is a list, not a judgement"*).
 - `<subject>` in a repair is replaced with the subject being repaired.
 - A repair that changes a tracked file lands as a **draft PR**, never as a push
   (the #591 decision record, po#162).
-- The HEAL members are the four the operator approved on 2026-09-30, and `check/ci.lost-rerun` (operator yes 2026-10-06, harbor#675: re-run a job GitHub cancelled because no runner acquired it, at most once per job, never one that ran; it runs on `ci-runners.sh tick`'s own 5-minute schedule, off with `lost-rerun off` in `~/.claude/.harbor-ci-runners`). `sh bin/lint-findings.sh
+- The HEAL members are the four the operator approved on 2026-09-30, and `check/ci.lost-rerun` (operator yes 2026-10-06, harbor#675: re-run a job GitHub cancelled because no runner acquired it, at most once per job, never one that ran; it runs inside `ci-runners.sh tick`, which is manual (`harbor run ci.runners`), off with `lost-rerun off` in `~/.claude/.harbor-ci-runners`). `sh bin/lint-findings.sh
   heal` runs them (harbor#856): a dry run prints the plan and runs nothing, and `--apply`,
   from the published default branch only, runs each matched repair in a throwaway worktree.
   The subject reaches the repair as `"$1"`, never spliced into the text, and a subject that

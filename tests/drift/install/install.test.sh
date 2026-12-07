@@ -46,6 +46,19 @@ g rm -q bin/guard-c.sh; g commit -qm rm-c; g branch -f ref-main HEAD
 reset_install; printf 'guard-c v1\n' > "$CFG/bin/guard-c.sh"
 t_has "a deleted file is told apart" "$(drift)" "deleted from the repo"
 
+t_section "the private layer's manual jobs are held to the layer's file, not to a commit (harbor#1630)"
+MJL="$T/mjlayer"; mkdir -p "$MJL"; printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\n' > "$MJL/manual-jobs.tsv"
+mjdrift() { HARBOR_SCOPE_PRIVATE="$MJL" sh "$R/bin/drift-install.sh" --dir "$CFG" --ref ref-main 2>&1; }
+reset_install; cp "$MJL/manual-jobs.tsv" "$CFG/bin/manual-jobs-private.tsv"; out="$(mjdrift)"
+t_has "an installed copy equal to the layer's file is current, not unsourced" "$out" "current=3 stale=0 modified=0 unsourced=0"
+printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nnew-job\t1d\tx.sh\tadded since\n' > "$MJL/manual-jobs.tsv"; out="$(mjdrift)"
+t_has "a layer that changed since the install makes the copy stale" "$out" "  FAIL: stale manual-jobs-private.tsv ("
+t_has "...saying why" "$out" "the private layer's manual-jobs.tsv is not these bytes"
+t_has "...counted stale, never unsourced" "$out" "current=2 stale=1 modified=0 unsourced=0"
+rm -f "$MJL/manual-jobs.tsv"
+t_has "a layer with no file leaves the copy stale too" "$(mjdrift)" "  FAIL: stale manual-jobs-private.tsv ("
+rm -rf "$MJL"
+
 t_section "a ref that does not resolve aborts"
 reset_install
 out="$(sh "$R/bin/drift-install.sh" --dir "$CFG" --ref no/such/ref 2>&1)"; r=$?
@@ -156,6 +169,21 @@ cp "$R/standards/naming/exemptions.tsv" "$CFG/bin/exemptions.tsv"
 t_hasnt "a whole copy of a core register is held to the whole file, not the cut" "$(drift)" "modified exemptions.tsv"
 printf 'legacy-9\tname.case\n' >> "$CFG/bin/exemptions.tsv"
 t_has "...the control: an edited whole copy reads modified" "$(drift)" "  FAIL: modified exemptions.tsv"
+
+t_section "a built binary is held to its source tree at its manifest commit (D6)"
+# bin/admission-bash is compiled on the box, so no git blob is its bytes; the deploy that built it read `unsourced` and rolled back.
+reset_install; mkdir -p "$R/go/admission-bash"; printf 'package main\n' > "$R/go/admission-bash/main.go"
+g add go; g commit -qm go-v1; _c1="$(g rev-parse HEAD)"; g branch -f ref-main HEAD
+printf 'built bytes\n' > "$CFG/bin/admission-bash"
+printf '# header\n%s 100755 bin/admission-bash floor-install %s\n' 0123456789abcdef0123456789abcdef01234567 "$_c1" > "$CFG/.harbor-manifest"
+out="$(drift)"
+t_hasnt "built from the source the ref has, it is never unsourced" "$out" "unsourced admission-bash"
+t_hasnt "...nor stale" "$out" "stale admission-bash"
+printf 'package main // v2\n' > "$R/go/admission-bash/main.go"; g add go; g commit -qm go-v2; g branch -f ref-main HEAD
+t_has "the source changed at the ref: it reads stale" "$(drift)" "  FAIL: stale admission-bash (built from go/admission-bash at"
+rm -f "$CFG/.harbor-manifest"
+t_has "control: with no manifest row it has no source, and reads unsourced" "$(drift)" "  FAIL: unsourced admission-bash (in no commit"
+rm -f "$CFG/bin/admission-bash"
 
 t_section "a cut that fails inside a background job is never the answer (harbor#737)"
 # The uncut register installed whole is MODIFIED against the cut. If the prefetch job's cut fails and the job reports the bare blob

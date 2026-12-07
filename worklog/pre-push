@@ -16,9 +16,12 @@ TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 # nothing. A new ref scans the whole history: local remote-tracking refs can name commits the remote
 # lacks, so excluding them could send a secret unscanned. So does a range that cannot be read (no lines
 # on stdin, a sha that is not hex, a remote sha this repo lacks).
-# ONLY WHILE THE BACKSTOP RUNS: a secret already on the remote is the nightly full scan's
-# (bin/memory-secret-scan.sh, launchd com.harbor.memory.secret-scan). Unless `launchctl print` finds that
-# job loaded, every push scans the whole history, as before.
+# ONLY WHILE A BACKSTOP STANDS: a secret already on the remote is found by a whole-history scan, either the
+# nightly job (bin/memory-secret-scan.sh, launchd com.harbor.memory.secret-scan, loaded per `launchctl print`)
+# or this hook's own last clean whole-history scan, stamped in <git dir>/harbor-fullscan-clean and good for
+# HARBOR_MEMORY_FULL_SCAN_MIN (1440) minutes. With neither, the push scans the whole history and, clean, stamps it:
+# at most one full scan a day. Measured 2026-12-07: the job is manual (contracts/manual-jobs.tsv), so every push
+# fell back to the full scan, ~17 CPU-s over 27,847 commits at every session's turn end.
 #
 # THE SUBCOMMAND IS A DIALECT. gitleaks 8.19 introduced `gitleaks git`; 8.18.4 —
 # the version .github/workflows/governance.yml pins by exact URL — has no such
@@ -46,6 +49,11 @@ backstop_loaded() {
   command -v launchctl >/dev/null 2>&1 || return 1
   launchctl print "gui/$(id -u)/com.harbor.memory.secret-scan" >/dev/null 2>&1
 }
+STAMP="$(git rev-parse --absolute-git-dir 2>/dev/null)/harbor-fullscan-clean"
+WIN="${HARBOR_MEMORY_FULL_SCAN_MIN:-1440}"; case "$WIN" in ''|*[!0-9]*) WIN=1440 ;; esac
+backstop_fresh() { # a clean whole-history scan younger than WIN minutes; find, not stat (no dialect)
+  [ "$WIN" -gt 0 ] && [ -f "$STAMP" ] && [ -n "$(find "$STAMP" -mmin -"$WIN" 2>/dev/null)" ]
+}
 FULL=0; N=0; RANGES=''
 if [ -t 0 ]; then FULL=1; else
   while read -r _lr _ls _rr _rs; do
@@ -61,8 +69,12 @@ $_rs..$_ls"; else FULL=1; fi ;;
   done
 fi
 [ "$N" -gt 0 ] || FULL=1
-backstop_loaded || FULL=1
-if [ "$FULL" -eq 1 ]; then scan ''; exit $?; fi
+backstop_loaded || backstop_fresh || FULL=1
+if [ "$FULL" -eq 1 ]; then
+  _rc=0; scan '' || _rc=$?
+  if [ "$_rc" -eq 0 ]; then : > "$STAMP" 2>/dev/null || :; else rm -f "$STAMP" 2>/dev/null; fi
+  exit "$_rc"
+fi
 _old_ifs="$IFS"; IFS='
 '
 for _r in $RANGES; do

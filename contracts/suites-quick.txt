@@ -14,6 +14,7 @@ tests/admission/baseline/session.test.sh
 tests/admission/baseline/managed.test.sh
 tests/admission/baseline/confinement.test.sh
 tests/admission/baseline/b6.test.sh
+tests/admission/baseline/b9-binary.test.sh
 tests/admission/baseline/shards.test.sh
 tests/admission/baseline/worklog.test.sh
 tests/admission/baseline/paths.test.sh
@@ -38,6 +39,7 @@ tests/admission/normalize/normalize.test.sh
 tests/scope/marker/marker.test.sh
 tests/status/statusline/statusline.test.sh
 tests/status/statusline/fleet.test.sh
+tests/status/statusline/cadence.test.sh
 tests/status/statusline/row2.test.sh
 tests/status/statusline/subagent.test.sh
 tests/access/gcloud/gcloud.test.sh

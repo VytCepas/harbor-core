@@ -188,10 +188,35 @@ t_eq "[compact-ok] as the last line: nothing printed to the operator" "" "$(cat 
 typed ac-1; t_has "...and /compact is typed into the tab of the session's tty" "$(cat "$T/osa.calls")" '/dev/ttys999'
 t_has "...and logged" "$(cat "$ST"/backups/session-autocompact/*/log)" 'typed /compact on ttys999: sent'
 : > "$T/osa.calls"
-printf '10\n' > "$ST/ctx/ac-2"; run ac-2 plain 'Done.
+printf '30\n' > "$ST/ctx/ac-2"; run ac-2 plain 'Done.
 [compact-ok]'
-typed ac-2; t_has "the agent may say it unasked, at any context size" "$(cat "$T/osa.calls")" '/dev/ttys999'
+typed ac-2; t_has "the agent may say it unasked, at the 30% floor" "$(cat "$T/osa.calls")" '/dev/ttys999'
 : > "$T/osa.calls"
+# The floor (operator, 2026-12-07): a summary that kept [compact-ok] compacted a session at 27%.
+printf '29\n' > "$ST/ctx/ac-low"; run ac-low plain 'Done.
+[compact-ok]'
+run ac-unk plain 'Done.
+[compact-ok]'
+printf '10\n' > "$ST/ctx/ac-low2"; run ac-low2 plain 'All done.
+[cleanup-ok] [compact-ok]'
+sleep 0.5; t_eq "[compact-ok] under 30%, with ctx unknown, or beside [cleanup-ok]: nothing typed" "" "$(cat "$T/osa.calls")"
+t_eq "...and nothing printed" "" "$(cat "$T/out")"
+HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT=40; export HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT
+printf '35\n' > "$ST/ctx/ac-min"; run ac-min plain 'Done.
+[compact-ok]'
+sleep 0.5; t_eq "the floor is HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT: 35% under a 40% floor types nothing" "" "$(cat "$T/osa.calls")"
+unset HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT
+HARBOR_SESSION_AUTOCOMPACT_PERCENT=20; printf '25\n' > "$ST/ctx/ac-ask"; run ac-ask plain 'All set.'
+t_eq "an ask threshold under the floor is raised to it: 25% asks nothing" "" "$(cat "$T/out")"
+printf '30\n' > "$ST/ctx/ac-ask"; run ac-ask plain 'All set.'
+t_has "...and 30% asks" "$(cat "$T/out")" '"additionalContext"'
+HARBOR_SESSION_AUTOCOMPACT_PERCENT=35
+: > "$CFG/.helm-dispatch/rules/event.session-save-now.rule"; touch -t 201901010000 "$REPO/docs/how-to/handover.md"
+printf '95\n' > "$ST/ctx/ac-sv"; run ac-sv plain 'Saved.
+[compact-ok]'
+t_eq "[compact-ok] with the save-now trigger due: no continuation, so no second [compact-ok] and no second /compact" "" "$(cat "$T/out")"
+typed ac-sv; t_eq "...and /compact is typed once" 1 "$(grep -c ttys999 "$T/osa.calls" | tr -d ' ')"
+rm -f "$CFG/.helm-dispatch/rules/event.session-save-now.rule"; : > "$T/osa.calls"
 run ac-q plain 'When the task is done I end with [compact-ok] on its own line.'
 run ac-q2 plain '[compact-ok]
 and then more text'
@@ -213,6 +238,8 @@ t_section "cleanup: a merged PR of this session asks once; [cleanup-ok] as the l
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/clean.calls"\ncase "$*" in *--apply*) echo "  RECLAIM  finished-worktrees  0B  wt-x" ;; esac\n' "$T" > "$T/clean"; chmod +x "$T/clean"
 export HARBOR_SESSION_CLEANUP_TOOL="$T/clean"
 cleaned() { _n=0; until grep -q -- '--record' "$T/clean.calls" 2>/dev/null || [ "$_n" -ge 20 ]; do sleep 0.25; _n=$((_n + 1)); done; sleep 0.2; }
+# A merge's run records nothing: it is done when its log says what it reclaimed and its pid file is gone.
+mcleaned() { _n=0; until { cat "$ST"/backups/session-cleanup/*/log 2>/dev/null | grep -q 'reclaimed:' && [ ! -f "$ST/sessions/cleanup.pid" ]; } || [ "$_n" -ge 20 ]; do sleep 0.25; _n=$((_n + 1)); done; sleep 0.2; }
 ev() { jq -nc --arg k "$1" --arg s "$2" --arg ts "$3" --arg sid "$4" '{id:"e",ts:$ts,kind:$k,subject:$s,src:"t",data:{session_id:$sid}}' >> "$T/bus/2020-01-01.jsonl"; }  # <kind> <subject> <ts> <sid>
 mkdir -p "$T/bus"; : > "$T/clean.calls"
 run cl-1 plain 'All set.'
@@ -255,13 +282,37 @@ t_eq "...and the failed row is never logged as reclaimed" 0 "$(printf '%s\n' "$_
 t_has "...while the row that did complete still is" "$_cl" 'reclaimed: session-env'
 : > "$T/clean.calls"; : > "$T/osa.calls"
 export HARBOR_SESSION_AUTOCOMPACT_TTY=ttys999 HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT="$T/osa" HARBOR_SESSION_AUTOCOMPACT_DELAY=0
-run cl-2 plain 'All done.
+printf '50\n' > "$ST/ctx/cl-2"; run cl-2 plain 'All done.
 [cleanup-ok] [compact-ok]'
 t_eq "both markers: nothing printed" "" "$(cat "$T/out")"
 cleaned; t_has "...the sweep ran" "$(cat "$T/clean.calls")" '--apply --live'
 typed cl-2; t_has "...and /compact was typed" "$(cat "$T/osa.calls")" '/dev/ttys999'
 sleep 0.5; : > "$T/clean.calls"; sh "$T_ROOT/bin/session-cleanup.sh" '../x'
 t_eq "the helper: an unsafe session id runs nothing" "" "$(cat "$T/clean.calls")"
+# D-96, rule event.merge-cleanup: the dispatcher calls it with no argument and the event in HARBOR_EVENT_JSON.
+rm -rf "$ST/backups/session-cleanup"
+HARBOR_EVENT_JSON='{"kind":"pr.opened","subject":"o/r#7"}' sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
+t_eq "merge-cleanup: an event that is not pr.merged runs nothing" "" "$(cat "$T/clean.calls")"
+HARBOR_EVENT_JSON='{"kind":"pr.merged"}' sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
+t_eq "merge-cleanup: a pr.merged with no subject runs nothing" "" "$(cat "$T/clean.calls")"
+sh "$T_ROOT/bin/session-cleanup.sh"; sleep 0.5
+t_eq "merge-cleanup: no argument and no event runs nothing" "" "$(cat "$T/clean.calls")"
+# A sweep that takes 4 s: an inline run would hold the dispatcher that long.
+printf '#!/bin/sh\ncase "$*" in *--apply*) sleep 4 ;; esac\nexec "%s/clean" "$@"\n' "$T" > "$T/clean-slow"; chmod +x "$T/clean-slow"
+_t0="$(date +%s)"; HARBOR_SESSION_CLEANUP_TOOL="$T/clean-slow" HARBOR_EVENT_JSON='{"kind":"pr.merged","subject":"o/r#7"}' sh "$T_ROOT/bin/session-cleanup.sh"
+t_eq "merge-cleanup: the handler returns at once (the sweep is detached)" 1 "$([ $(( $(date +%s) - _t0 )) -le 2 ] && echo 1 || echo 0)"
+sleep 4
+mcleaned; t_has "merge-cleanup: a pr.merged applies that PR's cleanup on the live box, with no session" "$(cat "$T/clean.calls")" '--apply --live --pr o/r#7'
+t_eq "...never the full pass: every call is scoped to the PR" 0 "$(grep -vc -e '--pr o/r#7' "$T/clean.calls" | tr -d ' ')"
+t_eq "...and no re-record (a full pass, a manual job since 2026-12-05)" 0 "$(grep -c -e '--record' "$T/clean.calls" | tr -d ' ')"
+t_has "...its log labelled by the PR" "$(cat "$ST"/backups/session-cleanup/*/log)" 'merge-o-r-7 reclaimed: finished-worktrees'
+: > "$T/clean.calls"; rm -rf "$ST/backups/session-cleanup"
+HARBOR_EVENT_JSON='{"kind":"pr.merged","subject":"my.org/re_po-x#12"}' sh "$T_ROOT/bin/session-cleanup.sh"; mcleaned
+t_has "merge-cleanup: a dotted owner and an underscored repo still run, label made safe" "$(cat "$ST"/backups/session-cleanup/*/log)" 'merge-my-org-re_po-x-12 reclaimed:'
+t_has "the preset is a default rule on pr.merged that runs this script" \
+  "$(grep -E '^event\.merge-cleanup	|^#default	event\.merge-cleanup$' "$T_ROOT/contracts/event-rules.tsv" | tr '\t\n' '  ')" \
+  'event.merge-cleanup "kind":"pr\.merged" 300 6 0 sh {cfg}/bin/session-cleanup.sh #default event.merge-cleanup'
+: > "$T/clean.calls"
 unset HARBOR_SESSION_AUTOCOMPACT_TTY HARBOR_SESSION_AUTOCOMPACT_DELAY HARBOR_SESSION_CLEANUP_TOOL; export HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT=false
 
 t_section "review: a PR this session opened draws one continuation to review it against the standards; once per PR"

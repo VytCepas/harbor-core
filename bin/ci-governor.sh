@@ -13,6 +13,7 @@
 #   sh ci-governor.sh admit <name> -- <cmd>  a background job: run <cmd> now, or skip it while the box is loaded
 #   sh ci-governor.sh vm [resize]            the Colima VM against its held size; resize restarts it, only while idle
 #   sh ci-governor.sh prune [--dry-run]      docker build cache over 7 days, dangling images, the uv cache
+#   sh ci-governor.sh idle                   the runners' idle clock: one sleeper, started by a tick that sees them idle
 #
 # platform: macOS-only — it budgets a Mac's cores through launchd, `pmset -g therm` and `notifyutil` events; the *-linux runner containers it throttles are reached through docker, not run on Linux (harbor#618).
 #
@@ -52,7 +53,8 @@
 # GitHub Actions, or nested inside another slot, `run` just runs the command. At the deadline it runs anyway
 # and says so: this is a throttle, not a gate.
 #
-# EVENT-DRIVEN: AN IDLE BOX IS NEVER POLLED. `listen` blocks on two streams and wakes only when one speaks:
+# EVENT-DRIVEN: AN IDLE BOX IS NEVER SAMPLED. `listen` blocks on two streams and wakes only when one speaks (the one timer
+# is the idle sleeper, IDLE RUNNERS below: while every runner sits idle it reads one file every 300 s, and it exits when they work or go off):
 #   - `notifyutil -w` on com.harbor.ci-governor.event (posted by a host runner's job hook, bin/ci-governor-hook.sh,
 #     and by `run` on every slot taken and given back) and on the OS keys com.apple.system.thermalpressurelevel,
 #     com.apple.system.memorystatus and kern.memorystatus_level. A user cannot post those three (measured: the
@@ -75,10 +77,15 @@
 # CPU busy over that second at or above cpu_emergency (95) % on spike_samples (2) samples
 # in a row while the user is active (idle, CI is meant to fill the box), memory pressure at or above
 # mem_emergency (4, critical; kern.memorystatus_vm_pressure_level), or a recorded thermal or performance warning
-# level or a CPU speed limit under thermal_speed_min (90) % (`pmset -g therm`), the last two on one sample. The
+# level or a CPU speed limit under thermal_speed_min (90) % (`pmset -g therm`), or the OS thermal pressure level
+# (`notifyutil -g com.apple.system.thermalpressurelevel`: 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping) at or over
+# thermal_pressure_min (2; 0 = off), the last three on one sample. On Apple silicon pmset records nothing while the chip throttles
+# (2026-12-07, M5 Air: pmset none, pressure 2, P-cores capped at 3072 of 4464 MHz), so the pressure key is the one that sees it. The
 # ladder, each rung undone on recovery and the whole change one log line: (a) budget to min_budget at once;
 # (b) SIGSTOP every process under a local `run` slot, SIGCONT after, and at most stop_max (300) s;
-# (c) every Linux runner to linux_emergency_cpus (0.5); (d) a busy managed Mac job's Runner.Worker tree to
+# (c) every Linux runner to linux_emergency_cpus (0.5) — but a CPU spike whose kernel (iostat sy) share of busy is at or
+# over thrash_sys_share (60) % with memory pressure at mem_warn (2) or over is MEMORY THRASH (2026-12-04: 68% sys, swap 37/38 GB, fseventsd at 35 GB): its why names
+# the largest memory holder, and rung (c) keeps the caps unless linux_thrash_cpus (0 = keep) sets one; (d) a busy managed Mac job's Runner.Worker tree to
 # darwin background (`taskpolicy -b -p`), `taskpolicy -B` after. No job is killed; `docker pause` is not used
 # (a paused runner sends GitHub no heartbeat, and how long GitHub waits is unmeasured). Recovery needs
 # clear_secs (60) with no hot sample, then the slow raise above. A sample over 60s old counts as clear.
@@ -96,6 +103,13 @@
 #   when every runner is idle, no slot is taken and no emergency is on. colima_auto=1 lets an idle tick do it, at most
 #   once a vm_retry (3600) s. Off by default: a restart cuts a job that starts in the seconds between check and stop.
 #   THE DISK. prune_every (seconds, 0 = off) lets an idle tick run `prune`. On, it is a recurring job: the operator's yes.
+#   IDLE RUNNERS (operator decision 2026-12-05: the VM held 6.9 GB idle). A tick that sees every Linux runner idle, no
+#   core held, no emergency and no `harbor runners down` stamp starts a clock (state file runners_idle_since) and one
+#   sleeper (`idle`); any tick that sees work clears the clock. The sleeper wakes at most every 300 s (one `cat`), and
+#   once the clock passes the runners' own `idle-down` minutes (.harbor-ci-runners, default 30, 0 = off) it probes again
+#   and runs `ci-runners.sh down --apply`, which itself refuses a busy runner. Stop only: starting is `ci-runners.sh up --apply`,
+#   which its standby tick runs once when a job waits over 120 s (operator decision 2026-12-07; `auto-up 0` in .harbor-ci-runners
+#   turns that off). runners_auto_down=0 here turns this off.
 #
 # OUTPUT. One `[check:ci.governor]` line in cache/checks.log per change of budget or runner state, never per
 # tick; cache/ci-governor.json for the statusline. POSIX sh; docker, gh, ioreg, sysctl, pgrep, iostat, pmset,
@@ -179,6 +193,8 @@ SAMPLER="$STATE_DIR/sampler"      # "pid lstart" of the live `sampler`
 EVENT_KEY=com.harbor.ci-governor.event
 OS_KEYS="com.apple.system.thermalpressurelevel com.apple.system.memorystatus kern.memorystatus_level"
 BGED="$STATE_DIR/backgrounded"    # "pid lstart" of every process moved to darwin background
+IDLE_F="$STATE_DIR/runners_idle_since"   # epoch the runners were first seen idle; absent = not idle, or not watched
+IDLE_TIMER="$STATE_DIR/idle_timer"       # "pid lstart" of the live `idle` sleeper
 
 now() { case "${HARBOR_TEST_NOW:-}" in ''|*[!0-9]*) date +%s ;; *) printf '%s' "${HARBOR_TEST_NOW:-}" ;; esac; }
 NOW="$(now)"
@@ -238,9 +254,20 @@ COLIMA_AUTO="$(int "$(cfg colima_auto 0)")"       # 1 = an idle tick may restart
 VM_RETRY="$(int "$(cfg vm_retry 3600)")"
 PRUNE_EVERY="$(int "$(cfg prune_every 0)")"       # seconds; 0 = never (turning it on is a recurring job: the operator's yes)
 COLIMA="${HARBOR_CI_COLIMA:-colima}"
+AUTO_DOWN="$(int "$(cfg runners_auto_down 1)")"   # 1 = idle runners are switched off after idle-down minutes; 0 = they are left up
+# The seconds: HARBOR_CI_IDLE_SEC, else the `idle-down` minutes line of ci-runners.sh's config (.harbor-ci-runners).
+IDLE_DOWN="$(awk '$1 == "idle-down" { v = $2; exit } END { print v }' "$CFG/.harbor-ci-runners" 2>/dev/null || :)"
+case "$IDLE_DOWN" in ''|*[!0-9]*) IDLE_DOWN=30 ;; esac; IDLE_DOWN=$(( IDLE_DOWN * 60 ))
+case "${HARBOR_CI_IDLE_SEC:-}" in ''|*[!0-9]*) ;; *) IDLE_DOWN="$HARBOR_CI_IDLE_SEC" ;; esac
+RUNNERS_BIN="${HARBOR_CI_RUNNERS_BIN:-$HERE/ci-runners.sh}"
+# left by `ci-runners.sh down`: the runners are off on purpose. Its path is ci-runners.sh's (the config dir's cache), not this file's CACHE_DIR.
+OFF_STAMP="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/ci-runners-off.stamp"
 THERMAL_SPEED_MIN="$(cfg thermal_speed_min 90)"
+THERMAL_PRESSURE_MIN="$(cfg thermal_pressure_min 2)"
 CLEAR_SECS="$(int "$(cfg clear_secs 60)")"
 LINUX_EMERG_CPUS="$(awk -v x="$(cfg linux_emergency_cpus 0.5)" 'BEGIN { printf "%g", x }')"
+THRASH_SYS_SHARE="$(int "$(cfg thrash_sys_share 60)")"
+LINUX_THRASH_CPUS="$(awk -v x="$(cfg linux_thrash_cpus 0)" 'BEGIN { printf "%g", x }')"   # 0 = a thrash keeps the caps
 STOP_MAX="$(int "$(cfg stop_max 300)")"
 TRIGGER="${HARBOR_CI_GOVERNOR_TRIGGER:-$HOME/runners/harbor-linux/events/trigger}"
 [ "$MIN_BUDGET" -ge 1 ] || MIN_BUDGET=1
@@ -267,6 +294,16 @@ alive() {
   [ -n "$_ap" ] && kill -0 "$_ap" 2>/dev/null && [ "$(lstart "$_ap" | awk '{ $1 = $1; print }')" = "$(printf '%s' "$_al" | awk '{ $1 = $1; print }')" ]
 }
 pidfile() { printf '%s %s\n' "$$" "$(lstart $$)" > "$1"; }
+# pid_state <pidfile> → running | NOT running | unreadable here: a sandbox may not signal another process, and kill -0
+# then says "not permitted", which is not "no such process" (status read a live listener as dead in-sandbox, harbor#1685).
+pid_state() {
+  if alive "$1"; then printf 'running (pid %s)' "$(kv_pid "$1")"; return 0; fi
+  _sp="$(kv_pid "$1")"
+  case "$(kill -0 "${_sp:-0}" 2>&1)" in
+    *[Nn]ot\ permitted*) printf 'unreadable here (pid %s may not be signalled from this sandbox)' "$_sp" ;;
+    *) printf 'NOT running' ;;
+  esac
+}
 num_or() { case "$1" in ''|*[!0-9]*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac; }
 gt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 > b + 0) }'; }   # float a > b
 lt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 < b + 0) }'; }
@@ -288,19 +325,25 @@ signals() {
 # sysctl and pmset well under 10ms. Every sample: CPU busy and memory pressure, one process each; iostat's last line
 # is the 1s sample, parsed in the shell (harbor#1633: the sampler ran ~19 processes a sample).
 fast_signals() {
-  _io="$(iostat -n0 -c 2 -w 1 2>/dev/null || true)"; CPU_BUSY=""
+  _io="$(iostat -n0 -c 2 -w 1 2>/dev/null || true)"; CPU_BUSY=""; CPU_SYS=""
   set -f; set -- ${_io##*"
 "}; set +f
   case "${1:-x}${3:-x}" in *[!0-9]*) ;; *) CPU_BUSY=$(( 100 - $3 )) ;; esac
+  case "${2:-x}" in *[!0-9]*) ;; *) CPU_SYS=$2 ;; esac
   MEM_LEVEL="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || true)"
   case "$MEM_LEVEL" in ''|*[!0-9]*) MEM_LEVEL="" ;; esac
 }
-# The thermal state: pmset and an awk, so the sampler loop reads it every slow_every samples.
+# The thermal state: pmset and an awk, then (when pmset names nothing) the OS pressure key; the sampler reads both every slow_every samples.
 slow_signals() {
   THERM="$(pmset -g therm 2>/dev/null | awk -v lim="$THERMAL_SPEED_MIN" '
       /[Ww]arning level/ && !/No / { for (i = 1; i <= NF; i++) { v = $i; sub(/\.$/, "", v)
           if (v ~ /^[0-9]+$/ && v + 0 > 0) { w = ($0 ~ /[Pp]erformance/) ? "performance" : "thermal"; print w " warning level " v; exit } } }
       /CPU_Speed_Limit/ { v = $NF; if (v ~ /^[0-9]+$/ && v + 0 < lim + 0) { print "CPU speed limited to " v "%"; exit } }' || true)"
+  [ -z "$THERM" ] || return 0
+  _tp="$(notifyutil -g com.apple.system.thermalpressurelevel 2>/dev/null | awk '{ print $NF; exit }' || true)"
+  case "$_tp:$THERMAL_PRESSURE_MIN" in *[!0-9:]*|:*|*:) return 0 ;; esac
+  [ "$THERMAL_PRESSURE_MIN" -gt 0 ] || return 0   # 0 = off
+  [ "$_tp" -lt "$THERMAL_PRESSURE_MIN" ] || THERM="thermal pressure level $_tp"
 }
 
 # mem_signals → MEM_LEVEL_W, MEM_AVAIL, MEM_WHY: pressure at mem_warn (2) or above, or available memory at or under
@@ -318,10 +361,10 @@ mem_signals() {
 # which a stale sampler (over 60s) cannot hold on.
 emergency_state() {
   [ -z "${EM_LOADED:-}" ] || return 0
-  EM_ON=0; EM_SINCE=0; EM_WHY=""
+  EM_ON=0; EM_SINCE=0; EM_WHY=""; EM_KIND=""
   _sa="$(num_or "$(ek sampled_at)" 0)"
   if [ $(( NOW - _sa )) -le 60 ]; then
-    EM_ON="$(num_or "$(ek on)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"; EM_WHY="$(ek why)"
+    EM_ON="$(num_or "$(ek on)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"; EM_WHY="$(ek why)"; EM_KIND="$(ek kind)"
   fi
 }
 
@@ -332,7 +375,7 @@ cmd_sample() {
   NOW="$(now)"
   if [ -z "${EM_LOADED:-}" ]; then
     EM_ON="$(num_or "$(ek on)" 0)"; EM_HOT="$(num_or "$(ek hot)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"
-    EM_CLEAR="$(num_or "$(ek clear_since)" "")"; EM_WHY="$(ek why)"; EM_LOADED=1
+    EM_CLEAR="$(num_or "$(ek clear_since)" "")"; EM_WHY="$(ek why)"; EM_KIND="$(ek kind)"; EM_LOADED=1
   fi
   # One `sample`, and the sampler's first: every signal. Then the slow ones every slow_every samples, between which
   # MODE is the last read's (or the last tick's).
@@ -351,7 +394,16 @@ cmd_sample() {
   _was="$EM_ON"
   if [ -n "$_hard" ] || [ "$EM_HOT" -ge "$SPIKE_SAMPLES" ]; then
     EM_CLEAR=""
-    if [ "$EM_ON" = 0 ]; then EM_ON=1; EM_SINCE="$NOW"; EM_WHY="${_hard}${_hard:+${_cpu:+, }}${_cpu}"; fi
+    if [ "$EM_ON" = 0 ]; then EM_ON=1; EM_SINCE="$NOW"; EM_WHY="${_hard}${_hard:+${_cpu:+, }}${_cpu}"; EM_KIND=cpu
+      [ -z "$_hard" ] || EM_KIND=hard
+      # Memory thrash: the busy CPU is mostly the kernel's (compression, swap). Throttling CI frees no memory, so name the holder.
+      # The VM's own CPU reads partly as kernel time (2026-12-04: VM 285%, sys 46%), so memory pressure must agree.
+      if [ "$EM_KIND" = cpu ] && [ -n "$CPU_SYS" ] && [ $(( CPU_SYS * 100 )) -ge $(( THRASH_SYS_SHARE * CPU_BUSY )) ] \
+         && [ -n "$MEM_LEVEL" ] && [ "$MEM_LEVEL" -ge "$MEM_WARN" ]; then
+        EM_KIND=thrash; _big="$(top -l 1 -o mem -n 1 -stats command,mem 2>/dev/null | tail -1 | tr -s ' ' | sed 's/ *$//')"
+        EM_WHY="memory thrash: ${_cpu}, ${CPU_SYS}% kernel${_big:+; largest memory: $_big}"
+      fi
+    fi
   elif [ "$EM_ON" = 1 ]; then
     # Any hot sample, even one short of spike_samples, restarts the clear clock.
     if [ -n "$_cpu" ]; then EM_CLEAR=""; else
@@ -364,9 +416,9 @@ cmd_sample() {
       "${CPU_BUSY:-?}" "$MODE" "${MEM_LEVEL:-?}" "${THERM:-none}" "$EM_ON" "${EM_WHY:+ ($EM_WHY)}"
   else
     flat "$EM_WHY"; _fw="$FLAT"; flat "$THERM"
-    printf 'sampled_at=%s\non=%s\nhot=%s\nsince=%s\nclear_since=%s\nwhy=%s\ncpu=%s\nmem=%s\ntherm=%s\n' \
+    printf 'sampled_at=%s\non=%s\nhot=%s\nsince=%s\nclear_since=%s\nwhy=%s\ncpu=%s\nmem=%s\ntherm=%s\nkind=%s\nsys=%s\n' \
       "$NOW" "$EM_ON" "$EM_HOT" "$EM_SINCE" "$EM_CLEAR" "$_fw" "$CPU_BUSY" "$MEM_LEVEL" \
-      "$FLAT" > "$EMERG.tmp.$$" && mv -f "$EMERG.tmp.$$" "$EMERG"
+      "$FLAT" "$EM_KIND" "$CPU_SYS" > "$EMERG.tmp.$$" && mv -f "$EMERG.tmp.$$" "$EMERG"
   fi
   TICKED=0
   if [ "$EM_ON" != "$_was" ]; then
@@ -467,7 +519,9 @@ probe() {
 linux_runners() {
   if [ -n "$LINUX_LIST" ]; then LINUX_RUNNERS="$LINUX_LIST"; return 0; fi
   LINUX_RUNNERS=""
-  _ps="$(docker ps --format '{{.Names}} {{.Label "org.opencontainers.image.source"}}' 2>/dev/null)" || { fail "docker ps failed: no Linux runner governed"; return 0; }
+  LINUX_UNREAD=""
+  # switched off on purpose (`harbor runners down` left its stamp): docker not answering is the intended state, not a failure
+  _ps="$(docker ps --format '{{.Names}} {{.Label "org.opencontainers.image.source"}}' 2>/dev/null)" || { LINUX_UNREAD=1; [ -e "$OFF_STAMP" ] || fail "docker ps failed: no Linux runner governed"; return 0; }
   LINUX_RUNNERS="$(printf '%s\n' "$_ps" | awk '$1 ~ /-linux(-[0-9])?$/ && $2 ~ /^https:\/\/github\.com\/actions\/runner/ { print $1 }' | sort | tr '\n' ' ')"
 }
 gh_busy() { # <runner> → true | false | unknown, from GitHub's own view
@@ -588,7 +642,10 @@ EOF
       *) LINUX_OUT="$LINUX_OUT$_c $_cls $_b
 "; continue ;; esac
     [ "$_cap" -le "$WANT_VM" ] || WANT_VM=$_cap
-    [ "${EM_ON:-0}" != 1 ] || _cap="$LINUX_EMERG_CPUS"          # rung (c)
+    if [ "${EM_ON:-0}" = 1 ]; then                              # rung (c); a memory thrash keeps the caps by default
+      if [ "${EM_KIND:-}" != thrash ]; then _cap="$LINUX_EMERG_CPUS"
+      elif gt "$LINUX_THRASH_CPUS" 0; then _cap="$LINUX_THRASH_CPUS"; fi
+    fi
     if [ -n "$VM_CPUS" ] && gt "$_cap" "$VM_CPUS"; then _cap=$VM_CPUS; fi
     _plan="$_plan$_c $_b $_cur $_cap $_cls $_lf
 "
@@ -776,6 +833,7 @@ cmd_tick() {
   write_out
   tick_unlock
   box_jobs
+  idle_watch
 }
 
 cmd_status() {
@@ -790,7 +848,7 @@ cmd_status() {
   else
     printf 'budget    none: no tick has run (%s)\n' "$STATE"
   fi
-  printf 'events    listener %s, sampler %s, trigger %s\n' "$(alive "$LISTENER" && echo "running (pid $(kv_pid "$LISTENER"))" || echo "NOT running")" \
+  printf 'events    listener %s, sampler %s, trigger %s\n' "$(pid_state "$LISTENER")" \
     "$(alive "$SAMPLER" && echo running || echo idle)" "$TRIGGER"
   emergency_state
   if [ -f "$EMERG" ]; then
@@ -802,9 +860,13 @@ cmd_status() {
   allocate
   printf 'runners   busy on this host: %s\n' "$(printf '%s' "${WORKERS:-none}" | awk '{ $1 = $1; print }')"
   printf '%s' "$MAC" | sed 's/^/          /'
+  if [ -n "${LINUX_UNREAD:-}" ]; then
+    printf 'linux     unreadable here: docker ps failed (no docker socket: inside a sandbox, or the VM is down); not 0 containers\n'
+  else
   printf 'linux     %s container(s), %s; low priority: %s\n' "$(printf '%s' "$LINUX_RUNNERS" | wc -w | tr -d ' ')" \
     "$([ -n "$LINUX_LIST" ] && echo "listed in linux_runners" || echo "discovered (*-linux, actions-runner image)")" "$LOW_PRIORITY"
   printf '%s' "$LINUX_OUT" | sed 's/^/          /'
+  fi
   printf '          colima VM cpus: %s\n' "${VM_CPUS:-unread}"
   if [ -n "$VM_CPUS" ] && [ "$WANT_VM" -gt "$VM_CPUS" ]; then
     printf '          the budget would give a Linux runner %s cpus; the VM has %s (resize while it is idle: colima start --cpu %s)\n' \
@@ -820,6 +882,11 @@ cmd_status() {
   else printf 'vm        size not held (colima_cpus, colima_memory unset)\n'; fi
   if [ "$PRUNE_EVERY" -gt 0 ]; then printf 'prune     every %ss while idle; last at %s\n' "$PRUNE_EVERY" "$(cat "$STATE_DIR/prune_at" 2>/dev/null || echo never)"
   else printf 'prune     off (prune_every=0)\n'; fi
+  if [ "$AUTO_DOWN" != 1 ] || [ "$IDLE_DOWN" = 0 ]; then printf 'idle-down off (runners_auto_down=%s, idle-down %s min)\n' "$AUTO_DOWN" "$(( IDLE_DOWN / 60 ))"
+  elif [ -e "$OFF_STAMP" ]; then printf 'idle-down the runners are off (harbor runners up --apply starts them)\n'
+  elif [ -f "$IDLE_F" ]; then printf 'idle-down runners idle %ss of %ss; sleeper %s\n' "$(( NOW - $(num_or "$(cat "$IDLE_F")" "$NOW") ))" "$IDLE_DOWN" \
+    "$(alive "$IDLE_TIMER" && echo running || echo "NOT running (the next idle tick starts it)")"
+  else printf 'idle-down after %s min idle; the clock is not running (work, or no tick since)\n' "$(( IDLE_DOWN / 60 ))"; fi
   for _af in "$STATE_DIR"/admit/*; do
     [ -f "$_af" ] || continue
     printf 'admit     %s skipped %s time(s) over %ss (%s)\n' "${_af##*/}" "$(kv "$_af" skips)" "$(( NOW - $(num_or "$(kv "$_af" since)" "$NOW") ))" "$(kv "$_af" why)"
@@ -837,9 +904,9 @@ cmd_status() {
 bg() { if [ -n "${HARBOR_CI_GOVERNOR_SYNC:-}" ]; then "$@" >/dev/null 2>&1 || :; else nohup "$@" >/dev/null 2>&1 & fi; }
 # vm_have → HAVE_CPUS, HAVE_MEM (GiB, rounded): the default profile's size from `colima list --json`; empty when unread.
 vm_have() {
-  HAVE_CPUS=""; HAVE_MEM=""
-  _vj="$("$COLIMA" list --json 2>/dev/null | jq -rs 'map(select(.name == "default"))[0] // empty | "\(.cpus) \((.memory / 1073741824) | round)"' 2>/dev/null || true)"
-  case "$_vj" in [0-9]*' '[0-9]*) HAVE_CPUS="${_vj% *}"; HAVE_MEM="${_vj#* }" ;; esac
+  HAVE_CPUS=""; HAVE_MEM=""; HAVE_STATUS=""
+  _vj="$("$COLIMA" list --json 2>/dev/null | jq -rs 'map(select(.name == "default"))[0] // empty | "\(.cpus) \((.memory / 1073741824) | round) \(.status // "")"' 2>/dev/null || true)"
+  case "$_vj" in [0-9]*' '[0-9]*) HAVE_CPUS="${_vj%% *}"; _vr="${_vj#* }"; HAVE_MEM="${_vr%% *}"; HAVE_STATUS="${_vr#* }"; [ "$HAVE_STATUS" != "$_vr" ] || HAVE_STATUS="" ;; esac
   return 0
 }
 # vm_busy → VM_BUSY: why the VM may not restart now (empty: it may). A runner not read as idle, docker unread, or a local
@@ -864,6 +931,8 @@ cmd_vm() {
   fi
   vm_have
   [ -n "$HAVE_CPUS" ] || { printf 'vm: %s list read nothing: is the VM up?\n' "$COLIMA"; return 1; }
+  # a resize is stop + start: on a VM that is not running (switched off by hand, `harbor runners down`) it would START it
+  case "$HAVE_STATUS" in Stopped) printf 'vm: stopped, left as it is (a resize would start it; harbor runners up --apply does)\n'; return 0 ;; esac
   _wc="$COLIMA_CPUS"; [ "$_wc" != 0 ] || _wc="$HAVE_CPUS"
   _wm="$COLIMA_MEMORY"; [ "$_wm" != 0 ] || _wm="$HAVE_MEM"
   printf 'vm: %s cpus / %s GiB, held at %s / %s\n' "$HAVE_CPUS" "$HAVE_MEM" "$_wc" "$_wm"
@@ -915,6 +984,60 @@ box_jobs() {
     if [ $(( NOW - _pa )) -ge "$PRUNE_EVERY" ]; then printf '%s\n' "$NOW" > "$STATE_DIR/prune_at"; bg sh "$0" prune; fi
   fi
   return 0
+}
+
+# idle_watch — after a tick: every Linux runner read idle (stopped ones aside, at least one idle), no core held, no emergency
+# and no off stamp starts the clock and the sleeper; anything else clears the clock, so the sleeper finds nothing to do.
+idle_watch() {
+  _iw=1
+  { [ "$AUTO_DOWN" = 1 ] && [ "$IDLE_DOWN" -gt 0 ]; } || _iw=0
+  { [ "$HELD" = 0 ] && [ "${EMERG_APPLIED:-0}" = 0 ] && [ ! -e "$OFF_STAMP" ]; } || _iw=0
+  # an unread or busy runner is not an idle one; docker unread leaves LINUX empty, which is no idle runner
+  [ "$_iw" = 0 ] || printf '%s' "$LINUX" | awk 'NF && $2 == "idle" { i++ } NF && $2 != "idle" && $2 != "stopped" { b++ } END { exit !(i > 0 && b == 0) }' || _iw=0
+  if [ "$_iw" = 0 ]; then rm -f "$IDLE_F"; return 0; fi
+  [ -f "$IDLE_F" ] || printf '%s\n' "$NOW" > "$IDLE_F"
+  alive "$IDLE_TIMER" || bg sh "$0" idle
+  return 0
+}
+
+# The sleeper. It holds no lock and decides nothing until the clock has run out; then a fresh probe (vm_busy: a runner
+# not idle, docker unread, a slot taken or an emergency each refuses) and `down --apply`, which refuses a busy runner too.
+cmd_idle() {
+  [ -d "$STATE_DIR" ] || return 0   # only a tick starts it, and a tick made the dir: one removed since means nothing is governed
+  # single flight: the pidfile made with O_EXCL (set -C), as the tick lock is, so two ticks racing start one sleeper; a dead one's is taken over once
+  if ! ( set -C; pidfile "$IDLE_TIMER" ) 2>/dev/null; then
+    alive "$IDLE_TIMER" && return 0
+    rm -f "$IDLE_TIMER"; ( set -C; pidfile "$IDLE_TIMER" ) 2>/dev/null || return 0
+  fi
+  trap 'rm -f "$IDLE_TIMER"' EXIT
+  trap 'exit 0' TERM INT HUP
+  while :; do
+    NOW="$(now)"
+    _is="$(num_or "$(cat "$IDLE_F" 2>/dev/null || :)" "")"
+    # an unreadable clock (a torn write) is dropped, or idle_watch, which writes only an absent one, would keep it forever
+    [ -n "$_is" ] || { rm -f "$IDLE_F"; return 0; }
+    [ "$AUTO_DOWN" = 1 ] && [ "$IDLE_DOWN" -gt 0 ] || return 0   # turned off while the clock ran
+    _left=$(( _is + IDLE_DOWN - NOW ))
+    if [ "$_left" -gt 0 ]; then
+      # at most 300s a sleep: a Mac asleep stops the timer, so the wall clock is read again on every wake
+      [ "$_left" -le 300 ] || _left=300
+      # a frozen test clock never runs out: say the sleep instead, and the suite calls again at a later time
+      if [ -n "${HARBOR_TEST_NOW:-}" ]; then printf 'idle: would sleep %ss\n' "$_left"; return 0; fi
+      sleep "$_left"; continue
+    fi
+    vm_busy; NOW="$(now)"
+    if [ -n "$VM_BUSY" ] || [ -e "$OFF_STAMP" ]; then rm -f "$IDLE_F"; return 0; fi   # the next idle tick starts a new clock
+    _m=$(( (NOW - _is) / 60 ))
+    if sh "$RUNNERS_BIN" down --apply >/dev/null 2>&1; then
+      # success is the stamp `down` leaves, not its exit: a stamp it could not write is only its warning
+      if [ -e "$OFF_STAMP" ]; then
+        logline "runners idle ${_m} min with nothing held: switched off (ci-runners.sh down --apply; harbor runners up --apply brings them back; runners_auto_down=0 stops this)"
+      else logline "WARN runners idle ${_m} min: ci-runners.sh down --apply exited 0 but left no off stamp ($OFF_STAMP); the next idle tick tries again"; fi
+    else
+      logline "WARN runners idle ${_m} min: ci-runners.sh down --apply failed (sh $RUNNERS_BIN down shows why)"
+    fi
+    rm -f "$IDLE_F"; post; return 0
+  done
 }
 
 # ── run: one local slot per command ─────────────────────────────────────────────────────────────
@@ -1091,6 +1214,7 @@ case "${1:-}" in
   run) shift; cmd_run "$@" ;;
   vm) shift; cmd_vm "$@" ;;
   prune) shift; cmd_prune "$@" ;;
+  idle) cmd_idle ;;
   -h|--help|'') usage; exit 0 ;;
   *) log_fail "unknown command $1"; log_fix "sh $0 --help"; log_end || :; exit 2 ;;
 esac

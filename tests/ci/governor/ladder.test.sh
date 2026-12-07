@@ -51,6 +51,19 @@ reset; printf 'Thermal warning level set to 2.\n' > "$FX/therm"; samp
 t_eq "a recorded thermal warning level is an emergency" 1 "$(ek on)"
 reset; samp
 t_eq "control: 'No thermal warning level has been recorded' is none" 0 "$(ek on)"
+# Apple silicon: pmset records nothing while the chip throttles; the OS pressure key is what sees it (2026-12-07, M5 Air).
+reset; echo 2 > "$FX/pressure"; samp
+t_eq "OS thermal pressure 2 (heavy), pmset silent, is an emergency" 1 "$(ek on)"
+t_has "...named" "$(ek why)" "thermal pressure level 2"
+reset; echo 1 > "$FX/pressure"; samp
+t_eq "control: pressure 1 (moderate) is under thermal_pressure_min 2" 0 "$(ek on)"
+reset; echo 3 > "$FX/pressure"; printf 'thermal_pressure_min=0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; samp
+t_eq "thermal_pressure_min=0 turns the pressure read off" 0 "$(ek on)"
+reset; echo 1 > "$FX/pressure"; printf 'thermal_pressure_min=1\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; samp
+t_eq "thermal_pressure_min=1 makes moderate an emergency" 1 "$(ek on)"
+reset; echo x > "$FX/pressure"; samp
+t_eq "control: an unreadable pressure is none, never an emergency" 0 "$(ek on)"
+rm -f "$FX/pressure"
 
 t_section "rung (b): local slots are stopped, and continued after"
 reset; gov tick >/dev/null; slot_up
@@ -99,6 +112,29 @@ echo 4 > "$FX/mem"; samp
 t_eq "harbor-linux is at linux_emergency_cpus 0.5" 500000000 "$(cat "$FX/nano")"
 clear_out
 t_eq "after recovery it is back on the budget (2)" 2 "$(cpus)"
+
+t_section "rung (c) under memory thrash: the kernel's CPU is not CI's, so the caps stay and the holder is named"
+reset; : > "$FX/lbusy"; gov tick >/dev/null
+echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; echo 2 > "$FX/mem"; samp; samp
+t_eq "a spike that is 70% kernel, memory pressure 2, is an emergency" 1 "$(ek on)"
+t_eq "...of kind thrash" thrash "$(ek kind)"
+t_has "...its why names the largest memory holder" "$(ek why)" "largest memory: fseventsd 35G"
+t_eq "harbor-linux keeps its budget cap (2), not 0.5" 2 "$(cpus)"
+clear_out; rm -f "$FX/sys"
+reset; : > "$FX/lbusy"; printf 'linux_thrash_cpus=1\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; gov tick >/dev/null
+echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; echo 2 > "$FX/mem"; samp; samp
+t_eq "linux_thrash_cpus=1 sets the thrash cap" 1 "$(cpus)"
+clear_out; rm -f "$FX/sys"
+reset; : > "$FX/lbusy"; gov tick >/dev/null
+echo 99 > "$FX/cpu"; echo 30 > "$FX/sys"; samp; samp
+t_eq "control: a spike that is 30% kernel is a cpu emergency" cpu "$(ek kind)"
+t_eq "...and harbor-linux goes to 0.5" 500000000 "$(cat "$FX/nano")"
+clear_out; rm -f "$FX/sys"
+reset; : > "$FX/lbusy"; gov tick >/dev/null
+echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; samp; samp
+t_eq "control: 70% kernel with no memory pressure (the VM's own CPU) is a cpu emergency" cpu "$(ek kind)"
+t_eq "...and harbor-linux goes to 0.5" 500000000 "$(cat "$FX/nano")"
+clear_out; rm -f "$FX/sys"
 
 t_section "rung (d): a busy Mac job to darwin background, never other-mac's, back after"
 reset; printf '%s\n%s\n%s\n%s\n' "$MACL" "$GTML" "$MACW" "$GTMW" > "$FX/procs"; gov tick >/dev/null

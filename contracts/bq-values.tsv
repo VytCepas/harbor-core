@@ -1445,3 +1445,13 @@ bus_kind	1435	ui.kick	live	contracts/event-kinds.tsv
 bus_kind	1436	ui.claude	live	contracts/event-kinds.tsv
 rule	1437	status.ui-gates-copied	live	standards/naming/controls.tsv
 rule	1438	ui-gates-copied	live	standards/naming/controls.tsv, the id less its family
+rule	1439	check.audit.reject-check-weekly	live	standards/naming/controls.tsv
+rule	1440	audit.reject-check-weekly	live	standards/naming/controls.tsv, the id less its family
+rule	1441	check.fleet-pass	live	standards/naming/controls.tsv
+rule	1442	fleet-pass	live	standards/naming/controls.tsv, the id less its family
+rule	1443	context.agent-cap	live	standards/naming/controls.tsv
+rule	1444	agent-cap	live	standards/naming/controls.tsv, the id less its family
+rule	1445	check.event.merge-cleanup	live	standards/naming/controls.tsv
+rule	1446	event.merge-cleanup	live	standards/naming/controls.tsv, the id less its family
+rule	1447	context.worktree-add-by-hand	live	standards/naming/controls.tsv
+rule	1448	worktree-add-by-hand	live	standards/naming/controls.tsv, the id less its family

@@ -14,7 +14,7 @@ if [ -z "$UI_BUN" ]; then
 fi
 ui_require_listen "the panels"
 cmd_of() { case "$1" in # the source command each panel must name
-  monitors) echo 'bin/status-monitors.sh checks --json' ;; jobs) echo 'bin/status-monitors.sh jobs --json' ;; floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
+  due) echo 'bin/status-due.sh --json' ;; monitors) echo 'bin/status-monitors.sh checks --json' ;; jobs) echo 'bin/status-monitors.sh jobs --json' ;; floor) echo 'bin/admission-verify.sh --live' ;; findings) echo 'bin/lint-findings.sh report' ;; register) echo 'docs/reference/checks.md' ;;
   checks) echo 'cache/checks.log' ;; guards) echo 'bin/admission-observe-report.sh --fp' ;; context) echo 'bin/context-budget.sh --check' ;;
   memory) echo 'bin/memory-route.sh --live' ;; backlog) echo 'bin/standard-issue-label.sh --audit' ;;
   fleet) echo 'projects-orchestrator snapshot --json' ;; sessions) echo 'bin/context-peers.sh --json' ;;
@@ -52,6 +52,8 @@ t_has "the alerts panel shows the log line" "$(ui_panel "$PAGE" checks)" "fixtur
 t_has "fleet is a table of repos" "$(ui_panel "$PAGE" fleet)" "<td>proj</td>"
 t_has "sessions are a table" "$(ui_panel "$PAGE" sessions)" "<td>s1</td>"
 t_has "pull requests are a table" "$(ui_panel "$PAGE" prs)" "<td>fixture pr</td>"
+t_has "due manual jobs: a row of job, how overdue, last result and the command to copy, then the runners suggestion with its own" "$(ui_panel "$PAGE" due)" "<td>fleet-watch</td><td>overdue 3d</td><td>ok 5d ago</td><td>harbor run fleet-watch</td></tr><tr><td>runners-up</td><td>suggested</td><td>n/a</td><td>harbor runners up --apply</td>"
+t_has "due manual jobs: the tile headline counts jobs, and says a suggestion is there" "$PAGE" 'class="value">1 due · suggestion<'
 t_has "task plans: a row of slug, done/total and title" "$(ui_panel "$PAGE" tasks)" "<td>flow-dlt</td><td>2/5</td><td>fixture task</td>"
 t_has "text sources show their output" "$(ui_panel "$PAGE" backlog)" "fixture standard-issue-label output"
 

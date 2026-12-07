@@ -51,6 +51,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_ADMISSION_CLASSES_FILE` | path | `contracts/confinement-classes.tsv` | File admission-observe-report.sh reads the confinement classes from (default the register beside bin/) | admission |  | tests only |
 | `HARBOR_ADMISSION_CRED_OCC` | handoff | none | Credential path passed by admission-egress.sh to its own awk program as data, avoiding awk -v escape processing | admission |  | tests only |
 | `HARBOR_ADMISSION_DESTROY_POSTURE` | value | `ask` | Posture of the destructive-command check: deny turns its soft ask into a real refusal, default ask | admission |  | tests only |
+| `HARBOR_ADMISSION_BINARY` | value | `1` | Set to 0 to keep admission-install.sh from building the Go admission-bash binary, so the sh guard stays wired; tests/lib/core.sh sets 0 for every suite | admission |  | tests only |
 | `HARBOR_ADMISSION_DISABLE` | kill-switch | `0` | set to 1 to make every admission guard hook exit 0 and allow everything, turning the whole floor off | admission | admission.kill-switch-first,admission.killswitch-assign,admission.killswitch-persist,admission.switch-in-settings | tests only |
 | `HARBOR_ADMISSION_EGRESS` | path | none | Path to admission-egress.sh that eval-replay-corpus reads its SECRET pattern from; set from the script's own directory | admission |  | tests only |
 | `HARBOR_ADMISSION_MARKER_DIR` | handoff | none | Set by library-admission.sh to the directory holding the marker it found, so callers read the same repo's wiring and opt-outs | admission |  | tests only |
@@ -113,6 +114,11 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CI_LOG_FILES` | value | `2` | json-file log files (1-99) a container ci-runners.sh creates keeps, overriding the config file logfiles line; default 2 | ci |  | tests only |
 | `HARBOR_CI_COLIMA` | path | `colima` | colima command ci-runners.sh tidy reaches the VM through (fstrim, the json-log size and truncate); tests swap in a fake | ci |  | tests only |
 | `HARBOR_CI_DATADISK` | path | `$HOME/.colima/_lima/_disks/colima/datadisk` | Colima data disk file whose size ci-runners.sh tidy measures before and after the trim, to report the MB the Mac gained | ci |  | tests only |
+| `HARBOR_CI_AUTOSTART_PLIST` | path | `$HOME/Library/LaunchAgents/sh.brew.colima.plist` | Homebrew login job that starts Colima at login; ci-runners.sh down, up and list warn while it exists, because it makes the runners not manual; tests point it at a temp file | ci |  | tests only |
+| `HARBOR_CI_AUTOUP_BACKOFF` | value | `1800` | Seconds ci-runners.sh tick waits after a failed automatic `up --apply` (a self-hosted job waited, the runners were off) before it tries the start again; the docker-down alarm stands meanwhile (cache/ci-runners-autoup.json) | ci |  | tests only |
+| `HARBOR_CI_STANDBY_SEC` | value | `120` | Seconds a self-hosted job must have been queued before ci-runners.sh tick, while the runners are switched off by hand, counts it as work waiting for them (cache/ci-runners-suggest.json) | ci |  | tests only |
+| `HARBOR_CI_IDLE_SEC` | value | `1800` | Seconds the runners must be up and idle before ci-governor.sh switches them off; default is the idle-down minutes of the ci-runners config (30), 0 is off; tests set it | ci |  | tests only |
+| `HARBOR_CI_RUNNERS_BIN` | path | none | ci-runners.sh the governor's idle-down sleeper runs `down --apply` through; default the one beside ci-governor.sh; tests swap in a fake | ci |  | tests only |
 | `HARBOR_CI_LABELS` | value | `self-hosted,Linux,ARM64` | Comma-separated runner labels ci-runners.sh uses for the self-hosted runners (default self-hosted,Linux,ARM64) | ci |  | tests only |
 | `HARBOR_CI_LEVEL` | value | `full` | CI depth for the governance workflow; quick runs only the quick suite list, anything else (default full) runs everything | ci |  | tests only |
 | `HARBOR_CI_LOST_READS` | tuning | `20` | Maximum failed or cancelled runs per tick that ci-runners examines for lost jobs over the last 48 hours (default 20) | ci |  | tests only |
@@ -245,6 +251,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_LINT_UPSTREAM_MIRROR` | path | `$HOME/.harbor-upstream` | Directory of the local upstream mirror the lint reads to check rows against (default ~/.harbor-upstream) | lint |  | tests only |
 | `HARBOR_MEMORY_BUN` | path | none | Path of the bun binary memory.sh runs its engine with; unset falls back to the first bun on PATH | memory |  | tests only |
 | `HARBOR_MEMORY_FIXTURES` | test-only | none | directory of fixtures the memory engine test reads (default fixtures/memory) | memory |  | tests only |
+| `HARBOR_MEMORY_FULL_SCAN_MIN` | tuning | `1440` | Minutes a clean whole-history scan by the work-log pre-push stays fresh; within it a push scans only its range; 0 scans the whole history on every push | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_CAP` | tuning | `25` | Maximum number of items the memory-harvest hook processes per run, default 25 | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_DAYS` | tuning | `7` | How many days back the memory-harvest hook looks when collecting material (default 7) | memory |  | tests only |
 | `HARBOR_MEMORY_HOST_NAMES` | value | `computed` | Space-separated machine names memory-lint rejects as raw path segments; defaults to the output of hostname -s | memory |  | tests only |
@@ -270,6 +277,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_SCOPE_ROOTS_TABLE` | path | `$ROOT/contracts/roots.tsv` | Roots table scope-roots reads, default contracts/roots.tsv in the checkout | scope |  | tests only |
 | `HARBOR_SCOPE_SYSTEMS_TABLE` | path | `contracts/systems.tsv` | Systems register scope-system.sh reads; lint-conventions points it at the judged tree, a suite at a fixture | scope |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_DELAY` | tuning | `2` | seconds to wait for the prompt to return before typing /compact into the Terminal tab (default 2) | session |  | tests only |
+| `HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT` | tuning | `30` | Context-use percentage below which the session-state hook never compacts, even on the agent's [compact-ok] (default 30) | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT` | test-only | `osascript` | Command session-autocompact uses in place of osascript to type /compact; a test seam, default osascript | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_PERCENT` | tuning | `35` | Context-use percentage at which the session-state hook first asks the agent whether to compact (default 35) | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_TTY` | value | none | Terminal tty of the claude process the session-state hook uses to find the Terminal tab to type the compact command into | session |  | tests only |
@@ -327,6 +335,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_STATUS_DISK_PATH` | path | `/System/Volumes/Data` | Volume status-disk.sh reads free space of; $HOME where that path does not exist | status |  | tests only |
 | `HARBOR_STATUS_DISK_DF` | test-only | `df` | df command status-disk.sh runs (called with -Pk <volume>); a suite stub | status |  | tests only |
 | `HARBOR_STATUS_TASKS_ROOT` | path | `$HOME/Deliverables` | Root status-tasks.sh reads task plans (<root>/<day>-<slug>/PLAN.md) from and creates them under | status |  | tests only |
+| `HARBOR_STATUS_DUE_REGISTRY` | path | `contracts/manual-jobs.tsv` | Manual-jobs registry that status-due.sh and the statusline DUE token read (id, cadence, command, why); default is ../contracts/manual-jobs.tsv beside the script, then manual-jobs.tsv beside the script (the installed copy); a missing or unreadable file is exit 3 and `registry unreadable` in harbor due, and no token on the statusline. When it is set, no private manual-jobs.tsv is read (harbor#1630) | status |  | tests only |
 | `HARBOR_TEST_CHANGED` | value | none | Newline-separated list of changed file paths that test-suite-select uses instead of the git diff; pre-push sets it | test |  | tests only |
 | `HARBOR_TEST_CPU_MAX` | path | `/sys/fs/cgroup/cpu.max` | Path of the cgroup cpu.max file test-suite-run reads to size its job pool (default /sys/fs/cgroup/cpu.max) | test |  | tests only |
 | `HARBOR_TEST_CURL` | test-only | `curl` | curl command used in place of curl by ci-verified and access-browser-hosts-add; tests swap in a fake (default curl) | test |  | tests only |
