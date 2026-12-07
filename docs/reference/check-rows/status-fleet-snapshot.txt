@@ -1,4 +1,4 @@
-watches: writes the fleet snapshot cache the statusline glyph reads
-schedule: every 300s
-notifies: none — cache only
-red: stale glyph; previous cache is kept on failure
+watches: **the cheap automatic tick of the statusline refresh** (operator decision 2026-12-05): `bin/status-fleet-snapshot-refresh.sh` with no flag runs only what measured under 1 CPU-second and 64 MB with no network and no fan-out: `drift.renew-check`, `status.disk`, `audit.collector-health` (the collector's tamper alarm), one `ci-runner-switch.sh --org ORG` a line `org ORG` of `.harbor-ci-runners` (`ci.runner-switch-org`), `ci-runners.sh tick` only while `cache/ci-runners-off.stamp` exists (the light standby of harbor#1688, a file test and no fork otherwise; the full tick is the manual `ci.runners`), and the count of loaded launchd jobs for the statusline's watch tile. It no longer writes the fleet snapshot cache; that is `status.fleet-pass`, run by hand
+schedule: every 300s (launchd `com.harbor.status.fleet-snapshot`) and on the events of `event.fleet-snapshot`; measured 2026-12-05 at 0.74-0.77 CPU-seconds and 45 MB a tick (5 runs; renew-check 0.31, disk 0.06, collector-health 0.11, one org read 0.19, no stamp so no standby; the standby, harbor#1688, measures 0.82 CPU-seconds and 48 MB and runs only while the runners are off); falsifier: `sh tests/status/fleet-snapshot/manual.test.sh` (the tick runs none of the manual steps) and `sh tests/status/fleet-snapshot/unchanged.test.sh`
+notifies: none, cache only
+red: stale statusline tiles; the previous cache is kept on failure
