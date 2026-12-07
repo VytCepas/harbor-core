@@ -29,7 +29,9 @@ ago() { date -u -r "$(($1))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$((
 sug() { jq -r "$1" "$SUG"; }
 # fleet — two fleet runners and the governance one, all up; the VM answers
 fleet() { reset; rm -f "$PLIST"; container alpha-linux port-linux-runner:local running; container beta-linux port-linux-runner:local running
-          container harbor-linux port-linux-runner:local running; runner alpha online false 7; runner beta online false 8; }
+          container harbor-linux port-linux-runner:local running; runner alpha online false 7; runner beta online false 8
+          # the sections above test the read-only standby: the start is off unless a section sets AUTOUP_ON=1 (the on-demand ones below)
+          [ "${AUTOUP_ON:-0}" = 1 ] || printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; }
 # queue <repo> <run-id> <run-age-s> <job-labels-json> <job-age-s> — one queued run and its one queued job
 queue() {
   mkdir -p "$FX/queue" "$FX/jobs"; _f="$FX/queue/$1.queued.json"; [ -f "$_f" ] || echo '{"workflow_runs":[]}' > "$_f"
@@ -226,7 +228,7 @@ t_eq "the full tick wrote its drift cache" yes "$([ -f "$CACHE/ci-runners.json" 
 
 t_section "no stamp, docker down: the alarm is still the alarm"
 fleet; : > "$FX/docker.fail"; AT=$NOW run tick >/dev/null; AT=$((NOW + 300)) run tick >/dev/null
-t_eq "docker down on two ticks, no stamp: docker_down is true" true "$(jq -r .docker_down "$AL")"
+t_eq "auto-up 0, docker down on two ticks, no stamp: docker_down is true" true "$(jq -r .docker_down "$AL")"
 t_eq "...and the full tick leaves no suggestion file" no "$([ -f "$SUG" ] && echo yes || echo no)"
 
 t_section "idle with nothing queued: no suggestion to go down, and nothing is stopped (the governor's idle-down is its own, harbor#1630)"
@@ -245,6 +247,68 @@ FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_CI_DOCKER="$DOCKER" HARBOR_TEST_NOW="$NOW" 
 t_eq "with no HARBOR_SCOPE_CACHE_DIR the stamp lands under CLAUDE_CONFIG_DIR/cache" yes "$([ -f "$CLAUDE_CONFIG_DIR/cache/ci-runners-off.stamp" ] && echo yes || echo no)"
 t_eq "...and not under HOME/.claude/cache" no "$([ -f "$HOME/.claude/cache/ci-runners-off.stamp" ] && echo yes || echo no)"
 rm -f "$CLAUDE_CONFIG_DIR/cache/ci-runners-off.stamp"
+
+# ── on demand (operator decision 2026-12-07): a waiting job starts the runners, once ──
+AUTOUP_ON=1
+AU="$CACHE/ci-runners-autoup.json"
+t_section "on demand: a job waiting over the threshold runs up --apply once"
+fleet; run down --apply >/dev/null; rm -f "$FX/colima.log" "$CACHE/checks.log"
+queue alpha 801 600 "$SELF" 500
+AT=$((NOW + 300)) run tick >/dev/null
+t_eq "Colima was started once and the runners are running" "1 running running running" "$(ncol start) $(cstate alpha-linux) $(cstate beta-linux) $(cstate harbor-linux)"
+t_eq "the stamp is gone, and the suggestion and the alarm with it" "no no no" "$([ -f "$STAMP" ] && echo yes || echo no) $([ -f "$SUG" ] && echo yes || echo no) $([ -f "$AL" ] && echo yes || echo no)"
+t_eq "one line in the log says it" 1 "$(grep -c 'standby: .*the runners were started' "$CACHE/checks.log" || true)"
+t_eq "no stub call off script" 0 "$(nlines "$FX/unexpected.log")"
+
+t_section "on demand: a job waiting under the threshold starts nothing"
+fleet; run down --apply >/dev/null; rm -f "$FX/colima.log"
+queue alpha 802 600 "$SELF" 100
+AT=$NOW run tick >/dev/null
+t_eq "100 s old, threshold 120: no start, stamp stands, no suggestion" "0 yes null" "$(ncol start) $([ -f "$STAMP" ] && echo yes || echo no) $(sug .suggest)"
+queue beta 803 600 "$SELF" 500; (HARBOR_CI_STANDBY_SEC=900; export HARBOR_CI_STANDBY_SEC; AT=$NOW; run tick >/dev/null)   # a subshell: a prefix on a function call outlives it
+t_eq "HARBOR_CI_STANDBY_SEC=900 moves the threshold: a 500 s job starts nothing" 0 "$(ncol start)"
+t_eq "nothing queued: no start" "0" "$(fleet; run down --apply >/dev/null; rm -f "$FX/colima.log"; AT=$NOW run tick >/dev/null; ncol start)"
+
+t_section "on demand: harbor's own public-ci job (labels with harbor-pool) is seen and starts the runners"
+fleet; run down --apply >/dev/null; rm -f "$FX/colima.log"
+HP='["self-hosted","Linux","ARM64","harbor-pool"]'
+queue harbor 804 600 "$HP" 500; printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
+AT=$((NOW + 300)) run tick >/dev/null
+t_eq "seen: one job in VytCepas/harbor (read-only, auto-up 0)" "1 VytCepas/harbor 0" "$(sug '"\(.waiting.jobs) \(.waiting.repos | join(" "))"') $(ncol start)"
+: > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; AT=$((NOW + 600)) run tick >/dev/null
+t_eq "with the switch on it starts them" "1 running" "$(ncol start) $(cstate harbor-linux)"
+
+t_section "on demand: no stamp and docker not answering is off too"
+fleet; : > "$FX/docker.fail"; rm -f "$STAMP"; queue alpha 805 600 "$SELF" 500
+AT=$((NOW + 300)) run tick >/dev/null
+t_eq "Colima started once and the runners run, with no stamp ever left" "1 running no" "$(ncol start) $(cstate alpha-linux) $([ -f "$STAMP" ] && echo yes || echo no)"
+fleet; : > "$FX/docker.fail"; AT=$((NOW + 300)) run tick >/dev/null
+t_eq "nothing waits: no start, and no DOCKER DOWN (off is a state, not a fault)" "0 false 0" "$(ncol start) $(jq -r .docker_down "$AL") $(jq -r .stuck.jobs "$AL")"
+AT=$((NOW + 600)) run tick >/dev/null
+t_eq "the repos it reads are kept (no fleet walk each tick): written once, reused by the next tick" "VytCepas/alpha VytCepas/beta VytCepas/harbor VytCepas/held $((NOW + 300))" "$(jq -r '.repos | join(" ")' "$CACHE/ci-runners-standby.json") $(jq -r .at "$CACHE/ci-runners-standby.json")"
+fleet; queue alpha 806 600 "$SELF" 500; AT=$((NOW + 300)) run tick >/dev/null
+t_eq "docker answering and no stamp: the full tick, no standby read of the queue, no start" "0 0" "$(grep -c 'runs?per_page=' "$FX/gh.log" || true) $(ncol start)"
+
+t_section "on demand: auto-up 0 is the kill-switch"
+fleet; printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; run down --apply >/dev/null; rm -f "$FX/colima.log"
+queue alpha 807 600 "$SELF" 500; AT=$((NOW + 300)) run tick >/dev/null
+t_eq "stamped: the wait is said, nothing is started" "1 0 yes" "$(sug .waiting.jobs) $(ncol start) $([ -f "$STAMP" ] && echo yes || echo no)"
+fleet; printf 'auto-up off\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; : > "$FX/docker.fail"; queue alpha 808 600 "$SELF" 500; AT=$((NOW + 300)) run tick >/dev/null
+t_eq "unstamped, docker silent, 'off' spelt out: nothing started, the old full tick ran (no suggestion file)" "0 no" "$(ncol start) $([ -f "$SUG" ] && echo yes || echo no)"
+
+t_section "on demand: a failed start is not retried in a loop and raises the alarm"
+fleet; run down --apply >/dev/null; rm -f "$FX/colima.log" "$CACHE/checks.log"; : > "$FX/colima.startfail"
+queue alpha 809 600 "$SELF" 500; AT=$((NOW + 300)) run tick >/dev/null
+t_eq "one start attempt, recorded; the stamp stays" "1 yes yes" "$(ncol start) $([ -f "$AU" ] && echo yes || echo no) $([ -f "$STAMP" ] && echo yes || echo no)"
+t_eq "the existing alarm is raised: docker_down, and the glyph's job count still shows" "true 1" "$(jq -r '"\(.docker_down) \(.stuck.jobs)"' "$AL")"
+t_eq "a WARN line and an ALARM line say it" "1 1" "$(grep -c 'WARN standby:.*up --apply failed' "$CACHE/checks.log" || true) $(grep -c 'ALARM: the runners are off' "$CACHE/checks.log" || true)"
+AT=$((NOW + 600)) run tick >/dev/null; AT=$((NOW + 900)) run tick >/dev/null; AT=$((NOW + 1200)) run tick >/dev/null
+t_eq "three more ticks inside the back-off: still one attempt, the alarm stands" "1 true" "$(ncol start) $(jq -r .docker_down "$AL")"
+AT=$((NOW + 300 + 1800)) run tick >/dev/null
+t_eq "after the back-off, one more attempt" 2 "$(ncol start)"
+rm -f "$FX/colima.startfail"; AT=$((NOW + 4000)) run up --apply >/dev/null
+t_eq "a hand-run up that works clears the failure record and the alarm" "no no" "$([ -f "$AU" ] && echo yes || echo no) $([ -f "$AL" ] && echo yes || echo no)"
+t_eq "no stub call off script" 0 "$(nlines "$FX/unexpected.log")"
 
 t_section "the stubs were told every call"
 t_eq "no unexpected gh, docker or colima call" 0 "$(nlines "$FX/unexpected.log")"

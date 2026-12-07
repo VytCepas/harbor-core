@@ -100,9 +100,16 @@ if [ -f "$SRC_DIR/status-disk.sh" ]; then
   HARBOR_SCOPE_CACHE_DIR="$CACHE_DIR" sh "$SRC_DIR/status-disk.sh" >/dev/null 2>&1 || true
 fi
 
-# The runners' standby (harbor#1688): `ci-runners.sh tick` runs ONLY while the runners are off (cache/ci-runners-off.stamp, left by `ci-runners.sh down`), where it is one light read
-# that says queued CI waits for the off runners (measured there: 0.82 CPU-seconds, 48 MB). A file test, no fork when the stamp is absent; the full tick stays manual (ci.runners).
-if [ -e "$CACHE_DIR/ci-runners-off.stamp" ] && [ -f "$SRC_DIR/ci-runners.sh" ]; then
+# The runners' standby (harbor#1688, on demand since 2026-12-07): `ci-runners.sh tick` runs ONLY while the runners are off: cache/ci-runners-off.stamp (left by `ci-runners.sh down`) or
+# docker not answering (`auto-up 0` in .harbor-ci-runners ends the second). It reads queued CI and starts the runners once when a job waits (measured 2026-12-07: 0.35 CPU-seconds, 48 MB). A file test when the
+# stamp stands, one `docker ps -q` when it does not, no tick while docker answers; the full tick stays manual (ci.runners).
+_off=0
+if [ -e "$CACHE_DIR/ci-runners-off.stamp" ]; then _off=1
+elif [ -f "$SRC_DIR/ci-runners.sh" ]; then
+  _au=on; while read -r _k _v _; do [ "$_k" != auto-up ] || case "$_v" in 0|off) _au=off ;; esac; done 2>/dev/null < "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.harbor-ci-runners" || :
+  [ "$_au" = off ] || "${HARBOR_CI_DOCKER:-docker}" ps -q >/dev/null 2>&1 || _off=1
+fi
+if [ "$_off" = 1 ] && [ -f "$SRC_DIR/ci-runners.sh" ]; then
   HARBOR_SCOPE_CACHE_DIR="$CACHE_DIR" sh "$SRC_DIR/ci-runners.sh" tick >/dev/null 2>&1 || true
 fi
 

@@ -104,8 +104,9 @@
 #   core held, no emergency and no `harbor runners down` stamp starts a clock (state file runners_idle_since) and one
 #   sleeper (`idle`); any tick that sees work clears the clock. The sleeper wakes at most every 300 s (one `cat`), and
 #   once the clock passes the runners' own `idle-down` minutes (.harbor-ci-runners, default 30, 0 = off) it probes again
-#   and runs `ci-runners.sh down --apply`, which itself refuses a busy runner. Stop only: starting stays `harbor runners
-#   up --apply`, whose standby suggests it when a job waits. runners_auto_down=0 here turns this off.
+#   and runs `ci-runners.sh down --apply`, which itself refuses a busy runner. Stop only: starting is `ci-runners.sh up --apply`,
+#   which its standby tick runs once when a job waits over 120 s (operator decision 2026-12-07; `auto-up 0` in .harbor-ci-runners
+#   turns that off). runners_auto_down=0 here turns this off.
 #
 # OUTPUT. One `[check:ci.governor]` line in cache/checks.log per change of budget or runner state, never per
 # tick; cache/ci-governor.json for the statusline. POSIX sh; docker, gh, ioreg, sysctl, pgrep, iostat, pmset,

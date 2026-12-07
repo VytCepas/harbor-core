@@ -14,10 +14,11 @@ done
 printf '#!/bin/sh\necho "admission-observe-report.sh $*" >> "%s/calls"\nprintf "{\\"verdicts\\":{\\"block\\":2,\\"override\\":1}}"\n' "$W" > "$W/bin/admission-observe-report.sh"
 printf '#!/bin/sh\necho "orchestrator $*" >> "%s/calls"\nprintf "[{\\"id\\":1}]"\n' "$W" > "$W/orch"; chmod +x "$W/orch"
 printf 'fleet: []\n' > "$W/fleet.yaml"
+printf '#!/bin/sh\n[ ! -f "%s/docker.down" ]\n' "$W" > "$W/docker"; chmod +x "$W/docker"   # docker answers unless docker.down exists
 run() { # <args...>
   rm -f "$W/calls"
   CLAUDE_CONFIG_DIR="$W/cfg" HARBOR_SCOPE_CACHE_DIR="$W/cache" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$W/orch" HARBOR_SCOPE_FLEET_FILE="$W/fleet.yaml" \
-    HARBOR_CI_GOVERNOR_ADMITTED=1 sh "$W/bin/status-fleet-snapshot-refresh.sh" "$@" >/dev/null 2>&1
+    HARBOR_CI_GOVERNOR_ADMITTED=1 HARBOR_CI_DOCKER="$W/docker" sh "$W/bin/status-fleet-snapshot-refresh.sh" "$@" >/dev/null 2>&1
   _rc=$?; [ -f "$W/calls" ] || : > "$W/calls"; return $_rc
 }
 ran() { grep -c "^$1 " "$W/calls"; }
@@ -54,6 +55,14 @@ t_eq "...and ci-runners.sh ran once" 1 "$(ran ci-runners.sh)"
 t_has "...as tick" "$(grep '^ci-runners.sh ' "$W/calls")" "ci-runners.sh tick"
 run --fleet; t_eq "the manual pass runs the cheap steps too, so it runs it once" 1 "$(ran ci-runners.sh)"
 rm -f "$W/cache/ci-runners-off.stamp"
+
+t_section "ci-runners.sh also runs when docker does not answer and there is no stamp (on demand, 2026-12-07), unless auto-up is off"
+: > "$W/docker.down"; run
+t_eq "no stamp, docker silent: ci-runners.sh tick ran once" 1 "$(ran ci-runners.sh)"
+printf 'idle-down 30\nauto-up 0\n' > "$W/cfg/.harbor-ci-runners"; run
+t_eq "auto-up 0: the old rule, not forked" 0 "$(ran ci-runners.sh)"
+rm -f "$W/cfg/.harbor-ci-runners" "$W/docker.down"; run
+t_eq "docker answering, no stamp: not forked" 0 "$(ran ci-runners.sh)"
 
 t_section "the per-org verdict stays in the tick: one ci-runner-switch.sh --org ORG a valid org line, never bare"
 printf '# comment\norg Alpha-Org\norg Beta 3000\norg bad;name\nrepo Gamma\n' > "$W/cfg/.harbor-ci-runners"
