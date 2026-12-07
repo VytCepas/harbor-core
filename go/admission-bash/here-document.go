@@ -167,6 +167,149 @@ func hdDefuseQuotedBodies(cmd string) string {
 	return cs(out.String())
 }
 
+var (
+	reTextConsumer = regexp.MustCompile(`^(cat|tee|git|gh|jq|yq|python[0-9.]*|pypy[0-9.]*|node|nodejs|bun|deno)$`)
+	reAssignWord   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	reKeywordWord  = regexp.MustCompile(`^(do|then|else|elif)$`)
+	rePipedOn      = regexp.MustCompile(`(^|[^|])\|([^|]|$)`)
+)
+
+// textual() of floor_hd_drop_text_bodies: the first command word of <pre> is a text consumer
+func hdTextual(pre string) bool {
+	for _, w := range strings.FieldsFunc(pre, func(r rune) bool { return r == ' ' || r == '\t' }) {
+		if reAssignWord.MatchString(w) || reKeywordWord.MatchString(w) {
+			continue
+		}
+		if k := strings.LastIndex(w, "/"); k >= 0 {
+			w = w[k+1:]
+		}
+		return reTextConsumer.MatchString(w)
+	}
+	return false
+}
+
+// floor_hd_drop_text_bodies
+func hdDropTextBodies(cmd string) string {
+	if !strings.Contains(cmd, "<<") {
+		return cmd
+	}
+	var qd []string
+	var qt, qx []bool
+	scan := func(s string) {
+		n := len(s)
+		q1 := false
+		i, ss := 1, 1
+		sc, sp := "", ""
+		for i <= n {
+			c := sub1(s, i)
+			nx := sub1(s, i+1)
+			if q1 {
+				if c == "'" {
+					q1 = false
+				}
+				i++
+				continue
+			}
+			if c == "'" {
+				q1 = true
+				i++
+				continue
+			}
+			if c == "\\" {
+				i += 2
+				continue
+			}
+			if c == "<" && awkSubstr(s, i, 3) == "<<<" {
+				i += 3
+				continue
+			}
+			if c == "<" && nx == "<" {
+				pre := awkSubstr(s, ss, i-ss)
+				i += 2
+				dash := false
+				if sub1(s, i) == "-" {
+					dash = true
+					i++
+				}
+				for sub1(s, i) == " " || sub1(s, i) == "\t" {
+					i++
+				}
+				dw := ""
+				dq := false
+				for i <= n {
+					c = sub1(s, i)
+					if strings.Contains(" \t;&|<>()", c) {
+						break
+					}
+					if c == "'" || c == "\"" || c == "\\" {
+						dq = true
+						i++
+						continue
+					}
+					dw += c
+					i++
+				}
+				if dw != "" {
+					rest := awkSubstr2(s, i)
+					qd = append(qd, dw)
+					qt = append(qt, dash)
+					qx = append(qx, dq && hdTextual(pre) && sc != "`" && !(sc == "(" && strings.ContainsAny(sp, "$<>") && sp != "") && !rePipedOn.MatchString(rest))
+				}
+				continue
+			}
+			pc := ""
+			if i > 1 {
+				pc = sub1(s, i-1)
+			}
+			// `2>&1`, `&>f` and `>|f` are redirections, not command separators
+			if c != "" && strings.Contains(";&|(){}`", c) && !((c == "&" || c == "|") && (pc == "<" || pc == ">")) && !(c == "&" && nx == ">") {
+				ss = i + 1
+				sc = c
+				sp = pc
+			}
+			i++
+		}
+	}
+	head := 0
+	var out strings.Builder
+	wrote := false
+	for _, y := range plines(cmd) {
+		keep := true
+		nq := len(qd)
+		if head > 0 && head <= nq {
+			x := y
+			if qt[head-1] {
+				x = trimLeadTabs(x)
+			}
+			if x == qd[head-1] {
+				head++
+				if head > nq {
+					head = 0
+				}
+			} else if qx[head-1] {
+				keep = false
+			}
+		} else {
+			before := nq
+			scan(y)
+			if len(qd) > before {
+				head = before + 1
+			}
+		}
+		if keep {
+			if wrote {
+				out.WriteString("\n")
+			}
+			out.WriteString(y)
+			wrote = true
+		}
+	}
+	if head > 0 {
+		return cmd
+	}
+	return cs(out.String())
+}
+
 // floor_hd_literalize_bodies
 func hdLiteralizeBodies(cmd string) string {
 	if !strings.Contains(cmd, "<<") {
