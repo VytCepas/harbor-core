@@ -194,7 +194,8 @@ do_unwedge() {
 #   cache/ci-runners-suggest.json  {at, state: off, off_since, unread, waiting: {jobs, repos, oldest}, suggest: up|null,
 #                                   command, text}  <- what the statusline and the terminal read; `at` is when it was written
 #   cache/ci-runner-alarm.json     the glyph's own shape, with docker_down false, so it shows CI NO RUNNER n ·Mm for the waiting jobs and no DOCKER DOWN
-# Never a start: `up --apply` is the operator's. Any read GitHub would not answer (a run list or a jobs read) keeps the last answer and says unread (the glyph reads `?runners?`).
+# On demand (operator decision 2026-12-07): a job that waited over STANDBY_SEC makes the tick run `up --apply` once (autoup, below); `auto-up 0` in CONF turns that off.
+# Any read GitHub would not answer (a run list or a jobs read) keeps the last answer and says unread (the glyph reads `?runners?`).
 STANDBY_SEC="$(nonneg "${HARBOR_CI_STANDBY_SEC:-}" 120)"
 STANDBY_RUNS=10   # how many of a repo's newest runs the standby read looks through
 SUGGEST="$CACHE_DIR/ci-runners-suggest.json"
@@ -222,9 +223,34 @@ standby_slugs() {
   done < "$T/desired.tsv"
   printf '%s\n' "$GOV_REPO" >> "$T/ss"; sort -u "$T/ss" -o "$T/ss"
 }
+# autoup — a self-hosted job waited over STANDBY_SEC for runners that are off: one `up --apply`, never a loop. A failure is recorded in AUTOUP_F and
+# the tick does not try again for AUTOUP_BACKOFF s; while it stands, do_standby raises the existing alarm. Sets AUTOUP: ok | failed | "" (not asked).
+AUTOUP_F="$CACHE_DIR/ci-runners-autoup.json"
+AUTOUP_BACKOFF="$(nonneg "${HARBOR_CI_AUTOUP_BACKOFF:-}" 1800)"
+autoup_on() { case "$(conf auto-up)" in 0|off) return 1 ;; esac; return 0; }
+autoup() {
+  AUTOUP=""; autoup_on || return 0
+  [ "$(jq -r '.jobs // 0' "$T/wait.json" 2>/dev/null || echo 0)" -gt 0 ] || return 0
+  _fa="$(jq -r '.at // empty' "$AUTOUP_F" 2>/dev/null || :)"; _fa="$(nonneg "$_fa" "")"
+  if [ -n "$_fa" ] && [ "$NOW" -lt $((_fa + AUTOUP_BACKOFF)) ]; then AUTOUP=failed; return 0; fi
+  _wr="$(jq -r '.repos | join(" ")' "$T/wait.json")"
+  if sh "$0" up --apply > "$T/autoup.out" 2>&1; then
+    rm -f "$AUTOUP_F"; AUTOUP=ok
+    logline "standby: job(s) waited over ${STANDBY_SEC}s on $_wr, so the runners were started (up --apply; auto-up 0 in $CONF turns this off)"
+  else
+    _m="$(grep -i 'fail\|warn' "$T/autoup.out" | tail -n 1 | cut -c1-160)"
+    jq -cn --argjson at "$NOW" --arg msg "$_m" '{at: $at, msg: $msg}' > "$AUTOUP_F" 2>/dev/null || :
+    AUTOUP=failed
+    logline "WARN standby: job(s) waited over ${STANDBY_SEC}s on $_wr, up --apply failed (${_m:-no message}); no retry for ${AUTOUP_BACKOFF}s, sh $0 up shows why"
+    alarmline "ALARM: the runners are off, jobs wait on $_wr and the automatic start failed${_m:+ ($_m)}; harbor runners up --apply, or auto-up 0 in $CONF stops it"
+  fi
+}
+STANDBY_REPOS="$CACHE_DIR/ci-runners-standby.json"
+standby_cached() { jq -r --argjson now "$NOW" 'select(($now - (.at // 0)) < 21600) | .repos[]?' "$STANDBY_REPOS" > "$T/ss" 2>/dev/null && [ -s "$T/ss" ]; }
 do_standby() {
   awk '$1 == "repo" { print $2 }' "$OFF_STAMP" > "$T/ss" 2>/dev/null || : > "$T/ss"
-  [ -s "$T/ss" ] || { load_fleet; standby_slugs; }   # a stamp from a box that could not read the fleet then
+  # no stamp (docker silent by itself) or a stamp from a box that could not read the fleet: the list of the last 6 h, else one fleet walk (~0.6 CPU-s) that is kept
+  [ -s "$T/ss" ] || standby_cached || { load_fleet; standby_slugs; jq -Rn --argjson at "$NOW" '{at: $at, repos: [inputs]}' < "$T/ss" > "$STANDBY_REPOS" 2>/dev/null || :; }
   : > "$T/wait.jsonl"; nasked=0; rm -f "$T/readfail"
   while read -r slug; do
     nasked=$((nasked + 1)); _got=0; : > "$T/runids"
@@ -244,6 +270,8 @@ do_standby() {
     done < "$T/runids.u"
   done < "$T/ss"
   jq -s '{jobs: length, repos: ([.[].repo] | unique), oldest: ([.[].at] | min)}' "$T/wait.jsonl" > "$T/wait.json"
+  autoup
+  if [ "$AUTOUP" = ok ]; then rm -f "$SUGGEST" "$CACHE_DIR/ci-runner-alarm.json"; return 0; fi   # the runners are on: nothing waits for them now
   unread=false; [ "$nasked" -gt 0 ] && [ -e "$T/readfail" ] && unread=true
   _since="$(awk '$1 == "at" { print $2; exit }' "$OFF_STAMP" 2>/dev/null || :)"; _since="$(nonneg "$_since" "$NOW")"
   prev='{}'; [ -f "$SUGGEST" ] && jq -e 'type == "object"' "$SUGGEST" >/dev/null 2>&1 && prev="$(jq -c . "$SUGGEST")"
@@ -261,6 +289,11 @@ do_standby() {
     | (if $w.jobs > 0 then "self-hosted jobs queued with the runners switched off, on " + ($w.repos | join(" ")) else "" end) as $m
     | {at: $at, unread: $unread, since: {}, docker_down: false, offline: [], wedged: [], wedge: {},
        stuck: {jobs: $w.jobs, oldest: $w.oldest, repos: $w.repos}, gsig: $m, sig: $m, detail: $m}' > "$A.tmp.$$" && mv -f "$A.tmp.$$" "$A" || rm -f "$A.tmp.$$"
+  if [ "$AUTOUP" = failed ]; then   # the existing alarm: DOCKER DOWN while docker is silent, else RUNNER DOWN
+    _ds=false; "$DOCKER" ps -q >/dev/null 2>&1 || _ds=true
+    jq -c --argjson ds "$_ds" '(if $ds then .docker_down = true else .offline = ["runners"] end)
+      | (.sig = "the runners are off and the automatic start failed (jobs wait)") | .gsig = .sig | .detail = .sig' "$A" > "$A.tmp.$$" && mv -f "$A.tmp.$$" "$A" || rm -f "$A.tmp.$$"
+  fi
   nw="$(jq -r '.waiting.jobs // 0' "$SUGGEST")"
   if [ "$unread" = false ]; then
     if [ "$nw" -gt 0 ] && [ "$pw" = 0 ]; then logline "standby: $nw self-hosted job(s) wait for the local runners, which are off: $(jq -r '.waiting.repos | join(" ")' "$SUGGEST"); sh bin/ci-runners.sh up --apply, or harbor runners up --apply"
@@ -286,7 +319,9 @@ write_cache() {
 }
 do_tick() {
   # switched off by hand (`down`): one light read, no alarm for the docker that is meant to be down; a runner running again ends it
-  if [ -f "$OFF_STAMP" ] && standby_tick; then return 0; fi
+  if [ -f "$OFF_STAMP" ]; then if standby_tick; then return 0; fi
+  # no stamp and docker silent is off too (a VM that went down by itself); with `auto-up 0` it stays the old full tick and its docker-down alarm
+  elif autoup_on && ! "$DOCKER" ps -q >/dev/null 2>&1; then do_standby; return 0; fi
   OUT="$CACHE_DIR/ci-runners.json"; prev=""
   [ -f "$OUT" ] && prev="$(jq -c '[.missing, .offline, .stopped, .extra]' "$OUT" 2>/dev/null || :)"
   # stale (an image older than the tag) and unread (GitHub did not list the runners) are not drift, but a cache that
@@ -294,7 +329,7 @@ do_tick() {
   # One line when the stale set changes; `refresh --apply` stays the operator's.
   pstale=""; [ -f "$OUT" ] && pstale="$(jq -r '(.stale // []) | join(" ")' "$OUT" 2>/dev/null || :)"
   collect
-  if [ "$DOCKER_OK" = 1 ]; then write_cache; now="$(jq -c '[.missing, .offline, .stopped, .extra]' "$OUT")"; else now="$prev"; fi
+  if [ "$DOCKER_OK" = 1 ]; then write_cache; rm -f "$STANDBY_REPOS"; now="$(jq -c '[.missing, .offline, .stopped, .extra]' "$OUT")"; else now="$prev"; fi
   if [ "$DOCKER_OK" = 1 ]; then
     nstale="$(names stale)"
     if [ "$nstale" != "$pstale" ]; then

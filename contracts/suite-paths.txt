@@ -617,3 +617,4 @@ tests/admission/bash-binary/drift.test.sh bin/admission-bash.sh bin/library-admi
 tests/check/manual/run.test.sh bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh
 tests/status/fleet-snapshot/manual.test.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh
 tests/context/injection-rule/agent-cap.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/agent-cap.* tests/context/injection-rule/agent-cap.test.sh tests/lib/core.sh
+tests/ci/health/health.test.sh bin/ci-health.sh bin/library-log.sh tests/ci/health/health.test.sh tests/lib/core.sh

@@ -188,10 +188,29 @@ t_eq "[compact-ok] as the last line: nothing printed to the operator" "" "$(cat 
 typed ac-1; t_has "...and /compact is typed into the tab of the session's tty" "$(cat "$T/osa.calls")" '/dev/ttys999'
 t_has "...and logged" "$(cat "$ST"/backups/session-autocompact/*/log)" 'typed /compact on ttys999: sent'
 : > "$T/osa.calls"
-printf '10\n' > "$ST/ctx/ac-2"; run ac-2 plain 'Done.
+printf '30\n' > "$ST/ctx/ac-2"; run ac-2 plain 'Done.
 [compact-ok]'
-typed ac-2; t_has "the agent may say it unasked, at any context size" "$(cat "$T/osa.calls")" '/dev/ttys999'
+typed ac-2; t_has "the agent may say it unasked, at the 30% floor" "$(cat "$T/osa.calls")" '/dev/ttys999'
 : > "$T/osa.calls"
+# The floor (operator, 2026-12-07): a summary that kept [compact-ok] compacted a session at 27%.
+printf '29\n' > "$ST/ctx/ac-low"; run ac-low plain 'Done.
+[compact-ok]'
+run ac-unk plain 'Done.
+[compact-ok]'
+printf '10\n' > "$ST/ctx/ac-low2"; run ac-low2 plain 'All done.
+[cleanup-ok] [compact-ok]'
+sleep 0.5; t_eq "[compact-ok] under 30%, with ctx unknown, or beside [cleanup-ok]: nothing typed" "" "$(cat "$T/osa.calls")"
+t_eq "...and nothing printed" "" "$(cat "$T/out")"
+HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT=40; export HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT
+printf '35\n' > "$ST/ctx/ac-min"; run ac-min plain 'Done.
+[compact-ok]'
+sleep 0.5; t_eq "the floor is HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT: 35% under a 40% floor types nothing" "" "$(cat "$T/osa.calls")"
+unset HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT
+HARBOR_SESSION_AUTOCOMPACT_PERCENT=20; printf '25\n' > "$ST/ctx/ac-ask"; run ac-ask plain 'All set.'
+t_eq "an ask threshold under the floor is raised to it: 25% asks nothing" "" "$(cat "$T/out")"
+printf '30\n' > "$ST/ctx/ac-ask"; run ac-ask plain 'All set.'
+t_has "...and 30% asks" "$(cat "$T/out")" '"additionalContext"'
+HARBOR_SESSION_AUTOCOMPACT_PERCENT=35
 : > "$CFG/.helm-dispatch/rules/event.session-save-now.rule"; touch -t 201901010000 "$REPO/docs/how-to/handover.md"
 printf '95\n' > "$ST/ctx/ac-sv"; run ac-sv plain 'Saved.
 [compact-ok]'
@@ -263,7 +282,7 @@ t_eq "...and the failed row is never logged as reclaimed" 0 "$(printf '%s\n' "$_
 t_has "...while the row that did complete still is" "$_cl" 'reclaimed: session-env'
 : > "$T/clean.calls"; : > "$T/osa.calls"
 export HARBOR_SESSION_AUTOCOMPACT_TTY=ttys999 HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT="$T/osa" HARBOR_SESSION_AUTOCOMPACT_DELAY=0
-run cl-2 plain 'All done.
+printf '50\n' > "$ST/ctx/cl-2"; run cl-2 plain 'All done.
 [cleanup-ok] [compact-ok]'
 t_eq "both markers: nothing printed" "" "$(cat "$T/out")"
 cleaned; t_has "...the sweep ran" "$(cat "$T/clean.calls")" '--apply --live'

@@ -138,6 +138,7 @@ REPO="$T/repo"; make_repo "$REPO" box plain
 _st="$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"stm-write","tool_input":{"command":"ls"}}' \
   | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" /bin/sh "$ENGINE" 2>&1)"
 t_has "session-title-missing tells the model to use the Write tool" "$_st" 'Write tool'
+t_has "session-title-missing: a retitle is Read then Write (Write refuses an unread file; 30 of 246 redirects followed that error)" "$_st" 'Read the file first, then Write it'
 
 t_section "browser-last-tier (harbor#1507): one note per system per session, and a broken mapping is not \"no route\""
 BL='/bin/sh'; BLR="$T/repo"; make_repo "$BLR" box plain

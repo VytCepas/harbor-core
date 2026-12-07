@@ -26,7 +26,8 @@ t_eq "the cache says no runner is down" "false 0 0" "$(get '"\(.docker_down) \(.
 t_eq "the governance repo's runner is watched too" yes "$(grep -q 'repos/VytCepas/harbor/actions/runners' "$FX/gh.log" && echo yes || echo no)"
 
 t_section "the 2026-10-05 reboot: docker down, every runner offline"
-healthy; : > "$FX/docker.fail"; runner alpha offline false; runner harbor offline false 9
+healthy; printf 'auto-up 0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"   # unstamped docker-down is the standby (off is a state) unless auto-up is off
+: > "$FX/docker.fail"; runner alpha offline false; runner harbor offline false 9
 tick "$NOW"
 t_eq "one tick is a suspicion, not an alarm" 0 "$(alog)"
 t_eq "...recorded, so the next tick can confirm it" "$NOW" "$(get '.since.docker')"
@@ -65,7 +66,7 @@ t_eq "...and confirms on the tick after" 1 "$(alog)"
 healthy; runner alpha offline false; printf '{"parked":["alpha-linux"]}\n' > "$CACHE/ci-governor.json"
 tick "$NOW"; tick "$((NOW + 300))"
 t_eq "a runner the governor parked on purpose is not an alarm" 0 "$(alog)"
-healthy; printf 'alarm off\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; : > "$FX/docker.fail"; runner alpha offline false
+healthy; printf 'alarm off\nauto-up 0\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; : > "$FX/docker.fail"; runner alpha offline false
 tick "$NOW"; tick "$((NOW + 300))"
 t_eq "alarm off in the config: no line" 0 "$(alog)"
 t_eq "...and no cache for the statusline" no "$([ -f "$A" ] && echo yes || echo no)"

@@ -82,4 +82,16 @@ mkw alpha analytics@example.com analytics@example.com; mkw empty x@example.com '
 wrun auth login
 t_has 'W2 control: the ADC-only dir, given a CLI account, is offered its pin' "$OUT" 'gcx alpha gcloud auth login analytics@example.com'
 t_has 'W2 control: the ownerless dir, given a CLI account, is offered' "$OUT" 'gcx empty gcloud auth login x@example.com'
+t_section "C a confined shell is refused with the gcx route (harbor#1706 C6)"
+# The Bash sandbox lists neither ~/.config/gcloud nor its active_config; gcloud then dies with NamedConfigFileAccessError.
+mkdir -p "$T_TMP/locked"; chmod 000 "$T_TMP/locked"
+WCFG="$T_TMP/locked"
+wrun config list;                         t_eq 'C1 a confined config dir is refused, real gcloud never ran' "exit 69, no REAL" "exit $STATUS, $(real)"
+t_has 'C1 names gcx' "$OUT" 'gcx <role> gcloud'
+t_has 'C1 names the sandbox-off route' "$OUT" 'sandbox disabled'
+wrun version;                             t_eq 'C1 even version' "exit 69" "exit $STATUS"
+wrun auth login a@b.c;                    refused 'C2 the login refusal still comes first'
+WCFG="$T_TMP/none";                       wrun version; passed 'C3 a config dir that does not exist yet is not confined' 'REAL [version]'
+WCFG="$WROOT/me";                         wrun config list; passed 'C3 a listable dir passes' 'REAL [config] [list]'
+chmod 700 "$T_TMP/locked"; WCFG=''
 t_done

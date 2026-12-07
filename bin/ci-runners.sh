@@ -16,9 +16,10 @@
 # logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
 # idle-down MINUTES (default 30, 0 off; read by ci-governor.sh only, which switches idle runners off when runners_auto_down=1, its default, and `up --apply` wakes
 # it so its idle clock starts; `tick` neither stops runners nor suggests it).
-# MANUAL POWER (operator decision 2026-12-05): Colima and the runners do not start at login, they start with `up --apply`. While `down` has left
-# the stamp, `tick` is one light read (standby): queued self-hosted jobs no runner can take -> cache/ci-runners-suggest.json (`suggest: up`) and the
-# glyph's CI NO RUNNER, no docker-down alarm. Why and the operator step that removes the brew login job: docs/design/ci-tests-on-this-host.md.
+# POWER ON DEMAND (operator decisions 2026-12-05 and 2026-12-07): Colima and the runners do not start at login or boot, only `up --apply` starts them, and the
+# standby tick runs it once when a self-hosted job has waited over HARBOR_CI_STANDBY_SEC (120 s). The standby is `tick` while `down`'s stamp stands or docker
+# does not answer: one light read of queued jobs -> cache/ci-runners-suggest.json and the glyph's CI NO RUNNER, no docker-down alarm. A failed start is not retried
+# for HARBOR_CI_AUTOUP_BACKOFF s (1800) and raises the docker-down alarm. `auto-up 0` in CONF turns the start off. Why and the login-job step: docs/design/ci-tests-on-this-host.md.
 # A container that exists is ADOPTED (up never recreates, stops or removes one); CPUS are set at creation, the governor moves them live. Per owner: personal repos follow cache/runner-switch.json, an org cache/runner-switch.<ORG>.json. No billing is read or written here.
 # Removed notes: docs/explanation/code-cases/bin-ci-runners.md
 # THE TOKEN goes GitHub -> 0600 file -> docker --env-file -> deleted: never an argv, a URL, a log line or the screen.
@@ -127,6 +128,10 @@ _here="$(dirname -- "$0")"
 # HARBOR_CI_GOVERNOR_TRIGGER, a test override, can point it elsewhere), so its tick sees the runners
 # and starts the idle clock (runners_auto_down). The line has no job fields, so it publishes no ci.job event.
 gov_wake() { [ "$APPLY" != 1 ] || [ ! -d "$EVENTS" ] || printf '%s up\n' "$(date +%s)" >> "$EVENTS/trigger" 2>/dev/null || :; }
+# autoup_clear — after `up --apply` worked, an automatic-start failure and its alarm are history
+autoup_clear() {
+  [ "$APPLY" != 1 ] || { rm -f "$AUTOUP_F"; jq -e '(.sig // "") | startswith("the runners are off and the automatic")' "$CACHE_DIR/ci-runner-alarm.json" >/dev/null 2>&1 && rm -f "$CACHE_DIR/ci-runner-alarm.json"; } || :
+}
 RC=0
 case "$CMD" in
   down) if [ -z "$TARGET" ]; then do_down_all; else do_down; fi ;;
@@ -137,7 +142,7 @@ case "$CMD" in
      [ "$CMD" != up ] || power_on || RC=$?
      if [ "$RC" = 0 ] && [ "$POWER_SKIP" = 0 ]; then
        collect
-       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped && gov_wake ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
+       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped && gov_wake && autoup_clear ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
      fi ;;
 esac || RC=$?
 [ "$JSON" = 1 ] || log_end || RC=1

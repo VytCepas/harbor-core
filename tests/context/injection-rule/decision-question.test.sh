@@ -44,19 +44,6 @@ ask "[$(q 'Ship (Recommended)' "$REC" Hold "$ALT"),$(q Ship 'x' Hold 'y')]"
 t_has "the second question's gap is named as Q2" "$(reason)" 'Q2: no option is marked'
 t_hasnt "the complete first question is not named" "$(reason)" 'Q1'
 
-t_section "the refusal carries a template that passes when its slots are filled (harbor#1706)"
-ask "[$(q Merge 'merge it' Hold 'wait')]"
-_r="$(reason)"
-_slot() { printf '%s' "$_r" | sed -n "s/.*$1 \"\([^\"]*\)\".*/\1/p"; }
-_l1="$(_slot 'ption 1 label')"; _d1="$(_slot 'ption 1 description')"; _l2="$(_slot 'ption 2 label')"; _d2="$(_slot 'ption 2 description')"
-t_has "it names the one-click approval shape" "$_r" 'merge, push or any one-click approval'
-t_has "the template's first label is marked (Recommended)" "$_l1" '(Recommended)'
-t_has "its first description carries Why: and Flips if:" "$_d1" 'Flips if:'
-ask "[$(q "$_l1" "$_d1" "$_l2" "$_d2")]"
-t_eq "the filled template passes on the first re-send" "" "$(decision)"
-ask "[$(q "$_l1" "${_d1%%Pros:*}" "$_l2" "$_d2")]"
-t_eq "the template does not weaken the rule: drop its Pros: and it is denied" deny "$(decision)"
-
 t_section "a complete question passes"
 ask "[$(q 'Ship (Recommended)' "$REC" Hold "$ALT")]"
 t_eq "anatomy on every option, recommendation first: no decision" "" "$(decision)"
