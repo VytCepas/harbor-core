@@ -7,5 +7,6 @@
 # with nothing run. tests/test/suite-select/suite-select.test.sh checks every line is a manifest suite on disk.
 tests/status/statusline/statusline.test.sh
 tests/status/statusline/fleet.test.sh
+tests/status/statusline/cadence.test.sh
 tests/status/statusline/row2.test.sh
 tests/status/statusline/subagent.test.sh
