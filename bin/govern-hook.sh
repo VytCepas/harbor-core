@@ -284,7 +284,7 @@ if [ "$EVENT" = PreToolUse ] && matches gh 'pr merge'; then
     esac
 
     # Every invocation, and its own target (PR #262 review): one greedy sed over the whole command kept the first number it found, so `gh pr merge 10 && gh pr merge 20` ran 10 unchecked, a URL fell back to the current branch's PR, and `-R other/repo 7` checked #7 here. Each merge segment is now parsed with its own `-R`, and the loop denies on the first refusal.
-    _verdict=''; _vpr=''; _vtext=''; _passed=''; _faults=''; _scoped=''; _vdir=''
+    _verdict=''; _vpr=''; _vtext=''; _passed=''; _skipped=''; _faults=''; _scoped=''; _vdir=''
     while IFS= read -r _seg; do
       [ -n "$_seg" ] || continue
       is_merge_cmd "$_seg" || continue
@@ -326,6 +326,9 @@ if [ "$EVENT" = PreToolUse ] && matches gh 'pr merge'; then
         break
       elif [ "$_rc" -eq 0 ]; then
         _passed="$_passed #$_pr"
+        # A pass that skipped the review gate says so: its note was in _mc, which only a refusal read (#1705 review).
+        _skip="$(printf '%s\n' "$_mc" | grep -o 'review gate skipped:.*' | head -1 || :)"
+        [ -z "$_skip" ] || _skipped="$_skipped #$_pr ($_skip)"
       else
         _faults="$_faults #$_pr(exit $_rc)"
       fi
@@ -348,6 +351,7 @@ Route$_vwhere: sh bin/gate-merge-check.sh --merge $_vpr — it re-checks and mer
     # --box with no in-scope merge: the repo pack or nothing speaks, never both.
     if [ "$BOX" = 1 ] && [ -z "$_scoped" ]; then exit 0; fi
     [ -n "$_passed" ] && note="$note The backstop was consulted for$_passed just now and passed."
+    [ -n "$_skipped" ] && note="$note It passed WITHOUT its review gate for$_skipped, so GitHub may still refuse on review."
     [ -n "$_faults" ] && note="$note The backstop could NOT be consulted for$_faults, so nothing was verified about that merge."
   fi
 

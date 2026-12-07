@@ -134,9 +134,9 @@ hit "${_AR_CMD}${_AR_P}((npm|pnpm|yarn|bun)[[:space:]]+([^;&|]*[[:space:]])?(ins
   && floor_block bash "installing or running claude-code-router: its first run rewrites Claude Code's API route for every session on this box" api-route-router.flat
 hit "${_AR_CMD}${_AR_P}(node|bun|deno)[[:space:]]+([^;&|]*[[:space:]])?[^[:space:];&|]*claude-code-router/" \
   && floor_block bash "running claude-code-router by path: its first run rewrites Claude Code's API route for every session on this box" api-route-router.flat
-# The installer at command position, or as the script an interpreter or `source` runs.
-hit "${_AR_CMD}((${_AR_P}(sh|bash|zsh|dash|ksh)|source|\\.)[[:space:]]+(-[^[:space:]]*[[:space:]]+)*)?${_AR_P}setup_models\\.sh([[:space:]]|\$)" \
-  && floor_block bash "setup_models.sh installs claude-code-router and ignores --help; running it locked every session on this box out of the API" api-route-setup-models.flat
+# The installer at command position, or as the script an interpreter or `source` runs. Both spellings: yard renames it setup-models.sh (yard#1146).
+hit "${_AR_CMD}((${_AR_P}(sh|bash|zsh|dash|ksh)|source|\\.)[[:space:]]+(-[^[:space:]]*[[:space:]]+)*)?${_AR_P}setup[-_]models\\.sh([[:space:]]|\$)" \
+  && floor_block bash "setup_models.sh (setup-models.sh under the naming standard) installs claude-code-router and ignores --help; running it locked every session on this box out of the API" api-route-setup-models.flat
 hit '(^|[^[:alnum:]_])claude[[:space:]]+config[[:space:]]+(set|add)[^;&|]*(apiKeyHelper|env|_BASE_URL|PROXY)' \
   && floor_block bash "claude config set of an API route, key helper or proxy: where Claude Code sends requests is the operator's to change" api-route-config.flat
 # `gh alias set --shell` DEFINES A SHELL COMMAND THAT RUNS LATER (harbor#125): a deferred sink like an rc-file write. gh marks a shell expansion by --shell/-s, by a LEADING `!`, or by `-` (read from STDIN, so the payload never reaches the scanned command line: refused on the argument's absence).
@@ -1953,7 +1953,8 @@ fi
 
 # ── PROJECT-POLICY shapes ── deferred only to a wired repo guard (B5, harbor#954). Protected-branch force-push / hard reset: where the governing repo wires github_command_guard (a PreToolUse hook, or the scaffolder's lifecycle plugin installed and enabled) that guard owns it;
 # anywhere else the floor is the sole gate (a marker alone left those repos unguarded).
-if ! floor_repo_wires github_command_guard "$FLOOR_SCAFFOLDER_LIFECYCLE_PLUGIN"; then
+# The guard's standard name is admission-github-command (yard#1146); a repo wired under either name owns it.
+if ! floor_repo_wires "github_command_guard admission-github-command" "$FLOOR_SCAFFOLDER_LIFECYCLE_PLUGIN"; then
   hit '(^|[^[:alnum:]_])git([[:space:]]+-[CcP][[:space:]]*[^[:space:]]*)*[[:space:]]+push([^|]*)(--force|--force-with-lease|-f)([^|]*)[[:space:]:/](main|master|production|prod)([[:space:]]|$)' \
     && floor_block bash "git push --force to a protected branch (no wired repo guard — floor is sole gate)" force-push-protected.flat
   hit '(^|[^[:alnum:]_])git([[:space:]]+-[CcP][[:space:]]*[^[:space:]]*)*[[:space:]]+push([^|]*)(--force|-f)([[:space:]]|$)' \
