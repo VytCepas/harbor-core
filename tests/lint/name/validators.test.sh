@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # bin/lint-name.sh --gen validators and bin/name-check (harbor#1259): one anchored ERE per grammar-backed surface, derived
 # from the registers, and the helper that answers with it. Works in a mini copy, so the break below never touches build/.
+# The broken-file half of the validator red proof is broken-validator.test.sh, split for CI time (harbor#1706).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 # the suite never reads the box's private overlay (D-85)
 HARBOR_SCOPE_PRIVATE="$TMP/no-private"; export HARBOR_SCOPE_PRIVATE; unset PORT_ROOT
@@ -84,13 +85,9 @@ for _s in bin skill test launchd env mcp-tool; do
   t_eq "$_s: the fixtures were read at all" yes "$( [ $((_pass + _fail)) -gt 0 ] && echo yes || echo no)"
 done
 
-t_section "a validator that rejects its example goes red: break it on disk, the self-test goes red, restore"
+t_section "a validator broken on disk is restored by --gen validators, and the self-test is green again"
 cp "$V" "$TMP/v-good"
 sed -e '/^bin[[:space:]]/s/(access|admission|/(access|/' "$V" > "$TMP/v-broken" && cp "$TMP/v-broken" "$V"
-t_exit "the broken file is not the derivation: the self-test exits 1" 1 sh -c 'sh "$1" --root "$2" --self-test > /dev/null 2>&1' _ "$M/bin/lint-name.sh" "$M"
-_brk="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test 2>&1)"
-t_has "…and names the example its validator refuses" "$_brk" "bin its example admission-bash.sh does not match its validator"
-t_has "…and says the file is not what the derivation gives" "$_brk" "build/validators.txt is not what --gen validators derives"
 sh "$M/bin/lint-name.sh" --root "$M" --gen validators > /dev/null 2>&1
 t_eq "restored by --gen validators, the file is byte-identical to the first derivation" "" "$(cmp "$V" "$TMP/v-good" 2>&1)"
 _rst="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test 2>&1)"
