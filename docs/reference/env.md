@@ -275,6 +275,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_SCOPE_ROOTS_TABLE` | path | `$ROOT/contracts/roots.tsv` | Roots table scope-roots reads, default contracts/roots.tsv in the checkout | scope |  | tests only |
 | `HARBOR_SCOPE_SYSTEMS_TABLE` | path | `contracts/systems.tsv` | Systems register scope-system.sh reads; lint-conventions points it at the judged tree, a suite at a fixture | scope |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_DELAY` | tuning | `2` | seconds to wait for the prompt to return before typing /compact into the Terminal tab (default 2) | session |  | tests only |
+| `HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT` | tuning | `30` | Context-use percentage below which the session-state hook never compacts, even on the agent's [compact-ok] (default 30) | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT` | test-only | `osascript` | Command session-autocompact uses in place of osascript to type /compact; a test seam, default osascript | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_PERCENT` | tuning | `35` | Context-use percentage at which the session-state hook first asks the agent whether to compact (default 35) | session |  | tests only |
 | `HARBOR_SESSION_AUTOCOMPACT_TTY` | value | none | Terminal tty of the claude process the session-state hook uses to find the Terminal tab to type the compact command into | session |  | tests only |
