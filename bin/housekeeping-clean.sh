@@ -1077,12 +1077,13 @@ c_old_stashes() {
   return 0
 }
 
-# Untracked, un-ignored entries at the top of a main checkout, a day old or more.
+# Untracked, un-ignored entries of a main checkout, a day old or more, named as git collapses them.
+# Never cut to the top component: `results/live-glob/` became `results`, a TRACKED dir, and moving that out deleted 24 tracked files.
 c_stray_files() {
   selected stray-files || return 0
   for d in $(repos); do
     git -C "$d" ls-files -o --exclude-standard --directory --no-empty-directory 2>/dev/null \
-      | sed 's#/.*##' | sort -u > "$TMPD/stray"
+      | sed 's#/$##' | sort -u > "$TMPD/stray"
     while IFS= read -r _f; do
       [ -n "$_f" ] && [ -e "$d/$_f" ] || continue
       _age="$(days "$(mtime "$d/$_f")")"
