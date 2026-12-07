@@ -362,11 +362,68 @@ _sc_cpus() { # the container's CPU quota (cgroup v2) when it has one, else the o
   case "$_q" in [0-9]*' '[0-9]*) printf '%s\n' "$_q" | awk '{ c = int(($1 + $2 - 1) / $2); print (c < 1 ? 1 : c) }'; return ;; esac
   getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1
 }
+# THE CACHE (2026-12-07): a full pass is ~210 CPU-s over ~970 files, paid by every lint run of every session though few
+# files change between runs. One file's gcc output depends only on its bytes, the tool's version, these flags (no -x:
+# nothing sourced is followed), SHELLCHECK_OPTS and the .shellcheckrc files, so a file is checked once per content under
+# one key of those: <cache>/<key>/<blob id>, holding its lines with the path cut off. Only a chunk whose run exited 0 or 1
+# (findings or none) is stored: a crashed run is never cached as clean. Output is still the files' lines in list order,
+# byte-for-byte the uncached pass. LINT_CACHE=off (or an unusable cache dir, or no git) is the uncached pass.
+_sc_key() {
+  { shellcheck --version 2>/dev/null; printf 'flags=-s sh -f gcc\nopts=%s\n' "${SHELLCHECK_OPTS:-}"
+    for _rc in "$HOME/.shellcheckrc" "${XDG_CONFIG_HOME:-$HOME/.config}/shellcheckrc"; do [ ! -f "$_rc" ] || { echo "$_rc"; cat "$_rc"; }; done
+    find "$ROOT" -name .shellcheckrc -not -path '*/.git/*' 2>/dev/null | LC_ALL=C sort | while IFS= read -r _rc; do echo "${_rc#"$ROOT"}"; cat "$_rc"; done
+  } | git hash-object --stdin 2>/dev/null
+}
+# _sc_chunk <chunk file of path<TAB>id> <cache dir>: check the chunk's files, split the output back per file, store each.
+_sc_chunk() {
+  _cf="$1"; _cc="$2"; set --
+  while IFS='	' read -r _f _i; do set -- "$@" "$_f"; done < "$_cf"
+  _rc=0; shellcheck -s sh -f gcc "$@" > "$_cf.out" 2>/dev/null || _rc=$?
+  case "$_rc" in 0|1) ;; *) return 0 ;; esac   # 0 clean, 1 findings; anything else (unreadable, bad option) stores nothing
+  awk -F '\t' -v out="$_cf.out" -v c="$_cc" -v t="$_cf" '
+    { p[NR] = $1; id[NR] = $2; n = NR }
+    END { while ((getline l < out) > 0) { hit = 0
+            for (i = 1; i <= n; i++) if (index(l, p[i] ":") == 1) { print substr(l, length(p[i]) + 2) >> (t "." i); hit = 1; break }
+            if (!hit) exit 1 }   # a line no path claims: store nothing from this chunk
+          for (i = 1; i <= n; i++) { f = t "." i; printf "" >> f; close(f) }
+          for (i = 1; i <= n; i++) print t "." i "\t" c "/" id[i] }' "$_cf" > "$_cf.mv" || return 0
+  # Copied into the cache dir, then renamed there: one filesystem, so a concurrent reader sees a whole entry or none.
+  _tn=0; while IFS='	' read -r _from _to; do _tn=$((_tn + 1))
+    { cp "$_from" "$_cc/.tmp.$$.${_cf##*/}.$_tn" && mv -f "$_cc/.tmp.$$.${_cf##*/}.$_tn" "$_to"; } 2>/dev/null || rm -f "$_cc/.tmp.$$.${_cf##*/}.$_tn"
+  done < "$_cf.mv"
+}
 _sc_run() {
   _scd="$(mktemp -d "${TMPDIR:-/tmp}/lint-sc.XXXXXX")" || { shellcheck -s sh -f gcc $_sc_files 2>/dev/null || :; return 0; }
-  for f in $_sc_files; do printf '%s\n' "$f"; done | split -l 6 - "$_scd/c."
-  printf '%s\n' "$_scd"/c.?? | xargs -P "$(_sc_cpus)" -n 1 sh -c 'shellcheck -s sh -f gcc $(cat "$0") > "$0.out" 2>/dev/null || :' || :
-  for f in "$_scd"/c.??.out; do [ ! -f "$f" ] || cat "$f"; done
+  for f in $_sc_files; do printf '%s\n' "$f"; done > "$_scd/files"
+  _scc=''
+  if [ "${LINT_CACHE:-on}" != off ] && _sck="$(_sc_key)" && [ -n "$_sck" ] \
+     && git hash-object --stdin-paths < "$_scd/files" > "$_scd/ids" 2>/dev/null \
+     && [ "$(wc -l < "$_scd/ids")" = "$(wc -l < "$_scd/files")" ]; then
+    _scc="${LINT_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/harbor/lint}/shellcheck/$_sck"
+    { mkdir -p "$_scc" 2>/dev/null && [ -w "$_scc" ]; } || _scc=''
+  fi
+  if [ -z "$_scc" ]; then
+    split -l 6 "$_scd/files" "$_scd/c."
+    printf '%s\n' "$_scd"/c.?? | xargs -P "$(_sc_cpus)" -n 1 sh -c 'shellcheck -s sh -f gcc $(cat "$0") > "$0.out" 2>/dev/null || :' || :
+    for f in "$_scd"/c.??.out; do [ ! -f "$f" ] || cat "$f"; done
+    rm -rf "$_scd"; return 0
+  fi
+  # The misses, as path<TAB>id, checked in parallel chunks of 6 as before.
+  paste "$_scd/files" "$_scd/ids" | while IFS='	' read -r f id; do [ -f "$_scc/$id" ] || printf '%s\t%s\n' "$f" "$id"; done > "$_scd/miss"
+  if [ -s "$_scd/miss" ]; then
+    split -l 6 "$_scd/miss" "$_scd/m."
+    _scp="$(_sc_cpus)"; _scn=0
+    for _ch in "$_scd"/m.??; do
+      _sc_chunk "$_ch" "$_scc" &
+      _scn=$((_scn + 1)); [ "$_scn" -lt "$_scp" ] || { wait; _scn=0; }
+    done
+    wait
+  fi
+  # Every file in list order: from the cache, or (its chunk stored nothing) checked here, uncached.
+  paste "$_scd/files" "$_scd/ids" | while IFS='	' read -r f id; do
+    if [ -f "$_scc/$id" ]; then awk -v p="$f" '{ print p ":" $0 }' "$_scc/$id"
+    else shellcheck -s sh -f gcc "$f" 2>/dev/null || :; fi
+  done
   rm -rf "$_scd"
 }
 

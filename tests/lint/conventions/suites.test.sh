@@ -228,6 +228,27 @@ if command -v shellcheck >/dev/null 2>&1; then
   t_has "a -ot comparison in test(1) form is reported" "$_o" 'bin/ot.sh:4'
   t_has "an -ef comparison after another test is reported" "$_o" 'bin/ef.sh:4'
   t_hasnt "a comment, and ps -ef outside a test, are not" "$_o" 'prose.sh'
+  # The cache (2026-12-07): one entry per file content, so a warm run says what a cold one said, an edit is re-checked,
+  # and a crashed check stores nothing it could later pass off as clean.
+  SCC="$TMP/sccache"; rm -rf "$SCC"
+  _cold="$(LINT_CACHE_DIR="$SCC" lint1 F12 "$F12R")"; _warm="$(LINT_CACHE_DIR="$SCC" lint1 F12 "$F12R")"
+  _off="$(LINT_CACHE=off lint1 F12 "$F12R")"
+  t_eq "the cache keeps one entry per content (bashism.sh and its tests/ copy are one)" 2 "$(find "$SCC/shellcheck" -type f ! -name '.tmp.*' | wc -l | tr -d ' ')"
+  t_eq "a warm run reports exactly what the cold run did" "$_cold" "$_warm"
+  t_eq "...and what LINT_CACHE=off does" "$_off" "$_warm"
+  t_has "...which is the bash array, from the cache" "$_warm" 'bin/bashism.sh'
+  _sce="$(find "$SCC/shellcheck" -type f -size 0 | head -1)"
+  printf '4:1: warning: In POSIX sh, arrays are undefined. [SC3030]\n' > "$_sce"
+  t_has "the clean file's entry is what a warm run reads (a planted finding shows)" "$(LINT_CACHE_DIR="$SCC" lint1 F12 "$F12R" | grep -E '\[posix.shellcheck\]')" 'bin/clean.sh'
+  : > "$_sce"
+  printf '#!/usr/bin/env sh\n# f12 (harbor#517)\nset -eu\nprintf "%%s\\n" fixed\n' > "$F12R/bin/bashism.sh"
+  t_hasnt "an edited file is checked again, under its new content" "$(LINT_CACHE_DIR="$SCC" lint1 F12 "$F12R" | grep -E '\[posix.shellcheck\]')" 'bin/bashism.sh'
+  cp "$F12R/tests/x/bashism-test.sh" "$F12R/bin/bashism.sh"
+  SCB="$TMP/scbin"; mkdir -p "$SCB"
+  printf '#!/bin/sh\ncase "$1" in --version) exec %s --version ;; esac\nexit 3\n' "$(command -v shellcheck)" > "$SCB/shellcheck"; chmod +x "$SCB/shellcheck"
+  SCX="$TMP/sccrash"; rm -rf "$SCX"
+  ( PATH="$SCB:$PATH" LINT_CACHE_DIR="$SCX" lint1 F12 "$F12R" >/dev/null )   # a subshell: sh keeps a prefix assignment after a function call
+  t_eq "a check that crashed (exit 3) stores nothing" 0 "$(find "$SCX" -type f 2>/dev/null | wc -l | tr -d ' ')"
 else
   printf '  SKIP: shellcheck is not installed, so F12 and F13 have nothing to prove here\n'
   t_has "F12 says it verified nothing" "$(lint1 F12 "$TMP")" 'this rule verified NOTHING'
