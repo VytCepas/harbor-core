@@ -2447,7 +2447,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>member-tests.sh</code></td><td>member-tests.sh (harbor#1278) — check <code>member.tests</code>, holds contracts/member-law.md §8: a code change in a registered project comes with a test.</td></tr>
 <tr><td><code>memory-harvest.sh</code></td><td>memory-harvest (harbor#6 — workstream D, D1) — the work-log reconciler.</td></tr>
 <tr><td><code>memory-log-token-save.sh</code></td><td>memory-log-token-save.sh (harbor#431, #1205) — put the work-log token in the store as worklog-token</td></tr>
-<tr><td><code>memory-secret-scan.sh</code></td><td>memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly; while it is loaded the pre-push scans only a push's range (124ey1kjcu0 P3).</td></tr>
+<tr><td><code>memory-secret-scan.sh</code></td><td>memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly or by hand; while it is loaded, or within a day of the pre-push's own clean full scan, the pre-push scans only a push's range (124ey1kjcu0 P3).</td></tr>
 <tr><td><code>memory-store-check.sh</code></td><td>store-check (CX1, harbor#150 Phase 5 · harbor#183/#184) — bound the memory</td></tr>
 <tr><td><code>recover-test.sh</code></td><td>RECOVER (harbor#34, #765): deploy-restore.sh parses every flag, writes only with --apply, restores exactly a</td></tr>
 <tr><td><code>reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as <code>session.reply-shape</code>.</td></tr>
@@ -2908,7 +2908,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/memory-lint.sh</code></td><td>memory-lint (harbor#6 — workstream D, D2) — the deterministic anti-rot gate</td></tr>
 <tr><td><code>bin/memory-log-token-save.sh</code></td><td>memory-log-token-save.sh (harbor#431, #1205) — put the work-log token in the store as worklog-token</td></tr>
 <tr><td><code>bin/memory-route.sh</code></td><td>memory-route.sh (GOVERNANCE) — does a session started IN a governed repo load</td></tr>
-<tr><td><code>bin/memory-secret-scan.sh</code></td><td>memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly; while it is loaded the pre-push scans only a push's range (124ey1kjcu0 P3).</td></tr>
+<tr><td><code>bin/memory-secret-scan.sh</code></td><td>memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly or by hand; while it is loaded, or within a day of the pre-push's own clean full scan, the pre-push scans only a push's range (124ey1kjcu0 P3).</td></tr>
 <tr><td><code>bin/memory-store-check.sh</code></td><td>store-check (CX1, harbor#150 Phase 5 · harbor#183/#184) — bound the memory</td></tr>
 <tr><td><code>bin/memory.sh</code></td><td>memory (harbor#6 — workstream D, D1/D7) — the L0 memory front door.</td></tr>
 <tr><td><code>bin/pack.sh</code></td><td>pack.sh (harbor#1149, D-80, D-84) - <code>harbor pack</code>: install a workload repo's harbor-pack/ box-wide, and remove it exactly.</td></tr>

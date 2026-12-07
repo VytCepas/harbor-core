@@ -250,6 +250,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_LINT_UPSTREAM_MIRROR` | path | `$HOME/.harbor-upstream` | Directory of the local upstream mirror the lint reads to check rows against (default ~/.harbor-upstream) | lint |  | tests only |
 | `HARBOR_MEMORY_BUN` | path | none | Path of the bun binary memory.sh runs its engine with; unset falls back to the first bun on PATH | memory |  | tests only |
 | `HARBOR_MEMORY_FIXTURES` | test-only | none | directory of fixtures the memory engine test reads (default fixtures/memory) | memory |  | tests only |
+| `HARBOR_MEMORY_FULL_SCAN_MIN` | tuning | `1440` | Minutes a clean whole-history scan by the work-log pre-push stays fresh; within it a push scans only its range; 0 scans the whole history on every push | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_CAP` | tuning | `25` | Maximum number of items the memory-harvest hook processes per run, default 25 | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_DAYS` | tuning | `7` | How many days back the memory-harvest hook looks when collecting material (default 7) | memory |  | tests only |
 | `HARBOR_MEMORY_HOST_NAMES` | value | `computed` | Space-separated machine names memory-lint rejects as raw path segments; defaults to the output of hostname -s | memory |  | tests only |

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly; while it is loaded the pre-push scans only a push's range (124ey1kjcu0 P3).
+# memory-secret-scan.sh (harbor#25) — the work-log's whole-history gitleaks scan, nightly or by hand; while it is loaded, or within a day of the pre-push's own clean full scan, the pre-push scans only a push's range (124ey1kjcu0 P3).
 #   sh memory-secret-scan.sh [--repo DIR]   scan every commit of DIR (default <config dir>/MEMORY)
 #   exit 0 clean · 1 a finding, or no gitleaks (fail-closed) · 2 usage · 3 stood down: DIR is no git repo
 # While this job is loaded worklog/pre-push scans only what a push sends; a secret already on the remote is found here. The verdict is the receipt

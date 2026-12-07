@@ -215,7 +215,7 @@ bin/lint-suggest-table.sh	command	floor	hold every row of a suggestion table to 
 bin/memory-lint.sh	command	floor	the deterministic anti-rot gate over a memory store. No LLM, no Bun, no network: every finding is a fact about the files	harbor#6
 bin/memory-log-token-save.sh	command	floor	put the work-log token in the store as worklog-token without ever showing it, and without leaving it on the clipboard.	harbor#431
 bin/memory-route.sh	command	floor	does a session started IN a governed repo load the memory store, or does it start blind?	harbor#1031
-bin/memory-secret-scan.sh	command	floor	the work-log's whole-history gitleaks scan, nightly; while it is loaded the pre-push scans only a push's range (124ey1kjcu0 P3).	harbor#25
+bin/memory-secret-scan.sh	command	floor	the work-log's whole-history gitleaks scan, nightly or by hand; while it is loaded, or within a day of the pre-push's own clean full scan, the pre-push scans only a push's range (124ey1kjcu0 P3).	harbor#25
 bin/memory-store-check.sh	command	floor	bound the memory store. SIZE and AGE, which is the half nothing measured.	harbor#150
 bin/memory.sh	command	floor	the L0 memory front door. One door, two rungs. `memory <query>` runs the Bun engine when Bun is present	harbor#6
 bin/name-check	command	floor	does a string conform to its surface's allowlist validator? A PATH command (no extension, so no family needed, harbor/D-11), installed as	harbor#1259
