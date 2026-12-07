@@ -50,7 +50,8 @@ DENY='[
 # harbor#1313 L6: docs/explanation/admission-baseline.md's key containers and all four id_* key names, wherever they live; ~/.ssh/**
 # covers a key only under this HOME. Claude Code merges Read deny into the sandbox's denyRead, so no
 # confined process reads these either.
-[ -d /mnt/c/Users ] && DENY="$(printf '%s' "$DENY" | jq '. + ["Read(//mnt/c/Users/**)"]')"
+# Under a Windows profile, the credential stores only: Desktop, Documents and projects stay readable, so a WSL agent can copy work into ~ (harbor#1581).
+[ -d /mnt/c/Users ] && DENY="$(printf '%s' "$DENY" | jq '. + ["Read(//mnt/c/Users/*/AppData/**)","Read(//mnt/c/Users/*/.ssh/**)","Read(//mnt/c/Users/*/.aws/**)","Read(//mnt/c/Users/*/.azure/**)","Read(//mnt/c/Users/*/.config/**)","Read(//mnt/c/Users/*/.docker/**)","Read(//mnt/c/Users/*/.kube/**)","Read(//mnt/c/Users/*/.gnupg/**)","Read(//mnt/c/Users/*/.password-store/**)","Read(//mnt/c/Users/*/.netrc)","Read(//mnt/c/Users/*/_netrc)","Read(//mnt/c/Users/*/.npmrc)","Read(//mnt/c/Users/*/.pypirc)","Read(//mnt/c/Users/*/.git-credentials)"]')"
 
 # harbor#816 (2026-09-29, operator): keep Remote Control on — it needs usage metrics and feature
 # flags, so those and DISABLE_TELEMETRY/DO_NOT_TRACK stay UNSET. Off: error reporting, /feedback,
