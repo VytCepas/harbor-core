@@ -2008,6 +2008,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/check/manual/run.test.sh</code></td><td><code>bin/check-manual-run.sh bin/harbor bin/library-log.sh bin/status-fleet-snapshot-refresh.sh contracts/manual-jobs.tsv contracts/event-rules.tsv docs/reference/checks.md launchd/* systemd/* tests/check/manual/run.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-rule/agent-cap.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/agent-cap.* tests/context/injection-rule/agent-cap.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/health/health.test.sh</code></td><td><code>bin/ci-health.sh bin/library-log.sh tests/ci/health/health.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2745,6 +2746,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>bin/ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>bin/ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
+<tr><td><code>bin/ci-health.sh</code></td><td>ci-health.sh (harbor#1706 items 14, 15, 4) — one week of harbor's CI health, from the GitHub API, so CI speed work is</td></tr>
 <tr><td><code>bin/ci-lost-job.sh</code></td><td>ci-lost-job.sh (harbor#675) — was this red check a job no runner ever took?</td></tr>
 <tr><td><code>bin/ci-main-tip-verdict.sh</code></td><td>ci-main-tip-verdict.sh (harbor#586) — does every recent commit on main carry a GREEN CI verdict, in every fleet repo?</td></tr>
 <tr><td><code>bin/ci-mirror.sh</code></td><td>ci-mirror.sh (harbor#1149) - mirror a harbor PR's core files to the public harbor-core repo, where hosted CI is free.</td></tr>

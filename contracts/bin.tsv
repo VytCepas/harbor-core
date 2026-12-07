@@ -80,6 +80,7 @@ bin/check-run.sh	command	floor	the entry of the read-only checks that run from m
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060
 bin/ci-governor-hook.sh	command	floor	a runner job hook: tells bin/ci-governor.sh a job started or finished. host runner: ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file>	harbor#1032
 bin/ci-governor.sh	command	floor	a CPU-core budget that every CI job and local suite run on this Mac goes through.	harbor#1032
+bin/ci-health.sh	command	floor	a week of harbor CI health from the GitHub API: public-ci and governance medians, p90, legs, and the runs over 40 min, in Vilnius time.	harbor#1706
 bin/ci-lost-job.sh	command	floor	was this red check a job no runner ever took?	harbor#675
 bin/ci-main-tip-verdict.sh	command	floor	does every recent commit on main carry	harbor#586
 bin/ci-mirror.sh	command	floor	mirror a harbor PR's core files to the public harbor-core repo, where hosted CI is free. ci-mirror.sh [--dry-run] <pr> stage	harbor#1149
