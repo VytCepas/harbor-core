@@ -46,7 +46,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 100 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 317 |
+| (no kind) | - | - | - | - | 318 |
 
 ## Folders
 
@@ -66,7 +66,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `hooks/` | 46 | 7 | 1 |
 | `launchd/` | 8 | 5 | 1 |
 | `mods/` | 7 | 1 | 2 |
-| `patches/` | 17 | 4 | 1 |
+| `patches/` | 18 | 4 | 1 |
 | `policy/` | 3 | 1 | 1 |
 | `registries/` | 1 | 1 | 1 |
 | `relay/` | 4 | 1 | 1 |
@@ -889,7 +889,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `go/` | 21 |
 | `hooks/` | 33 |
 | `mods/` | 7 |
-| `patches/` | 10 |
+| `patches/` | 11 |
 | `relay/` | 4 |
 | `runners/` | 2 |
 | `skills/` | 1 |

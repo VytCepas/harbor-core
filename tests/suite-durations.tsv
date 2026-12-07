@@ -17,7 +17,6 @@
 179	hooks/injection-rule/detector.test.sh
 174	tests/admission/baseline/b6.test.sh
 162	tests/doc/decision/table.test.sh
-161	bin/lint-conventions.sh
 151	tests/admission/baseline/b8.test.sh
 149	tests/ci/runner/wedge.test.sh
 139	tests/admission/bash/baseline-surface.test.sh
