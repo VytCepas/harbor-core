@@ -31,16 +31,21 @@ _re_spawns() { [ -f "$1/spawned" ] && grep -c spawned "$1/spawned" 2>/dev/null |
 t_eq "RE-ENTRY-1 HARBOR_TEST_IN_SUITE reaches a child" 1 "$(sh -c 'printf %s "${HARBOR_TEST_IN_SUITE:-}"' 2>/dev/null)"
 t_eq "RE-ENTRY-1 HARBOR_TEST_IN_SUITE is set in the part's own shell" 1 "${HARBOR_TEST_IN_SUITE:-}"
 _re_fixture "$RE/nested"
-HARBOR_TEST_IN_SUITE=1 HARBOR_SCOPE_ROOT="$RE/nested" sh "$SRC/status-generate.sh" --json-fast \
+HARBOR_TEST_IN_SUITE=1 HARBOR_SCOPE_ROOT="$RE/nested" sh "$SRC/status-generate.sh" --json \
   >"$RE/nested/out" 2>"$RE/nested/err" || true
 t_eq "RE-ENTRY-1 nested: status-gen runs no suite from inside one" 0 "$(_re_spawns "$RE/nested")"
 t_has "RE-ENTRY-1 nested: the refusal says why" "$(cat "$RE/nested/err" 2>/dev/null)" 'harbor#288'
 # The negative control: marker cleared, same fixture, the stub MUST run, or the two above prove nothing.
 _re_fixture "$RE/toplevel"
-env -u HARBOR_TEST_IN_SUITE HARBOR_SCOPE_ROOT="$RE/toplevel" sh "$SRC/status-generate.sh" --json-fast \
+env -u HARBOR_TEST_IN_SUITE HARBOR_SCOPE_ROOT="$RE/toplevel" sh "$SRC/status-generate.sh" --json \
   >"$RE/toplevel/out" 2>/dev/null || true
 t_eq "RE-ENTRY-1 control: top level reaches the run branch" 1 "$(_re_spawns "$RE/toplevel")"
 t_eq "RE-ENTRY-1 control: the stub's count is read" 7 "$(jq -r '.assertions."floor-test"' "$RE/toplevel/out" 2>/dev/null)"
+# harbor#1706: fast mode never runs a suite, even at top level with no status.md to read (harbor-core's tree).
+_re_fixture "$RE/fast"
+env -u HARBOR_TEST_IN_SUITE HARBOR_SCOPE_ROOT="$RE/fast" sh "$SRC/status-generate.sh" --json-fast >/dev/null 2>"$RE/fast/err" || true
+t_eq "RE-ENTRY-1 --json-fast with no status.md runs no suite" 0 "$(_re_spawns "$RE/fast")"
+t_has "RE-ENTRY-1 ...and says no count was measured" "$(cat "$RE/fast/err" 2>/dev/null)" 'fast mode reads counts'
 # The legitimate nested reads still answer: the guard sits below the no-run branches (VIZ-1's shape).
 mkdir -p "$RE/warm/bin" "$RE/warm/tests/admission/baseline" "$RE/warm/docs/generated"; cp "$SRC"/*.sh "$SRC"/*.awk "$RE/warm/bin/" 2>/dev/null || true
 rm -f "$RE/warm/bin/floor-test.sh"
