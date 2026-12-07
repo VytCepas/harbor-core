@@ -6,8 +6,14 @@
 . "$T_ROOT/tests/hub/fixtures/stub-gh.sh"; . "$T_ROOT/tests/hub/fixtures/make-hub.sh"
 P="$T_ROOT/patches/hub"; X="$T_TMP/wf"; mkdir -p "$X"
 if ! command -v ruby >/dev/null 2>&1; then
-  echo "workflows-test: SKIPPED (no ruby on PATH to parse the YAML)"
-  t_section "skipped"; t_pass; t_done
+  # No ruby: the parse and step arms cannot run, said loudly; the checks that need no parser still do.
+  echo "  SKIP: no ruby on PATH to parse the YAML — the parse, pin and step arms did not run"
+  t_section "1 - without a parser: each patch still says it is not applied and is not in this repo"
+  for n in hub-gates hub-digest hub-silent hub-watchdog hub-bq-load; do
+    t_eq "$n is not applied" "1" "$(grep -c '^\*\*STATUS: NOT APPLIED' "$P/$n.patch.md")"
+  done
+  t_eq "no hub workflow was written into this repo" "0" "$(find "$T_ROOT/.github/workflows" -name 'hub-*' 2>/dev/null | grep -c . || true)"
+  t_done
 fi
 # yaml_of <patch>: the one yaml fence, as JSON. Ruby reads `on:` as the key true, so it is renamed back.
 yaml_of() {

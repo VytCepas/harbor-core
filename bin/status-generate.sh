@@ -153,6 +153,11 @@ suite_count() { # <suite> <label>
     _sc_hit="$(awk -F'\t' -v s="$1" -v k="$_sc_key" '$1==s && $2==k {print $3; exit}' "$_sc_file")"
     case "$_sc_hit" in ''|*[!0-9]*) ;; *) printf '%s' "$_sc_hit"; return 0 ;; esac
   fi
+  # Fast mode never runs a suite (harbor#1706): with no status.md (harbor-core) it ran all three, minutes per call.
+  if [ "$FAST" = "1" ]; then
+    log_note "NOT running bin/$1: fast mode reads counts, it never runs a suite, and $OUTD/docs/generated/status.md is absent; reporting 0 for $2, no count was measured"
+    printf '0'; return 0
+  fi
   # ── Re-entry guard, the last branch on purpose (harbor#288) ──
   # The floor suite runs this tool and this line runs the floor suite: a cycle with no base case (one stale tree reached 1,396 processes). The earlier branches usually answer first,
   # so the cycle hid; only a marker that travels with the PROCESS can say "already inside a run of myself". It yields 0 rather than failing because `exit` cannot propagate out of this `$( )`;

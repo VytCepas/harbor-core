@@ -7,6 +7,7 @@ LOG="$T_TMP/gh.log"; CHECKS="$T_TMP/checks.tsv"; REQF="$T_TMP/required.tsv"
 PROT="$T_TMP/protection.json"; PROT_RC="$T_TMP/protection.rc"; ANNOT="$T_TMP/annot.txt"
 PRFILES="$T_TMP/prfiles.txt"; PRMETA="$T_TMP/prmeta.json"; TREE="$T_TMP/tree"  # the PR's changed files, its refs and labels, and a file per ref
 RCF="$T_TMP/required-checks.tsv"  # the local gate's declaration; absent unless a case writes it
+RULES="$T_TMP/rules.json"  # the branch's ruleset rules; absent answers 404, as an unreadable endpoint does
 # `pr checks` rows are TAB separated, as real gh emits and the tool cuts on. --required returns
 # its own set: main requires 2 of ~13 jobs. A malformed repo id 404s, as real gh does.
 cat > "$STUB/gh" <<STUB
@@ -25,6 +26,7 @@ case "\$1 \$2" in
                 _n="\${_rest%%/*}"; _tail="\${_rest#*/}"
                 if [ -n "\$_o" ] && [ -n "\$_n" ]; then
                   case "\$_tail" in
+                    rules/branches/*) cat "$RULES" 2>/dev/null && exit 0; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
                     branches/*) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
                     check-runs/*/annotations) cat "$ANNOT" 2>/dev/null; exit 0 ;;
                     pulls/*/files) [ -f "$T_TMP/files.fail" ] && { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
@@ -36,8 +38,10 @@ case "\$1 \$2" in
                 echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
   "pr diff")    [ -f "$T_TMP/diff.406" ] && { echo "HTTP 406: the diff exceeded the maximum number of files (300)" >&2; exit 1; }
                 cat "$PRFILES" 2>/dev/null; exit 0 ;;
-  "pr view")    cat "$PRMETA" 2>/dev/null; exit 0 ;;
-  "pr merge")   echo "merged"; exit 0 ;;
+  "pr view")    [ -f "$PRMETA.first" ] && { cat "$PRMETA.first"; rm -f "$PRMETA.first"; exit 0; }  # one read, then PRMETA
+                cat "$PRMETA" 2>/dev/null; exit 0 ;;
+  "pr merge")   [ -f "$T_TMP/merge.fail" ] && { echo "X Pull request is not mergeable" >&2; exit 1; }
+                echo "merged"; exit 0 ;;
 esac
 case "\$1" in
   api) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
@@ -105,6 +109,17 @@ t_has "the empty case explains itself" "$(mc 156)" 'no required checks have repo
 t_section "--merge does not merge on a refusal"
 rows "$GREEN";  mc --merge 156 >/dev/null; t_eq "--merge merges a PR whose checks pass" 1 "$(merges)"
 rows "$REDROW"; mc --merge 156 >/dev/null; t_eq "--merge does not merge a failing required check" 0 "$(merges)"
+# D-96: the gate's merge is a producer of pr.merged (rule event.merge-cleanup); a refused merge emits nothing.
+BUS="$HOME/.local/state/harbor/events"
+merged_ev() { cat "$BUS"/*.jsonl 2>/dev/null | jq -r 'select(.kind == "pr.merged") | .subject + " " + .src' | tr '\n' ' ' | sed 's/ $//'; }
+rm -rf "$BUS"; rows "$REDROW"; mc --merge 156 >/dev/null
+t_eq "...and a refused merge puts no pr.merged on the bus" "" "$(merged_ev)"
+rows "$GREEN"; mc --merge 156 >/dev/null
+t_eq "a merge puts pr.merged <repo>#<n> on the bus, from the gate" "VytCepas/harbor#156 gate-merge-check" "$(merged_ev)"
+rm -rf "$BUS"; : > "$T_TMP/merge.fail"; _mrc="$(rc --merge 156)"
+t_eq "a merge GitHub refuses puts no pr.merged on the bus" "" "$(merged_ev)"
+t_eq "...and the gate exits with gh's failure" 1 "$_mrc"
+rm -f "$T_TMP/merge.fail"; rm -rf "$BUS"
 rows "";        mc --merge 156 >/dev/null; t_eq "--merge does not merge a PR with no verdict" 0 "$(merges)"
 rows "$REDROW"
 t_has "the refusal names the override flag" "$(mc --merge 156)" '--force'
@@ -311,6 +326,7 @@ t_section "usage"
 t_eq "no arguments prints usage" 0 "$(rc)"
 t_eq "an unknown flag" 2 "$(rc --nonesuch)"
 t_eq "a non-numeric PR" 2 "$(rc not-a-number)"
+t_eq "--help ends on the header's last usage line, not mid-sentence (#1705 review)" "harbor#267). The chosen one is printed." "$(mc --help | tail -1 | sed 's/^ *//')"
 
 t_section "HARBOR_SCOPE_REPO is owner/name here, a PATH in renew-check"
 mcenv() { _v="$1"; shift; : > "$LOG"; PATH="$STUB:$PATH" HARBOR_SCOPE_REPO="$_v" sh "$MC" "$@" 2>&1; }
@@ -398,6 +414,80 @@ amend red-amendment '[{"name":"amendment:approved"}]'; rm -rf "$TREE/head"
 t_eq "a head without the constitution is unreadable, not empty: refused even with the label" 1 "$(rc 156)"
 t_has "...as unknown" "$(mc 156)" "could not be read"
 : > "$PRFILES"; rm -f "$PRMETA"
+
+# Proven by hand: the BLOCKED-and-no-approval test replaced by `false` sent 10 of these red; the retry cap cut to 1, 2.
+t_section "the review gate: a ruleset review rule GitHub would refuse on is refused first (harbor#1701)"
+rows "$GREEN"; prot "$PROTECTED" 0; printf 'bin/x.sh\n' > "$PRFILES"
+CODEOWNER='[{"type":"pull_request","parameters":{"required_approving_review_count":0,"require_code_owner_review":true}},{"type":"deletion"}]'
+state() { # <mergeStateStatus> <reviews-json> : the PR as gh pr view reports it, head h1
+  printf '{"mergeStateStatus":"%s","headRefOid":"h1","reviews":%s}' "$1" "$2" > "$PRMETA"; }
+printf '%s' "$CODEOWNER" > "$RULES"
+state BLOCKED '[]'
+t_eq "green checks, a code-owner rule, BLOCKED and no review: refused (#1698 passed here)" 1 "$(rc 156)"
+t_has "...naming the rule" "$(mc 156)" "requires a code-owner review"
+t_has "...and the approve command" "$(mc 156)" "gh pr review 156 -R VytCepas/harbor --approve"
+t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"
+t_eq "...and nothing was merged" 0 "$(merges)"
+state BLOCKED '[{"state":"APPROVED","commit":{"oid":"h1"}}]'
+t_eq "an approval on the head lets it through" 0 "$(rc 156)"
+state BLOCKED '[{"state":"APPROVED","commit":{"oid":"h0"}}]'
+t_eq "an approval of an older head does not count (the rule dismisses stale reviews)" 1 "$(rc 156)"
+state BLOCKED '[{"state":"COMMENTED","commit":{"oid":"h1"}}]'
+t_eq "a comment is no approval" 1 "$(rc 156)"
+state CLEAN '[]'
+t_eq "GitHub not blocking (no code-owned file touched) passes: a gate that blocks ordinary work gets switched off" 0 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":2,"require_code_owner_review":false}}]' > "$RULES"
+state BLOCKED '[]'
+t_has "a count rule is named with its count" "$(mc 156)" "requires 2 approving review(s)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "1 approval of 2 needed, BLOCKED: refused (harbor#1704 F2: only 0 was)" 1 "$(rc 156)"
+t_has "...saying how many it has" "$(mc 156)" "has 1 approval(s) on its head"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "one person approving twice is one approver: refused" 1 "$(rc 156)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"APPROVED","author":{"login":"b"},"commit":{"oid":"h1"}}]'
+t_eq "2 of 2: passes" 0 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":1,"require_code_owner_review":false}}]' > "$RULES"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"CHANGES_REQUESTED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "an approval its author later replaced with a change request does not count (#1705 review)" 1 "$(rc 156)"
+state BLOCKED '[{"state":"CHANGES_REQUESTED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "...the other way round it does" 0 "$(rc 156)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"COMMENTED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "...and a later comment leaves the approval standing" 0 "$(rc 156)"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}},{"state":"DISMISSED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "...a dismissed one does not" 1 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":2,"require_code_owner_review":true}}]' > "$RULES"
+state BLOCKED '[]'
+t_has "a code-owner rule and a count rule are named together (F12)" "$(mc 156)" "requires 2 approving review(s) and a code-owner review and #156"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+t_eq "...and the count still binds: 1 of 2 refused" 1 "$(rc 156)"
+printf '%s' '[{"type":"deletion"},{"type":"non_fast_forward"}]' > "$RULES"
+mc 156 >/dev/null
+t_eq "no review rule: passes" 0 "$(rc 156)"
+t_hasnt "...without reading the PR's state" "$(glog)" "mergeStateStatus"
+t_hasnt "...and with no skip note" "$(mc 156)" "review gate skipped"
+rm -f "$RULES"
+t_eq "an unreadable rules endpoint refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (F3: it was silent)" "$(mc 156)" "review gate skipped: VytCepas/harbor's rules on main could not be read"
+printf '%s' '{"message":"x"}' > "$RULES"
+t_eq "a rules body that is not a list (HTTP 200 from a proxy) refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (#1705 review: it was silent)" "$(mc 156)" "rules on main were not a JSON list"
+printf 'not json' > "$RULES"
+t_has "...not JSON at all: the same" "$(mc 156)" "rules on main were not a JSON list"
+rm -f "$RULES"
+printf '%s' "$CODEOWNER" > "$RULES"
+state BLOCKED '[]'; printf '{"mergeStateStatus":"UNKNOWN","headRefOid":"h1","reviews":[]}' > "$PRMETA.first"
+t_eq "a first read of UNKNOWN is read again: BLOCKED, refused" 1 "$(rc 156)"
+state UNKNOWN '[]'; mc 156 >/dev/null
+t_eq "a state that stays UNKNOWN refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (F4: it was silent)" "$(mc 156)" "merge state for #156 was still UNKNOWN after 3 read(s)"
+t_eq "...after three reads, not one" 3 "$(grep -c 'mergeStateStatus' "$LOG")"
+printf '{"headRefOid":"h1","reviews":[]}' > "$PRMETA"
+t_eq "a merge state GitHub does not report refuses nothing" 0 "$(rc 156)"
+t_has "...but says the gate was skipped (#1705 review: untested)" "$(mc 156)" "merge state for #156 was still unreadable"
+rows "$REDROW"; state BLOCKED '[]'
+t_has "a red check and the review rule are both reported" "$(mc 156)" "security-floor suite"
+t_has "...the review refusal too" "$(mc 156)" "requires a code-owner review"
+rm -f "$RULES" "$PRMETA"; : > "$PRFILES"
 
 t_done
 

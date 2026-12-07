@@ -202,9 +202,10 @@ if git -C "$T_ROOT" rev-parse --git-dir > /dev/null 2>&1; then
     gl="$(awk -v k="$s" '$1 == k { $1 = ""; print; exit }' "$T_ROOT/contracts/suite-paths.txt")"
     sh "$SC" manifest "$s" 2>/dev/null | awk 'NR > 8 { print $2 }' | sort > "$T_TMP/m.got"
     git -C "$T_ROOT" ls-files | while IFS= read -r p; do set -f; for x in $gl; do case "$p" in $x) echo "$p"; break ;; esac; done; set +f; done | sort > "$T_TMP/m.want"
+    t_eq "$s: its declaration covers tracked paths (an empty want proves nothing)" yes "$([ -s "$T_TMP/m.want" ] && echo yes || echo no)"
     t_eq "$s: every path its declaration covers is in its key" "" "$(comm -23 "$T_TMP/m.want" "$T_TMP/m.got" | head -3)"
   done
 else
-  t_eq "no checkout at T_ROOT: the real-tree comparison has nothing to read (said, not skipped silently)" no-checkout no-checkout
+  echo "  SKIP: no checkout at T_ROOT, so the real-tree comparison did not run"
 fi
 t_done

@@ -29,7 +29,7 @@ done
 
 t_section "every preset installs through its docs/reference/checks.md row, and only that way"
 t_eq "the presets file has the rows #1044 and the session reactions ship" \
-  "event.alerting event.fleet-snapshot event.session-check event.session-ci-watch event.session-cleanup-report event.session-notify event.session-save-now" \
+  "event.alerting event.fleet-snapshot event.merge-cleanup event.session-check event.session-ci-watch event.session-cleanup-report event.session-notify event.session-save-now" \
   "$(printf '%s\n' "$ids" | sort | tr '\n' ' ' | sed 's/ $//')"
 # The presets' scripts, installed as runtime-install would: the bytes and the manifest row the load checks.
 for h in $allow; do install_bin "$h" "$T_ROOT/bin/$h"; done
