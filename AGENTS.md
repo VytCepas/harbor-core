@@ -24,7 +24,7 @@ them). Claude Code reads [CLAUDE.md](CLAUDE.md), which imports this file.
 
 ## Tests and CI
 
-- **Suites:** `sh bin/test-suite-run.sh --select` runs the suites the changeset needs (flags: `sed -n 2,17p bin/test-suite-run.sh`). Never a hand-rolled `xargs` loop over `contracts/suites.txt`: one ran nothing and reported green.
+- **Suites, locally:** `sh bin/test-suite-run.sh --select <suite-or-path>...` runs only the suites of the files you touched. A bare `--select` (the whole changeset) is CI's job: one `bin/` file selects ~111 suites, ~5,450 CPU-s (`HARBOR_TEST_CHANGED=bin/x.sh sh bin/test-suite-select.sh --list`), on a Mac whose suites take one slot at a time. Run it bare only when asked or when CI cannot (flags: `sed -n 2,17p bin/test-suite-run.sh`). Never a hand-rolled `xargs` loop over `contracts/suites.txt`: one ran nothing and reported green.
 - **Lint:** `sh bin/lint-conventions.sh`.
 - **A test that cannot fail does not count:** break what it guards, watch it go red, restore it. [`skills/test-strength`](skills/test-strength/SKILL.md) is the method.
 - **Where CI runs:** a harbor PR is mirrored (`.github/workflows/public-ci.yml`, `bin/ci-mirror.sh`) to the public `harbor-core` repo, where governance CI runs on GitHub-hosted `ubuntu-latest` runners (`governance.yml` takes them on any public repo). `public-ci` is the required check (`contracts/required-checks.tsv`).
