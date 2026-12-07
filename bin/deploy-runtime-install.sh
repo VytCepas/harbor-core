@@ -309,20 +309,6 @@ _refresh_old() { # <name> -> the first old name of it installed here, or 1
   done
   return 1
 }
-# THE WORK-LOG REPO'S PRE-PUSH GATE (G1): worklog/pre-push into <dir>/MEMORY's own hooks/, which was a hand `cp`.
-# Only <dir>/MEMORY, never HARBOR_MEMORY_LOG_DIR: a --dir run must not reach the live store. Skipped under a
-# core.hooksPath (a shared hooks dir is not this repo's) and without gitleaks (the hook is fail-closed, so it
-# would block every work-log push).
-WL_SRC="$SRC/../worklog/pre-push"; WL_DEST=''; WL_WHY=''
-if [ ! -f "$WL_SRC" ]; then WL_WHY="this checkout has no worklog/pre-push"
-elif ! _wl_gd="$(git -C "$DIR/MEMORY" -c core.fsmonitor=false rev-parse --absolute-git-dir 2>/dev/null)" \
-     || [ "$(_il_phys "$(git -C "$DIR/MEMORY" rev-parse --show-toplevel 2>/dev/null)")" != "$(_il_phys "$DIR/MEMORY")" ]; then
-  WL_WHY="no work-log repo at $DIR/MEMORY"
-elif [ -n "$(git -C "$DIR/MEMORY" config --get core.hooksPath 2>/dev/null)" ]; then
-  WL_WHY="$DIR/MEMORY sets core.hooksPath, so its hooks are not in its own git dir; install worklog/pre-push there by hand"
-elif ! command -v gitleaks >/dev/null 2>&1; then
-  WL_WHY="gitleaks is not on PATH, and the hook blocks every push without it ($(pkg_hint gitleaks))"
-else WL_DEST="$_wl_gd/hooks/pre-push"; fi
 
 
 # ── ONE-WORD COMMANDS ARE NOT THIS INSTALLER'S (harbor#708) ─────────────────
@@ -523,11 +509,6 @@ if [ "$(jq -S '{statusLine, subagentStatusLine, hooks}' "$S")" = "$(printf '%s' 
 then log_ok "settings.json already carries every key and hook above"
 else log_note "settings.json: the keys and hooks above would be merged in"; fi
 
-if [ -z "$WL_DEST" ]; then log_skip "work-log pre-push: $WL_WHY"
-elif cmp -s "$WL_SRC" "$WL_DEST"; then log_ok "work-log pre-push: $WL_DEST is current"
-elif [ -f "$WL_DEST" ]; then log_note "work-log pre-push: $WL_DEST (replace)"
-else log_note "work-log pre-push: $WL_DEST (new)"; fi
-
 # ── would this deploy REMOVE work that is already installed? (harbor#115) ────
 # Asked in BOTH modes, and now a refusal in both (the install standard's dry-run rule): a dry
 # run that exits 0 over a regression is how deploy's plan phase missed the apply that failed.
@@ -578,12 +559,6 @@ for _p in $DATA; do
   il_manifest "${_p#*:}"
 done
 log_ok "data files read beside bin/: $(for _p in $DATA; do printf '%s ' "${_p#*:}"; done | sed 's/ $//')"
-if [ -n "$WL_DEST" ] && ! cmp -s "$WL_SRC" "$WL_DEST"; then
-  [ ! -f "$WL_DEST" ] || il_backup "$WL_DEST" || { log_end; exit 1; }
-  mkdir -p "$(dirname "$WL_DEST")"
-  il_install_exec "$WL_SRC" "$WL_DEST" || { log_end; exit 1; }
-  log_ok "work-log pre-push: worklog/pre-push installed at $WL_DEST"
-fi
 if [ -n "$MJ_IN" ]; then
   cp "$MJ_IN" "$MJ_DEST"; chmod 0644 "$MJ_DEST"; il_manifest "bin/manual-jobs-private.tsv"
   log_ok "bin/manual-jobs-private.tsv: the private layer's $(_mj_ids "$MJ_IN" | wc -l | tr -d ' ') manual job(s), read by harbor run and harbor due"

@@ -407,31 +407,4 @@ done
 RD="$T/refresh-45"; mkdir -p "$RD"; printf '{"permissions":{"deny":[]}}\n' > "$RD/settings.json"
 HARBOR_STATUS_LINE_REFRESH=45 ri --dir "$RD" --apply >/dev/null 2>&1
 t_eq "a whole number is written as the refreshInterval" 45 "$(jq -r '.statusLine.refreshInterval' "$RD/settings.json")"
-
-t_section "the work-log repo's pre-push gate is installed from worklog/pre-push, not by hand"
-GL="$T/glbin"; mkdir -p "$GL"; printf '#!/bin/sh\nexit 0\n' > "$GL/gitleaks"; chmod +x "$GL/gitleaks"
-wl() { PATH="$GL:$PATH" ri "$@"; }
-WD="$T/wl"; mkdir -p "$WD"; printf '{}' > "$WD/settings.json"; git init -q "$WD/MEMORY"; WH="$WD/MEMORY/.git/hooks/pre-push"
-t_has "the dry run names the hook as new" "$(wl --dir "$WD" 2>&1)" "work-log pre-push: $WH (new)"
-t_eq "...and writes nothing" no "$([ -e "$WH" ] && echo yes || echo no)"
-_wlo="$(wl --dir "$WD" --apply 2>&1)"
-t_exit "apply installs worklog/pre-push byte for byte" 0 cmp -s "$T_ROOT/worklog/pre-push" "$WH"
-t_eq "...executable" yes "$([ -x "$WH" ] && echo yes || echo no)"
-t_has "...and says where" "$_wlo" "ok: work-log pre-push: worklog/pre-push installed at $WH"
-t_has "the next dry run finds it current" "$(wl --dir "$WD" 2>&1)" "ok: work-log pre-push: $WH is current"
-printf '#!/bin/sh\nexit 0\n' > "$WH"; wl --dir "$WD" --apply >/dev/null 2>&1
-t_exit "a stale hook is replaced" 0 cmp -s "$T_ROOT/worklog/pre-push" "$WH"
-t_eq "...and its old bytes are in this run's backup" 1 "$(find "$WD/backups/runtime-install" -path '*MEMORY/.git/hooks/pre-push' -exec grep -l '^exit 0$' {} + 2>/dev/null | wc -l | tr -d ' ')"
-ND="$T/wl-none"; mkdir -p "$ND"; printf '{}' > "$ND/settings.json"
-t_has "no MEMORY repo: skipped, and said so" "$(wl --dir "$ND" --apply 2>&1)" "work-log pre-push: no work-log repo at"
-HD="$T/wl-hp"; mkdir -p "$HD"; printf '{}' > "$HD/settings.json"; git init -q "$HD/MEMORY"; git -C "$HD/MEMORY" config core.hooksPath "$T/shared-hooks"
-t_has "a core.hooksPath: skipped, and said so" "$(wl --dir "$HD" --apply 2>&1)" "sets core.hooksPath"
-t_eq "...writing neither hooks dir" "no no" "$([ -e "$HD/MEMORY/.git/hooks/pre-push" ] && echo yes || echo no) $([ -e "$T/shared-hooks/pre-push" ] && echo yes || echo no)"
-# No gitleaks: its own directory is shadowed by one holding everything else there.
-NG="$T/nogl"; mkdir -p "$NG"; _gd=''; _gl="$(command -v gitleaks 2>/dev/null || :)"
-if [ -n "$_gl" ]; then _gd="$(dirname "$_gl")"; for _f in "$_gd"/*; do [ "${_f##*/}" = gitleaks ] || ln -s "$_f" "$NG/${_f##*/}"; done; fi
-_np="$(printf '%s' "$PATH" | tr ':' '\n' | awk -v d="$_gd" -v n="$NG" '$0 == d { print n; next } { print }' | paste -sd: -)"
-GD="$T/wl-nogl"; mkdir -p "$GD"; printf '{}' > "$GD/settings.json"; git init -q "$GD/MEMORY"
-t_has "no gitleaks: skipped, since the fail-closed hook would block every push" "$(PATH="$_np" ri --dir "$GD" --apply 2>&1)" "gitleaks is not on PATH"
-t_eq "...and nothing installed" no "$([ -e "$GD/MEMORY/.git/hooks/pre-push" ] && echo yes || echo no)"
 t_done
