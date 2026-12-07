@@ -46,7 +46,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 100 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 315 |
+| (no kind) | - | - | - | - | 317 |
 
 ## Folders
 
@@ -58,7 +58,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `agents/` | 1 | 1 | 1 |
 | `bin/` | 320 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 72 | 6 | 1 |
+| `context-rules/` | 74 | 7 | 1 |
 | `contracts/` | 134 | 15 | 2 |
 | `docs/` | 339 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
@@ -92,7 +92,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 3 | 6 | 0 | 1 | 67 | 0 |
 | ci | coordination | 17 | 49 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 19 | 1 | 4 | 1 | 54 |
+| context | control-plane | 6 | 19 | 1 | 4 | 1 | 55 |
 | deploy | control-plane | 16 | 32 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
@@ -114,7 +114,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | standard | policy-function | 18 | 29 | 129 | 10 | 14 | 65 |
 | status | observability | 17 | 47 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
-| worktree | coordination | 1 | 2 | 0 | 0 | 0 | 0 |
+| worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
 
 ## Per family
 
@@ -866,6 +866,8 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 ### worktree
 
 - `bin/worktree.sh`
+- `context-rules/user/worktree-add-by-hand.md`
+- `context-rules/user/worktree-add-by-hand.sh`
 
 ## Not placed
 
