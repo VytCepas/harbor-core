@@ -20,7 +20,7 @@
 #   --help                 this header
 #   HARBOR_STATUS_GLYPH_DUMP=<f>  append the raw stdin payload to <f> and continue, to check which fields THIS version sends. Off unless set.
 #   HARBOR_STATUS_GLYPH_COLS=<n>  override the terminal width (the suite pins this).
-#   HARBOR_STATUS_GLYPH_STALE_S   fleet-cache staleness ceiling, default status.fleet-pass's cadence in the manual-jobs registry (900 without a row).
+#   HARBOR_STATUS_GLYPH_STALE_S   fleet-cache staleness ceiling, default 900.
 #   HARBOR_TEST_NOW=<epoch>     freeze the clock (the suite pins this).
 #   HARBOR_STATUS_DUE_REGISTRY=<f>  the manual-jobs registry the DUE token reads (default ../contracts/manual-jobs.tsv, or manual-jobs.tsv beside this script once installed); the suites pin it.
 #   HARBOR_STATUS_GLYPH_MACHINE=0 drop the machine segments of row 3 (the other suites set this);
@@ -37,39 +37,7 @@ CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CACHE_DIR="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}"
 CACHE="$CACHE_DIR/fleet-snapshot.json"
 OBS="$CACHE_DIR/guard-decisions.json"
-
-# ── cadence · how old a manual job's cache may grow before it reads stale ─────
-# Five caches are written only by manual jobs since the operator decision of 2026-12-05 (contracts/manual-jobs.tsv). The old 900 s ceiling,
-# made for a 5-minute tick, marked each `?` for good 15 min after every run. Each is now stale past its own job's cadence, the moment DUE
-# flags that job overdue; a job with no registry row keeps 900. One pass, no fork. The registry path is also the DUE token's, below.
-_dreg="${HARBOR_STATUS_DUE_REGISTRY:-}"; _dpriv=""
-if [ -z "$_dreg" ]; then
-  case "$0" in */*) _dd="${0%/*}" ;; *) _dd=. ;; esac
-  for _dc in "$_dd/../contracts/manual-jobs.tsv" "$_dd/manual-jobs.tsv"; do
-    [ -f "$_dc" ] && { _dreg="$_dc"; break; }
-  done
-  if [ -f "$_dd/../contracts/manual-jobs.tsv" ]; then
-    if [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv" ]; then _dpriv="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv"
-    else _dpriv="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"; fi
-  else _dpriv="$_dd/manual-jobs-private.tsv"; fi
-fi
-CAD_FLEET=900; CAD_MAIN=900; CAD_RSW=900; CAD_PLAN=900; CAD_RUN=900
-if [ -n "$_dreg" ] && [ -r "$_dreg" ]; then
-  while IFS='	' read -r _ki _kc _kx || [ -n "${_ki:-}" ]; do
-    case "${_kc:-}" in *[hd]) _kn="${_kc%?}" ;; *) continue ;; esac
-    case "$_kn" in ''|0*|*[!0-9]*) continue ;; esac
-    [ "${#_kn}" -le 6 ] || continue
-    case "$_kc" in *h) _ks=$((_kn * 3600)) ;; *) _ks=$((_kn * 86400)) ;; esac
-    case "$_ki" in
-      status.fleet-pass)   CAD_FLEET=$_ks ;;
-      ci.main-tip-verdict) CAD_MAIN=$_ks ;;
-      ci.runner-switch)    CAD_RSW=$_ks ;;
-      ci.github-plan)      CAD_PLAN=$_ks ;;
-      ci.runners)          CAD_RUN=$_ks ;;
-    esac
-  done < "$_dreg"
-fi
-STALE_S="${HARBOR_STATUS_GLYPH_STALE_S:-$CAD_FLEET}"
+STALE_S="${HARBOR_STATUS_GLYPH_STALE_S:-900}"
 
 E="$(printf '\033')"
 DIM="$E[2m"; RST="$E[0m"; RED="$E[31m"; YEL="$E[33m"; GRN="$E[32m"
@@ -514,7 +482,17 @@ fi
 # beside this script), from the live layer only in a checkout with no installed copy, and not at all when HARBOR_STATUS_DUE_REGISTRY names the registry. A private id core has is
 # skipped, a row with no command or why is skipped; whether the command is a bare installed script is judged by `harbor due`, not here (this token stays silent).
 DUETOK=""; DUELV=yel
-# _dreg and _dpriv were resolved at the top, with the cadences.
+_dreg="${HARBOR_STATUS_DUE_REGISTRY:-}"; _dpriv=""
+if [ -z "$_dreg" ]; then
+  case "$0" in */*) _dd="${0%/*}" ;; *) _dd=. ;; esac
+  for _dc in "$_dd/../contracts/manual-jobs.tsv" "$_dd/manual-jobs.tsv"; do
+    [ -f "$_dc" ] && { _dreg="$_dc"; break; }
+  done
+  if [ -f "$_dd/../contracts/manual-jobs.tsv" ]; then
+    if [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv" ]; then _dpriv="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/manual-jobs-private.tsv"
+    else _dpriv="${HARBOR_SCOPE_PRIVATE:-${PORT_ROOT:-$HOME/port}/harbor-private}/manual-jobs.tsv"; fi
+  else _dpriv="$_dd/manual-jobs-private.tsv"; fi
+fi
 _dn=0; _dbk=-1; _dbid=""; _dbs=""; _dbo=0; _dbr=""; _dtab='	'; _dseen=" "
 _due_scan() { # <registry file> <1 for the private layer's>
   while IFS="$_dtab" read -r _di _dcad _dx || [ -n "${_di:-}" ]; do
@@ -639,11 +617,11 @@ fi
 # ── MAIN RED · a fleet repo's main has no green CI verdict (harbor#586) ─────────────
 # ci-main-tip-verdict.sh writes {at, unread, repos:[{repo, tip, ...}]} inside fleet-snapshot's run; an older single-repo cache has no .repos and reads as one nameless repo.
 # An ALARM: the age counts at print time from tip.red_at (the commit time in an older cache); one failed push run reads `·1 run`. A scheduled workflow failing beside a green push tip
-# is `SCHED <repo>`, ambient (tip.sched). A cache older than ci.main-tip-verdict's cadence (CAD_MAIN, top) or an unread one shows `main?`. Compact: `MAIN RED estate 3h`, two are listed, more count.
+# is `SCHED <repo>`, ambient (tip.sched). A cache over 900s old or an unread one shows `main?`. Compact: `MAIN RED estate 3h`, two are listed, more count.
 if [ -f "$CACHE_DIR/main-tip-verdict.json" ] && command -v jq >/dev/null 2>&1; then
-  _mt="$(jq -r --argjson now "$NOW_EPOCH" --argjson ceil "$CAD_MAIN" '
+  _mt="$(jq -r --argjson now "$NOW_EPOCH" '
       def ago: if . < 3600 then "\(. / 60 | floor)m" elif . < 172800 then "\(. / 3600 | floor)h" else "\(. / 86400 | floor)d" end;
-      . as $c | (($now - (($c.at // 0) | tonumber)) > $ceil) as $stale
+      . as $c | (($now - (($c.at // 0) | tonumber)) > 900) as $stale
       | ([($c | if (.repos | type) == "array" then .repos else [.] end)[]
          | select(.tip.red == true and (.unread != true)) | {n: ((.repo // "") | sub("^[^/]*/"; "")), a: ($now - (.tip.red_at // .tip.at)), one: (.tip.single == true)}] | sort_by(-.a)) as $red
       | if $stale then "?"
@@ -655,8 +633,8 @@ if [ -f "$CACHE_DIR/main-tip-verdict.json" ] && command -v jq >/dev/null 2>&1; t
     '?') ci_ambient "main?" ;;
     '!'*) ci_alarm "MAIN RED ${_mt#!}" ;;
   esac
-  _ms="$(jq -r --argjson now "$NOW_EPOCH" --argjson ceil "$CAD_MAIN" '
-      . as $c | if (($now - (($c.at // 0) | tonumber)) > $ceil) then empty else
+  _ms="$(jq -r --argjson now "$NOW_EPOCH" '
+      . as $c | if (($now - (($c.at // 0) | tonumber)) > 900) then empty else
       [($c | if (.repos | type) == "array" then .repos else [.] end)[]
        | select(.tip.red != true and .unread != true and ((.tip.sched // []) | length) > 0) | ((.repo // "") | sub("^[^/]*/"; ""))]
       | if length == 0 then empty elif length > 2 then "SCHED \(length) repos" else "SCHED " + join(", ") end end' \
@@ -666,10 +644,10 @@ fi
 
 # ── CI→local · the month's Actions minutes ran short and CI fell back to the self-hosted runners (harbor#865) ─────
 # ci-runner-switch.sh writes the cache and sets HARBOR_CI_RUNNER; the FALLBACK is the news, so github-hosted (the normal state) renders nothing.
-# The runners are this Mac and a Linux container, hence `local`. A cache older than ci.runner-switch's cadence (CAD_RSW) or an unread one says `CI?`.
+# The runners are this Mac and a Linux container, hence `local`. A cache over 900s old or an unread one says `CI?`.
 if [ -f "$CACHE_DIR/runner-switch.json" ] && command -v jq >/dev/null 2>&1; then
-  _rs="$(jq -r --argjson now "$NOW_EPOCH" --argjson ceil "$CAD_RSW" '
-      ((($now - ((.at // 0) | tonumber)) > $ceil) or .unread == true) as $old
+  _rs="$(jq -r --argjson now "$NOW_EPOCH" '
+      ((($now - ((.at // 0) | tonumber)) > 900) or .unread == true) as $old
       | if $old then "CI?"
         elif .fallback == true then "CI→local \(.percent // 0)%"
         else empty end' "$CACHE_DIR/runner-switch.json" 2>/dev/null || true)"
@@ -694,16 +672,15 @@ fi
 
 # ── PLAN / GATE · the account plan or main's protection differs from what a person acknowledged (bin/ci-github-plan.sh) ──
 # harbor#1060: Pro -> Free on 2026-10-05 turned protection off and surfaced only when a merge was refused. The alarm
-# holds until `ci-github-plan.sh ack`; a cache older than ci.github-plan's cadence (CAD_PLAN) or a failed read is `plan?`, never a calm state.
+# holds until `ci-github-plan.sh ack`; a cache over 900s old or a failed read is `plan?`, never a calm state.
 # ── DOCKER DOWN · RUNNER DOWN n · RUNNER WEDGED n · CI NO RUNNER n ·Mm (bin/ci-runners.sh tick, check ci-runner-alarm) ──
 # A dead docker or a registered runner offline on two ticks, and self-hosted jobs no online runner can take, the minutes
-# counted here from the oldest one's queue time. `runners?`: the cache is older than ci.runners' cadence (CAD_RUN) or GitHub did not answer.
+# counted here from the oldest one's queue time. `runners?`: the cache is over 900s old or GitHub did not answer.
 # RUNNER WEDGED: a runner container busy on a dead job (an oom_kill then flat CPU, or 2h+ flat), read docker-side.
 for _ac in gh-plan ci-runner-alarm; do
   [ -f "$CACHE_DIR/$_ac.json" ] && command -v jq >/dev/null 2>&1 || continue
-  case "$_ac" in gh-plan) _ce="$CAD_PLAN" ;; *) _ce="$CAD_RUN" ;; esac
-  _ao="$(jq -r --arg c "$_ac" --argjson now "$NOW_EPOCH" --argjson ceil "$_ce" '
-      ((($now - ((.at // 0) | tonumber)) > $ceil)) as $old
+  _ao="$(jq -r --arg c "$_ac" --argjson now "$NOW_EPOCH" '
+      ((($now - ((.at // 0) | tonumber)) > 900)) as $old
       | if $c == "gh-plan" then
           (if $old or .unread == true then "?plan?"
            elif .alarm == true then
