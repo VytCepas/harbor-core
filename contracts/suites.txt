@@ -613,3 +613,14 @@ tests/check/manual/run.test.sh
 tests/status/fleet-snapshot/manual.test.sh
 tests/context/injection-rule/agent-cap.test.sh
 tests/ci/health/health.test.sh
+tests/deploy/runtime-install/payload.test.sh
+tests/deploy/runtime-install/wiring.test.sh
+tests/admission/bash-binary/drift-two.test.sh
+tests/admission/bash-binary/drift-three.test.sh
+tests/admission/bash-binary/drift-four.test.sh
+tests/lint/name/self-test.test.sh
+tests/lint/name/registers.test.sh
+tests/lint/name/controls.test.sh
+tests/lint/name/private-overlay.test.sh
+tests/lint/name/broken-validator.test.sh
+tests/admission/bash-binary/drift-five.test.sh
