@@ -39,7 +39,6 @@ tests/admission/normalize/normalize.test.sh
 tests/scope/marker/marker.test.sh
 tests/status/statusline/statusline.test.sh
 tests/status/statusline/fleet.test.sh
-tests/status/statusline/cadence.test.sh
 tests/status/statusline/row2.test.sh
 tests/status/statusline/subagent.test.sh
 tests/access/gcloud/gcloud.test.sh

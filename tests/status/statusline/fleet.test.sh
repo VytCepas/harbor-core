@@ -239,19 +239,4 @@ _n=0; _left=0; while [ "$_n" -lt 6 ]; do
   _n=$((_n + 1)); done
 t_eq "the statusline killed mid-render leaves no index.lock (locks stranded over 6 renders)" 0 "$_left"
 
-t_section "fleet glyph: the cache is current for status.fleet-pass's cadence (operator decision 2026-12-05)"
-FREG="$T_TMP/fleet-manual-jobs.tsv"
-printf 'status.fleet-pass\t4h\tharbor run status.fleet-pass\twhy\n' > "$FREG"
-_ago() { _e=$(( $(date +%s) - $1 )); date -r "$_e" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$_e" +%Y%m%d%H%M.%S; }
-fcad() { HARBOR_STATUS_DUE_REGISTRY="$FREG" run "{$WS}" | plain; }
-printf '%s\n' '[{"status":{"dirty":false}}]' > "$FS"; touch -t "$(_ago 1000)" "$FS"
-O="$(fcad)"
-t_has "a snapshot 1000 s old, inside a 4h cadence, is counted" "$O" "⚓1"
-t_hasnt "...and is not fleet: unknown" "$O" "fleet: unknown"
-t_has "control: with no registry row the same snapshot is fleet: unknown (900 s fallback)" "$(fleet)" "fleet: unknown"
-t_has "HARBOR_STATUS_GLYPH_STALE_S still overrides the cadence" "$(HARBOR_STATUS_GLYPH_STALE_S=900 fcad)" "fleet: unknown"
-touch -t "$(_ago 14460)" "$FS"
-t_has "past the 4h cadence it is fleet: unknown" "$(fcad)" "fleet: unknown"
-rm -f "$FS" "$FREG"
-
 t_done

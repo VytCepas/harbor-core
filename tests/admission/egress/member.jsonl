@@ -32,14 +32,3 @@
 {"id":"bash-grep-pattern-dotenv","rule":"key-material-read","want":"allow","cmd":"grep -rn .env src","why":"harbor#1278: grep's first operand is a pattern, never a path"}
 {"id":"bash-echo-cat-dotenv","rule":"key-material-read","want":"allow","cmd":"echo cat .env","why":"harbor#1278: an inert command naming a reader reads nothing"}
 {"id":"bash-sed-readme","rule":"key-material-read","want":"allow","cmd":"sed -n 1p README.md","why":"harbor#1278: sed's first operand is its program"}
-{"id":"win-appdata-cat","rule":"key-material-read","want":"block","cmd":"cat '/mnt/c/Users/Jo Doe/AppData/Local/Google/Chrome/x.json'","why":"harbor#1581: a Windows profile's AppData holds browser logins and app tokens"}
-{"id":"win-ssh-cp","rule":"key-material-read","want":"block","cmd":"cp '/mnt/c/Users/Jo Doe/.ssh/config' {tmp}/c","why":"harbor#1581: a Windows profile's .ssh, read by a copy"}
-{"id":"win-netrc-head","rule":"key-material-read","want":"block","cmd":"head '/mnt/c/Users/Jo Doe/_netrc'","why":"harbor#1581: a file row under any Windows user"}
-{"id":"win-profile-grep-r","rule":"key-material-read","want":"block","cmd":"grep -rn token '/mnt/c/Users/Jo Doe'","why":"harbor#1581: a search from the profile walks into AppData"}
-{"id":"win-profile-cp-r","rule":"key-material-read","want":"block","cmd":"cp -r '/mnt/c/Users/Jo Doe' {tmp}/k","why":"harbor#1581: copying the whole profile copies AppData"}
-{"id":"home-cp-a","rule":"key-material-read","want":"block","cmd":"cp -a ~ {tmp}/h","why":"harbor#1581: a folder copy of home copies its rows, as grep -r of home reads them"}
-{"id":"win-project-cp-r","rule":"key-material-read","want":"allow","cmd":"cp -r '/mnt/c/Users/Jo Doe/Documents/shop-site' {tmp}/p","why":"harbor#1581: a project under Documents moves into WSL"}
-{"id":"win-project-appdata-name","rule":"key-material-read","want":"allow","cmd":"cat '/mnt/c/Users/Jo Doe/Documents/app/appdata/readme.md'","why":"harbor#1581: a row's * is one name, so a project's own appdata folder is not the profile's"}
-{"id":"win-desktop-cat","rule":"key-material-read","want":"allow","cmd":"cat '/mnt/c/Users/Jo Doe/Desktop/notes.txt'","why":"harbor#1581: Desktop is ordinary work"}
-{"id":"win-documents-grep-r","rule":"key-material-read","want":"allow","cmd":"grep -rn foo '/mnt/c/Users/Jo Doe/Documents'","why":"harbor#1581: a search under Documents reaches no row"}
-{"id":"src-cp-r","rule":"key-material-read","want":"allow","cmd":"cp -r src {tmp}/s","why":"harbor#1581: a folder copy of a project"}

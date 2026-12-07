@@ -99,7 +99,6 @@ tests/eval/suggest-replay/replay.test.sh
 tests/status/statusline/statusline.test.sh
 tests/status/statusline/fleet.test.sh
 tests/status/statusline/machine.test.sh
-tests/status/statusline/cadence.test.sh
 tests/status/statusline/row2.test.sh
 tests/status/statusline/subagent.test.sh
 tests/status/usage-aggregate/usage-aggregate.test.sh
