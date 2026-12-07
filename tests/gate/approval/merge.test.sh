@@ -64,6 +64,9 @@ ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
 t_eq "gate-approve.sh: a failing check (merge-check) refuses" 1 "$RC"
 t_eq "...nothing merged" "" "$(ag_merged)"
 t_eq "...ledger: refused-red" "approve-merge	$AG_R 7 $SHA_A	refused-red" "$(ag_ledger)"
+# A refusal for a missing review once ended "fix: gh pr checks", a command that shows the checks green (harbor#1716).
+t_has "...pointing at merge-stack's own FAIL lines for the reason" "$OUT" "merge-stack refused it, so nothing is merged; its FAIL lines above say why"
+t_eq "...and naming no check command as the fix" 0 "$(printf '%s\n' "$OUT" | grep -c '^  fix: gh pr checks')"
 ag_mutant "M2 the merge skips merge-stack" library-gate.sh 's|sh "\$GATE_BIN/gate-merge-stack.sh" merge "\$GATE_TMP/plan"|gh pr merge "$1" -R "$R" --squash|'
 ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
 t_eq "M2: without merge-stack a red PR merges" 0 "$RC"

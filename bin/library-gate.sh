@@ -305,7 +305,9 @@ gate_merge_pr() {
     0) [ "$(gh pr view "$1" -R "$R" --json state --jq .state 2>/dev/null)" = MERGED ] \
          || { gate_ledger "$3" "$R $1 $2" merge-failed; die "$R#$1: merge-stack ended clean but the PR is not merged" "gh pr view $1 -R $R"; } ;;
     3) gate_ledger "$3" "$R $1 $2" refused-moved; die "$R#$1 moved off $2: needs-rebase, and an approval covers one exact head" "gh pr view $1 -R $R" ;;
-    *) gate_ledger "$3" "$R $1 $2" refused-red; die "$R#$1: merge-stack refused it (red, or a check missing): nothing is merged red" "gh pr checks $1 -R $R" ;;
+    # Any refusal lands here: a red or missing check, and a review the ruleset requires (harbor#1716 read "gh pr checks").
+    *) gate_ledger "$3" "$R $1 $2" refused-red; log_fail "$R#$1: merge-stack refused it, so nothing is merged; its FAIL lines above say why"
+       log_nofix "the fix lines under those FAIL lines"; log_end || :; exit 1 ;;
   esac
   gate_ledger "$3" "$R $1 $2" merged
   log_ok "$R#$1 merged at $2"
