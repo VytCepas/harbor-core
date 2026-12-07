@@ -188,6 +188,47 @@ t_has "...naming it" "$_o" "gate-required-generate.sh is missing"
 t_eq "...and nothing is installed" no "$([ -e "$DM/bin" ] && echo yes || echo no)"
 cp "$T_ROOT/bin/gate-required-generate.sh" "$CB/bin/"
 
+t_section "the private layer's manual jobs install as a copy beside bin/, and harbor run reads it from there (harbor#1630)"
+MJL="$T/mjlayer"; mkdir -p "$MJL"; MJD="$T/mjdir"; mkdir -p "$MJD"; printf '{}' > "$MJD/settings.json"
+printf '# the layer\ncu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nweekly-thing\t7d\tweekly.sh --live\tweekly\n' > "$MJL/manual-jobs.tsv"
+_o="$(env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --dir "$MJD" 2>&1)"
+t_has "the dry run plans it" "$_o" "bin/manual-jobs-private.tsv (new)"
+t_eq "...and writes nothing" no "$([ -e "$MJD/bin/manual-jobs-private.tsv" ] && echo yes || echo no)"
+env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --apply --dir "$MJD" >/dev/null 2>&1
+t_exit "--apply installs the layer's file byte for byte" 0 cmp -s "$MJL/manual-jobs.tsv" "$MJD/bin/manual-jobs-private.tsv"
+t_has "...with a manifest row" "$(cat "$MJD/.harbor-manifest" 2>/dev/null)" "bin/manual-jobs-private.tsv"
+_l="$(CLAUDE_CONFIG_DIR="$MJD" HARBOR_SCOPE_CACHE_DIR="$MJD/cache" sh "$MJD/bin/check-manual-run.sh" --list 2>/dev/null)"
+t_has "the installed harbor run lists the private job from it" "$_l" "cu-doctor"
+t_has "...marked as the private layer's" "$(printf '%s\n' "$_l" | grep '^cu-doctor ')" "(private layer)"
+t_has "a checkout's harbor run takes that installed copy over the live layer (config dir = the install)" "$(CLAUDE_CONFIG_DIR="$MJD" HARBOR_SCOPE_CACHE_DIR="$MJD/cache" HARBOR_SCOPE_PRIVATE="$T/no-layer" sh "$T_ROOT/bin/check-manual-run.sh" --list 2>/dev/null | grep '^weekly-thing ')" "(private layer)"
+# a change in the live layer is not live until the next deploy
+printf 'cu-doctor\t1d\tcu-doctor-run.sh\tnot measured\nlive-only\t1d\tx.sh\tadded after the install\n' > "$MJL/manual-jobs.tsv"
+t_hasnt "a row added to the live layer after the install is not listed by the installed runner" "$(CLAUDE_CONFIG_DIR="$MJD" HARBOR_SCOPE_CACHE_DIR="$MJD/cache" HARBOR_SCOPE_PRIVATE="$MJL" sh "$MJD/bin/check-manual-run.sh" --list 2>/dev/null)" "live-only"
+_o="$(env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --dir "$MJD" 2>&1)"
+t_has "the next plan replaces the copy" "$_o" "bin/manual-jobs-private.tsv (replace)"
+t_has "...and names the job that row left (weekly-thing)" "$_o" "DROPS the private manual job(s) weekly-thing"
+env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --apply --dir "$MJD" >/dev/null 2>&1
+t_exit "...and --apply installs the new bytes" 0 cmp -s "$MJL/manual-jobs.tsv" "$MJD/bin/manual-jobs-private.tsv"
+# a row harbor run refuses refuses the install, and the installed copy stays as it was
+cp "$MJD/bin/manual-jobs-private.tsv" "$T/mj.before"
+printf 'status.usage\t1d\tx.sh\ta core id\n' > "$MJL/manual-jobs.tsv"
+_o="$(env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --apply --dir "$MJD" 2>&1)"; _c=$?
+t_eq "a row that shadows a core id refuses the install: exit 1" 1 "$_c"
+t_has "...naming the row" "$_o" "line 1: status.usage is a core manual job"
+t_has "...and writing nothing" "$_o" "nothing was written"
+t_exit "...the installed copy is untouched" 0 cmp -s "$T/mj.before" "$MJD/bin/manual-jobs-private.tsv"
+printf 'cu-doctor\t1d\t../x.sh\ta path\n' > "$MJL/manual-jobs.tsv"
+env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --apply --dir "$MJD" >/dev/null 2>&1; _c=$?
+t_eq "a script with a path refuses it too" 1 "$_c"
+# a layer with no file removes the copy, saying what goes
+rm -f "$MJL/manual-jobs.tsv"
+_o="$(env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --dir "$MJD" 2>&1)"
+t_has "the plan says the copy is removed" "$_o" "bin/manual-jobs-private.tsv (removed: the private layer has no manual-jobs.tsv)"
+t_has "...and names the jobs that go" "$_o" "DROPS the private manual job(s) cu-doctor"
+env -u CLAUDE_CONFIG_DIR HARBOR_SCOPE_PRIVATE="$MJL" sh "$TOOL" --apply --dir "$MJD" >/dev/null 2>&1
+t_eq "--apply removes it" no "$([ -e "$MJD/bin/manual-jobs-private.tsv" ] && echo yes || echo no)"
+t_eq "...and a box with no layer file never had one installed" no "$([ -e "$DR/bin/manual-jobs-private.tsv" ] && echo yes || echo no)"
+
 t_section "the install manifest (install standard §3): a row per file it wrote, SUITE paths included"
 MI="$T/mf"; mkdir -p "$MI/bin"; printf '{}\n' > "$MI/settings.json"
 ri --dir "$MI" >/dev/null 2>&1

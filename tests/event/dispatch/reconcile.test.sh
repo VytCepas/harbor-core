@@ -6,7 +6,7 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 . "$T_ROOT/tests/event/dispatch/fixture.sh"
 HARBOR_EVENT_HEALTH_SECS=0; export HARBOR_EVENT_HEALTH_SECS
-for _h in status-fleet-snapshot-refresh.sh alert-notify.sh session-notify.sh session-save-now.sh session-ci-watch.sh session-cleanup-report.sh session-check.sh; do
+for _h in status-fleet-snapshot-refresh.sh alert-notify.sh session-notify.sh session-save-now.sh session-ci-watch.sh session-cleanup-report.sh session-check.sh session-cleanup.sh; do
   install_bin "$_h" "$(t_src "$_h")"
 done
 install_bin docs/reference/checks.md "$T_ROOT/docs/reference/checks.md"
@@ -39,8 +39,8 @@ PULSE_BEFORE="$(cat "$RULES/event.pulse.rule")"
 sh "$ED" reconcile > "$T_TMP/rec.out" 2>&1; _rc=$?
 t_eq "exit 0" 0 "$_rc"
 t_eq "nothing is refused any more" 0 "$(refused)"
-t_eq "the seven presets are the seven rules (event.pulse is gone, event.alerting is its successor)" \
-  "event.alerting.rule event.fleet-snapshot.rule event.session-check.rule event.session-ci-watch.rule event.session-cleanup-report.rule event.session-notify.rule event.session-save-now.rule " \
+t_eq "the eight presets are the eight rules (event.pulse is gone, event.alerting is its successor)" \
+  "event.alerting.rule event.fleet-snapshot.rule event.merge-cleanup.rule event.session-check.rule event.session-ci-watch.rule event.session-cleanup-report.rule event.session-notify.rule event.session-save-now.rule " \
   "$(ls "$RULES" | tr '\n' ' ')"
 t_has "fleet-snapshot runs the renamed handler" "$(cat "$RULES/event.fleet-snapshot.rule")" "argv=$CFG/bin/status-fleet-snapshot-refresh.sh"
 t_has "alerting runs alert-notify.sh" "$(cat "$RULES/event.alerting.rule")" "argv=$CFG/bin/alert-notify.sh"

@@ -64,7 +64,9 @@
 #
 # IN docs/reference/checks.md AS `housekeeping.clean`, AND THE LINE IT DRAWS. The REPORT runs on a schedule:
 # --record writes a one-line count the statusline renders as 🧹N, and SWEEP when
-# it is time. The DELETE does not, and nothing scheduled ever passes --apply.
+# it is time. The DELETE does not, and nothing scheduled passes --apply, except the
+# event.merge-cleanup rule: on a pr.merged it runs --pr <that PR> --apply, which can remove only that PR's
+# worktree and branch (D-96; the full pass is a manual job since 2026-12-05, harbor#1689).
 # Counting is observation; deciding what to remove stays human-gated —
 # CONSTITUTION "Encoding a fix is a human-gated act", with more force for a tool
 # whose verb is rm.
@@ -90,6 +92,10 @@
 #   sh bin/housekeeping-clean.sh --json          machine-readable rows
 #   sh bin/housekeeping-clean.sh <class>...      restrict to named classes
 #   sh bin/housekeeping-clean.sh --list          the class names
+#   sh bin/housekeeping-clean.sh --pr <owner/repo#N> [--apply --live]
+#                                          one merged PR only: its worktree and local branch,
+#                                          by the finished-worktrees predicate, one gh read, no
+#                                          fleet-wide pass (rule event.merge-cleanup, D-96)
 #   sh bin/housekeeping-clean.sh --record [--live] [--if-due]
 #                                          count only: write <config>/.helm-sweep
 #                                          and the rows to <config>/.helm-sweep.jsonl.
@@ -135,6 +141,8 @@ LIVE=0
 RECORD=0
 IFDUE=0
 WANT=""
+PR_SCOPE=""
+REPO_HINT=""
 
 CLASSES="session-env empty-dirs runner-diag pycache-in-payload ds-store dead-caches loose-backups landed-branches prunable-worktrees bare-checkout loose-deliverables finished-worktrees pr-branches remote-branches stale-checkouts old-stashes stray-files waiting-prs closable-issues old-scratch old-downloads"
 
@@ -153,6 +161,7 @@ while [ $# -gt 0 ]; do
     --record) RECORD=1 ;;
     --if-due) IFDUE=1 ;;
     --list)  printf '%s\n' $CLASSES; exit 0 ;;
+    --pr)    shift; PR_SCOPE="${1:-}" ;;
     -h|--help) usage ;;
     -*) echo "harbor-clean: unknown flag $1" >&2; exit 2 ;;
     *) WANT="$WANT $1" ;;
@@ -176,6 +185,17 @@ if [ "$APPLY" -eq 1 ] && [ "$CFG_IS_LIVE" -eq 1 ] && [ "$LIVE" -eq 0 ]; then
   log_fix "sh bin/housekeeping-clean.sh --apply --live"
   log_note "or re-run without --apply for the full report, KEEP rows first: they are the ones worth reading"
   log_end; exit 1
+fi
+# --pr: the merged PR's own leftovers and nothing else, so it costs one gh read and no fleet pass (D-96).
+if [ -n "$PR_SCOPE" ]; then
+  PR_SLUG="${PR_SCOPE%%#*}"; PR_NUM="${PR_SCOPE#*#}"
+  case "$PR_SLUG" in [A-Za-z0-9]*/[A-Za-z0-9._-]*) ;; *) PR_NUM=x ;; esac
+  case "$PR_SLUG" in */*/*|*[!A-Za-z0-9._/-]*) PR_NUM=x ;; esac
+  case "$PR_NUM" in ''|*[!0-9]*) echo "harbor-clean: --pr wants <owner>/<repo>#<number>, got '$PR_SCOPE'" >&2; exit 2 ;; esac
+  [ "$RECORD" -eq 0 ] || { echo "harbor-clean: --pr is one PR's leftovers; it does not combine with --record" >&2; exit 2; }
+  WANT=" finished-worktrees"
+  # The walk costs a git call per directory (1.3 CPU-s on this box, 2026-12-06): try the ones named like the repo first.
+  REPO_HINT="$(printf '%s' "${PR_SLUG#*/}" | tr 'A-Z' 'a-z')"
 fi
 if [ "$RECORD" -eq 1 ] && [ "$APPLY" -eq 1 ]; then
   echo "harbor-clean: --record counts and never deletes; it does not combine with --apply" >&2
@@ -433,7 +453,8 @@ repos() {
       if [ -f "$_fs" ] && command -v jq >/dev/null 2>&1; then
         jq -r '.[]? | .descriptor.path? // empty' "$_fs" 2>/dev/null || true
       fi
-    } | while IFS= read -r _d; do
+    } | awk -v n="$REPO_HINT" 'n == "" { print; next } { b = $0; sub(/\/+$/, "", b); sub(/.*\//, "", b); if (tolower(b) == n) print }' \
+      | while IFS= read -r _d; do
       [ -d "$_d" ] || continue
       _p="$(git -C "$_d" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
       [ -n "$_p" ] && printf '%s\n' "${_p%/.git}"
@@ -739,6 +760,20 @@ gh_load() {
   return 0
 }
 
+# gh_load_pr <slug> <number> <dir> — the --pr read: that one PR, as prs.tsv's only row. No branch list, so
+# on_remote answers from remote-tracking refs alone, which only moves a row between RISK and DECIDE.
+gh_load_pr() {
+  _g="$3"; mkdir -p "$_g"
+  [ "$GH" = none ] && return 1
+  command -v "$GH" >/dev/null 2>&1 || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  GHT=90 gh_try "$_g/pr.json" "$GH" pr view "$2" -R "$1" --json number,state,headRefName,headRefOid,updatedAt || return 1
+  jq -r '[.headRefName, .state, (.number | tostring), .headRefOid, (.updatedAt | fromdateiso8601 | tostring)] | @tsv' \
+    "$_g/pr.json" > "$_g/prs.tsv" 2>/dev/null || return 1
+  [ -s "$_g/prs.tsv" ] || return 1
+  : > "$_g/branches.tsv"; : > "$_g/default"
+}
+
 # The newest PR whose head is <branch>: "STATE NUMBER OID", or nothing. gh lists
 # newest first, so a branch name reused for a later PR answers with the later one.
 pr_of() { awk -F'\t' -v b="$1" '$1 == b {print $2, $3, $4; exit}' "$G/prs.tsv"; }
@@ -779,6 +814,8 @@ gh_worktrees() {
   while IFS="$TAB" read -r _w _h _b _f; do
     case "$_f" in *prunable*|*locked*|*bare*) continue ;; esac
     [ -d "$_w" ] || continue
+    # --pr: only the worktree of that PR, decided before any git call on the rest
+    if [ -n "$PR_SCOPE" ]; then [ "$_b" != "-" ] && [ -n "$(pr_of "$_b")" ] || continue; fi
     _sub="${_w#$HOME_DIR/}"
     _dirty=0
     [ -n "$(git -C "$_w" status --porcelain 2>/dev/null | head -n 1)" ] && _dirty=1
@@ -994,10 +1031,19 @@ c_github() {
   done
   [ "$_any" -eq 1 ] || return 0
   _i=0
+  if [ -n "$REPO_HINT" ]; then
+    _hit=0
+    for d in $(repos); do s="$(slug_of "$d")" && [ "$(printf '%s' "$s" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$PR_SLUG" | tr 'A-Z' 'a-z')" ] && _hit=1; done
+    [ "$_hit" -eq 1 ] || { REPO_HINT=""; rm -f "$TMPD/repos"; }
+  fi
   for d in $(repos); do
     s="$(slug_of "$d")" || continue
+    if [ -n "$PR_SCOPE" ]; then
+      [ "$(printf '%s' "$s" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$PR_SLUG" | tr 'A-Z' 'a-z')" ] || continue
+    fi
     _i=$((_i + 1)); G="$TMPD/gh.$_i"
-    if ! gh_load "$s" "$G"; then
+    if [ -n "$PR_SCOPE" ]; then _load() { gh_load_pr "$s" "$PR_NUM" "$G"; }; else _load() { gh_load "$s" "$G"; }; fi
+    if ! _load; then
       UNREAD=$((UNREAD + 1))
       row KEEP unread 0 "$(rname "$d") ($s)" \
         "could not read GitHub — this repo's PR, branch, checkout and issue rows are MISSING from this report, not clean"
