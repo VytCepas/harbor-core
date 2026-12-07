@@ -90,6 +90,7 @@ cat > "$T_BIN/notifyutil" <<'EOF'
 #!/bin/sh
 case "$1" in
   -p) echo "$2" >> "$FX/posts"; echo "$2" >> "$FX/notify.stream" ;;
+  -g) [ -f "$FX/pressure" ] || exit 1; printf '%s %s\n' "$2" "$(cat "$FX/pressure")" ;;   # $FX/pressure: the OS thermal pressure level
   -w) k=" "; while [ "${1:-}" = -w ]; do k="$k$2 "; shift 2; done   # only the keys registered, as notifyd does
       # From the stream's size NOW, marked: a post after the marker is never missed (a fixed sleep raced under CI load).
       o=$(( $(wc -c < "$FX/notify.stream") + 1 )); : > "$FX/notify.waiting"

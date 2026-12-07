@@ -51,6 +51,19 @@ reset; printf 'Thermal warning level set to 2.\n' > "$FX/therm"; samp
 t_eq "a recorded thermal warning level is an emergency" 1 "$(ek on)"
 reset; samp
 t_eq "control: 'No thermal warning level has been recorded' is none" 0 "$(ek on)"
+# Apple silicon: pmset records nothing while the chip throttles; the OS pressure key is what sees it (2026-12-07, M5 Air).
+reset; echo 2 > "$FX/pressure"; samp
+t_eq "OS thermal pressure 2 (heavy), pmset silent, is an emergency" 1 "$(ek on)"
+t_has "...named" "$(ek why)" "thermal pressure level 2"
+reset; echo 1 > "$FX/pressure"; samp
+t_eq "control: pressure 1 (moderate) is under thermal_pressure_min 2" 0 "$(ek on)"
+reset; echo 3 > "$FX/pressure"; printf 'thermal_pressure_min=0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; samp
+t_eq "thermal_pressure_min=0 turns the pressure read off" 0 "$(ek on)"
+reset; echo 1 > "$FX/pressure"; printf 'thermal_pressure_min=1\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; samp
+t_eq "thermal_pressure_min=1 makes moderate an emergency" 1 "$(ek on)"
+reset; echo x > "$FX/pressure"; samp
+t_eq "control: an unreadable pressure is none, never an emergency" 0 "$(ek on)"
+rm -f "$FX/pressure"
 
 t_section "rung (b): local slots are stopped, and continued after"
 reset; gov tick >/dev/null; slot_up

@@ -77,7 +77,10 @@
 # CPU busy over that second at or above cpu_emergency (95) % on spike_samples (2) samples
 # in a row while the user is active (idle, CI is meant to fill the box), memory pressure at or above
 # mem_emergency (4, critical; kern.memorystatus_vm_pressure_level), or a recorded thermal or performance warning
-# level or a CPU speed limit under thermal_speed_min (90) % (`pmset -g therm`), the last two on one sample. The
+# level or a CPU speed limit under thermal_speed_min (90) % (`pmset -g therm`), or the OS thermal pressure level
+# (`notifyutil -g com.apple.system.thermalpressurelevel`: 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping) at or over
+# thermal_pressure_min (2; 0 = off), the last three on one sample. On Apple silicon pmset records nothing while the chip throttles
+# (2026-12-07, M5 Air: pmset none, pressure 2, P-cores capped at 3072 of 4464 MHz), so the pressure key is the one that sees it. The
 # ladder, each rung undone on recovery and the whole change one log line: (a) budget to min_budget at once;
 # (b) SIGSTOP every process under a local `run` slot, SIGCONT after, and at most stop_max (300) s;
 # (c) every Linux runner to linux_emergency_cpus (0.5) — but a CPU spike whose kernel (iostat sy) share of busy is at or
@@ -259,6 +262,7 @@ RUNNERS_BIN="${HARBOR_CI_RUNNERS_BIN:-$HERE/ci-runners.sh}"
 # left by `ci-runners.sh down`: the runners are off on purpose. Its path is ci-runners.sh's (the config dir's cache), not this file's CACHE_DIR.
 OFF_STAMP="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/ci-runners-off.stamp"
 THERMAL_SPEED_MIN="$(cfg thermal_speed_min 90)"
+THERMAL_PRESSURE_MIN="$(cfg thermal_pressure_min 2)"
 CLEAR_SECS="$(int "$(cfg clear_secs 60)")"
 LINUX_EMERG_CPUS="$(awk -v x="$(cfg linux_emergency_cpus 0.5)" 'BEGIN { printf "%g", x }')"
 THRASH_SYS_SHARE="$(int "$(cfg thrash_sys_share 60)")"
@@ -328,12 +332,17 @@ fast_signals() {
   MEM_LEVEL="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || true)"
   case "$MEM_LEVEL" in ''|*[!0-9]*) MEM_LEVEL="" ;; esac
 }
-# The thermal state: pmset and an awk, so the sampler loop reads it every slow_every samples.
+# The thermal state: pmset and an awk, then (when pmset names nothing) the OS pressure key; the sampler reads both every slow_every samples.
 slow_signals() {
   THERM="$(pmset -g therm 2>/dev/null | awk -v lim="$THERMAL_SPEED_MIN" '
       /[Ww]arning level/ && !/No / { for (i = 1; i <= NF; i++) { v = $i; sub(/\.$/, "", v)
           if (v ~ /^[0-9]+$/ && v + 0 > 0) { w = ($0 ~ /[Pp]erformance/) ? "performance" : "thermal"; print w " warning level " v; exit } } }
       /CPU_Speed_Limit/ { v = $NF; if (v ~ /^[0-9]+$/ && v + 0 < lim + 0) { print "CPU speed limited to " v "%"; exit } }' || true)"
+  [ -z "$THERM" ] || return 0
+  _tp="$(notifyutil -g com.apple.system.thermalpressurelevel 2>/dev/null | awk '{ print $NF; exit }' || true)"
+  case "$_tp:$THERMAL_PRESSURE_MIN" in *[!0-9:]*|:*|*:) return 0 ;; esac
+  [ "$THERMAL_PRESSURE_MIN" -gt 0 ] || return 0   # 0 = off
+  [ "$_tp" -lt "$THERMAL_PRESSURE_MIN" ] || THERM="thermal pressure level $_tp"
 }
 
 # mem_signals → MEM_LEVEL_W, MEM_AVAIL, MEM_WHY: pressure at mem_warn (2) or above, or available memory at or under
