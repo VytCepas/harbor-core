@@ -3,8 +3,9 @@
 One register for the package managers (124ey1kjcu0 S6), the same row shape as `git.md`. An agent that adds a
 package runs code nobody reviewed (install scripts, a typosquat, a release hours old), and before this register only
 two packages were refused, by name (`bin/admission-bash.sh`, the API-route rules). Each verb below that names a new
-package asks. The lockfile installs (`npm ci`, `uv sync`, `uv pip sync`, `bun install --frozen-lockfile`) stay open,
-because they install only what a reviewed lockfile pins, and yard's scaffolds already hold new releases for 7 days.
+package asks. The lockfile installs stay open, because they install only what a reviewed lockfile pins, and yard's
+scaffolds already hold new releases for 7 days: since harbor/D-97 (2026-12-07) they are `allow` rows below, so they run
+without the classifier too.
 
 **What the ask does.** Interactively it is Claude Code's own dialog. In auto mode `bin/admission-ask.sh` denies it,
 and the call runs once after the operator answers "Yes" to an AskUserQuestion that quotes the whole command
@@ -17,14 +18,36 @@ and the call runs once after the operator answers "Yes" to an AskUserQuestion th
 **Not covered.** A rule matches a segment's literal prefix, so an env prefix or a wrapper (`env X=1 npm install y`,
 `sudo pip install y`) passes, as for every ask rule (harbor#1551). `pip3 install` and `python3 -m pip install` cannot be
 spelled, as a register's command name takes no digit (`bin/gate-verbs.sh`). `npx`, `bunx` and `uvx` could only be a
-catch-all `npx *` ask, which would ask on every run, so they are left out. A bare `npm install` and `pip install -r` ask too: the glob cannot tell a
-package name from none, so the instead column names the lockfile form. **Over-matched:** `bin/admission-ask.sh` splits on
+catch-all `npx *` ask, which would ask on every run, so they are left out. **A bare `npm install` or `npm i` does not ask**
+(harbor/D-97): its exact allow row is an exact rule, and `bin/admission-ask.sh` lets an exact allow outrank an ask that reaches the
+same command only through the bare-prefix reading of a trailing ` *`. Outside auto mode Claude Code's own matcher decides
+as well, and there an ask outranks an allow, so its dialog may still show for the bare form (not measured). A flag with no
+package (`npm install --no-audit`) and `pip install -r` still ask: the glob cannot tell a package name from a flag, so the
+instead column names the lockfile form. **Over-matched:** `bin/admission-ask.sh` splits on
 newlines, so a heredoc body line that starts with one of these verbs asks too; write such a file with the Write tool.
 
 ## Columns
 
 The columns of `gh.md`: spelling, class (`read`, `write`, `gated`), perm (`builtin`, `allow`, `ask`, `deny`,
 `classifier`), actor (`app`, `operator`), instead.
+
+## Lockfile installs: allowed (harbor/D-97)
+
+Each installs only what the lockfile pins. The bare ones are exact rules (no `*`): with a package name they are the
+gated rows below, or not covered (`bun install <pkg>`, `pnpm install <pkg>`).
+
+| spelling | class | perm | actor | instead |
+|---|---|---|---|---|
+| `npm ci *` | write | allow | app | |
+| `npm install` | write | allow | app | |
+| `npm i` | write | allow | app | |
+| `bun install` | write | allow | app | |
+| `bun install --frozen-lockfile` | write | allow | app | |
+| `pnpm install` | write | allow | app | |
+| `pnpm install --frozen-lockfile` | write | allow | app | |
+| `yarn install` | write | allow | app | |
+| `yarn install --immutable` | write | allow | app | |
+| `uv sync *` | write | allow | app | |
 
 ## JavaScript
 

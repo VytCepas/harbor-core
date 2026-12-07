@@ -128,3 +128,7 @@ standards/naming/kit.tsv	bq	harbor logic: the kit rows name harbor's own log-sch
 vendor/naming/registry/kit.tsv	bq	the vendored copy of the naming kit rows that name harbor's own log sink registers (harbor#1278)
 docs/reference/citations.md	tiktok	the citation register lists every hostname a private-layer card cites (doc.urls-cited), and this hostname carries the name
 tools/ui/bun.lock	*	generated lockfile (harbor#737): its sha512 integrity hashes are random base64, so a short term such as bq can appear in one; it names no tool
+bin/deploy-install-lib.sh	gads	floor: IL_RETIRED_ASK names a pack command's exact ask rule so floor-deny removes it from settings.json (harbor/D-97)
+tests/admission/verbs/registers.test.sh	gads	suite: proves a retired pack ask rule is removed and never re-added (harbor/D-97)
+tests/admission/verbs/registers.test.sh	meta-ads	suite: proves a retired pack ask rule is removed while the credential ask stays (harbor/D-97)
+docs/decisions/0097-approvals-cut-to-yes-no.md	gads	decision record: names the exact ask rules the operator retired (harbor/D-97)

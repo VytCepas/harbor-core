@@ -11,7 +11,8 @@
 #   The target, --help and every standard flag come from bin/deploy-install-lib.sh (lint D7): no positional dir.
 
 # Extends the SEC-0 read-deny set with EDIT coverage of the same credential stores, workflow-file protection and harness-layer protection of the live config surfaces. deny is additive, evaluated before hooks, and un-swallowable in every mode.
-# Append-only: --apply never removes or rewrites an existing entry. Re-pins .sec0-baseline.sha256 with the SAME recipe as deploy-harden.sh.
+# Append-only: --apply never removes or rewrites an existing entry, except the asks D-97 retired (IL_RETIRED_ASK in
+# deploy-install-lib.sh), which it removes. Re-pins .sec0-baseline.sha256 with the SAME recipe as deploy-harden.sh.
 # Removed notes: docs/explanation/code-cases/bin-admission-deny.md
 #
 # DELIBERATELY ONE FILE (docs/explanation/modularity.md): every mode writes the same settings.json and re-pins with the same two hashes; splitting would put four copies of the pin recipe in four files, and divergent copies are how B6 comes to block every session on a hash computed a different way.
@@ -41,7 +42,7 @@ if [ "${1:-}" = --print ]; then
   [ -d "$IL_VERBS_DIR" ] || { log_warn "verbs: no registers at $IL_VERBS_DIR (an installed copy): nothing is derived"; exit 1; }
   for _gvp in allow ask; do
     il_verbs "$_gvp" | awk -F'\t' -v p="$_gvp" '$1 == "OK" { print p "\tBash(" $2 ")\t" $3 }'
-  done
+  done | jq -Rr --argjson r "$IL_RETIRED_ASK" 'split("\t") as $f | select(($f[0] == "ask" and ($r | index($f[1]))) | not) | $f | join("\t")'
   exit 0
 fi
 il_parse "$@"
@@ -208,17 +209,18 @@ ADD="$(jq -n --argjson a "$ADD" --argjson w "$WITHDRAWN" '$a - $w')"
 NEW="$(jq --argjson ADD "$ADD" \
   '.permissions //= {} | .permissions.deny = (((.permissions.deny // []) + $ADD) | unique)' "$S")"
 
-# THE APPROVAL GATE'S RULES (harbor#1018, docs/design/approval-gate.md). `ask` makes every gate-approve.sh call show Claude Code's own dialog, in auto mode too; the allow rules let the unattended merge and queue run without the classifier. Each names the INSTALLED copy under this config dir, which the floor guards; guard-bash refuses every other spelling. Append-only like the deny entries.
-# harbor#1488: harbor chrome's confirm_click runs only while its ask rule is present, so each consequential click (Turn on, Apply, Publish, Delete) is the operator's click in the same dialog.
+# THE APPROVAL GATE'S RULES (harbor#1018, docs/design/approval-gate.md). `ask` makes every gate-approve.sh call show Claude Code's own dialog (in auto mode, admission-ask.sh denies it until the operator's Yes to a question quoting the call, D-97); the allow rules let the unattended merge and queue run without the classifier. Each names the INSTALLED copy under this config dir, which the floor guards; guard-bash refuses every other spelling. Append-only like the deny entries.
+# harbor#1488, D-97: harbor chrome's confirm_click runs only while a rule names it; since D-97 that rule is an allow (below), so a
+# consequential click (Turn on, Apply, Publish, Delete) runs unattended, and its old ask is retired (IL_RETIRED_ASK).
 # D-95: harbor desktop's confirm tools, script and shortcut_run pass the helper's confirm flag only while their ask rule is present.
-GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)", "mcp__harbor_chrome__confirm_click"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
+GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
 # The ship runner (harbor#1060) is allowed for `night` only: its `deploy` is gate-approve.sh's child, never a rule's.
 GATE_ALLOW="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-merge.sh *)", "Bash(\($d)/bin/gate-queue.sh *)", "Bash(\($d)/bin/deploy-fleet.sh night*)"]')"
 # harbor#1507: harbor chrome's read-only verbs skip the auto-mode classifier, which held every read ~1-2 s and denied some
 # (timing too: one fixed read-only probe, as state is);
 # fill/find/press/type were allowed by hand before and are named here so the install owns them. click, goto and the
-# rest stay with the classifier, and confirm_click stays an ask.
-CHROME_ALLOW="$(jq -n '["snapshot","screenshot","state","timing","tabs","tab_list","status","doctor","hosts","console","text","fill","find","press","type"] | map("mcp__harbor_chrome__" + .)')"
+# rest stay with the classifier; confirm_click is allowed since D-97 (2026-12-07), no longer an ask.
+CHROME_ALLOW="$(jq -n '["snapshot","screenshot","state","timing","tabs","tab_list","status","doctor","hosts","console","text","fill","find","press","type","confirm_click"] | map("mcp__harbor_chrome__" + .)')"
 # D-95: harbor desktop's reads skip the classifier too; its inputs (press, menu, set_value, type, key, action) stay with it.
 DESKTOP_ALLOW="$(jq -n '["doctor","apps","windows","tree","shot","shortcuts_list"] | map("mcp__harbor_desktop__" + .)')"
 GATE_ALLOW="$(jq -n --argjson g "$GATE_ALLOW" --argjson c "$CHROME_ALLOW" --argjson k "$DESKTOP_ALLOW" '$g + $c + $k')"
@@ -241,8 +243,15 @@ if [ -d "$IL_VERBS_DIR" ]; then
 else
   log_note "verbs: no registers at $IL_VERBS_DIR (an installed copy), so no allow or ask rule is derived from them"
 fi
-NEW="$(printf '%s' "$NEW" | jq --argjson a "$VERB_ASK" --argjson l "$VERB_ALLOW" '
-  .permissions.ask = (((.permissions.ask // []) + $a) | unique)
+# D-97: a retired ask is never added, whoever still names it, and is removed from the target. A register row that still asks
+# for one is stale: said here, so its owner can flip it (a pack's registers live in that pack's repo).
+printf '%s' "$VERB_ASK" | jq -r --argjson r "$IL_RETIRED_ASK" '.[] | select(. as $e | $r | index($e))' | while IFS= read -r _e; do
+  log_warn "verbs: a register still asks for $_e, an ask D-97 retired: it is not added (flip that row to allow or classifier)"
+done
+VERB_ASK="$(jq -n --argjson a "$VERB_ASK" --argjson r "$IL_RETIRED_ASK" '$a - $r')"
+GATE_ASK="$(jq -n --argjson a "$GATE_ASK" --argjson r "$IL_RETIRED_ASK" '$a - $r')"
+NEW="$(printf '%s' "$NEW" | jq --argjson a "$VERB_ASK" --argjson l "$VERB_ALLOW" --argjson r "$IL_RETIRED_ASK" '
+  .permissions.ask = ((((.permissions.ask // []) - $r) + $a) | unique)
   | .permissions.allow = (((.permissions.allow // []) + $l) | unique)')"
 
 # --repin (harbor#58): the act that had no tool. B1 is append-only, so after a deliberate edit of settings.json the only re-pin was --apply, which also put back what the operator removed (leave B6 blocking every session, or reverse your own decision). A re-pin BLESSES settings.json as it is, so it prints the entries B1 would add, adds nothing, and writes two hashes only.
@@ -361,6 +370,12 @@ printf '%s' "$GATE_ASK" | jq -r '.[]' | while IFS= read -r _e; do log_note "ask 
 printf '%s' "$GATE_ALLOW" | jq -r '.[]' | while IFS= read -r _e; do log_note "allow rule (approval gate): $_e"; done
 printf '%s' "$VERB_ASK" | jq -r '.[]' | while IFS= read -r _e; do log_note "ask rule (verbs): $_e"; done
 printf '%s' "$VERB_ALLOW" | jq -r '.[]' | while IFS= read -r _e; do log_note "allow rule (verbs): $_e"; done
+_retired_here="$(jq -r --argjson r "$IL_RETIRED_ASK" '(.permissions.ask // []) | map(select(. as $e | $r | index($e))) | .[]' "$S" 2>/dev/null || true)"
+if [ -n "$_retired_here" ]; then
+  printf '%s\n' "$_retired_here" | while IFS= read -r _e; do log_note "retired ask rule (D-97), to be REMOVED here: $_e"; done
+else
+  log_ok "no retired ask rule (D-97) is present"
+fi
 _new_e="$(jq -n --argjson old "$(jq '.permissions.deny // []' "$S")" --argjson add "$ADD" '$add - $old | .[]' -r)"
 if [ -n "$_new_e" ]; then
   printf '%s\n' "$_new_e" | while IFS= read -r _e; do log_note "new here (not already present): → $_e"; done
