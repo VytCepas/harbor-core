@@ -48,6 +48,9 @@ t_init() { # [name] — defaults to the file name without .sh
   HARBOR_ACCESS_BROWSER_OSASCRIPT=false; export HARBOR_ACCESS_BROWSER_OSASCRIPT
   # No suite reads the real credential store: a store-reading tool's case brings its own stub (harbor#1205).
   HARBOR_ACCESS_SECRET_BIN="$T_TMP/no-secret-store"; export HARBOR_ACCESS_SECRET_BIN
+  # No floor install builds the Go admission-bash binary unless its suite asks (D6): the build and its self-check cost
+  # half a minute, and which guard a fixture wires must not depend on whether this host has the pinned Go.
+  HARBOR_ADMISSION_BINARY=0; export HARBOR_ADMISSION_BINARY
   T_PASS=0; T_FAIL=0; T_SEC=""; T_SEC_N=0
   T_REDLOG="${LINT_REDLOG:-}"   # the caller's red log, kept before a suite's own `LINT_REDLOG=x fn` leaks into the shell (harbor#1422)
   _t_watch
