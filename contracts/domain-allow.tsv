@@ -86,7 +86,6 @@ contracts/agent-tools.tsv	bigquery	harbor's own log sink (harbor#1278, release 2
 contracts/agent-tools.tsv	bq	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write
 contracts/suites.txt	bigquery	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write
 contracts/suites.txt	bq	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write
-tests/suite-durations.tsv	bq	generated table with one row per suite of contracts/suites.txt, so it names harbor's own log-sink suites under tests/bq/ (harbor#1278, harbor#1706)
 contracts/suite-paths.txt	bigquery	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write
 contracts/suite-paths.txt	bq	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write
 contracts/streams.tsv	bigquery	harbor's own log sink (harbor#1278, release 2 decision "Log scope"): the closed BigQuery schema, its validator, the projector and the loader name the warehouse they write

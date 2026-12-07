@@ -93,7 +93,6 @@ bin/ci-runners-provision-lib.sh	library	floor	container lifecycle: sync_hook, `u
 bin/ci-runners-watch-lib.sh	library	floor	watching: the alarm, the drift cache, and `tick`. Sourced by ci-runners.sh, never run: it sets no shell option and reads	harbor#1060
 bin/ci-runners.sh	command	floor	one Linux runner container per fleet repo that wants local CI, owned by this box.	harbor#1060
 bin/ci-runs-on.sh	command	floor	make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.	harbor#1060
-bin/ci-suite-durations.sh	command	floor	rewrite tests/suite-durations.tsv from the median of CI's own suite timings on harbor-core, so shards split by what CI measures.	harbor#1706
 bin/ci-verified.sh	command	floor	is this push to main a tree CI already passed on its PR? Then do not run it twice.	harbor#679
 bin/ci-wait.sh	command	floor	a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.	harbor#1367
 bin/context-budget.sh	command	floor	measure what Harbor costs EVERY session. harbor#5 / M3, method from upstream `BudgetCheck` @ a4e8e74	harbor#5

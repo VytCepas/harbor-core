@@ -96,4 +96,3 @@ access-desktop.sh           VERB  harbor desktop's client, called by access-desk
 access-desktop-mcp.ts       VERB  the harbor_desktop MCP server, registered once with `claude mcp add` by the operator (harbor#1440); no script calls it
 audit-reject-check.sh    VERB  the weekly reject check audit.reject-check-weekly; manual since 2026-12-05: `harbor run audit.reject-check-weekly` runs it through check-run.sh (contracts/scheduled-checks.tsv), so no script names it
 ci-health.sh                VERB  the operator types it to read a week of CI health (harbor#1706); nothing schedules a read per repo
-ci-suite-durations.sh        VERB  the operator or an agent types it to refresh tests/suite-durations.tsv from CI timings, landed as a PR (harbor#1706 item 13); CI cannot push to main
