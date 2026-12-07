@@ -68,6 +68,18 @@ ag_mutant "M2 the merge skips merge-stack" library-gate.sh 's|sh "\$GATE_BIN/gat
 ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
 t_eq "M2: without merge-stack a red PR merges" 0 "$RC"
 
+t_section "a ship.config method merge-stack cannot land is refused by name, not as red (harbor#1704 F11)"
+ag_world; printf 'method rebase\n' >> "$GF/contents/.agents/ship.config"
+ag_run gate-merge.sh "$AG_R" 7
+t_eq "method rebase: exit 1" 1 "$RC"
+t_has "...naming the method" "$OUT" "method 'rebase' is not one merge-stack lands"
+t_eq "...nothing merged" "" "$(ag_merged)"
+t_eq "...ledger: refused-method, not refused-red" "merge-auto	$AG_R 7 $SHA_A	refused-method" "$(ag_ledger)"
+ag_world; printf 'method merge-commit\n' >> "$GF/contents/.agents/ship.config"
+ag_run gate-merge.sh "$AG_R" 7
+t_eq "method merge-commit still merges" 0 "$RC"
+t_eq "...as a merge commit" "pr merge 7 --repo $AG_R --merge --match-head-commit $SHA_A" "$(ag_merged)"
+
 t_section "the repo's own .agents/required-checks.tsv, as merged on GitHub, is the gate (contract 5a.6)"
 ag_world; printf '%s\tlint\n' "$AG_R" > "$GF/contents/.agents/required-checks.tsv"
 ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"

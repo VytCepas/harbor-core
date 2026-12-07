@@ -112,6 +112,7 @@
 /bin/audit-stream-lib.sh @VytCepas
 /bin/audit-triage-run.sh @VytCepas
 /bin/audit-triage.sh @VytCepas
+/bin/check-manual-run.sh @VytCepas
 /bin/check-registry-generate.sh @VytCepas
 /bin/check-run.sh @VytCepas
 /bin/ci-github-plan.sh @VytCepas
@@ -285,6 +286,7 @@
 /bin/worktree.sh @VytCepas
 /contracts/agent-architectures.tsv @VytCepas
 /contracts/event-rules.tsv @VytCepas
+/contracts/manual-jobs.tsv @VytCepas
 /contracts/merge-stack-union.txt @VytCepas
 /contracts/obligation-kinds.tsv @VytCepas
 /contracts/repo-slug.txt @VytCepas
