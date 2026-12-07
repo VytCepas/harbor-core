@@ -1,0 +1,47 @@
+# manual-jobs.tsv — the jobs that no longer run by themselves and are answered by hand (operator decision 2026-12-05).
+#
+# THE DECISION. "these must be turned off and only be run by suggestions manually visible in UI. All unnecessary jobs must be manual. Only
+# extremely low CPU and RAM monitoring processing or scans can run, otherwise suggestions in UI or in terminal." It REVERSES the 2026-11-02
+# decision in contracts/scheduled-checks.tsv ("everything must be run automatically"). The trigger: right after boot the Mac showed 80% of ten
+# cores with nothing running, the hourly fleet lint (`node eslint .` at 145%) and ten RunAtLoad jobs among it.
+#
+# THE LINE. A job stays automatic only if it is a monitor or scan costing at most 1 CPU-second and 64 MB peak RSS a run and makes no fan-out (no
+# linter, test suite, build, or network loop over every repo). Each row's `why` carries the measured cost that put it here (2026-12-05, one run,
+# CPU-seconds user+sys and the largest process's peak RSS; "over N, stopped at T" means the run was cut at T seconds and the true cost is higher).
+# What stayed automatic: docs/reference/checks.md rows whose moment is `schedule` or `runtime`.
+#
+# A JOB IS DUE once its cadence has passed since its last stamp: the statusline and the UI read ${HARBOR_SCOPE_CACHE_DIR:-~/.claude/cache}/manual-runs/<id>.json
+# ({"id","at","rc"}, written by `harbor run`, bin/check-manual-run.sh) and suggest the command. A job with no stamp is due.
+#
+# COLUMNS (tab-separated)  id <TAB> cadence <TAB> command <TAB> why
+#   id       the check id, as in docs/reference/checks.md
+#   cadence  how long after its last run it becomes due: <N>h or <N>d
+#   command  exactly `harbor run <id>`; what that runs is the table inside bin/check-manual-run.sh, held equal to this file by tests/check/manual/run.test.sh
+#   why      one line: what it is and what it measured
+alert.probe	1d	harbor run alert.probe	1.7 CPU-s, 22 MB; the alert probe reads every alert source each run
+audit.reject-check-weekly	7d	harbor run audit.reject-check-weekly	1.0 CPU-s, 100 MB; walks the collection audit's reject check; over the 64 MB line
+audit.triage	1d	harbor run audit.triage	6.7 CPU-s, 35 MB; judges the whole guard-decision ledger
+ci.github-plan	7d	harbor run ci.github-plan	0.2 CPU-s, 43 MB offline (a failed read; the live one is a network call); two network reads of the account plan and main's protection; a plan change is rare
+ci.main-tip-verdict	1d	harbor run ci.main-tip-verdict	1.2 CPU-s, 44 MB; a network read per fleet repo: is every recent main tip green
+ci.queue	1h	harbor run ci.queue	3.3 CPU-s, 45 MB online (2026-12-05, a read per fleet repo; 0.1 CPU-s offline); how long until this box's CI runners are free; a read per fleet repo
+ci.release-names	7d	harbor run ci.release-names	14.2 CPU-s, 45 MB; checks release tag and title names across the fleet
+ci.runner-switch	1d	harbor run ci.runner-switch	0.12 CPU-s, 44 MB for the personal verdict (`ci-runner-switch.sh --print`; the live run adds a network read and can set HARBOR_CI_RUNNER). The per-org verdict, `ci.runner-switch-org`, stayed automatic: 0.19 CPU-s, 45 MB inside status.fleet-snapshot; reads the month's Actions minutes and can set the HARBOR_CI_RUNNER repo variable
+ci.runner-tidy	7d	harbor run ci.runner-tidy	0.6 CPU-s, 25 MB as a dry run (the apply step cleans runner containers for minutes); removes runner garbage from the Colima VM
+ci.runners	1d	harbor run ci.runners	not measured end to end (a network read per fleet repo plus docker, and it sets each repo's CI_RUNS_ON). Only its light standby, `ci-runners.sh tick` while cache/ci-runners-off.stamp exists (harbor#1688), stayed automatic inside status.fleet-snapshot: 0.82 CPU-s, 48 MB, and no fork when the stamp is absent; reconciles the fleet's Linux runners and each repo's runner choice
+eval.redteam-corpus	7d	harbor run eval.redteam-corpus	over 37 CPU-s and 292 MB (stopped at 180 s); scores the pinned red-team corpora against the guards
+gate.repo-drift	7d	harbor run gate.repo-drift	12.7 CPU-s, 45 MB; compares every fleet repo's gate files against the standard
+housekeeping.clean	12h	harbor run housekeeping.clean	over 64 CPU-s (stopped at 200 s), 48 MB; counts what is left over across every fleet repo for the statusline sweep tile
+lint.findings	1d	harbor run lint.findings	916 CPU-s and 611 MB (the whole-tree lint, run to the end; 924 s wall under load); runs the whole lint and files its delta as findings
+lint.rule-health	7d	harbor run lint.rule-health	3.0 CPU-s, 7 MB; re-runs the rule self-checks
+memory.secret-scan	1d	harbor run memory.secret-scan	17.4 CPU-s, 187 MB; gitleaks over the whole history of the work log
+standard.coverage	7d	harbor run standard.coverage	6.2 CPU-s, 10 MB; an inventory sweep of what the standard covers
+standard.fleet-names	7d	harbor run standard.fleet-names	over 78 CPU-s (stopped at 180 s), 45 MB; the naming lint over every fleet repo
+standard.label-registered	7d	harbor run standard.label-registered	3.7 CPU-s, 46 MB; compares every fleet repo's labels with the register
+standard.schedule-registered	7d	harbor run standard.schedule-registered	2.9 CPU-s, 5 MB; an inventory sweep of every scheduled job and workflow
+standard.script-uncalled	7d	harbor run standard.script-uncalled	3.0 CPU-s, 5 MB; an inventory sweep for scripts nothing calls
+standard.seam-fresh	7d	harbor run standard.seam-fresh	4.1 CPU-s, 29 MB; compares the seam registers with the code
+status.fleet-pass	4h	harbor run status.fleet-pass	10.6 CPU-s, 41 MB, plus 0.9 CPU-s, 77 MB for the guard counts; the fleet snapshot the statusline glyph reads, over every repo fleet.yaml names
+status.fleet-watch	1d	harbor run status.fleet-watch	over 51 CPU-s and 738 MB (stopped at 240 s); the fleet controller's watch pass, which lints every fleet repo
+status.obligations	4h	harbor run status.obligations	10.2 CPU-s, 46 MB warm (22.2 CPU-s, 133 MB from empty); folds the event bus and asks real state about every open obligation
+status.usage	1d	harbor run status.usage	over 53 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the token ledger
+status.usage-sessions	1d	harbor run status.usage-sessions	over 55 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the per-session ledger

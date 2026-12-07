@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, squash only, each on its own green CI.
+# gate-merge-stack.sh (harbor#1060) — merge a plan's PRs in order, by the plan's `method` (default squash), each on
+# its own green CI.
 # Reached as `harbor merge-stack <check|rehearse|merge|verify> <plan>`. Ported from the 2026-10-06 night-stack kit.
 #
 #   check    <plan>            read-only: state, CI and mergeability of every PR; exit 1 if any is not ready
@@ -58,7 +59,8 @@ case "$SUB" in check|rehearse|merge|verify) ;; '') usage_err "a sub-verb is requ
 key() { awk -v k="$1" '{ sub(/#.*/, "") } $1 == k { $1 = ""; sub(/^ +/, ""); print }' "$PLAN"; }
 R="$(key repo)"; H="$(key checkout)"; PRLINES="$(key pr)"; WF="$(key workflow)"; T="$(key tested)"
 # `method squash|merge-commit` (default squash): a merge commit keeps the PR's commits and authors on the default
-# branch; a squash is authored by whoever opened the PR (harbor#1018: the App opens them, the operator authors).
+# branch, unless sync rebased it, which leaves one net commit; a squash is authored by whoever opened the PR
+# (harbor#1018: the App opens them, the operator authors).
 METHOD="$(key method | head -1)"; case "${METHOD:-squash}" in squash|merge-commit) METHOD="${METHOD:-squash}" ;; *) usage_err "plan method must be squash or merge-commit: $METHOD" ;; esac
 PRS="$(printf '%s\n' "$PRLINES" | awk 'NF { print $1 }')"
 [ -n "$R" ] && [ -n "$H" ] && [ -n "$PRS" ] || usage_err "plan needs repo, checkout and at least one pr"
@@ -284,7 +286,7 @@ sync() {
   # what is merged is what is on the PR: a local branch holding an unpushed commit, or an older one, is refused
   [ "$(git -C "$_w" rev-parse HEAD)" = "$(git -C "$_w" rev-parse "origin/$_b")" ] || die "#$1: local branch $_b is not origin/$_b (an unpushed or a stale commit)" "git -C $_w log --oneline origin/$_b..$_b; push it or reset the branch to origin/$_b, then re-run: harbor merge-stack merge $PLAN"
   git -C "$_w" reset -q --soft "$(git -C "$_w" merge-base origin/$DEF HEAD)"
-  git -C "$_w" commit -q -m "$(st "$1" title)" -m "Squashed for the rebase onto $DEF by merge-stack; the PR is squash-merged anyway."
+  git -C "$_w" commit -q -m "$(st "$1" title)" -m "Squashed for the rebase onto $DEF by merge-stack: the PR's net change as one commit."
   drivers_clear "$_w" HEAD~1 HEAD || die "#$1: a merge driver in $_w's info/attributes would resolve its paths — stopping" "$DRIVER_FIX"
   _again=0; rebase_git "$_w" rebase -q origin/$DEF "$_b" >/dev/null 2>&1 || _again=1
   while [ "$_again" = 1 ]; do

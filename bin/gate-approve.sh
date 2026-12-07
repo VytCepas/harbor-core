@@ -6,7 +6,8 @@
 #
 # An `ask` rule names this installed copy, so every call shows Claude Code's own dialog, which the agent cannot
 # answer; the floor guard refuses every other spelling. merge: the PR's head must still be <head-sha>, CI on it
-# green and merge-check clean, then a squash bound to that sha. deploy: the default branch must still be <sha>,
+# green and merge-check clean, then a merge bound to that sha, by the method .agents/ship.config names (default
+# squash; harbor's is merge-commit). deploy: the default branch must still be <sha>,
 # then the runner deploys it (deploy-fleet.sh deploy <repo> --sha <sha> --approved, under a one-shot token), which
 # verifies and restores.
 # Red is refused even when approved: there is no override. Every answer is a ledger row; success closes the queue
@@ -17,7 +18,7 @@ HERE="$(CDPATH='' cd -P -- "$HERE" && pwd -P)"
 . "$HERE/library-log.sh"
 . "$HERE/library-gate.sh"
 log_init gate-approve
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 _hex40() { case "$1" in *[!0-9abcdef]*) return 1 ;; esac; [ "${#1}" -eq 40 ]; }
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;

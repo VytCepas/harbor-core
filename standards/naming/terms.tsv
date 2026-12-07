@@ -379,6 +379,8 @@ patch	extension	patch	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered ex
 timer	extension	timer	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
 service	extension	service	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
 awk	extension	awk	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
+go	extension	go	-	-	stable	-	D6	-	-	Registered extension-chain element: Go source floor-install compiles on the box (go/admission-bash)
+mod	extension	mod	-	-	stable	-	D6	-	-	Registered extension-chain element: a Go module file, go.mod
 jq	extension	jq	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
 lock	extension	lock	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
 example	extension	example	-	-	stable	-	harbor#950 (standard §6.3)	-	-	Registered extension-chain element (standard §6.3)
