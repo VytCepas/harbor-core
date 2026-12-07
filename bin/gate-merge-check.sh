@@ -377,7 +377,7 @@ fi
 [ -z "$REVIEW_NOTE" ] || log_note "$REVIEW_NOTE"
 if [ -n "$REVIEW_REFUSE" ]; then
   log_fail "REFUSED  $REVIEW_REFUSE"
-  log_fix "approve it as yourself, not as the App, whose approval is no code-owner review: gh pr review $PR -R $R --approve; --force does not lift this"
+  log_fix "approve it as yourself, on the PR page or from a terminal outside Claude Code (gh in a session, \`!\` included, is the App, whose approval is no code-owner review): gh pr review $PR -R $R --approve; --force does not lift this"
   log_end || :
   exit 1
 fi
