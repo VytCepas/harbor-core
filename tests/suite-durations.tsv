@@ -14,7 +14,6 @@
 172	tests/admission/bash-binary/drift-four.test.sh
 169	tests/lint/name/broken-validator.test.sh
 165	tests/scope/pack/pack.test.sh
-161	bin/lint-conventions.sh
 155	tests/status/console/unit.test.sh
 154	tests/doc/decision/table.test.sh
 150	tests/admission/baseline/b6.test.sh
