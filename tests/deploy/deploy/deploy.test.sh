@@ -222,6 +222,13 @@ run '' --only floor,prod-guard --live
 t_eq "--only floor,prod-guard on that box fails too" 1 "$RC"
 t_eq "...its fix keeps the rest of that selection" "  fix: sh '$REPO/bin/deploy.sh' --only floor --live" "$(grep -A1 '^  FAIL: cannot install ' "$T/out.txt" | sed -n 2p)"
 
+t_section "run() itself: an answer typed while deploy is printing never lands in its output (harbor#1706)"
+# The answer is typed 1 s in; this stub is then between a FAIL and its fix, where CI once read the echoed `y` as the fix.
+fixture echo; printf '#!/bin/sh\necho "  FAIL: a"; sleep 3; echo "  fix: b"; read -r a; echo "answer: $a"\n' > "$REPO/bin/deploy.sh"
+run 'y\n' --live
+t_eq "the line after the FAIL is its fix" "  fix: b" "$(grep -A1 '^  FAIL: a' "$T/out.txt" | sed -n 2p)"
+t_has "...and the answer still arrives" "$(out)" "answer: y"
+
 t_section "the [y/N] gate: nothing is written without a person's yes"
 fixture eof  # a pty with stdin from /dev/null, so a real terminal running this suite is never read
 pty env -u CLAUDE_CONFIG_DIR -u HARBOR_SCOPE_LOCAL_BIN CLAUDECODE= HOME="$H" STUB_LOG="$LOGF" STUB_REPO="$REPO" STUB_GI="$T/gi" STUB_SKILLS="$T/skills" STUB_B8="$T/b8" \
