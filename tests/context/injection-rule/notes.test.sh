@@ -59,6 +59,9 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
              printf -- '---\nname: demo\ndescription: USE WHEN demo, probe.\ndisable-model-invocation: true\n---\nbody\n' > "$1/.claude/skills/demo/SKILL.md" ;;
     visible) mkdir -p "$1/.claude/skills/shown"
              printf -- '---\nname: shown\ndescription: USE WHEN shown, probe.\n---\nbody\n' > "$1/.claude/skills/shown/SKILL.md" ;;
+    hooked)  # a committed repo with an origin and a pre-push hook that calls gate-push (gate-push-by-hand fires only here)
+             printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$1/.git/hooks/pre-push"; chmod +x "$1/.git/hooks/pre-push"
+             ( cd "$1" && git add -A && git commit -q -m fixture && git remote add origin "$1.git" ) >/dev/null 2>&1 ;;
     naming)  mkdir -p "$1/bin" "$1/standards"   # a repo that carries the naming standard (name-note judges only these)
              cp "$T_ROOT/bin/lint-name.sh" "$T_ROOT/bin/library-log.sh" "$1/bin/"; cp -R "$T_ROOT/standards/naming" "$1/standards/" ;;
   esac
@@ -201,6 +204,42 @@ chmod +x "$REPO/bin/govern-hook.sh"
 _w="$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' \
       | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" /bin/sh "$ENGINE" 2>&1)"
 t_has "merge-governance: the engine reaches context-rules/platform/merge-note.sh" "$_w" 'REACHED-'
+t_section "gate-push-by-hand (harbor#1706): the note names a command that runs as printed, and only for a push gate-push can do"
+GPR="$T/gp"; make_repo "$GPR" box hooked; GPR="$(cd "$GPR" && pwd -P)"; GPS="$T_ROOT/context-rules/user/gate-push-by-hand.sh"
+gpn() { # <command> [cwd] -> the note the script prints, run from the repo
+  printf '{"tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "${2:-$GPR}" | (cd "$GPR" && PORT_ROOT="$T" sh "$GPS" 2>/dev/null); }
+mkdir -p "$GPR/bin"; cp "$T_ROOT/bin/gate-push.sh" "$T_ROOT/bin/library-log.sh" "$GPR/bin/"
+_n="$(gpn 'git push -u origin')"
+t_has "it names the checkout's own gate-push, the flag and the remote" "$_n" "\`sh $GPR/bin/gate-push.sh -u origin\`"
+_cmd="$(printf '%s' "$(gpn 'git push')" | sed -n 's/^[^`]*`gate-push`, so push with `\([^`]*\)`.*/\1/p')"
+t_eq "with no flag and no remote typed, the upstream's remote is printed" "sh $GPR/bin/gate-push.sh origin" "$_cmd"
+_gps="${_cmd#sh }"; _gps="${_gps%% *}"
+t_eq "the printed script is a file that answers --help" 0 "$(sh "$_gps" --help >/dev/null 2>&1; echo $?)"
+t_has "it says the command runs outside the sandbox" "$_n" 'sandbox disabled'
+t_has "it names the branch it pushes" "$_n" "branch \`$(git -C "$GPR" symbolic-ref --short HEAD)\`"
+t_has "from another directory the command starts with a cd to the repo's top" "$(gpn "git -C $GPR push" "$T")" "\`cd $GPR && sh $GPR/bin/gate-push.sh origin\`"
+t_has "a cd before the push is followed" "$(gpn "cd $GPR && git push" "$T")" "\`cd $GPR && sh "
+t_has "a commit earlier in the same command makes a dirty tree fine" "$(echo y >> "$GPR/README.md"; gpn 'git commit -am x && git push')" 'gate-push.sh origin'
+t_eq "uncommitted tracked changes: gate-push would refuse, so no note" "" "$(gpn 'git push')"
+git -C "$GPR" checkout -q README.md
+t_eq "origin HEAD is the current branch: a note" 1 "$(gpn 'git push origin HEAD' | grep -c 'gate-push')"
+t_eq "another branch than the current one: silent" "" "$(gpn 'git push origin other')"
+t_eq "HEAD:other renames the remote branch, which gate-push cannot: silent" "" "$(gpn 'git push origin HEAD:other')"
+t_eq "a remote that does not exist (a URL): silent" "" "$(gpn 'git push https://example.invalid/r.git')"
+git -C "$GPR" config push.default matching
+t_eq "push.default=matching pushes more than the branch: silent" "" "$(gpn 'git push')"
+git -C "$GPR" config --unset push.default
+git -C "$GPR" config branch.$(git -C "$GPR" symbolic-ref --short HEAD).pushRemote other
+t_eq "a pushRemote that differs from the gate's remote: silent" "" "$(gpn 'git push')"
+git -C "$GPR" config --unset branch.$(git -C "$GPR" symbolic-ref --short HEAD).pushRemote
+git -C "$GPR" checkout -q --detach
+t_eq "a detached HEAD: silent (gate-push refuses it)" "" "$(gpn 'git push origin HEAD')"
+git -C "$GPR" checkout -q -
+printf '#!/bin/sh\n# gate-push check is only mentioned here\nexit 0\n' > "$GPR/.git/hooks/pre-push"
+t_eq "a hook that only mentions gate-push in a comment is not wired: silent" "" "$(gpn 'git push')"
+printf '#!/bin/sh\nexit 0\n' > "$GPR/.git/hooks/pre-push"; chmod -x "$GPR/.git/hooks/pre-push"
+t_eq "a hook git will not run: silent" "" "$(gpn 'git push')"
+
 printf '  %s rows, %s tracked note(s), %s exempt (%s)\n' \
   "$rows" "$(tracked_ids | wc -l | tr -d ' ')" "$(printf '%s' "$EXEMPT" | wc -w | tr -d ' ')" "$EXEMPT"
 t_done
