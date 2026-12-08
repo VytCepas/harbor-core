@@ -12,6 +12,7 @@ bin/member-tools.sh
 bin/member-tests.sh
 bin/member-mcp-launch.sh
 bin/member-connectors.sh
+bin/member-git-credential.sh
 bin/library-git-safe.sh
 contracts/agent-architectures.tsv agent-architectures.tsv
 
