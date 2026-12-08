@@ -182,6 +182,13 @@ func (g *guard) findDestroysCfg() bool {
 	return false
 }
 
+// _ic_aimed: the interpreter's line names the config dir in any spelling inline code uses, or a network source feeds code that runs it
+func (g *guard) inlineAimed(pre, execRE string) bool {
+	return g.hit(`(^|[^[:alnum:]_])`+pre+`.*((`+surfaceRe(g.configDir())+`|`+surfaceRe(g.home+"/.claude")+`|~/\.claude|`+tildeCfg+
+		`|\$HOME/\.claude|\$\{HOME\}/\.claude)([^[:alnum:]_.-]|$)|CLAUDE_CONFIG_DIR|["']/?\.claude["']|["']/\.claude/)`) ||
+		g.ptsHit(ptsNet+pipePre+pre+`.*`+execRE)
+}
+
 func (g *guard) rulesFindGate() {
 	shro := false
 	if g.hit(`(^|[^[:alnum:]_])find([^|]*)-(exec|ok)(dir)?[[:space:]]+(sh|bash|zsh)[[:space:]]+-c`) &&
@@ -212,12 +219,15 @@ func (g *guard) rulesFindGate() {
 		g.block("the Playwright CLI/MCP run directly skips harbor chrome's guardrails — use harbor chrome <verb>", "playwright-direct.argv")
 	}
 	g.gate()
-	if g.hit(`(^|[^[:alnum:]_])python[0-9.]*([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*c([[:space:]]).*`+pycDanger) &&
-		!g.segFlatClear(`(/[a-zA-Z0-9_/.-]*/)?python[0-9.]*`, pycDanger) {
-		g.block("python -c invoking exec/subprocess/socket, or opening a file for write", "python-c-exec.flat")
+	pycPre := `python[0-9.]*([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*c([[:space:]])`
+	if g.hit(`(^|[^[:alnum:]_])`+pycPre+`.*`+pycDanger) &&
+		!g.segFlatClear(`(/[a-zA-Z0-9_/.-]*/)?python[0-9.]*`, pycDanger) && g.inlineAimed(pycPre, `([^A-Za-z0-9_.](exec|eval|compile)[[:space:]]*\(|__import__|subprocess|os\.system|os\.popen|pty\.spawn)`) {
+		g.block("python -c invoking exec/subprocess/socket or opening a file for write, aimed at ~/.claude or $CLAUDE_CONFIG_DIR or fed from the network", "python-c-exec.flat")
 	}
-	if g.hit(`(^|[^[:alnum:]_])(node|nodejs)([[:space:]]+-[A-Za-z-]*)*[[:space:]]+-[A-Za-z]*e([[:space:]]).*(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\(|net\.|writeFileSync|unlinkSync|rmSync)`) {
-		g.block("node -e invoking child_process/net/eval", "node-e-exec.flat")
+	nodePre := `(node|nodejs)([[:space:]]+-[A-Za-z-]*)*[[:space:]]+-[A-Za-z]*e([[:space:]])`
+	nodeDanger := `(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\(|net\.|writeFileSync|unlinkSync|rmSync)`
+	if g.hit(`(^|[^[:alnum:]_])`+nodePre+`.*`+nodeDanger) && g.inlineAimed(nodePre, `(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\()`) {
+		g.block("node -e invoking child_process/net/eval or writing a file, aimed at ~/.claude or $CLAUDE_CONFIG_DIR or fed from the network", "node-e-exec.flat")
 	}
 	if g.hit(`(^|[^[:alnum:]_])(ruby|perl)([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*e([[:space:]]).*(system|exec|` + bt + `|IO\.popen|open\()`) {
 		g.block("ruby/perl -e invoking system/exec", "ruby-perl-e-exec.flat")

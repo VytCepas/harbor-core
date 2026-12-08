@@ -16,10 +16,13 @@ func (g *guard) hitCS(p string) bool  { return grepQ(p, false, g.cmd) }
 const bt = "`"
 
 const (
-	pipePre = `\|&?[[:space:]]*(\{[[:space:]]+|\(+[[:space:]]*|![[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(((/[a-zA-Z0-9_/.-]*/)?(sudo|env|command|builtin|exec|nohup|stdbuf|nice|ionice|setsid|xargs|timeout|time|doas|caffeinate|unshare|busybox))[[:space:]]+((-[^[:space:]]+|[0-9]+[smhd]?|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|--)[[:space:]]+([^-][^[:space:]]*[[:space:]]+)?)*)*(((/[a-zA-Z0-9_/.-]*/)?(flock|chroot))[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^-[:space:]][^[:space:]]*[[:space:]]+)?(/[a-zA-Z0-9_/.-]*/)?`
-	ptsSH   = pipePre + `(sh|bash|zsh|dash|ksh|fish|ash|csh|tcsh|\$SHELL|\$\{SHELL\})([[:space:];&|)<>]|$)`
-	ptsSRC  = pipePre + `(source|\.)[[:space:]]+(--[[:space:]]+)?(/+dev/+(stdin|fd/+[0-9]+)|/+proc/+(self|[0-9]+)/+fd/+[0-9]+)([[:space:];&|)<>]|$)`
-	ptsINT  = pipePre + `(python[0-9.]*|pypy[0-9.]*|perl|ruby|node|nodejs|php|lua|luajit|osascript)([[:space:];&|)<>]|$)`
+	pipePre  = `\|&?[[:space:]]*(\{[[:space:]]+|\(+[[:space:]]*|![[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(((/[a-zA-Z0-9_/.-]*/)?(sudo|env|command|builtin|exec|nohup|stdbuf|nice|ionice|setsid|xargs|timeout|time|doas|caffeinate|unshare|busybox))[[:space:]]+((-[^[:space:]]+|[0-9]+[smhd]?|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|--)[[:space:]]+([^-][^[:space:]]*[[:space:]]+)?)*)*(((/[a-zA-Z0-9_/.-]*/)?(flock|chroot))[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^-[:space:]][^[:space:]]*[[:space:]]+)?(/[a-zA-Z0-9_/.-]*/)?`
+	ptsSH    = pipePre + `(sh|bash|zsh|dash|ksh|fish|ash|csh|tcsh|\$SHELL|\$\{SHELL\})([[:space:];&|)<>]|$)`
+	ptsSRC   = pipePre + `(source|\.)[[:space:]]+(--[[:space:]]+)?(/+dev/+(stdin|fd/+[0-9]+)|/+proc/+(self|[0-9]+)/+fd/+[0-9]+)([[:space:];&|)<>]|$)`
+	ptsINT   = pipePre + `(python[0-9.]*|pypy[0-9.]*|perl|ruby|node|nodejs|php|lua|luajit|osascript)([[:space:];&|)<>]|$)`
+	ptsINTIn = pipePre + `(python[0-9.]*|pypy[0-9.]*|perl|ruby|node|nodejs|php|lua|luajit|osascript)([[:space:]]+(-[abdghijklnoqstuvwxyz]*|[0-9]*[<>]+&?[^[:space:];&|]*))*([[:space:]]*([;&|)]|$)|[[:space:]]+(-|/+dev/+stdin)([[:space:];&|)<>]|$))`
+	// operator decision 2026-12-07: both sink rules need a network source earlier in the same pipeline
+	ptsNet = `((^|[^[:alnum:]_.-])(curl|wget|wget2|aria2c|ftp|tftp|sftp|scp|ssh|nc|ncat|netcat|socat|telnet|http|https|xh|lynx|w3m|elinks|gh|aws|gsutil|gcloud|az|s3cmd|rclone|rsync)([^[:alnum:]_.-]([^;&]|[<>]&)*)?|([A-Za-z][A-Za-z0-9+.-]*://|/dev/+(tcp|udp)/)([^;&]|[<>]&)*)`
 
 	rcfile = `(\.zshrc|\.zshenv|\.zprofile|\.zlogin|\.bashrc|\.bash_profile|\.bash_login|\.profile|/etc/profile|/etc/profile\.d|/etc/paths|/etc/zsh(env|rc|profile|login)?|\.config/fish/(config\.fish|conf\.d)|\.cshrc|\.kshrc|\.ssh/(authorized_keys2?|config|rc|environment))([^.a-zA-Z0-9_-]|$)`
 
@@ -64,10 +67,19 @@ func (g *guard) rules() {
 }
 
 func (g *guard) rulesCatastrophic() {
-	if g.ptsHit(ptsSH) && !g.segShellsAllNamedScripts() && !g.segAllInert("") && !g.segSinkTextClear(ptsSH, g.pts) {
+	var psh, pint bool
+	ptsSite := func() {
+		psh = g.ptsHit(ptsNet+ptsSH) && !g.segShellsAllNamedScripts() && !g.segAllInert("") && !g.segSinkTextClear(ptsSH, g.pts)
+		pint = g.ptsHit(ptsNet+ptsSRC) || (g.ptsHit(ptsNet+ptsINTIn) && !g.segInterpsAllProgrammed() && !g.segAllInert("") && !g.segSinkTextClear(ptsINT, g.pts))
+	}
+	ptsSite()
+	if psh || pint {
+		g.withoutTextBodies(ptsSite)
+	}
+	if psh {
 		g.block("pipe-to-shell (a pipeline's output executed as a shell script)", "pipe-to-shell.flat")
 	}
-	if g.ptsHit(ptsSRC) || (g.ptsHit(ptsINT) && !g.segInterpsAllProgrammed() && !g.segAllInert("") && !g.segSinkTextClear(ptsINT, g.pts)) {
+	if pint {
 		g.block("pipe-to-shell (a pipeline's output executed as a program by a builtin or an interpreter reading stdin)", "pipe-to-shell.flat")
 	}
 	if g.hit(`(curl|wget)[^;&|]*(-o|-O|--output|>)[^;&|]*[;&|]+[[:space:]]*(sh|bash|zsh|dash|source|\.)([[:space:];&|)<>])`) {
@@ -142,10 +154,19 @@ func (g *guard) rulesCatastrophic() {
 	if g.hit(cmdpos + `([a-zA-Z0-9_./-]*/)?crontab([[:space:]]+-[^[:space:]lv]|[[:space:]]+[^[:space:]-])`) {
 		g.block("crontab installs code that runs later, outside any guard", "crontab-install.flat")
 	}
-	if g.hit(cmdpos + `([a-zA-Z0-9_./-]*/)?(at|batch)[[:space:]]+` + atFlat) {
+	var atf, ata bool
+	atSite := func() {
+		atf = g.hit(cmdpos + `([a-zA-Z0-9_./-]*/)?(at|batch)[[:space:]]+` + atFlat)
+		ata = g.schedFires(`^([a-zA-Z0-9_./-]*/)?(at|batch)$`, atSpec, true)
+	}
+	atSite()
+	if atf || ata {
+		g.withoutTextBodies(atSite)
+	}
+	if atf {
 		g.block("at/batch schedules code that runs later, outside any guard", "at-batch-schedule.flat")
 	}
-	if g.schedFires(`^([a-zA-Z0-9_./-]*/)?(at|batch)$`, atSpec, true) {
+	if ata {
 		g.block("at/batch schedules code that runs later, outside any guard", "at-batch-schedule.argv")
 	}
 	if g.schedFires(`^([a-zA-Z0-9_./-]*/)?crontab$`, `^(-l|-v|--list)$`, false) {
@@ -419,6 +440,32 @@ func (g *guard) edOperatorVerb() bool {
 		}
 	}
 	return false
+}
+
+// _without_text_bodies: fn runs again on the command less the heredoc bodies hdDropTextBodies drops; every view is restored after
+func (g *guard) withoutTextBodies(fn func()) {
+	if strings.Contains(g.cmd, "$IFS") || strings.Contains(g.cmd, "${IFS") || !strings.Contains(g.cmd, "<<") {
+		return
+	}
+	v := hdDropTextBodies(g.cmd)
+	if v == g.cmd {
+		return
+	}
+	t, p, sg, sc := g.targets, g.pts, g.segs, g.segCmd
+	g.targets = cs(g.bashTargets(v))
+	if tcn := g.canonLines(g.targets); tcn != "" {
+		g.targets = g.targets + "\n" + tcn
+	}
+	g.pts = g.targets
+	if q := hdDefuseQuotedBodies(v); q != v {
+		g.pts = cs(g.bashTargets(q))
+		if tcn := g.canonLines(g.pts); tcn != "" {
+			g.pts = g.pts + "\n" + tcn
+		}
+	}
+	g.segLoad(v)
+	fn()
+	g.targets, g.pts, g.segs, g.segCmd = t, p, sg, sc
 }
 
 // sched_fires <cmd-ERE> <arg-ERE> <any|unless>

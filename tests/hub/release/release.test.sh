@@ -131,6 +131,13 @@ t_has "names its log" "$(OUT)" "log: $S/logs/backups/hub-release/"
 t_eq "the log file exists" yes "$([ -s "$(OUT | sed -n 's/^log: //p')" ] && echo yes)"
 t_eq "the red-team refresh did not run" "print " "$(ord)"
 
+t_section "preflight: an empty review decision does not shift the fields"
+# GitHub answers "" (not null) for a PR no review rule covers; a tab-separated read collapsed the empty field and read the check count as the base.
+sc; pr o/r 7 OPEN MERGEABLE CLEAN "" "$GREEN"
+rel --preflight --pr o/r#7
+t_eq "empty review: exit 0" 0 "$RC"; t_has "empty review: the PR is ok" "$(OUT)" "o/r#7 open, mergeable, up to date, 2 checks green"
+t_hasnt "empty review: no false base finding" "$(OUT)" "not main"
+
 t_section "preflight: each problem is a finding, and nothing changes"
 sc; pr o/r 7 OPEN CONFLICTING DIRTY - "$GREEN"; pre_bad "conflicting PR" "o/r#7 conflicts with its base"
 sc; pr o/r 7 OPEN MERGEABLE BEHIND - "$GREEN"; pre_bad "BEHIND PR" "o/r#7 is BEHIND its base"

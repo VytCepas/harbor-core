@@ -64,6 +64,8 @@ With the job gone, `status-network.sh` has nothing to pause or resume for it (it
   repeats that work: one `bin/` file selects ~111 suites, ~5,450 CPU-s (`HARBOR_TEST_CHANGED=bin/x.sh sh
   bin/test-suite-select.sh --list`). Flags: `sed -n 2,17p bin/test-suite-run.sh`.
   Never a hand-rolled `xargs` loop over the manifest (`contracts/suites.txt`): one ran nothing and reported green.
+- Shards are split by `tests/suite-durations.tsv`. Refresh it from CI's own timings, not the Mac's: `sh bin/ci-suite-durations.sh`
+  (median per suite over the last 20 harbor-core runs), then land the table as a PR (harbor#1706 item 13).
 - Lint: `sh bin/lint-conventions.sh`.
 
 ## Where CI runs

@@ -37,7 +37,7 @@ bin/access-github-app/git-credential.sh	command	floor	git credential helper (har
 bin/access-github-app/mint-token.sh	command	floor	a 1-hour installation token for the harbor-claude GitHub App, on stdout. Reuses the cached token while it has <min-left> seconds left (default 600; the git helper asks 3000, so a push outlives its pre-push gate).	harbor#1018
 bin/access-redact.sh	command	floor	mask credentials (provider token shapes, secret-labelled field values, secret URL parameters) in text an agent is about to read; --check says whether any would be	-
 bin/access.sh	command	floor	`harbor access`: the access register, the one list of every identity an agent may use, and the only door to a secret's name.	harbor#1205
-bin/admission-ask.sh	command	floor	PreToolUse(Bash|Monitor|mcp__*) ASK gate: a permissions.ask match gets the dialog; in auto mode, a deny, or one run after the operator's yes to a question quoting it (never gate-approve.sh).	harbor#1545
+bin/admission-ask.sh	command	floor	PreToolUse(Bash|Monitor|mcp__*) ASK gate: a permissions.ask match gets the dialog; in auto mode, a deny, or one run after the operator's yes to a question quoting it (gate-approve.sh too, harbor/D-97); an exact allow outranks a bare-prefix match.	harbor#1545
 bin/admission-api-route.sh	command	floor	PostToolUse(Bash|Write|Edit|MultiEdit) and SessionStart. Claude Code's own API route is not a setting anything a session runs may	harbor#545
 bin/admission-bash.sh	command	floor	PreToolUse(Bash) shell-injection / local-exec guard. Ports upstream DANGEROUS_PATTERNS @ a4e8e74 (safety-classifier.ts:44-76). The reference and fallback for its Go port, go/admission-bash, which floor-install builds into <cfg>/bin/admission-bash (D6)	harbor#3
 bin/admission-cloud.sh	command	floor	PreToolUse(Bash) ASK-gate for destructive cloud operations.	harbor#194
@@ -93,6 +93,7 @@ bin/ci-runners-provision-lib.sh	library	floor	container lifecycle: sync_hook, `u
 bin/ci-runners-watch-lib.sh	library	floor	watching: the alarm, the drift cache, and `tick`. Sourced by ci-runners.sh, never run: it sets no shell option and reads	harbor#1060
 bin/ci-runners.sh	command	floor	one Linux runner container per fleet repo that wants local CI, owned by this box.	harbor#1060
 bin/ci-runs-on.sh	command	floor	make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.	harbor#1060
+bin/ci-suite-durations.sh	command	floor	rewrite tests/suite-durations.tsv from the median of CI's own suite timings on harbor-core, so shards split by what CI measures.	harbor#1706
 bin/ci-verified.sh	command	floor	is this push to main a tree CI already passed on its PR? Then do not run it twice.	harbor#679
 bin/ci-wait.sh	command	floor	a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.	harbor#1367
 bin/context-budget.sh	command	floor	measure what Harbor costs EVERY session. harbor#5 / M3, method from upstream `BudgetCheck` @ a4e8e74	harbor#5
@@ -331,6 +332,7 @@ bin/member-prereqs.sh	command	floor	the one root helper a member may run: instal
 bin/member-windows-access.sh	command	floor	what a WSL member's distro reaches on Windows (C: writable, Windows programs) in /etc/wsl.conf; read-only and off unless the person chose otherwise	harbor#1581
 bin/member-mcp-launch.sh	command	floor	starts one MCP server with a colleague key in its environment only, from the managed MCP file: refuses unless the policy connectors.json lists this ref with exactly this server, which no user can write; the agent calls the server tools and never holds the key	harbor#1278
 bin/member-connectors.sh	command	floor	the person side of a connector: enters its key in a terminal of their own (hidden, never argv, refused inside a Claude Code session and for any ref the policy does not list) and lists which keys are stored	harbor#1278
+bin/member-git-credential.sh	command	floor	git credential helper for https://github.com, named in the system gitconfig by the install: serves the GitHub connector key to git HTTPS transport only, never to git credential fill, a shell, another host or a second helper; fails closed inside the sandbox	harbor#1725
 bin/library-board.sh	library	floor	the board's reading code: what makes a comment count, the policy read, the relay and agent checks; shared by approval and support	harbor#1278
 bin/member-support.sh	command	floor	a person on a member laptop asks an admin for help and watches: board request, verified accept, a time-limited upterm session	harbor#1278
 bin/member-support-guard.sh	command	floor	the dispatcher's rule that an agent's tool call never starts or reaches a support session	harbor#1278

@@ -5,11 +5,11 @@
 #   <cfg>/bin/gate-approve.sh deploy <owner/repo> <default-branch-sha>
 #
 # An `ask` rule names this installed copy, so every call shows Claude Code's own dialog, which the agent cannot
-# answer; the floor guard refuses every other spelling. merge: the PR's head must still be <head-sha>, CI on it
-# green and merge-check clean, then a merge bound to that sha, by the method .agents/ship.config names (default
-# squash; harbor's is merge-commit). deploy: the default branch must still be <sha>,
-# then the runner deploys it (deploy-fleet.sh deploy <repo> --sha <sha> --approved, under a one-shot token), which
-# verifies and restores.
+# answer; in auto mode admission-ask.sh denies it until the operator's "Yes" to a question quoting the call (D-97).
+# The floor guard refuses every other spelling. merge: the PR's head must still be <head-sha>, CI on it green and
+# merge-check clean, then a merge bound to that sha, by the method .agents/ship.config names (default squash; harbor's
+# is merge-commit). deploy: the default branch must still be <sha>, then the runner deploys it (deploy-fleet.sh deploy
+# <repo> --sha <sha> --approved, under a one-shot token), which verifies and restores.
 # Red is refused even when approved: there is no override. Every answer is a ledger row; success closes the queue
 # row. Exit 0 done, 1 refused, 2 usage. Refuses outright when the click cannot be trusted (gate_trust).
 set -eu

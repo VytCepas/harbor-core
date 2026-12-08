@@ -511,6 +511,16 @@ il_renamed_rewire() { # <settings-json> <repo root> <cfg dir> <installed name>â€
 # reader in gate-verbs.sh. A spelling that does not start `<cli> <subcommand>`, or names an <argument> or a
 # shell metacharacter, comes back BAD and is never a rule.
 IL_VERBS_DIR="${IL_SELF%/*}/../contracts/verbs"
+# RETIRED ASKS (D-97, operator 2026-12-07): live client-system writes no longer ask. floor-deny removes these from an installed
+# settings.json and never adds them again, whichever register or list still names them (a pack's register can lag);
+# floor-uninstall takes out any that are left. A source edit on purpose, like WITHDRAWN in admission-deny.sh.
+IL_RETIRED_ASK='[
+  "Bash(gads-write mutate *--apply*)",
+  "Bash(meta --write *)",
+  "Bash(stape-write set *--yes*)",
+  "Bash(gcal-write *)", "Bash(gcal-write add *)", "Bash(gcal-write edit *)", "Bash(gcal-write delete *)", "Bash(gcal-write auth *)",
+  "mcp__harbor_chrome__confirm_click"
+]'
 il_verbs() { # <allow|ask> -> "OK<TAB><spelling><TAB><register>" or "BAD<TAB>..." per register row with that perm
   [ -d "$IL_VERBS_DIR" ] && [ -f "${IL_SELF%/*}/gate-verbs.sh" ] || return 0
   # A pack's registers (harbor#1541) are the target's verbs.d/, which `harbor pack install` writes.

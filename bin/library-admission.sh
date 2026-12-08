@@ -1587,6 +1587,76 @@ floor_hd_defuse_quoted_bodies() {
   printf '%s' "$_hdq"
 }
 
+# floor_hd_drop_text_bodies <cmd> - <cmd> without the body of each QUOTED-delimiter heredoc whose consumer reads it as text or as its own
+# language (cat, tee, git, gh, jq, yq, python, node, bun, deno), not piped onward and not inside a substitution. For the at/batch rules only:
+# a note line `at 14:51 …` or code `at + 30` is not at(1). Unterminated or unclear comes back unchanged; a shell consumer's body stays.
+floor_hd_drop_text_bodies() {
+  case "$1" in *'<<'*) ;; *) printf '%s' "$1"; return 0 ;; esac
+  _hdx="$(printf '%s\n' "$1" | awk '
+    # NO APOSTROPHES IN THIS PROGRAM: it is a single-quoted shell string.
+    function textual(pre,   n, k, w, W) {
+      n = split(pre, W, /[ \t]+/)
+      for (k = 1; k <= n; k++) {
+        w = W[k]
+        if (w == "" || w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w ~ /^(do|then|else|elif)$/) continue
+        sub(/.*\//, "", w)
+        return (w ~ /^(cat|tee|git|gh|jq|yq|python[0-9.]*|pypy[0-9.]*|node|nodejs|bun|deno)$/)
+      }
+      return 0
+    }
+    function scan(s,   n, i, c, nx, q1, dw, dq, dash, ss, sc, sp, pc, pre, rest) {
+      n = length(s); q1 = 0; i = 1; ss = 1; sc = ""; sp = ""
+      while (i <= n) {
+        c = substr(s, i, 1); nx = substr(s, i + 1, 1)
+        if (q1) { if (c == "\047") q1 = 0; i++; continue }
+        if (c == "\047") { q1 = 1; i++; continue }
+        if (c == "\\") { i += 2; continue }
+        if (c == "<" && substr(s, i, 3) == "<<<") { i += 3; continue }
+        if (c == "<" && nx == "<") {
+          pre = substr(s, ss, i - ss)
+          i += 2; dash = 0
+          if (substr(s, i, 1) == "-") { dash = 1; i++ }
+          while (substr(s, i, 1) ~ /[ \t]/) i++
+          dw = ""; dq = 0
+          while (i <= n) {
+            c = substr(s, i, 1)
+            if (c ~ /[ \t;&|<>()]/) break
+            if (c == "\047" || c == "\"" || c == "\\") { dq = 1; i++; continue }
+            dw = dw c; i++
+          }
+          if (dw != "") {
+            rest = substr(s, i)
+            NQ++; QD[NQ] = dw; QT[NQ] = dash
+            QX[NQ] = (dq && textual(pre) && sc != "`" && !(sc == "(" && sp ~ /[$<>]/) && rest !~ /(^|[^|])\|([^|]|$)/)
+          }
+          continue
+        }
+        pc = (i > 1 ? substr(s, i - 1, 1) : "")
+        # `2>&1`, `&>f` and `>|f` are redirections, not command separators
+        if (c ~ /[;&|(){}`]/ && !(c ~ /[&|]/ && pc ~ /[<>]/) && !(c == "&" && nx == ">")) { ss = i + 1; sc = c; sp = pc }
+        i++
+      }
+    }
+    { L[NR] = $0 }
+    END {
+      out = 0
+      for (i = 1; i <= NR; i++) {
+        y = L[i]; keep = 1
+        if (HEAD > 0 && HEAD <= NQ) {
+          x = y; if (QT[HEAD]) sub(/^\t+/, "", x)
+          if (x == QD[HEAD]) { HEAD++; if (HEAD > NQ) HEAD = 0 }
+          else if (QX[HEAD]) keep = 0
+        } else {
+          before = NQ; scan(y)
+          if (NQ > before) HEAD = before + 1
+        }
+        if (keep) { printf "%s%s", (out ? "\n" : ""), y; out = 1 }
+      }
+      if (HEAD > 0) exit 1
+    }' 2>/dev/null)" || { printf '%s' "$1"; return 0; }
+  printf '%s' "$_hdx"
+}
+
 # floor_hd_body_expands <cmd> — 0 iff some heredoc with an UNQUOTED delimiter has a
 # body carrying `$(`, a backtick, `$[` or `${` (harbor#782). POSIX expands such a
 # body while building the heredoc, so `git commit -F - <<EOF` / `$(<cmd>)` / `EOF`

@@ -27,7 +27,7 @@ t_has "admission-deny derives its read as allow" "$R" "allow Bash(demo-tool read
 t_has "...its dry run as allow" "$R" "allow Bash(demo-tool write *)"
 t_has "...its apply as ask, which outranks the allow" "$R" "ask Bash(demo-tool write *--apply*)"
 t_has "...and an ask that leads with the write flag" "$R" "ask Bash(demo-tool --live *)"
-t_has "core's registers are still derived" "$R" "ask Bash(gcal-write *)"
+t_has "core's registers are still derived" "$R" "ask Bash(cu set *--anyway*)"
 t_eq "the planner's reader sees the pack row" app "$(HARBOR_GATE_VERBS_PACKS="$TG/verbs.d" sh "$T_ROOT/bin/gate-verbs.sh" --actor demo-tool read x)"
 t_exit "remove exits 0" 0 pk remove vk --apply --dir "$TG"
 t_eq "verbs.d is gone with the pack" no "$([ -e "$TG/verbs.d" ] && echo yes || echo no)"

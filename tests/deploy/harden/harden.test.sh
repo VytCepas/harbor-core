@@ -72,4 +72,13 @@ done
 t_eq "C1-L6-ok: public keys and certificates stay readable (no .pub, .crt or id_* wildcard entry)" 0 \
   "$(printf '%s' "$_dn" | jq '[.[] | select(test("\\.pub|\\.crt|id_\\*"))] | length')"
 
+t_section "D-97: the lockfile-install allows packages.md derives survive the install-allow strip; every other install allow goes"
+L="$T_TMP/lock"; mkdir -p "$L"
+printf '%s\n' '{"permissions":{"allow":["Bash(npm install)","Bash(npm i)","Bash(npm ci *)","Bash(uv sync *)","Bash(npm install *)","Bash(npm install lodash)","Bash(bun add *)","Bash(python3 *)"]}}' > "$L/settings.json"
+_lo="$(sh0 --dir "$L" 2>&1)"
+t_has "the dry run lists a package-naming allow to remove" "$_lo" "allow to remove (it will prompt instead of auto-run): Bash(npm install *)"
+t_hasnt "...never the bare lockfile install" "$_lo" "auto-run): Bash(npm install)"
+sh0 --apply --dir "$L" >/dev/null 2>&1
+t_eq "the lockfile installs are kept, the rest removed" '["Bash(npm install)","Bash(npm i)","Bash(npm ci *)","Bash(uv sync *)"]' "$(jq -c '.permissions.allow' "$L/settings.json")"
+
 t_done

@@ -15,8 +15,10 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
 1. Nothing red is merged, by anyone, through any route this adds. No override flag exists on the agent's path.
 2. A change touching a **protected** path is merged or deployed only with the operator's approval.
 3. Claude merges anything else on green CI for the exact head, and deploys it.
-4. The approval is a **click** in Claude Code's own permission dialog, in the terminal or in Remote Control. It is
-   never a command the operator types, and the agent cannot give it.
+4. The approval is a **click** in Claude Code's own permission dialog, in the terminal or in Remote Control, or, in
+   auto mode, the operator's **"Yes"** to an AskUserQuestion that quotes the exact `gate-approve.sh` call (D-97,
+   2026-12-07). It is never a command the operator types, and the agent cannot give it: Claude Code writes the answer
+   from the operator's own pick.
 
 Harbor's register is `.agents/protected-paths.tsv`. Its `persistent-job` rows (`launchd/**`, `systemd/**`, and any
 `*.plist`, `*.service` or `*.timer`) apply the standing rule that a recurring job needs the operator's explicit yes.
@@ -38,8 +40,11 @@ The classifier ignores case, so `Bin/admission-bash.sh` is protected. On a case-
 ## What actually holds, and what does not
 
 - **The click is human only outside auto mode** (harbor#1545, operator 2026-11-17). In auto mode an ask goes to the
-  classifier, not the operator, so `admission-ask.sh` denies the `gate-approve.sh` ask rule there. For a protected merge
-  or deploy, switch to default mode for that one call; `!` cannot stand in, since the tool requires the Bash tool's launch. Other ask rules take the operator's "Yes" to an AskUserQuestion quoting the exact call, once (2026-11-20); this gate never does, since its click must be the dialog's.
+  classifier, not the operator, so `admission-ask.sh` denies the `gate-approve.sh` ask rule there until the operator
+  answers "Yes" to an AskUserQuestion that quotes the whole call; then that exact call runs once (30 min, spent by its
+  first completed run), as for every other ask rule (2026-11-20; this gate since D-97, 2026-12-07). The Bash tool still
+  launches it, so the ancestry proof and `gate_trust` below hold unchanged, and the ask rule stays because `gate_trust`
+  requires it. `!` cannot stand in, since the tool requires the Bash tool's launch.
 
 These are text rules and guards, and they stop mistakes and casual paths. They cannot stop a session that is
 *trying* to get around them: it runs as the operator, with the operator's GitHub token, and a script it writes and
@@ -127,9 +132,10 @@ direct `gh` call lacks, so it is not checked there.
 
 ## How a click becomes the approval
 
-- `permissions.ask` names the **installed** `~/.claude/bin/gate-approve.sh`. An ask rule always prompts, in auto
-  mode too. Neither the classifier nor a PreToolUse `allow` can override it. Under `claude -p` with no host, the
-  call is denied.
+- `permissions.ask` names the **installed** `~/.claude/bin/gate-approve.sh`. Outside auto mode the rule shows the
+  dialog. In auto mode Claude Code was measured not prompting on an ask rule (harbor#1545), so `admission-ask.sh`
+  denies the call and allows it once only after the operator's quoted "Yes" (D-97). Under `claude -p` with no host,
+  the call is denied.
 - Rules match text, so they are not a boundary. guard-bash's `gate-noncanonical` rule refuses any run of a gate tool
   that is not the exact text its rule names. That covers `sh <path>`, `sh -c`, `env`, `xargs`, `find -exec`, `nohup`,
   `timeout`, a compound, `~`, `..`, another directory and the checkout copy. Copying or linking a gate tool is

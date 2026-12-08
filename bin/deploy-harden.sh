@@ -58,10 +58,18 @@ DENY='[
 # the feedback survey, and marketplace autoinstall. Forced to "1"; every other env key is untouched.
 ENV_KEYS='["DISABLE_ERROR_REPORTING","DISABLE_FEEDBACK_COMMAND","CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY","CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"]'
 
-PROG='
+# D-97 (2026-12-07): the lockfile installs are allow rows of contracts/verbs/packages.md, which floor-deny adds; they are
+# exactly the rules below, so this strip spares them and still removes every other install allow (`Bash(npm install *)`).
+LOCKFILE_ALLOW="$(il_verbs allow 2>/dev/null | awk -F'\t' '$1 == "OK" && $3 == "packages.md" { print "Bash(" $2 ")" }' \
+  | jq -Rsc 'split("\n") | map(select(length > 0))')" || LOCKFILE_ALLOW='[]'
+[ -n "$LOCKFILE_ALLOW" ] || LOCKFILE_ALLOW='[]'
+DANGEROUS='
   def dangerous:
-    test("^Bash\\(\\s*(python3|awk|sed|perl|ruby|node|npx|bunx)( |\\*|\\))")
-    or test("(bun add|uv pip install|npm install|npm ci|pip install|cargo add)");
+    (test("^Bash\\(\\s*(python3|awk|sed|perl|ruby|node|npx|bunx)( |\\*|\\))")
+     or test("(bun add|uv pip install|npm install|npm ci|pip install|cargo add)"))
+    and (IN($LOCK[]) | not);
+'
+PROG="$DANGEROUS"'
   def permissive: . == "acceptEdits" or . == "bypassPermissions";
   .permissions //= {}
   | .permissions.allow = ((.permissions.allow // []) | map(select(dangerous | not)))
@@ -72,11 +80,10 @@ PROG='
   | .permissions.deny = (((.permissions.deny // []) + $DENY) | unique)
   | .env = ((.env // {}) + ($ENVK | map({(.): "1"}) | add))
 '
-NEW="$(jq --argjson DENY "$DENY" --argjson ENVK "$ENV_KEYS" "$PROG" "$S")"
+NEW="$(jq --argjson DENY "$DENY" --argjson ENVK "$ENV_KEYS" --argjson LOCK "$LOCKFILE_ALLOW" "$PROG" "$S")"
 
 if [ "$IL_APPLY" -eq 1 ]; then log_head "apply to $S"; else log_head "plan for $S (dry run: nothing is written)"; fi
-_rm="$(jq -r '(.permissions.allow // [])[]' "$S" \
-  | grep -E '^Bash\( *(python3|awk|sed|perl|ruby|node|npx|bunx)|bun add|uv pip install|npm install|npm ci|pip install|cargo add' || :)"
+_rm="$(jq -r --argjson LOCK "$LOCKFILE_ALLOW" "$DANGEROUS"' (.permissions.allow // [])[] | strings | select(dangerous)' "$S" || :)"
 if [ -n "$_rm" ]; then
   while IFS= read -r _a; do log_note "allow to remove (it will prompt instead of auto-run): $_a"; done <<EOF
 $_rm

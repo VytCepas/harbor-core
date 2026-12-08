@@ -95,7 +95,12 @@ t_eq "...not a longer one" deny "$(bv 'acme --write x --all')"
 _cfg3="$(cat "$CLAUDE_CONFIG_DIR/settings.json")"
 printf '%s' '{"permissions":{"ask":["Bash(/cfg/bin/gate-approve.sh *)"]}}' > "$CLAUDE_CONFIG_DIR/settings.json"
 : > "$TP"; use q1 AskUserQuestion '{}'; ans q1 'Run `/cfg/bin/gate-approve.sh merge 12` now?' 'Yes'
-t_eq "the merge/deploy approval gate is never approved by a question" deny "$(bv '/cfg/bin/gate-approve.sh merge 12')"
+t_eq "the merge/deploy approval gate takes the operator's quoted yes too (D-97)" allow "$(bv '/cfg/bin/gate-approve.sh merge 12')"
+t_eq "...for the quoted call only, not another PR" deny "$(bv '/cfg/bin/gate-approve.sh merge 13')"
+use r1 Bash '{"command":"/cfg/bin/gate-approve.sh merge 12"}'; res r1 'merged'
+t_eq "...and once: the completed run spends it" deny "$(bv '/cfg/bin/gate-approve.sh merge 12')"
+: > "$TP"; use q1 AskUserQuestion '{}'; ans q1 'Run `/cfg/bin/gate-approve.sh merge 12` now?' 'No'
+t_eq "...a no leaves it denied" deny "$(bv '/cfg/bin/gate-approve.sh merge 12')"
 printf '%s' "$_cfg3" > "$CLAUDE_CONFIG_DIR/settings.json"
 _rd="$(jq -cn --arg tp "$TP" '{tool_name:"mcp__harbor_chrome__confirm_click",tool_input:{args:["e9"]},permission_mode:"auto",transcript_path:$tp}' | sh "$G")"
 t_has "the auto-mode deny names the AskUserQuestion way" "$_rd" 'Ask the operator with AskUserQuestion'
@@ -138,6 +143,21 @@ touch -t "$(date -r $(( $(date +%s) - 600 )) +%Y%m%d%H%M.%S 2>/dev/null || date 
 t_eq "rules older than 5 min (the tick stopped) are not trusted" none "$(verdict Bash 'docker pull ubuntu')"
 rm -rf "$NR"
 t_eq "no rules file: unmetered, nothing held" none "$(verdict Bash 'docker pull ubuntu')"
+
+t_section "D-97: an exact allow rule outranks the bare-prefix reading of an ask, so the lockfile install runs and a new package asks"
+_cfg4="$(cat "$CLAUDE_CONFIG_DIR/settings.json")"
+printf '%s' '{"permissions":{"ask":["Bash(npm install *)","Bash(npm i *)","Bash(git push *)"],"allow":["Bash(npm install)","Bash(npm i)","Bash(npm ci *)"]}}' > "$CLAUDE_CONFIG_DIR/settings.json"
+t_eq "bare npm install does not ask"          none "$(verdict Bash 'npm install')"
+t_eq "bare npm i after cd && does not ask"    none "$(verdict Bash 'cd /x && npm i')"
+t_eq "nor in auto mode"                       none "$(verdict Bash 'npm install' '{"permission_mode":"auto"}')"
+t_eq "npm install <pkg> still asks"           ask  "$(verdict Bash 'npm install left-pad')"
+t_eq "npm i <pkg> still asks"                 ask  "$(verdict Bash 'npm i -D left-pad')"
+t_eq "...and is denied in auto mode"          deny "$(verdict Bash 'npm install left-pad' '{"permission_mode":"auto"}')"
+t_eq "a bare prefix with no exact allow still asks" ask "$(verdict Bash 'git push')"
+mkdir -p "$HOME/.local/state/harbor/net"; printf '%s\n' 'Bash(npm i *)' > "$HOME/.local/state/harbor/net/ask-rules"
+t_eq "a metered rule never yields: bare npm i asks on mobile data" ask "$(verdict Bash 'npm i')"
+rm -rf "$HOME/.local/state/harbor/net"
+printf '%s' "$_cfg4" > "$CLAUDE_CONFIG_DIR/settings.json"
 
 t_section "on a member box the dispatcher decides, so no verdict is printed"
 M="$T_TMP/member-bin"; mkdir -p "$M"
