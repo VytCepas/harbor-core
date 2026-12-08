@@ -59,7 +59,7 @@ ran. A job that started under that cut, or ran into one, could not finish inside
   unread age, an aged and a young low job together, the emergency).
 
 **What it does not fix:** a job that needs more than the lift at load 20+ still times out. The operator-side options, neither done
-by an agent: raise the `suites` job's `timeout-minutes` in the workflow (an agent edits `.github/workflows/` only on the operator's Yes, D-98), or lower the load
+by an agent: raise the `suites` job's `timeout-minutes` in the workflow (agents may not edit `.github/workflows/`), or lower the load
 (`governance 2` does not help here: two busy governance runners split the same budget, 2 cores each).
 
 ## 3. Second runner: `harbor-linux-2` (operator steps)
