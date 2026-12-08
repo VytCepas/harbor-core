@@ -2041,7 +2041,8 @@ acceptable direction for that failure.</p>
 <table class="grid"><thead><tr><th>Job</th><th>Waits for</th></tr></thead><tbody>
 <tr><td>already verified</td><td><code>—</code></td></tr>
 <tr><td>suites ${{ matrix.shard }}/${{ strategy.job-total }}</td><td><code>verified</code></td></tr>
-<tr><td>suites</td><td><code>[verified, suite-shard]</code></td></tr>
+<tr><td>lint-conventions</td><td><code>verified</code></td></tr>
+<tr><td>suites</td><td><code>[verified, suite-shard, lint]</code></td></tr>
 <tr><td>conventions linter</td><td><code>[verified, suites]</code></td></tr>
 <tr><td>conventions linter suite</td><td><code>[verified, suites]</code></td></tr>
 <tr><td>security-floor suite</td><td><code>[verified, suites]</code></td></tr>

@@ -208,7 +208,6 @@ member_connectors_distro() {
 }
 # The first install fetches its policy after the floor landed (sink_seal), so the connectors it names land in a second pass, and the floor is pinned again.
 member_connectors_refresh() {
-  [ "$OS" != WSL ] || return 0
   [ -n "$POLICY_SERIAL" ] || return 0
   _rs="$WORK/connectors-stage"; rm -rf "$_rs"; mkdir -p "$_rs/harbor"
   member_connectors_stage "$_rs"
@@ -217,6 +216,8 @@ member_connectors_refresh() {
   else
     [ -f "$MROOT/connectors.json" ] || [ -f "${MFILE%/*}/managed-mcp.json" ] || return 0
   fi
+  # Root in the distro can't write C:\Program Files: the next run stages them. The setup's launcher reads these words (harbor#1733).
+  if [ "$OS" = WSL ]; then log_warn "the policy's connectors are not on this laptop yet: run this install again to apply them"; return 0; fi
   member_connectors_land "$_rs" "${MFILE%/*}"
   _pin="$(_as_member env HARBOR_MEMBER_ROOT="$MROOT" HARBOR_SCOPE_MANAGED_SETTINGS="$MFILE" sh "$MROOT/bin/member-integrity.sh" hash)" \
     || die 'member-integrity.sh hash failed (above)' "sh '$MROOT/bin/member-integrity.sh' hash"
