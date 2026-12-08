@@ -48,8 +48,9 @@ for _uv in plain b6 stop both runtime; do
   t_exit "UNINSTALL-1 $_uv: --apply succeeds" 0 env -u CLAUDE_CONFIG_DIR sh "$SRC/admission-remove.sh" --dir "$_ud" --apply
   t_eq "UNINSTALL-1 $_uv: settings.json minus permissions.deny is what it was before the install" \
     "$(jq -S 'del(.permissions.deny)' "$TMP/u-$_uv.pre")" "$(jq -S 'del(.permissions.deny)' "$_ud/settings.json")"
-  t_eq "UNINSTALL-1 $_uv: permissions.deny is untouched (SEC-0 and B1 alike)" \
-    "$(jq -c '.permissions.deny' "$TMP/u-$_uv.installed")" "$(jq -c '.permissions.deny' "$_ud/settings.json")"
+  # D-98: the workflow rule is an ask while its hook is installed, so the uninstall hands it back to deny; nothing else in deny moves.
+  t_eq "UNINSTALL-1 $_uv: permissions.deny is as installed (SEC-0 and B1 alike), plus the workflow rule back from ask" \
+    "$(jq -c '.permissions.deny + ["Edit(//**/.github/workflows/**)"] | sort' "$TMP/u-$_uv.installed")" "$(jq -c '.permissions.deny | sort' "$_ud/settings.json")"
   t_eq "UNINSTALL-1 $_uv: no wired hook points at a file the uninstall deleted" "" "$(u_dangling "$_ud")"
   u_cmds "$TMP/u-$_uv.installed" > "$TMP/u.before"; u_cmds "$_ud/settings.json" > "$TMP/u.after"
   t_eq "UNINSTALL-1 $_uv: the dry-run hook listing is exactly what was removed" \

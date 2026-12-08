@@ -521,6 +521,11 @@ IL_RETIRED_ASK='[
   "Bash(gcal-write *)", "Bash(gcal-write add *)", "Bash(gcal-write edit *)", "Bash(gcal-write delete *)", "Bash(gcal-write auth *)",
   "mcp__harbor_chrome__confirm_click"
 ]'
+# WORKFLOW FILES (D-98, operator 2026-12-08): an agent's edit is an ask that admission-ask.sh enforces, no longer a deny. floor-deny decides
+# which list holds the rule, floor-uninstall puts it back to deny with the hook gone. The second spelling is the pre-harbor#53 one.
+IL_WORKFLOW_RULE='Edit(//**/.github/workflows/**)'
+# shellcheck disable=SC2034 # read by admission-deny.sh
+IL_WORKFLOW_OLD='Edit(**/.github/workflows/**)'
 il_verbs() { # <allow|ask> -> "OK<TAB><spelling><TAB><register>" or "BAD<TAB>..." per register row with that perm
   [ -d "$IL_VERBS_DIR" ] && [ -f "${IL_SELF%/*}/gate-verbs.sh" ] || return 0
   # A pack's registers (harbor#1541) are the target's verbs.d/, which `harbor pack install` writes.

@@ -101,6 +101,11 @@ else
   if [ -f "$PINDIR/admission-deliverables.sh.sha256" ]; then
     check_wired PreToolUse Write admission-deliverables.sh
   fi
+  # D-98: an `Edit(...)` ask rule holds nothing in auto mode without its hook. Gated on the workflow rule, not the pin: the runtime deploy can
+  # refresh this file before the floor deploy wires the row and moves the rule.
+  if jq -e '.permissions.ask // [] | index("Edit(//**/.github/workflows/**)")' "$S" >/dev/null 2>&1; then
+    for _ct in Edit Write MultiEdit NotebookEdit; do check_wired PreToolUse "$_ct" admission-ask.sh; done
+  fi
   # admission-api-route.sh repairs AFTER a call, so it is PostToolUse with a Bash matcher (the reroute came from a program a shell command ran). Gated on the pin as above.
   if [ -f "$PINDIR/admission-api-route.sh.sha256" ]; then
     check_wired PostToolUse Bash admission-api-route.sh
