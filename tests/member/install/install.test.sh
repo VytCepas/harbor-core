@@ -280,6 +280,26 @@ PCONN=''; clean; mkpolicy 3; go; tok
 t_eq "with no connectors the install writes neither file" "no no" "$([ -e "$MROOT/connectors.json" ] && echo yes || echo no) $([ -e "${MFILE%/*}/managed-mcp.json" ] && echo yes || echo no)"
 t_eq "...and the settings carry no allowAllClaudeAiMcps" false "$(jq 'has("allowAllClaudeAiMcps")' "$MFILE")"
 
+t_section "a git identity, so the first commit needs no Yes (harbor#1727)"
+GIT_CONFIG_NOSYSTEM=1; GH_USER='{"login":"alice-gh","id":4242}'; export GH_USER GIT_CONFIG_NOSYSTEM   # the test box's own system config is not alice's
+ident() { printf '%s|%s' "$(git config --file "$MHOME/.gitconfig" --get user.name 2>/dev/null)" "$(git config --file "$MHOME/.gitconfig" --get user.email 2>/dev/null)"; }
+clean; go
+t_eq "a fresh install writes the login and GitHub's noreply address for that account, in the person's own git config" 'alice-gh|4242+alice-gh@users.noreply.github.com' "$(ident)"
+: > "$CALLS"; go
+t_hasnt "a re-run asks GitHub nothing" "$(cat "$CALLS") -" 'api.github.com/users/'
+t_eq "...and changes nothing" 'alice-gh|4242+alice-gh@users.noreply.github.com' "$(ident)"
+clean; printf '[user]\n\tname = Alice A\n\temail = alice@fixture.test\n' > "$MHOME/.gitconfig"; go
+t_eq "the person's own identity stays" 'Alice A|alice@fixture.test' "$(ident)"
+clean; printf '[user]\n\tname = Alice A\n' > "$MHOME/.gitconfig"; go
+t_eq "only what is missing is filled" 'Alice A|4242+alice-gh@users.noreply.github.com' "$(ident)"
+for GH_USER in '' 'not json' '{"id":"4242;x"}' '{"id":-1}' '{"message":"rate limited"}'; do
+  clean; go
+  t_eq "no usable answer from GitHub ($GH_USER): the plain noreply address, and the install goes on to the token" '4 alice-gh|alice-gh@users.noreply.github.com' "$RC $(ident)"
+done
+GH_USER='{"login":"alice-gh","id":4242}'; go
+t_eq "a later run, with an answer, completes the address it wrote" 'alice-gh|4242+alice-gh@users.noreply.github.com' "$(ident)"
+unset GH_USER GIT_CONFIG_NOSYSTEM
+
 t_section "the GitHub connector: the pinned server and git's credential helper land with the policy that declares it (harbor#1725)"
 GROW='{"name":"github","ref":"github","env":"GITHUB_PERSONAL_ACCESS_TOKEN","service":"GitHub, a fine-grained token","command":["/opt/company-mcp/github/github-mcp-server","stdio","--toolsets=context,repos,pull_requests"]}'
 GD="$SYS/company-mcp/github"; GF="$SYS/etc/gitconfig"; GK='credential.https://github.com.helper'
