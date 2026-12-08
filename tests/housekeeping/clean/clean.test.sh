@@ -143,6 +143,7 @@ commit() { # <file> <days-ago> — dated for real, because every idle rule reads
   git -C "$GR" rev-parse HEAD
 }
 printf 'build.log\n' > "$GR/.gitignore"; gg add .gitignore
+mkdir -p "$GR/docs"; printf 'k\n' > "$GR/docs/keep.txt"; gg add docs/keep.txt  # a TRACKED dir, for the stray case below
 C0="$(commit base 40)"
 git -C "$GR" remote add origin https://github.com/acme/widget.git
 git -C "$GR" update-ref refs/remotes/origin/main "$C0"
@@ -171,6 +172,7 @@ printf 'unsaved\n' > "$H/widget-wt-dirty/unsaved.txt"
 printf 'wip\n' >> "$GR/base"; GIT_COMMITTER_DATE="$(ago 20) +0000" gg stash push -q -m "old wip"
 printf 'stray\n' > "$GR/notes.txt"; touch -t 202601010000 "$GR/notes.txt"
 printf 'log\n'   > "$GR/build.log"; touch -t 202601010000 "$GR/build.log"
+mkdir -p "$GR/docs/scratch"; printf 's\n' > "$GR/docs/scratch/x.txt"; touch -t 202601010000 "$GR/docs/scratch/x.txt" "$GR/docs/scratch" "$GR/docs"
 
 STUB="$T_TMP/stub"; mkdir -p "$STUB"; export STUB
 printf '{"defaultBranchRef":{"name":"main"}}\n' > "$STUB/repo.json"
@@ -254,6 +256,8 @@ t_eq "a main checkout behind GitHub: DECIDE" 1 "$(rows DECIDE stale-checkouts 'w
 t_eq "a 20-day-old stash: RISK" 1 "$(rows RISK old-stashes 'widget stash@{0}')"
 t_eq "an old untracked file: DECIDE" 1 "$(rows DECIDE stray-files 'widget notes.txt')"
 t_eq "an IGNORED file is not stray" 0 "$(any stray-files 'build.log')"
+t_eq "untracked inside a tracked dir: the row names the untracked entry" 1 "$(rows DECIDE stray-files 'widget docs/scratch')"
+t_eq "and never its TRACKED parent (moving it out deleted tracked files)" 0 "$(printf '%s\n' "$J" | jq -c 'select(.class == "stray-files" and (.subject | endswith(" docs")))' | grep -c .)"
 
 t_section "22 PRs: green a while DECIDE, red DECIDE, brand new not"
 t_has "a green, mergeable PR 3 days old waits on you" "$(why waiting-prs 'acme/widget #3')" "green and mergeable"

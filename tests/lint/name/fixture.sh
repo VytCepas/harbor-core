@@ -4,7 +4,7 @@
 # A copy of what the lint reads, outside git: the lint, its log library, the registry, the standard
 # and the fixtures. Its legacy rows are its OWN first scan (--gen exemptions), the move harbor#950 made
 # on harbor's tree, so a finding on it is a finding about what the arm put there afterwards.
-_mini_build() { # <dir>
+mini() { # <dir>
   mkdir -p "$1/bin" "$1/standards" "$1/fixtures"
   cp "$LN" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/standard-register.sh" "$T_ROOT/bin/standard-inventory.sh" "$1/bin/"
   cp -R "$REG" "$1/standards/"; cp "$T_ROOT/standards/naming.md" "$1/standards/"
@@ -31,12 +31,6 @@ _mini_build() { # <dir>
   sh "$1/bin/lint-name.sh" --root "$1" --gen exemptions > /dev/null 2>&1
   # the generator stamps the real rename-wave dates; a copy's own first scan must not expire with them (2026-11-17: 2026-11-16 passed)
   awk -F'\t' -v OFS='\t' '$1 ~ /^legacy-/ { $5 = "2099-12-31" } { print }' "$1/build/naming/exemptions.legacy.tsv" >> "$1/standards/naming/exemptions.tsv"
-}
-# mini <dir>: the copy is built once per suite and copied after (harbor#1706): it holds no path of its own, so a copy is
-# byte-identical to a fresh build, and each caller still gets a tree of its own to mutate.
-mini() { # <dir>
-  [ -d "$TMP/.mini" ] || _mini_build "$TMP/.mini"
-  mkdir -p "$1"; cp -R "$TMP/.mini/." "$1/"
 }
 # the repo-kind trees (name.test.sh, repo-verb.test.sh): RKD holds them, mkrk builds one, rk judges one
 RKD="$TMP/rkdirs"; mkdir -p "$RKD"
