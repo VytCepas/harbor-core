@@ -5,13 +5,13 @@
 # settings.json stays the one list: this guard keeps no copy and reads the same files Claude Code does (config dir, plus the session cwd's .claude).
 # Matching: a bare `Bash` entry matches every shell call; `Bash(<glob>)` is matched against each command segment split on ; && || | and
 # newlines (`*` is any run; a trailing ` *` or legacy `:*` also matches the bare prefix, unless an exact allow rule names it: D-97); a bare entry against the tool name, `mcp__<server>`
-# covering that server's tools. NOT COVERED: a parenthesised rule for another tool (`Edit(...)`, `WebFetch(...)`), managed settings, and a
-# command reworded past a literal prefix (env prefix, wrapper, subshell, `&`, quoting, extra spaces): harbor#1551.
+# covering that server's tools; `Edit(//path)` and `Edit(~/path)` against the file an Edit, Write, MultiEdit or NotebookEdit reaches (D-98, below).
+# NOT COVERED: an `Edit(...)` rule with another anchor, a parenthesised rule for another tool (`WebFetch(...)`), managed settings, and a command reworded past a literal prefix (env prefix, wrapper, subshell, `&`, quoting, extra spaces): harbor#1551.
 # Where no human can answer, an ask auto-approves, so it is escalated to deny (floor_no_human), as guard-destroy does. On a member box the
 # dispatcher decides (floor_member_stop).
 # AUTO MODE DENIES (harbor#1545, operator 2026-11-17): measured after deploy, a hook `ask` in auto mode goes to the classifier, not the
 # operator, so both probes ran unasked. A deny is the one verdict auto mode honours; the operator runs the call with `!`, which no hook sees.
-# STANDALONE and fail-OPEN like guard-destroy: a fault exits 0 with no output.
+# STANDALONE and fail-OPEN like guard-destroy: a fault exits 0 with no output. A file edit is the exception once its rule matched: a fault then refuses.
 set -u
 trap 'exit 0' EXIT
 case "$0" in */*) DIR="${0%/*}" ;; *) DIR=. ;; esac
@@ -19,8 +19,104 @@ DIR="$(CDPATH= cd -- "${DIR:-/}" && pwd)" || exit 0
 . "$DIR/library-admission.sh" || exit 0
 
 floor_read_stdin || exit 0
-TOOL="$(floor_field '.tool_name')"
+# One jq for a file edit's fields, since this runs on every edit. The path as Claude Code opens it: trimmed, absolute, dots collapsed as text.
+# Not floor_collapse_dots, which reads command text and stops at a `:` or a space. CTL: a control character, which no rule can be checked against.
+# shellcheck disable=SC2016 # $names: jq's own
+ASK_FIELDS='(.tool_name // empty) as $t | if ($t | IN("Edit", "Write", "MultiEdit", "NotebookEdit")) then
+    def line: tostring | gsub("[[:cntrl:]]"; "?");
+    (.cwd | if type == "string" and . != "" then . else $pwd end) as $cwd
+    | (if $t == "NotebookEdit" then .tool_input.notebook_path // .tool_input.file_path else .tool_input.file_path end
+       | strings | sub("^\\s+"; "") | sub("\\s+$"; "") | select(. != "")) as $p
+    | (if $p | startswith("/") then $p elif $p == "~" or ($p | startswith("~/")) then $home + $p[1:] else $cwd + "/" + $p end) as $abs
+    | "file", $t, (.permission_mode // "" | line), ($cwd | line), (if $abs | test("[[:cntrl:]]") then "CTL" else "ok" end), ($abs | line),
+      ("/" + (reduce ($abs | split("/")[]) as $c ([]; if $c == "" or $c == "." then . elif $c == ".." then .[:-1] else . + [$c] end) | join("/")) | line)
+  else $t end'
+TOOL="$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -r --arg home "${HOME:-}" --arg pwd "$PWD" "$ASK_FIELDS" 2>/dev/null || true)"
 [ -n "$TOOL" ] || exit 0
+NL='
+'
+FILE=""; HIT=""; FIXED=""; METERED=""
+next_field() { NF="${REST%%"$NL"*}"; REST="${REST#*"$NL"}"; }
+# ask_real <absolute path> - sets REAL to the file it reaches: links followed from the deepest folder that exists, so a path through a link to a
+# folder not made yet is still seen. /bin/pwd for a non-ASCII name: it prints the name on disk, and APFS opens `workflows` for a long-s spelling.
+ask_real() {
+  _ac="$1"; _as=""
+  while _ap="${_ac%/*}"; [ -n "$_ap" ] && [ ! -d "$_ap" ]; do _as="/${_ac##*/}$_as"; _ac="$_ap"; done
+  if [ -L "$_ac" ]; then REAL="$(floor_norm_path "$_ac")"
+  else REAL="$(CDPATH= cd -P -- "${_ap:-/}" 2>/dev/null && pwd -P)" || REAL="$_ap"; REAL="${REAL%/}/${_ac##*/}"; fi
+  case "$REAL" in *[![:print:]]*)   # bytes: the library sets LC_ALL=C
+    _ap="$(CDPATH= cd -P -- "${REAL%/*}/" 2>/dev/null && /bin/pwd -P)" && REAL="${_ap%/}/${REAL##*/}" ;;
+  esac
+  [ ! -L "$REAL" ] || SURE=CTL   # more links than the helper follows: where it leads is unknown
+  REAL="$REAL$_as"
+}
+# gitignore as Claude Code reads it: `*` and `?` stay inside a folder, `**/` is any depth, `/**` everything inside, and a rule naming a folder
+# covers what is in it. Letter case is folded, as guard-selfedit folds it. hit(base; pattern): some spelling of the file is under base and matches.
+# shellcheck disable=SC2016 # $names: jq's own
+ASK_GLOB='def seg: [match("\\*+|\\?|\\[[!^]?[a-z0-9._-]+\\]|\\\\.|."; "g").string
+      | if startswith("*") then "[^/]*" elif . == "?" then "[^/]" elif startswith("[") and length > 2 then sub("^\\[[!^]"; "[^/")
+        else (if length == 2 then .[1:] else . end | if test("^[ -~]$") and (test("^[a-z0-9]$") | not) then "\\" + . else . end) end] | join("");
+  def re: split("/") as $s | ($s | length - 1) as $n | "^" + ([range($n + 1) as $i | $s[$i]
+      | if . == "**" then (if $i == $n then ".+" else "(?:.*/)?" end) else seg + (if $i == $n then "" else "/" end) end] | join("")) + "(?:/.*)?\\z";
+  def hit($b; $p): $sure != "ok" or (($b | ascii_downcase) + "/") as $lb | ($p | ascii_downcase | sub("^/+"; "") | sub("/+$"; "/**") | re) as $r
+    | any($lex, $real, $raw; ascii_downcase | startswith($lb) and (.[($lb | length):] | try test($r) catch false));'
+ask_file_jq() { # <jq options and files> - the matcher over the three spellings
+  "$FLOOR_JQ" -r --arg tool "$TOOL" --arg home "${HOME:-}" --arg sure "$SURE" --arg lex "$LEX" --arg real "$FILE" --arg raw "$RAWREAL" "$@" 2>/dev/null
+}
+# H: the rule matches. L: it does not, but starts with named folders, which may be links (`//etc/**` is /private/etc), so they are tried below.
+# shellcheck disable=SC2016 # $names: jq's own
+ASK_RULES="$ASK_GLOB"' (.permissions? | .ask?)[]? | strings | . as $rule | if . == $tool or . == "Edit(*)" or . == "Edit(**)" then "H\t" + .
+  elif (startswith("Edit(//") or startswith("Edit(~/")) and endswith(")") then (if startswith("Edit(~") then $home else "" end) as $b | (.[7:-1] | sub("^/+"; "")) as $p
+    | if hit($b; $p) then "H\t" + $rule
+      else ($p | split("/")) as $s | ([range($s | length) | select($s[.] | test("[*?\\[\\\\]"))][0] // ($s | length - 1)) as $n
+        | ($b + ([$s[:$n][] | "/" + .] | join(""))) as $d | if $d == "" then empty else "L\t\($d)\t\($s[$n:] | join("/"))\t\($rule)" end end
+  else empty end'
+if [ "${TOOL%%"$NL"*}" = file ]; then
+  REST="$TOOL$NL"; next_field; next_field; TOOL="$NF"; next_field; MODE="$NF"; next_field; CWD="$NF"; next_field; SURE="$NF"; next_field; RAW="$NF"; next_field; LEX="$NF"
+  ask_real "$LEX"; FILE="$REAL"; RAWREAL="$REAL"
+  # `link/..` is the link's own folder to Claude Code and the target's parent to the disk. Both are checked, and two answers take no yes.
+  case "$RAW/" in */../*) ask_real "$RAW"; RAWREAL="$REAL"; [ "$REAL" = "$FILE" ] || FIXED="it goes through .. and a link" ;; esac
+  case "$SURE:$FILE" in ok:*'`'*) FIXED="its name holds a backtick" ;; ok:*) ;; *) FIXED="where it leads cannot be checked" ;; esac
+  _ifs="$IFS"; IFS="$NL"; set -f
+  # shellcheck disable=SC2046 # one settings file per line
+  set -- $(floor_switch_settings_files "$CWD"); IFS="$_ifs"; set +f
+  for _f in "$@"; do shift; [ ! -f "$_f" ] || set -- "$@" "$_f"; done
+  [ $# -gt 0 ] || exit 0
+  # A file jq cannot parse ends the run, so then each is read by itself: one broken project file hides no other rule. Parsed alone to tell a
+  # broken file (B) from a failing matcher (M): jq 1.7 exits 5 for both. M is not "no rule", so it holds the edit.
+  RULES="$(ask_file_jq "$ASK_RULES" "$@")" || RULES="$(for _f in "$@"; do
+    ask_file_jq "$ASK_RULES" "$_f" && continue
+    if "$FLOOR_JQ" empty "$_f" >/dev/null 2>&1; then printf 'M\t%s\n' "$_f"; else printf 'B\t%s\n' "$_f"; fi
+  done)"
+  [ -n "$RULES" ] || exit 0
+  REST="$RULES$NL"; TAB="$(printf '\t')"
+  BROKEN=""; FAILED=""
+  while [ -z "$HIT" ] && [ -n "$REST" ]; do
+    next_field
+    case "$NF" in
+      H*) HIT="${NF#*"$TAB"}" ;;
+      B*) BROKEN="${NF#*"$TAB"}" ;;
+      M*) FAILED="${NF#*"$TAB"}" ;;
+      L*) _r="${NF#*"$TAB"}"; _d="${_r%%"$TAB"*}"; _r="${_r#*"$TAB"}"
+          _b="$(CDPATH= cd -P -- "$_d" 2>/dev/null && pwd -P)" || continue
+          [ "$_b" != "$_d" ] || continue
+          # shellcheck disable=SC2016 # $names: jq's own
+          [ "$(ask_file_jq -n --arg b "${_b%/}" --arg p "${_r%%"$TAB"*}" "$ASK_GLOB"' hit($b; $p)')" != true ] || HIT="${_r#*"$TAB"}" ;;
+    esac
+  done
+  if [ -n "$HIT" ]; then SAY="ask rule \`$HIT\` matched"
+  elif [ -n "$FAILED" ]; then SAY="the ask rules of $FAILED could not be compared with this path (jq failed on them)"
+  elif [ -n "$BROKEN" ]; then
+    # The rules in a broken file are unknown. Every other edit passes, the one that repairs the file included; a workflow file is held as if
+    # its rule were there. Plain case patterns, since the rule itself cannot be read.
+    for _p in "$LEX" "$FILE" "$RAWREAL" ""; do
+      case "$SURE:$_p" in ok:*/.[Gg][Ii][Tt][Hh][Uu][Bb]/[Ww][Oo][Rr][Kk][Ff][Ll][Oo][Ww][Ss]/*|CTL:*) break ;; ok:) exit 0 ;; esac
+    done
+    SAY="$BROKEN cannot be read as JSON, so its ask rules are unknown and a workflow file is held until it is repaired"
+  else exit 0; fi
+  # From here a fault refuses (D-98): silence would hand a held edit to auto mode.
+  trap 'printf "%s\n" "guard-ask: $SAY, and the check could not finish, so the edit is refused (harbor/D-98)." >&2; exit 2' EXIT
+fi
 # shellcheck disable=SC2034 # FLOOR_TOOL: read by library-admission.sh
 FLOOR_TOOL="$TOOL"
 CMD=""
@@ -29,6 +125,7 @@ if floor_shell_tool "$TOOL"; then
   [ -n "$CMD" ] || exit 0
 fi
 
+if [ -z "$FILE" ]; then   # the shell and tool-name rules, down to the matching fi
 RULES="$(floor_switch_settings_files "$(floor_field '.cwd')" | while IFS= read -r _f; do
   if [ -f "$_f" ]; then "$FLOOR_JQ" -r '.permissions.ask[]? | strings' "$_f" 2>/dev/null || :; fi
 done)" || exit 0
@@ -39,7 +136,6 @@ EXACT="$(floor_switch_settings_files "$(floor_field '.cwd')" | while IFS= read -
 done)" || EXACT=""
 # Metered network (status.network, operator request 2026-11-19): bin/status-network.sh writes these rules while on mobile data and
 # removes them off it. Older than 5 min means its tick stopped, and a stale switch is not trusted, so they are ignored (fail-open).
-METERED=""
 _mr="${HARBOR_STATUS_DIR:-${HOME:-/nonexistent}/.local/state/harbor}/net/ask-rules"
 if [ -f "$_mr" ] && [ -n "$(find "$_mr" -mmin -5 2>/dev/null)" ]; then
   METERED="$("$FLOOR_GREP" '^Bash(' "$_mr" 2>/dev/null)" || METERED=""
@@ -95,21 +191,27 @@ BEGIN {
   }
 }')" || exit 0
 [ -n "$HIT" ] || exit 0
+fi
 
 # shellcheck disable=SC2034 # FLOOR_OBS_SUBJECT: read by library-admission.sh
-FLOOR_OBS_SUBJECT="${CMD:-$TOOL}"
+FLOOR_OBS_SUBJECT="${CMD:-${FILE:-$TOOL}}"
+SHAPE=ask-rule.argv; [ -z "$FILE" ] || SHAPE=ask-rule.path
 # harbor#1278: on a member box the dispatcher decides. The fail-open trap is lifted so floor_member_stop's own refusal (exit 2) stands.
-if floor_member_mode; then trap - EXIT; floor_member_stop ask "ask-rule.argv"; exit 0; fi
+if floor_member_mode; then trap - EXIT; floor_member_stop ask "$SHAPE"; exit 0; fi
 # THE OPERATOR'S YES IN AUTO MODE (operator 2026-11-20): pasting a `!` command for every live click was the cost of the deny (52 confirm_click
 # denials 11-17..11-20). An AskUserQuestion answer is written by Claude Code from the operator's own pick, never by the model, so a
 # "Yes..." to a question that quotes this exact call lets it through ONCE: any later completed run of the same call spends it, and it
 # lapses after 30 min. A command must be quoted whole; confirm_click must quote its ref and the label from the server's own refusal of
 # that ref, so the operator sees what the button is. Any fault reads as no yes, so the deny stands. Since D-97 (2026-12-07) this
 # covers gate-approve.sh too: a protected merge or deploy is one Yes/No question in auto mode.
+# A FILE (D-98, operator 2026-12-08): the question quotes the full path in backticks, so a longer or shorter path is another file, and the yes
+# holds for every edit of that file for 30 min, since one CI change is often ten edits. The last answer about the file counts: a no ends a yes.
+# Letter case: a yes opens only the exact spelling, a no closes every case of it, so either kind of disk errs toward asking again.
 ask_approved() {
   _tp="$(floor_field '.transcript_path')"
   [ -n "$_tp" ] && [ -f "$_tp" ] || return 1
-  if [ -n "$CMD" ]; then _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg c "$CMD" '{kind:"cmd",tool:$t,text:$c}')"
+  if [ -n "$FILE" ]; then [ -z "$FIXED" ] || return 1; _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg f "$FILE" '{kind:"file",tool:$t,text:("`" + $f + "`")}')"
+  elif [ -n "$CMD" ]; then _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg c "$CMD" '{kind:"cmd",tool:$t,text:$c}')"
   else _call="$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -c --arg t "$TOOL" '(.tool_input.args // []) as $a
       | if $t == "mcp__harbor_chrome__confirm_click" then {kind:"click",tool:$t,args:$a,ref:([$a[] | select(startswith("-") | not)][0] // "" | if test("^(e[0-9]+|f[0-9]+e[0-9]+)$") then . else "" end)}
         else {kind:"tool",tool:$t,args:$a} end')"; fi
@@ -117,9 +219,11 @@ ask_approved() {
   _ok="$("$FLOOR_JQ" -nR --argjson call "$_call" '
     def norm: tostring | gsub("\\s+"; " ");
     def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
-    def same($u): $u.name == $call.tool and (if $call.kind == "cmd" then ($u.input.command // "") == $call.text else ($u.input.args // []) == $call.args end);
+    def same($u): $call.kind != "file" and $u.name == $call.tool and (if $call.kind == "cmd" then ($u.input.command // "") == $call.text else ($u.input.args // []) == $call.args end);
+    def yes: norm | ascii_downcase | ltrimstr(" ") | startswith("yes");
     def quoted($q; $labels): ($q | norm) as $qq |
-      if $call.kind == "cmd" then $qq | contains($call.text | norm)
+      if $call.kind == "file" then $q | contains($call.text)
+      elif $call.kind == "cmd" then $qq | contains($call.text | norm)
       elif $call.kind == "click" then $call.ref != "" and ($qq | test("(^|[^a-z0-9])" + $call.ref + "([^a-z0-9]|$)"))
         and (($labels[$call.ref] // "") as $l | $l != "" and ($qq | contains($l | norm)))
       else ($qq | contains($call.tool)) and all($call.args[]; . as $a | $qq | contains($a | norm)) end;
@@ -132,7 +236,9 @@ ask_approved() {
           | if $u == null then .
             elif $u.name == "AskUserQuestion" then
               reduce (($r.toolUseResult.answers? // {}) | objects | to_entries[]) as $a (.;
-                if ($a.value | norm | ascii_downcase | ltrimstr(" ") | startswith("yes")) and quoted($a.key; .labels) and fresh($r.timestamp) then .ok = true else . end)
+                if ($a.value | yes) and quoted($a.key; .labels) and fresh($r.timestamp) then .ok = true
+                elif $call.kind == "file" and (quoted($a.key; .labels) or (($a.value | yes | not) and ($a.key | ascii_downcase | contains($call.text | ascii_downcase))))
+                then .ok = false else . end)
             elif same($u) then .ok = false
             elif ($u.name | test("^mcp__harbor_chrome__(click|steps)$")) then
               reduce (($t | .content | if type == "array" then map(.text? // "") | join("\n") else tostring end)
@@ -144,7 +250,13 @@ ask_approved() {
 }
 DECISION=ask; WHY="so it waits for your yes"
 if floor_no_human; then DECISION=deny; WHY="and no human can answer an ask here, so it is denied"
-elif [ "$(floor_field '.permission_mode')" = auto ]; then
+elif [ -n "$FILE" ] && [ "$MODE" = auto ]; then
+  if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this file, so edits to it run for 30 min after that answer"
+  elif [ -n "$FIXED" ]; then DECISION=deny; WHY="and this path takes no yes ($FIXED), so it is denied. Name the file by its plain full path, with no link and no .."
+  else
+    DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, the file's full path in backticks, exactly: Allow edits to \`$FILE\` for 30 minutes? An answer starting \"Yes\" lets every edit of that one file through for 30 min; another file needs its own path in a question"
+  fi
+elif [ -z "$FILE" ] && [ "$(floor_field '.permission_mode')" = auto ]; then
   # D-97: the merge/deploy approval gate takes the same quoted yes (docs/design/approval-gate.md); gate_trust still needs its rule.
   if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this exact call, so it runs once"
   else
@@ -153,10 +265,12 @@ elif [ "$(floor_field '.permission_mode')" = auto ]; then
   fi
 fi
 WHAT="this changes a live system"; REF="harbor#1545"
+if [ -n "$FILE" ]; then WHAT="the operator approves agent edits of this file"; REF="harbor/D-98"; else SAY="ask rule \`$HIT\` matched"; fi
 if [ -n "$METERED" ] && printf '%s\n' "$METERED" | "$FLOOR_GREP" -qxF "$HIT"; then
   WHAT="the network is metered (mobile data) and this downloads in bulk"; REF="status.network"
 fi
-"$FLOOR_JQ" -cn --arg d "$DECISION" --arg r "ask rule \`$HIT\` matched: $WHAT, $WHY ($REF)." \
-  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r}}' || exit 0
-{ floor_log_decision ask "$DECISION" "ask-rule.argv" 2>/dev/null || :; } 2>/dev/null || :
+OUT="$("$FLOOR_JQ" -cn --arg d "$DECISION" --arg r "$SAY: $WHAT, $WHY ($REF)." \
+  '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r}}')" && [ -n "$OUT" ] && printf '%s\n' "$OUT" || exit 0
+trap 'exit 0' EXIT   # the verdict is out
+{ floor_log_decision ask "$DECISION" "$SHAPE" 2>/dev/null || :; } 2>/dev/null || :
 exit 0
