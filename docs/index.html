@@ -1418,7 +1418,6 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-95</code></td><td>Mac apps get general controllers on the host, through one helper with its own identity</td><td>proposed</td><td>2026-11-21</td><td>-</td></tr>
 <tr><td><code>D-96</code></td><td>Every merge removes that PR's own worktree and branch, whether or not its session is still there</td><td>accepted</td><td>2026-12-06</td><td>-</td></tr>
 <tr><td><code>D-97</code></td><td>Approvals stay only for Harbor and the Flow repos, and every approval left is a plain Yes/No</td><td>accepted</td><td>2026-12-07</td><td>-</td></tr>
-<tr><td><code>D-98</code></td><td>An agent's edit of a workflow file is a Yes/No question, not a refusal</td><td>accepted</td><td>2026-12-08</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -1605,8 +1604,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/deploy/doctor/doctor.test.sh</code></td><td><code>bin/deploy-doctor.sh bin/library-log.sh tests/deploy/doctor/doctor.test.sh bin/library-admission.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/admission/deliverables/deliverables.test.sh</code></td><td><code>bin/* tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/* tests/guards/deliverables* tests/admission/deliverables/* tests/guards/guards.jsonl tests/guards/shapes.jsonl tests/guards/benign.jsonl tests/guards/exemptions.jsonl</code></td></tr>
 <tr><td><code>tests/admission/ask/ask.test.sh</code></td><td><code>bin/admission-ask.sh bin/library-admission.sh tests/lib/* tests/admission/ask/*</code></td></tr>
-<tr><td><code>tests/admission/ask/file.test.sh</code></td><td><code>bin/admission-ask.sh bin/library-admission.sh tests/lib/* tests/admission/ask/*</code></td></tr>
-<tr><td><code>tests/admission/ask/route.test.sh</code></td><td><code>bin/admission-ask.sh bin/admission-deny.sh bin/admission-install.sh bin/admission-remove.sh bin/admission-integrity.sh bin/admission-verify.sh bin/library-*.sh bin/deploy-install-lib.sh bin/gate-verbs.sh contracts/verbs/* bin/admission-*.sh tests/lib/* tests/admission/ask/* tests/admission/bash/fixture.sh</code></td></tr>
 <tr><td><code>tests/drift/install/install.test.sh</code></td><td><code>bin/drift-install.sh tests/drift/install/install.test.sh bin/admission-verify.sh tests/lib/core.sh bin/check-registry-generate.sh</code></td></tr>
 <tr><td><code>tests/memory/route/route.test.sh</code></td><td><code>bin/memory-route.sh bin/library-log.sh tests/memory/route/route.test.sh bin/scope-roots.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/pr-wait/pr-wait.test.sh</code></td><td><code>bin/gate-pr-wait.sh* bin/ci-lost-job.sh bin/gate-required-generate.sh bin/library-log.sh tests/gate/pr-wait/pr-wait.test.sh tests/lib/core.sh</code></td></tr>
@@ -2347,7 +2344,6 @@ means a box left alone for a week reports nothing about the week.</li>
 <tr><td><code>PreToolUse</code></td><td><code>Bash</code></td><td><code>admission-destroy.sh</code></td><td><code>floor-install</code></td></tr>
 <tr><td><code>PreToolUse</code></td><td><code>Bash</code></td><td><code>admission-ask.sh</code></td><td><code>floor-install</code></td></tr>
 <tr><td><code>PreToolUse</code></td><td><code>mcp__.*</code></td><td><code>admission-ask.sh</code></td><td><code>floor-install</code></td></tr>
-<tr><td><code>PreToolUse</code></td><td><code>Write|Edit|MultiEdit|NotebookEdit</code></td><td><code>admission-ask.sh</code></td><td><code>floor-install</code></td></tr>
 <tr><td><code>PreToolUse</code></td><td><code>Bash|Write|Edit|MultiEdit</code></td><td><code>admission-deliverables.sh</code></td><td><code>floor-install</code></td></tr>
 <tr><td><code>PreToolUse</code></td><td><code>Bash</code></td><td><code>govern-hook.sh --box</code></td><td><code>floor-install</code></td></tr>
 <tr><td><code>PostToolUse</code></td><td><code>Bash|Write|Edit|MultiEdit</code></td><td><code>admission-api-route.sh</code></td><td><code>floor-install</code></td></tr>

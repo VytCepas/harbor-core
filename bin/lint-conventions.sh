@@ -2588,9 +2588,9 @@ rule_C3() {
 rule "test.suite-in-manifest every tracked *-test.sh is in the suite manifest, and the manifest is consumed"
 # THE GUARANTEE IS UNCHANGED — no suite sits silently outside CI. What changed is
 # where the list lives. Requiring each suite to be NAMED in governance.yml made
-# adding one a human round-trip forever, because the floor holds
-# .github/workflows/** (an ask per file since D-98) to stop an agent rewriting the
-# gate that judges it (harbor#61). contracts/suites.txt is tracked, agent-editable and
+# adding one a human round-trip forever, because permissions.deny covers
+# .github/workflows/** and that deny exists to stop an agent rewriting the gate
+# that judges it (harbor#61). contracts/suites.txt is tracked, agent-editable and
 # not a workflow file.
 #
 # BOTH DIRECTIONS, or the list rots: a new suite missing from the manifest is the
@@ -2738,7 +2738,7 @@ C5DUP
     || bad test.suite-paths "no @no-suite line — every path is then unclassified and nothing is ever narrowed"
 fi
 # NOT A VIOLATION, because the workflow edit is an operator round-trip by design
-# (an agent edits .github/workflows/** only on the operator's Yes, D-98). But an inert table that reads
+# (permissions.deny covers .github/workflows/**). But an inert table that reads
 # as a working one is how a repo ends up believing it has a control it does not,
 # so it is reported every run until the patch lands.
 if [ -f "$CI" ] && [ -f "$_DECL" ] && ! grep -q 'suite-select' "$CI"; then

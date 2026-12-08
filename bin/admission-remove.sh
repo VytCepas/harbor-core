@@ -113,15 +113,13 @@ JQ_DEFS='
 # The verb-register rules floor-deny derived (harbor#1291, #1419), read from the same registers by the same reader. An identical
 # rule the operator added by hand cannot be told apart, so it goes too; the dry run lists every one first.
 GV_JSON="$( { il_verbs allow; il_verbs ask; } | awk -F'\t' '$1 == "OK" { print $2 }' | jq -Rsc 'split("\n") | map(select(length > 0) | "Bash(\(.))")')"
-_floor_jq() { jq -r --argjson del "$DEL_JSON" --argjson rows "$ROWS_JSON" --argjson gv "$GV_JSON" --argjson ra "$IL_RETIRED_ASK" --arg gdir "$DIR" --arg wf "$IL_WORKFLOW_RULE" "$JQ_DEFS $1" "$2"; }
+_floor_jq() { jq -r --argjson del "$DEL_JSON" --argjson rows "$ROWS_JSON" --argjson gv "$GV_JSON" --argjson ra "$IL_RETIRED_ASK" --arg gdir "$DIR" "$JQ_DEFS $1" "$2"; }
 # The approval gate's ask and allow rules (harbor#1018) name files this removes, so they go with them, and so do the
 # verb-register rules floor-deny added; an ask list left empty goes too, because the install created it.
-# D-98: the workflow rule goes back to deny, since the hook that made its ask hold is leaving.
 GATE_RULES_JQ='[(.permissions.ask // [] | arr | .[] | select(gate_rule or retired_ask)), (.permissions.allow // [] | arr | .[] | select(gate_rule))] | .[]'
 GATE_STRIP_JQ='if (.permissions | type) == "object" then
     (if (.permissions.ask | type) == "array" then .permissions.ask |= map(select((gate_rule or retired_ask) | not)) else . end)
     | (if (.permissions.allow | type) == "array" then .permissions.allow |= map(select(gate_rule | not)) else . end)
-    | (if (.permissions.ask | type) == "array" and (.permissions.ask | index($wf)) then .permissions.ask -= [$wf] | .permissions.deny = (((.permissions.deny // []) + [$wf]) | unique) else . end)
     | (if .permissions.ask == [] then del(.permissions.ask) else . end)
   else . end'
 LIST_JQ='.hooks | if type == "object" then to_entries[] else empty end
@@ -148,9 +146,6 @@ $REMOVE
 EOF
 else log_ok "no floor hook is wired"; fi
 _floor_jq "$GATE_RULES_JQ" "$S" 2>/dev/null | while IFS= read -r _l; do log_note "approval-gate or verb-register rule to remove: $_l"; done
-if jq -e --arg r "$IL_WORKFLOW_RULE" '.permissions.ask // [] | arrays | index($r)' "$S" >/dev/null 2>&1; then
-  log_note "rule to move back from ask to deny (D-98: its hook goes): $IL_WORKFLOW_RULE"
-fi
 _n=0
 for _f in $DEL; do if [ -e "$DIR/bin/$_f" ]; then log_note "floor file to remove: bin/$_f"; _n=$((_n+1)); fi; done
 for _f in $STATE; do if [ -e "$DIR/$_f" ]; then log_note "floor file to remove: $_f"; _n=$((_n+1)); fi; done

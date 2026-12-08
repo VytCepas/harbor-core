@@ -2,9 +2,9 @@
 #
 # WHY THIS FILE EXISTS. Rule C3's guarantee is "no test suite sits silently
 # outside CI". It used to enforce that by requiring every bin/*-test.sh to be
-# named in .github/workflows/governance.yml — which an agent cannot edit by
-# itself: the floor holds .github/workflows/** (a deny then, the operator's
-# Yes per file since harbor/D-98) so that no agent rewrites the gate that judges it.
+# named in .github/workflows/governance.yml — which an agent cannot edit,
+# because permissions.deny covers .github/workflows/** deliberately, and that
+# deny exists to stop an agent rewriting the gate that judges it.
 #
 # So adding a suite required a human round-trip, forever, for a mechanical edit.
 # The two tempting shortcuts are both wrong and both already argued down in #61:
@@ -199,8 +199,6 @@ tests/skill/fire/fire.test.sh
 tests/deploy/doctor/doctor.test.sh
 tests/admission/deliverables/deliverables.test.sh
 tests/admission/ask/ask.test.sh
-tests/admission/ask/file.test.sh
-tests/admission/ask/route.test.sh
 tests/drift/install/install.test.sh
 tests/memory/route/route.test.sh
 tests/gate/pr-wait/pr-wait.test.sh
