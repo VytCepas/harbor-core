@@ -613,6 +613,7 @@ tests/check/manual/run.test.sh
 tests/status/fleet-snapshot/manual.test.sh
 tests/context/injection-rule/agent-cap.test.sh
 tests/ci/health/health.test.sh
+tests/member/git-credential/git-credential.test.sh
 tests/deploy/runtime-install/payload.test.sh
 tests/deploy/runtime-install/wiring.test.sh
 tests/admission/bash-binary/drift-two.test.sh
