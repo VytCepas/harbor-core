@@ -254,8 +254,7 @@ deny_installed="no"
 if [ -f "$LIVE/settings.json" ] && command -v jq >/dev/null 2>&1; then
   _dl='(.permissions.deny // [])'
   if jq -e "$_dl | index(\"Edit(~/.claude/.helm-floor-teeth)\")" "$LIVE/settings.json" >/dev/null 2>&1; then
-    # in ask since D-98, in deny before it and wherever the file-edit hook is not wired: either spelling is the post-#53 one
-    if jq -e "($_dl + (.permissions.ask // [])) | index(\"Edit(//**/.github/workflows/**)\")" "$LIVE/settings.json" >/dev/null 2>&1; then
+    if jq -e "$_dl | index(\"Edit(//**/.github/workflows/**)\")" "$LIVE/settings.json" >/dev/null 2>&1; then
       deny_installed="yes"
     else
       deny_installed="yes, but pre-harbor#53 spellings (re-run \`admission-deny.sh --live --apply\`)"
