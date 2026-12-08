@@ -7,17 +7,13 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 unset HARBOR_TEST_IN_SUITE  # t_init keeps status-gen's re-entry marker; this suite runs status-gen at top level (harbor#773)
 P="$T_ROOT/bin/alert-probe.sh"; TMP="$T_TMP/pulse"; mkdir -p "$TMP"
-mkcfg() { # <name> <deny: sentinel|sentinel-deny|sentinel-old|unrelated|empty> <hooks: full|no-mcp|no-advis|bash-only|shim|odd|none> <missing-guard|->
+mkcfg() { # <name> <deny: sentinel|unrelated|empty> <hooks: full|no-mcp|no-advis|bash-only|shim|odd|none> <missing-guard|->
   _d="$TMP/$1"; mkdir -p "$_d/bin" "$_d/cache"
   for _g in admission-hook.sh library-admission.sh admission-bash.sh admission-egress.sh admission-self-edit.sh annotate-web.sh admission-normalize.awk; do
     [ "$_g" = "$4" ] || echo '# guard' > "$_d/bin/$_g"
   done
-  _ask='[]'
   case "$2" in
-    # the workflow rule is an ask since D-98, and a deny on a box not deployed since: status-gen accepts both
-    sentinel)  _deny="$(jq -n --arg a 'Edit(~/.claude/.helm-floor-teeth)' '[$a]')"; _ask="$(jq -n --arg b 'Edit(//**/.github/workflows/**)' '[$b]')" ;;
-    sentinel-deny) _deny="$(jq -n --arg a 'Edit(~/.claude/.helm-floor-teeth)' --arg b 'Edit(//**/.github/workflows/**)' '[$a,$b]')" ;;
-    sentinel-old) _deny="$(jq -n --arg a 'Edit(~/.claude/.helm-floor-teeth)' --arg b 'Edit(**/.github/workflows/**)' '[$a,$b]')" ;;
+    sentinel)  _deny="$(jq -n --arg a 'Edit(~/.claude/.helm-floor-teeth)' --arg b 'Edit(//**/.github/workflows/**)' '[$a,$b]')" ;;
     unrelated) _deny='["Bash(rm -rf /*)","Read(./.env)"]' ;;
     *)         _deny='[]' ;;
   esac
@@ -43,8 +39,8 @@ mkcfg() { # <name> <deny: sentinel|sentinel-deny|sentinel-old|unrelated|empty> <
     '$t | map({event:.e, matcher:.m, command:($pre + "/bin/sh " + $pre + $d + "/bin/admission-hook.sh "
       + (if .e == "PostToolUse" then "--advisory " else "" end) + $d + "/bin/" + .g)})')"
   [ "$3" = shim ] && _cmds="$(jq -n --arg d "$_d" '[{event:"PreToolUse", matcher:"Bash", command:("/bin/sh " + $d + "/bin/prod-guard-ambient.sh")}]')"
-  jq -n --argjson deny "$_deny" --argjson ask "$_ask" --argjson cmds "$_cmds" \
-    '{permissions:{deny:$deny, ask:$ask}, hooks:($cmds | group_by(.event)
+  jq -n --argjson deny "$_deny" --argjson cmds "$_cmds" \
+    '{permissions:{deny:$deny}, hooks:($cmds | group_by(.event)
       | map({key: .[0].event, value: map({matcher:.matcher, hooks:[{type:"command", command:.command}]})}) | from_entries)}' > "$_d/settings.json"
   printf '%s' "$_d"
 }
@@ -94,9 +90,6 @@ t_eq "an absolute hook path with extra whitespace stays ok" ok "$(verdict "$(run
 t_section "floor: pulse and status-gen agree on the same fixture"
 t_eq "wired: status-gen guard_hooks = pulse floor" "yes=ok" "$(sg "$WIRED" guard_hooks)=$(verdict "$(run "$WIRED")" floor)"
 t_has "wired: status-gen sees the B1 sentinel pulse reads" "$(sg "$WIRED" b1_deny)" "yes"
-t_eq "the workflow rule in ask (D-98) is the current B1 layer" yes "$(sg "$WIRED" b1_deny)"
-t_eq "...and so is the same rule in deny" yes "$(sg "$(mkcfg wfdeny sentinel-deny full -)" b1_deny)"
-t_has "...but not the mis-anchored spelling" "$(sg "$(mkcfg wfold sentinel-old full -)" b1_deny)" "pre-harbor#53"
 t_eq "naked: status-gen guard_hooks = pulse floor" "no=crit" "$(sg "$NAKED" guard_hooks)=$(verdict "$(run "$NAKED")" floor)"
 t_eq "naked: status-gen sees no B1 sentinel either" no "$(sg "$NAKED" b1_deny)"
 # The guard-file half: a five-file predicate would agree with status-gen on a full fixture.

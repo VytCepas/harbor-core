@@ -46,7 +46,6 @@ makes keeping `workflow` scope on the gh token safe — binds the **file tools o
 `Edit` on a workflow file is refused; `git apply` on the same file succeeds seconds
 later, because Bash is mediated as a command surface rather than a path surface. The
 rule was real and its coverage boundary was narrower than the sentence describing it.
-(Since D-98 the same rule is an ask, one Yes per file; it still binds the file tools only.)
 Identity would not have had that gap.
 
 So the order is: **the identity is the wall, the rule is the warning.** Defence in

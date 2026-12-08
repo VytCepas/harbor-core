@@ -54,10 +54,10 @@ printf '%s\n' "$_ds_all" | sort > "$TMP/ds-switch.txt"
 t_eq "B6's floor minimum is all in the decider set" "" "$(comm -23 "$TMP/ds-b6min.txt" "$TMP/ds-switch.txt")"
 
 t_section "B1 deny hard-stops present (harness layer, pre-hook)"
-# Hand-written on purpose: four protections the tickets argued about must still be in the set. The workflow one is an ask since D-98, with its hook.
-for pat in 'Read(~/.ssh/**)' 'Edit(~/.claude/settings.json)' 'Read(~/.claude/.helm-log-token)'; do t_exit "deny present: $pat" 0 jq -e --arg p "$pat" '.permissions.deny | index($p)' "$CFG/settings.json"; done
-t_eq "ask present: workflow files, no deny beside it, guard-ask wired for every file tool" 'true true ["Edit","MultiEdit","NotebookEdit","Write"]' \
-  "$(jq -r --arg p 'Edit(//**/.github/workflows/**)' '"\(.permissions.ask | index($p) != null) \(.permissions.deny | index($p) == null) \([.hooks.PreToolUse[] | select(any(.hooks[]; .command | test("/admission-ask[.]sh$"))) | .matcher | split("|")[] | select(test("Edit|Write"))] | sort)"' "$CFG/settings.json")"
+# Hand-written on purpose: four protections the tickets argued about must still be in the set.
+for pat in 'Read(~/.ssh/**)' 'Edit(//**/.github/workflows/**)' 'Edit(~/.claude/settings.json)' 'Read(~/.claude/.helm-log-token)'; do
+  t_exit "deny present: $pat" 0 jq -e --arg p "$pat" '.permissions.deny | index($p)' "$CFG/settings.json"
+done
 
 t_section "B1 every path-scoped deny is //- or ~/-anchored (derived from the writers)"
 # harbor#53/#54: only // and ~/ reach every project. TWO writers: admission-deny.sh's dry run, and
