@@ -307,6 +307,15 @@ t_eq "...and so is the server's folder" no "$([ -e "$GD" ] && echo yes || echo n
 PCONN="[$GROW]"; mkpolicy 5; tok; install --user alice --uninstall
 t_eq "leaving takes the helper away too" "0 " "$RC $(helpers)"
 t_eq "...and the server" no "$([ -e "$GD" ] && echo yes || echo no)"
+# harbor#1733: on WSL the first policy comes after the Windows half, so the token step asks for one more run, and that run lands the connector
+PCONN="[$GROW]"; clean; mkpolicy 6; HARBOR_MEMBER_OS=WSL; PS="$T_TMP/harbor-conn.ps1"
+_pj="$P_JSON"; unset P_JSON   # no policy reaches a laptop before its token
+go --windows-out "$PS"; fake_ps "$PS" "$SYS"; go --windows-out "$PS"; P_JSON="$_pj"; export P_JSON; tok
+t_has "WSL: the token step says the connectors need one more run" "$(cat "$OUT")" "connectors are not on this laptop yet: run this install again"
+go --windows-out "$PS"; t_eq "...that run stages them for the Windows half" 3 "$RC"; fake_ps "$PS" "$SYS"; go --windows-out "$PS"
+t_eq "...and after it the connector is on the laptop" "0 github" "$RC $(jq -r '.[0].name' "$MROOT/connectors.json" 2>/dev/null)"
+t_hasnt "...and nothing asks for another run" "$(cat "$OUT")" 'run this install again'
+HARBOR_MEMBER_OS=Linux
 PCONN=''; unset P_JSON; SIGNERS="$KEEP_SIGNERS"
 
 t_section "the Windows half"

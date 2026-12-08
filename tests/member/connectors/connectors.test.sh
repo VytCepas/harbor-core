@@ -38,7 +38,7 @@ GOOD="[{\"name\":\"acme\",\"ref\":\"acme-crm\",\"env\":\"ACME_API_KEY\",\"servic
 GOODC='[{"name":"acme","ref":"acme-crm","env":"ACME_API_KEY","service":"Acme CRM","command":["/opt/company-mcp/acme/server.sh","--stdio"]}]'
 conn "$GOOD"
 L="$MR/bin/member-mcp-launch.sh"; C="$MR/bin/member-connectors.sh"
-launch() { rm -f "$OUTF"; LRC=0; LERR="$(HARBOR_MEMBER_LAUNCH_ROOT="$COP" HARBOR_MEMBER_LAUNCH_SYSDIRS="${SYSDIRS_T:-}" HARBOR_MEMBER_LAUNCH_BWRAP="${BWRAP_T-$T_TMP/bwrap.stub}" HARBOR_MEMBER_LAUNCH_TREES="${TREES_T-$T_TMP/cleantree}" HARBOR_MEMBER_LAUNCH_KEEP_ENV=KC_STUB HARBOR_MEMBER_LAUNCH_TRUST_UNDER="${TRUSTV-$TRUST}" sh "$L" "$@" 2>&1 >/dev/null </dev/null)" || LRC=$?; }
+launch() { rm -f "$OUTF"; LRC=0; LERR="$(HARBOR_MEMBER_LAUNCH_ROOT="$COP" HARBOR_MEMBER_LAUNCH_SYSDIRS="${SYSDIRS_T:-}" HARBOR_MEMBER_LAUNCH_BWRAP="${BWRAP_T-$T_TMP/bwrap.stub}" HARBOR_MEMBER_LAUNCH_TREES="${TREES_T-$T_TMP/cleantree}" HARBOR_MEMBER_LAUNCH_KEEP_ENV=KC_STUB HARBOR_MEMBER_LAUNCH_RESOLV="${RESOLV_T-$T_TMP/no-link}" HARBOR_MEMBER_LAUNCH_TRUST_UNDER="${TRUSTV-$TRUST}" sh "$L" "$@" 2>&1 >/dev/null </dev/null)" || LRC=$?; }
 got() { [ -f "$OUTF" ] && head -n 1 "$OUTF" || echo not-started; }
 putkey() { printf '%s\n' "$2" > "$VAL"; printf '%s' "$2" > "$EXPECT"; HARBOR_MEMBER_CONNECTOR_VALUE_FILE="$VAL" sh "$C" key "$1" 2>&1 || return $?; }
 
@@ -357,6 +357,14 @@ t_eq "nothing is bound writable" 0 "$(printf '%s' "$_ja" | grep -c -e '--bind ' 
 _bad="$(printf '%s' "$_ja" | tr ' ' '\n' | awk '$0 == "--ro-bind" || $0 == "--ro-bind-try" { getline; print }' | grep -v -x -e /usr -e /etc -e /bin -e /sbin -e /lib -e /lib32 -e /lib64 -e /libx32 -e /run/systemd/resolve -e "$FRP" | tr '\n' ' ')"
 t_eq "every source bound into the view is the root's: /usr, /etc, the /bin /sbin /lib* trees, the resolver folder, this connector's folder" "" "$_bad"
 t_eq "...and no member-writable place is named at all" 0 "$(printf '%s' "$_ja" | sed -e "s#$FRP##g" -e "s#$SRVP##g" | grep -c -e '/home' -e '/root' -e '/mnt' -e '/Users' -e '/var' -e '/run/user' -e '/dev/shm' || :)"
+# harbor#1736: WSL links /etc/resolv.conf to /mnt/wsl/resolv.conf; that one file joins the view, read-only, and no other link target does
+ln -s /mnt/wsl/resolv.conf "$T_TMP/resolv.wsl"; ln -s /mnt/c/evil.conf "$T_TMP/resolv.other"
+mnt() { tr ' ' '\n' < "$BWLOG" | grep '^/mnt' | tr '\n' ' '; }
+: > "$BWLOG"; RESOLV_T="$T_TMP/resolv.wsl"; launch acme-crm -- "$SRVP/server.sh" --stdio
+t_eq "WSL's resolver file is in the view, and nothing else of /mnt" "key-ok /mnt/wsl/resolv.conf /mnt/wsl/resolv.conf " "$(got) $(mnt)"
+t_has "...read-only" "$(cat "$BWLOG")" "--ro-bind-try /mnt/wsl/resolv.conf /mnt/wsl/resolv.conf"
+: > "$BWLOG"; RESOLV_T="$T_TMP/resolv.other"; launch acme-crm -- "$SRVP/server.sh" --stdio; unset RESOLV_T
+t_eq "a link to any other file adds nothing" "key-ok " "$(got) $(mnt)"
 BWRAP_T="$T_TMP/no-such-bwrap"; launch acme-crm -- "$SRVP/server.sh" --stdio; unset BWRAP_T
 t_eq "no bwrap: the server does not start (fail closed)" "1 not-started" "$LRC $(got)"; t_has "...saying a jail is needed" "$LERR" "bwrap"
 LOG_FD=1; export LOG_FD; BWRAP_T="$T_TMP/no-such-bwrap"; launch acme-crm -- "$SRVP/server.sh" --stdio; unset BWRAP_T LOG_FD
