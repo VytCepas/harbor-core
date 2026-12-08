@@ -5,6 +5,7 @@ alias: D-94
 date: 2026-11-15
 supersedes: -
 superseded_by: -
+revised_by: D-97
 source: harbor#1541
 owner: harbor#1541
 ---
@@ -33,6 +34,11 @@ silent on the other.
    commands it ships (contracts/pack.md).
 4. **Where a CLI cannot tell an edit from a delete, its apply asks.** Finer classes need the CLI to classify its own
    request; until it does, the stricter class holds.
+
+## Revised by D-97 (2026-12-07)
+
+A live client-system write no longer asks: decision 2 holds for neither path for the pack writes, the calendar or
+`confirm_click`. See [0097](0097-approvals-cut-to-yes-no.md).
 
 ## Consequences
 

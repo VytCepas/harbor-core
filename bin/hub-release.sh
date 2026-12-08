@@ -20,7 +20,7 @@
 #     Run it again once they are merged: a merged PR is skipped
 #   2 fast-forward the harbor and harbor-core checkouts      3 the red-team refresh: bin/eval-redteam-corpus.sh
 #   4 re-check, immediately before the publish: origin/main did not move since step 2 began and the record is fresh for the guards
-#   5 bin/ci-mirror.sh --publish, with HARBOR_CI_CORE_MIRROR_TOKEN from the environment (run this under `secret run`; never argv or a log)
+#   5 bin/ci-mirror.sh --publish, with HARBOR_CI_CORE_MIRROR_TOKEN from the environment (the mirror token is a harbor Actions secret, never in the store: pass it in the environment, e.g. HARBOR_CI_CORE_MIRROR_TOKEN="$(gh auth token)" for an owner's login; never argv or a log)
 #   6 bin/hub-pin-upgrade.sh at core's new tip       7 the member and hub suites in a clean clone of harbor-core at the pin
 #   8 bin/member-setup-generate.sh into <out>/at-<7 hex>
 # SIGNING IS NOT HERE. The run ends by telling the hub admin to sign by hand (hub-pin-upgrade printed the lines). No step reads or
@@ -96,8 +96,10 @@ check_pr() { # <owner/repo> <n>   sets PR_HEAD and PR_STATE; a pending one is ap
   _t="$(printf '%s' "$_j" | jq -r '(.statusCheckRollup // []) as $c
       | ($c | map(select((.__typename == "StatusContext" and .state != "SUCCESS")
           or (.__typename != "StatusContext" and (.status != "COMPLETED" or ((.conclusion // "") | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))))) | length) as $bad
-      | [.state, (.isDraft | tostring), .mergeable, .mergeStateStatus, (.reviewDecision // "-"), .headRefOid, .baseRefName, ($c | length), $bad] | @tsv')" ||
+      | [.state, (.isDraft | tostring), .mergeable, .mergeStateStatus, .reviewDecision, .headRefOid, .baseRefName, ($c | length), $bad]
+      | map(tostring | if . == "" or . == "null" then "-" else . end) | @tsv')" ||
     { finding "$_w: gh answered with something unreadable" "gh pr view $_n -R $_slug --json state"; return 0; }
+  # Every field is non-empty ("-" stands in), because a tab is IFS whitespace: read collapses an empty field and shifts the rest (found releasing harbor#1581).
   IFS='	' read -r _st _dr _mg _ms _rv PR_HEAD _bs _nc _bad <<EOF
 $_t
 EOF
@@ -201,7 +203,7 @@ preflight() { # note|auto: auto makes a stale red-team record a finding when no 
   command -v zip >/dev/null 2>&1 || finding "zip is not installed" "$(pkg_hint zip)"
   command -v "${HARBOR_EVAL_NODE:-node}" >/dev/null 2>&1 || finding "node is not installed: the red-team corpus's ccg harness would be skipped, and a skipped corpus is red" "$(pkg_hint node)"
   if [ -z "${HARBOR_CI_CORE_MIRROR_TOKEN:-}" ]; then  # secret-seam: Actions secret (entry github-mirror-vytcepas), presence only
-    if [ "$MODE" = run ]; then finding "HARBOR_CI_CORE_MIRROR_TOKEN is not set, so the publish could not reach harbor-core" "run this tool under secret run, with the harbor-core mirror token as HARBOR_CI_CORE_MIRROR_TOKEN"
+    if [ "$MODE" = run ]; then finding "HARBOR_CI_CORE_MIRROR_TOKEN is not set, so the publish could not reach harbor-core" "set HARBOR_CI_CORE_MIRROR_TOKEN in the environment to a token that can push to harbor-core (an owner's: HARBOR_CI_CORE_MIRROR_TOKEN=\"$(gh auth token)\")"
     else log_note "HARBOR_CI_CORE_MIRROR_TOKEN is not set; --run needs it"; fi
   fi
   [ -f "$ROSTER" ] || finding "--roster: no file at $ROSTER" ""
@@ -272,7 +274,7 @@ if [ -z "$MIRPR" ]; then
   MIRPR="$(printf '%s' "$PRS" | awk -v s="$HSLUG" 'NF { split($0, a, "#"); if (a[1] == s) n = a[2] } END { print n }')"
   [ -n "$MIRPR" ] || stop "no harbor PR to name for the publish" "pass --mirror-pr <n>, any harbor PR number"
 fi
-[ -n "${HARBOR_CI_CORE_MIRROR_TOKEN:-}" ] || stop "HARBOR_CI_CORE_MIRROR_TOKEN is not set, so nothing can reach harbor-core" "run this tool under secret run, with the harbor-core mirror token as HARBOR_CI_CORE_MIRROR_TOKEN"  # secret-seam: Actions secret (entry github-mirror-vytcepas), presence only
+[ -n "${HARBOR_CI_CORE_MIRROR_TOKEN:-}" ] || stop "HARBOR_CI_CORE_MIRROR_TOKEN is not set, so nothing can reach harbor-core" "set HARBOR_CI_CORE_MIRROR_TOKEN in the environment to a token that can push to harbor-core (an owner's: HARBOR_CI_CORE_MIRROR_TOKEN=\"$(gh auth token)\")"  # secret-seam: Actions secret (entry github-mirror-vytcepas), presence only
 ( HARBOR_CI_CORE_MIRROR_DIR="$CORE"; export HARBOR_CI_CORE_MIRROR_DIR
   run_logged sh "$HARBOR/bin/ci-mirror.sh" --publish "$MIRPR" ) || stop "ci-mirror --publish refused: nothing after it ran" "the gate rows above name the fix"
 git -C "$CORE" fetch -q origin || stop "cannot fetch origin in $CORE" ""

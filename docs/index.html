@@ -1417,6 +1417,7 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-94</code></td><td>A change to a live system asks the operator on the API path and in the browser alike</td><td>accepted</td><td>2026-11-15</td><td>-</td></tr>
 <tr><td><code>D-95</code></td><td>Mac apps get general controllers on the host, through one helper with its own identity</td><td>proposed</td><td>2026-11-21</td><td>-</td></tr>
 <tr><td><code>D-96</code></td><td>Every merge removes that PR's own worktree and branch, whether or not its session is still there</td><td>accepted</td><td>2026-12-06</td><td>-</td></tr>
+<tr><td><code>D-97</code></td><td>Approvals stay only for Harbor and the Flow repos, and every approval left is a plain Yes/No</td><td>accepted</td><td>2026-12-07</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -2011,6 +2012,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/status/fleet-snapshot/manual.test.sh</code></td><td><code>bin/status-fleet-snapshot-refresh.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv contracts/manual-jobs.tsv tests/status/fleet-snapshot/manual.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-rule/agent-cap.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/agent-cap.* tests/context/injection-rule/agent-cap.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/health/health.test.sh</code></td><td><code>bin/ci-health.sh bin/library-log.sh tests/ci/health/health.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/suite-durations/durations.test.sh</code></td><td><code>bin/ci-suite-durations.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/suite-durations/durations.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2761,6 +2763,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/ci-runners-watch-lib.sh</code></td><td>ci-runners-watch-lib.sh (harbor#1060) — watching: the alarm, the drift cache, <code>tick</code>, and the standby tick while the runners are off by hand.</td></tr>
 <tr><td><code>bin/ci-runners.sh</code></td><td>ci-runners.sh (harbor#1060) — one Linux runner container per fleet repo that wants local CI, owned by this box.</td></tr>
 <tr><td><code>bin/ci-runs-on.sh</code></td><td>ci-runs-on.sh (harbor#1060) — make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.</td></tr>
+<tr><td><code>bin/ci-suite-durations.sh</code></td><td>ci-suite-durations.sh (harbor#1706 item 13) — rewrite tests/suite-durations.tsv from CI's own timings: the median of each</td></tr>
 <tr><td><code>bin/ci-verified.sh</code></td><td>ci-verified.sh (harbor#679) — is this push to main a tree CI already passed on its PR? Then do not run it twice.</td></tr>
 <tr><td><code>bin/ci-wait.sh</code></td><td>ci-wait.sh (harbor#1367) — a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.</td></tr>
 <tr><td><code>bin/context-budget.sh</code></td><td>context-budget.sh — measure what Harbor costs EVERY session.</td></tr>

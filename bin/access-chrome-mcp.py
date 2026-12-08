@@ -69,16 +69,17 @@ VERBS = {
     'confirm-click': "click a ref the operator approves in Claude Code's permission dialog (args as click): for a click that "
                      'changes a live system (Turn on, Apply, Publish, Delete, Pay, Generate token), which click refuses or the classifier denies',
 }
-# confirm-click (harbor#1488) is click with the CLI's per-call confirm set on its ref, and only while settings.json asks the
-# operator for every call of it: that ask rule is the approval, so without it the tool refuses.
+# confirm-click (harbor#1488) is click with the CLI's per-call confirm set on its ref, and only while settings.json names it in
+# permissions.allow (D-97, 2026-12-07: the operator's standing yes) or permissions.ask (the dialog); with neither it refuses.
 CONFIRM_TOOL = 'mcp__harbor_chrome__confirm_click'
 SETTINGS = os.path.join(os.path.expanduser('~'), '.claude', 'settings.json')
 
 def ask_rule_present():
     try:
-        with open(SETTINGS) as f: ask = (json.load(f).get('permissions') or {}).get('ask') or []
+        with open(SETTINGS) as f: perms = json.load(f).get('permissions') or {}
+        lists = [perms.get('allow') or [], perms.get('ask') or []]
     except (OSError, ValueError, AttributeError): return False
-    return isinstance(ask, list) and CONFIRM_TOOL in ask
+    return any(isinstance(l, list) and CONFIRM_TOOL in l for l in lists)
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
     'args': {'type': 'array', 'items': {'type': 'string'}, 'description': 'the verb\'s arguments, as harbor chrome takes them'},
     'lane': {'type': 'string', 'description': 'a parallel agent\'s own browser session: 1-12 of a-z0-9'}}}
@@ -106,8 +107,8 @@ def call(name, arguments):
     env = session_env()
     if verb == 'confirm-click':
         if not ask_rule_present():
-            return ('  FAIL: confirm_click refused: settings.json has no permissions.ask rule for %s, so no dialog would ask the operator\n'
-                    '  fix: operator: sh bin/admission-deny.sh --apply --live (it adds the ask rule), then restart the session' % CONFIRM_TOOL), True
+            return ('  FAIL: confirm_click refused: settings.json has no permissions.allow or permissions.ask rule for %s, so no decision about it is on record\n'
+                    '  fix: operator: sh bin/admission-deny.sh --apply --live (it adds the allow rule, D-97), then restart the session' % CONFIRM_TOOL), True
         refs = [a for a in args if a and not a.startswith('-')]
         if not refs: return 'confirm_click takes a snapshot ref', True
         env['HARBOR_ACCESS_BROWSER_CONFIRM'] = refs[0]   # the CLI checks it names this target

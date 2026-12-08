@@ -87,7 +87,10 @@ vr_print "$T_TMP/tree" > "$T_TMP/print.tsv"
 for _f in $FILES; do
   t_eq "$_f: --print shows a rule for every allow and ask row, and no other" "" "$(vr_pcheck "$VD/$_f" "$T_TMP/print.tsv")"
 done
-t_has "gcal-write asks" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(gcal-write *)"
+t_has "gcal-write add is allowed (D-97)" "$(jq -r '.permissions.allow[]' "$T_TMP/real/settings.json")" "Bash(gcal-write add *)"
+t_hasnt "...and no gcal-write form asks" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(gcal-write"
+t_has "the bare lockfile install is an exact allow (D-97)" "$(jq -r '.permissions.allow[]' "$T_TMP/real/settings.json")" "Bash(npm install)"
+t_has "...and npm install <pkg> still asks" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(npm install *)"
 t_has "cu asks on --anyway" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(cu set *--anyway*)"
 t_hasnt "gh merge has no allow rule" "$(jq -r '.permissions.allow[]' "$T_TMP/real/settings.json")" "Bash(gh pr merge"
 
@@ -117,8 +120,8 @@ for _r in "gh.md|gh pr edit *" "cu.md|cu note *" "mail.md|gmail-write new *" "gi
   jq --arg r "Bash($_s)" '.permissions.allow -= [$r]' "$T_TMP/real/settings.json" > "$T_TMP/s-lack.json"
   t_has "$_f: a missing allow rule" "$(vr_check "$VD/$_f" "$T_TMP/s-lack.json")" "$_f: register allow row has no rule in settings.json: Bash($_s)"
 done
-jq '.permissions.ask -= ["Bash(gcal-write *)"]' "$T_TMP/real/settings.json" > "$T_TMP/s-ask.json"
-t_has "mail.md: a missing ask rule" "$(vr_check "$VD/mail.md" "$T_TMP/s-ask.json")" "mail.md: register ask row has no rule in settings.json: Bash(gcal-write *)"
+jq '.permissions.ask -= ["Bash(cu set *--anyway*)"]' "$T_TMP/real/settings.json" > "$T_TMP/s-ask.json"
+t_has "cu.md: a missing ask rule" "$(vr_check "$VD/cu.md" "$T_TMP/s-ask.json")" "cu.md: register ask row has no rule in settings.json: Bash(cu set *--anyway*)"
 jq '.permissions.allow += ["Bash(gh pr merge *)"]' "$T_TMP/real/settings.json" > "$T_TMP/s-extra.json"
 _x="$(vr_check "$VD/gh.md" "$T_TMP/s-extra.json")"
 t_has "gh.md: an allow rule with no row" "$_x" "gh.md: settings.json allow rule has no register row: Bash(gh pr merge *)"
@@ -140,6 +143,30 @@ t_has "gh.md: an allow row that leads with a wildcard is refused" "$(vr_check "$
 vr_tree "$T_TMP/t-w"; cp "$T_TMP/m/w/gh.md" "$T_TMP/t-w/contracts/verbs/gh.md"; vr_derive "$T_TMP/t-w" "$T_TMP/d-w"
 t_has "floor-deny warns, naming the file, and skips it" "$(cat "$T_TMP/d-w/fd.log")" "verbs/gh.md: an allow row must start '<cli> <subcommand>' and carry no <>|;&\$, so it is skipped: gh * view *"
 t_hasnt "and writes no such rule" "$(jq -r '.permissions.allow[]' "$T_TMP/d-w/settings.json")" "Bash(gh * view *)"
+
+t_section "D-97: a retired ask is removed from an installed settings.json, and never added again, even from a pack register that still asks"
+RT="$T_TMP/ret"; mkdir -p "$RT/verbs.d/azi" "$RT/shims.d"
+printf 'meta\tbin/meta\ngads-write\tbin/gads-write\n' > "$RT/shims.d/azi.tsv"
+printf '# meta\n\n| spelling | class | perm | actor | instead |\n|---|---|---|---|---|\n| `meta ads *` | read | allow | app | |\n| `meta --write *` | gated | ask | app | |\n| `meta set-token *` | gated | ask | operator | |\n' > "$RT/verbs.d/azi/meta.md"
+printf '# gads-write\n\n| spelling | class | perm | actor | instead |\n|---|---|---|---|---|\n| `gads-write mutate *` | write | allow | app | |\n| `gads-write mutate *--apply*` | gated | ask | app | |\n' > "$RT/verbs.d/azi/gads-write.md"
+jq -n '{permissions: {allow: [], deny: [], ask: ["Bash(gads-write mutate *--apply*)", "Bash(meta --write *)", "Bash(stape-write set *--yes*)", "Bash(gcal-write *)", "Bash(gcal-write add *)", "Bash(gcal-write auth *)", "mcp__harbor_chrome__confirm_click", "Bash(rm *)", "Bash(meta set-token *)"]}}' > "$RT/settings.json"
+_rd="$(CLAUDE_CONFIG_DIR="$RT" sh "$T_TMP/tree/bin/admission-deny.sh" --dir "$RT" 2>&1)"
+t_has "the dry run names each retired ask present, to be removed" "$_rd" "retired ask rule (D-97), to be REMOVED here: Bash(gads-write mutate *--apply*)"
+t_has "...confirm_click among them" "$_rd" "retired ask rule (D-97), to be REMOVED here: mcp__harbor_chrome__confirm_click"
+t_has "...and warns that a pack register still asks for one" "$_rd" "a register still asks for Bash(meta --write *), an ask D-97 retired"
+t_exit "--apply exits 0" 0 env CLAUDE_CONFIG_DIR="$RT" sh "$T_TMP/tree/bin/admission-deny.sh" --apply --dir "$RT"
+_ra="$(jq -r '.permissions.ask[]' "$RT/settings.json")"
+for _x in "Bash(gads-write mutate *--apply*)" "Bash(meta --write *)" "Bash(stape-write set *--yes*)" "Bash(gcal-write *)" "Bash(gcal-write add *)" "Bash(gcal-write auth *)" "mcp__harbor_chrome__confirm_click"; do
+  t_eq "removed and not re-added: $_x" 0 "$(printf '%s\n' "$_ra" | grep -cxF "$_x")"
+done
+t_has "the credential write still asks" "$_ra" "Bash(meta set-token *)"
+t_has "a hand-written ask is kept" "$_ra" "Bash(rm *)"
+t_has "the approval gate still asks (gate_trust needs it)" "$_ra" "/bin/gate-approve.sh *)"
+t_has "harbor desktop still asks" "$_ra" "mcp__harbor_desktop__confirm_press"
+t_has "confirm_click is an allow now" "$(jq -r '.permissions.allow[]' "$RT/settings.json")" "mcp__harbor_chrome__confirm_click"
+t_has "the pack's apply runs through its allow row" "$(jq -r '.permissions.allow[]' "$RT/settings.json")" "Bash(gads-write mutate *)"
+_rd2="$(CLAUDE_CONFIG_DIR="$RT" sh "$T_TMP/tree/bin/admission-deny.sh" --dir "$RT" 2>&1)"
+t_has "a second run finds none to remove" "$_rd2" "no retired ask rule (D-97) is present"
 
 t_section "the planner's reader: who runs a command"
 actor() { HARBOR_GATE_VERBS_OWN_ORG=acme sh "$RD" --actor "$@"; }
@@ -175,10 +202,14 @@ jq '.permissions.allow += ["Bash(ls *)"] | .permissions.ask += ["Bash(rm *)"]' "
 _nv="$(jq '[.permissions.allow[], .permissions.ask[] | select(test("^Bash\\((git|gh|cu|gmail-read|gmail-write|gcal-read|gcal-write) "))] | length' "$T_TMP/rm/cfg/settings.json")"
 t_eq "the install wrote rules for every register" yes "$([ "$_nv" -gt 100 ] && echo yes || echo no)"
 t_eq "the install wrote harbor desktop's ask rules" yes "$([ "$(jq '[.permissions.ask[]? | select(startswith("mcp__harbor_desktop__"))] | length' "$T_TMP/rm/cfg/settings.json")" -gt 0 ] && echo yes || echo no)"
-t_has "the dry run lists a rule from each register" "$(env -u CLAUDE_CONFIG_DIR sh "$T_TMP/rm/bin/admission-remove.sh" --dir "$T_TMP/rm/cfg" 2>&1)" "verb-register rule to remove: Bash(gcal-write *)"
+jq '.permissions.ask += ["Bash(meta --write *)"]' "$T_TMP/rm/cfg/settings.json" > "$T_TMP/rm/cfg/s.json" && mv "$T_TMP/rm/cfg/s.json" "$T_TMP/rm/cfg/settings.json"
+_rmo="$(env -u CLAUDE_CONFIG_DIR sh "$T_TMP/rm/bin/admission-remove.sh" --dir "$T_TMP/rm/cfg" 2>&1)"
+t_has "the dry run lists a rule from each register" "$_rmo" "verb-register rule to remove: Bash(gcal-write add *)"
+t_has "...and a retired ask an older install left (D-97)" "$_rmo" "verb-register rule to remove: Bash(meta --write *)"
 t_exit "the uninstall succeeds" 0 env -u CLAUDE_CONFIG_DIR sh "$T_TMP/rm/bin/admission-remove.sh" --dir "$T_TMP/rm/cfg" --apply
 t_eq "no register rule is left" 0 "$(jq '[.permissions.allow[]?, .permissions.ask[]? | select(test("^Bash\\((git|gh|cu|gmail-read|gmail-write|gcal-read|gcal-write) "))] | length' "$T_TMP/rm/cfg/settings.json")"
 t_eq "no harbor desktop rule is left" 0 "$(jq '[.permissions.allow[]?, .permissions.ask[]? | select(startswith("mcp__harbor_desktop__"))] | length' "$T_TMP/rm/cfg/settings.json")"
+t_eq "no retired ask is left" 0 "$(jq '[.permissions.ask[]? | select(. == "Bash(meta --write *)")] | length' "$T_TMP/rm/cfg/settings.json")"
 t_eq "a hand-written rule is kept" "Bash(ls *) Bash(rm *)" "$(jq -r '[.permissions.allow[]?, .permissions.ask[]?] | map(select(. == "Bash(ls *)" or . == "Bash(rm *)")) | sort | join(" ")' "$T_TMP/rm/cfg/settings.json")"
 
 t_done

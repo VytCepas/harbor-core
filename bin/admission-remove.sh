@@ -108,16 +108,17 @@ JQ_DEFS='
   def floor_hook($ev): (.command | names) as $n
     | any($n[]; IN($del[])) or any($rows[]; .ev == $ev and .argv == $n);
   def arr: if type == "array" then . else [] end;
-  def gate_rule: type == "string" and ((startswith("Bash(" + $gdir + "/bin/gate-") or startswith("Bash(" + $gdir + "/bin/deploy-fleet.sh ")) or startswith("mcp__harbor_chrome__") or startswith("mcp__harbor_desktop__") or IN($gv[]));'
+  def gate_rule: type == "string" and ((startswith("Bash(" + $gdir + "/bin/gate-") or startswith("Bash(" + $gdir + "/bin/deploy-fleet.sh ")) or startswith("mcp__harbor_chrome__") or startswith("mcp__harbor_desktop__") or IN($gv[]));
+  def retired_ask: type == "string" and IN($ra[]);'
 # The verb-register rules floor-deny derived (harbor#1291, #1419), read from the same registers by the same reader. An identical
 # rule the operator added by hand cannot be told apart, so it goes too; the dry run lists every one first.
 GV_JSON="$( { il_verbs allow; il_verbs ask; } | awk -F'\t' '$1 == "OK" { print $2 }' | jq -Rsc 'split("\n") | map(select(length > 0) | "Bash(\(.))")')"
-_floor_jq() { jq -r --argjson del "$DEL_JSON" --argjson rows "$ROWS_JSON" --argjson gv "$GV_JSON" --arg gdir "$DIR" "$JQ_DEFS $1" "$2"; }
+_floor_jq() { jq -r --argjson del "$DEL_JSON" --argjson rows "$ROWS_JSON" --argjson gv "$GV_JSON" --argjson ra "$IL_RETIRED_ASK" --arg gdir "$DIR" "$JQ_DEFS $1" "$2"; }
 # The approval gate's ask and allow rules (harbor#1018) name files this removes, so they go with them, and so do the
 # verb-register rules floor-deny added; an ask list left empty goes too, because the install created it.
-GATE_RULES_JQ='[(.permissions.ask // [] | arr | .[]), (.permissions.allow // [] | arr | .[]) | select(gate_rule)] | .[]'
+GATE_RULES_JQ='[(.permissions.ask // [] | arr | .[] | select(gate_rule or retired_ask)), (.permissions.allow // [] | arr | .[] | select(gate_rule))] | .[]'
 GATE_STRIP_JQ='if (.permissions | type) == "object" then
-    (if (.permissions.ask | type) == "array" then .permissions.ask |= map(select(gate_rule | not)) else . end)
+    (if (.permissions.ask | type) == "array" then .permissions.ask |= map(select((gate_rule or retired_ask) | not)) else . end)
     | (if (.permissions.allow | type) == "array" then .permissions.allow |= map(select(gate_rule | not)) else . end)
     | (if .permissions.ask == [] then del(.permissions.ask) else . end)
   else . end'

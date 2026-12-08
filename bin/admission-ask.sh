@@ -4,7 +4,7 @@
 # mode a `deny` (below). Claude Code was measured running ask-matched calls with no prompt in auto mode, a Bash apply flag and an MCP click alike (2026-11-16).
 # settings.json stays the one list: this guard keeps no copy and reads the same files Claude Code does (config dir, plus the session cwd's .claude).
 # Matching: a bare `Bash` entry matches every shell call; `Bash(<glob>)` is matched against each command segment split on ; && || | and
-# newlines (`*` is any run; a trailing ` *` or legacy `:*` also matches the bare prefix); a bare entry against the tool name, `mcp__<server>`
+# newlines (`*` is any run; a trailing ` *` or legacy `:*` also matches the bare prefix, unless an exact allow rule names it: D-97); a bare entry against the tool name, `mcp__<server>`
 # covering that server's tools. NOT COVERED: a parenthesised rule for another tool (`Edit(...)`, `WebFetch(...)`), managed settings, and a
 # command reworded past a literal prefix (env prefix, wrapper, subshell, `&`, quoting, extra spaces): harbor#1551.
 # Where no human can answer, an ask auto-approves, so it is escalated to deny (floor_no_human), as guard-destroy does. On a member box the
@@ -32,6 +32,11 @@ fi
 RULES="$(floor_switch_settings_files "$(floor_field '.cwd')" | while IFS= read -r _f; do
   if [ -f "$_f" ]; then "$FLOOR_JQ" -r '.permissions.ask[]? | strings' "$_f" 2>/dev/null || :; fi
 done)" || exit 0
+# D-97: an exact allow rule (`Bash(npm install)`, no `*`) names one whole command, and an ask that reaches that command only
+# through the bare-prefix reading of its trailing ` *` yields to it: the lockfile install runs, `npm install <pkg>` still asks.
+EXACT="$(floor_switch_settings_files "$(floor_field '.cwd')" | while IFS= read -r _f; do
+  if [ -f "$_f" ]; then "$FLOOR_JQ" -r '.permissions.allow[]? | strings | select(test("^Bash\\([^*]+\\)$")) | .[5:-1]' "$_f" 2>/dev/null || :; fi
+done)" || EXACT=""
 # Metered network (status.network, operator request 2026-11-19): bin/status-network.sh writes these rules while on mobile data and
 # removes them off it. Older than 5 min means its tick stopped, and a stale switch is not trusted, so they are ignored (fail-open).
 METERED=""
@@ -43,7 +48,7 @@ if [ -f "$_mr" ] && [ -n "$(find "$_mr" -mmin -5 2>/dev/null)" ]; then
 fi
 [ -n "$RULES" ] || exit 0
 
-HIT="$(printf '%s\n' "$RULES" | ASK_TOOL="$TOOL" ASK_CMD="$CMD" awk '
+HIT="$(printf '%s\n' "$RULES" | ASK_TOOL="$TOOL" ASK_CMD="$CMD" ASK_EXACT="$EXACT" ASK_METERED="$METERED" awk '
 function gmatch(s, p,   n, parts, i, pos, k, last, rest) {
   n = split(p, parts, "*")
   if (n == 1) return s == p
@@ -58,14 +63,16 @@ function gmatch(s, p,   n, parts, i, pos, k, last, rest) {
   if (last == "") return 1
   return rest >= length(last) && substr(s, length(s) - length(last) + 1) == last
 }
-function bashmatch(s, p,   bare) {
+function bashmatch(s, p,   bare) { # 1: a glob match, 2: only the bare prefix of a trailing ` *`, 0: none
   if (p ~ /:\*$/) p = substr(p, 1, length(p) - 2) " *"
   if (gmatch(s, p)) return 1
-  if (p ~ / \*$/) { bare = substr(p, 1, length(p) - 2); return s == bare }
+  if (p ~ / \*$/) { bare = substr(p, 1, length(p) - 2); return (s == bare) ? 2 : 0 }
   return 0
 }
 BEGIN {
   tool = ENVIRON["ASK_TOOL"]; cmd = ENVIRON["ASK_CMD"]; shell = (tool == "Bash" || tool == "Monitor")
+  ne = split(ENVIRON["ASK_EXACT"], ex, "\n"); for (i = 1; i <= ne; i++) if (ex[i] != "") exact[ex[i]] = 1
+  nm = split(ENVIRON["ASK_METERED"], me, "\n"); for (i = 1; i <= nm; i++) if (me[i] != "") metered[me[i]] = 1
   if (shell) {
     gsub(/&&|\|\||[;|\n]/, "\001", cmd)
     nseg = split(cmd, seg, "\001")
@@ -78,7 +85,11 @@ BEGIN {
     if (r == "Bash" || r == tool) { print r; exit }
     if (r !~ /^Bash\(.*\)$/) next
     p = substr(r, 6, length(r) - 6)
-    for (i = 1; i <= nseg; i++) if (seg[i] != "" && bashmatch(seg[i], p)) { print r; exit }
+    for (i = 1; i <= nseg; i++) {
+      if (seg[i] == "") continue
+      m = bashmatch(seg[i], p)
+      if (m == 1 || (m == 2 && ((r in metered) || !(seg[i] in exact)))) { print r; exit }
+    }
   } else if (r !~ /\(/) {
     if (tool == r || index(tool, r "__") == 1 || (r ~ /\*/ && gmatch(tool, r))) { print r; exit }
   }
@@ -93,7 +104,8 @@ if floor_member_mode; then trap - EXIT; floor_member_stop ask "ask-rule.argv"; e
 # denials 11-17..11-20). An AskUserQuestion answer is written by Claude Code from the operator's own pick, never by the model, so a
 # "Yes..." to a question that quotes this exact call lets it through ONCE: any later completed run of the same call spends it, and it
 # lapses after 30 min. A command must be quoted whole; confirm_click must quote its ref and the label from the server's own refusal of
-# that ref, so the operator sees what the button is. Any fault reads as no yes, so the deny stands.
+# that ref, so the operator sees what the button is. Any fault reads as no yes, so the deny stands. Since D-97 (2026-12-07) this
+# covers gate-approve.sh too: a protected merge or deploy is one Yes/No question in auto mode.
 ask_approved() {
   _tp="$(floor_field '.transcript_path')"
   [ -n "$_tp" ] && [ -f "$_tp" ] || return 1
@@ -133,8 +145,8 @@ ask_approved() {
 DECISION=ask; WHY="so it waits for your yes"
 if floor_no_human; then DECISION=deny; WHY="and no human can answer an ask here, so it is denied"
 elif [ "$(floor_field '.permission_mode')" = auto ]; then
-  # The merge/deploy approval gate stays the dialog alone (docs/design/approval-gate.md): a question never approves it.
-  if ! printf '%s' "$HIT" | "$FLOOR_GREP" -qF gate-approve.sh && ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this exact call, so it runs once"
+  # D-97: the merge/deploy approval gate takes the same quoted yes (docs/design/approval-gate.md); gate_trust still needs its rule.
+  if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this exact call, so it runs once"
   else
     _quote="the whole command"; [ "$TOOL" = mcp__harbor_chrome__confirm_click ] && _quote="the ref and the label from the click's refusal"
     DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, quoting $_quote in the question; an answer starting \"Yes\" lets the next identical call through once (30 min). Or they run it as \`! <command>\` at their prompt"
