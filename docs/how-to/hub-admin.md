@@ -166,25 +166,3 @@ A colleague's agent never holds an API key. A key reaches **one MCP server** tha
 **This takes exclusive control of MCP on the laptop (Claude Code's `managed-mcp.json`).** While any connector is declared, servers a person adds, project `.mcp.json` servers and plugin servers do not load, and `allowedMcpServers` stops mattering for them. **claude.ai connectors keep loading:** the install and the updater set `allowAllClaudeAiMcps: true` in the managed settings whenever the policy declares a connector (operator decision, 2026-11-12), and leave it unset otherwise. With no `connectors` row neither file is written, the key is absent and MCP is as it was.
 
 To remove a connector: drop its row, raise `serial`, sign, merge, and have the colleague run `harbor access revoke <ref>` or ask you to remove the key at the service. The old key stays in their store until they do.
-
-### The GitHub connector (harbor#1725)
-
-GitHub is a connector like any other, with two things the install does for it: it installs the server, and it lets git use the same token. Each colleague stores a fine-grained token of their own (docs/how-to/member-install.md, "GitHub"); nobody gets `gh` or a broad personal token.
-
-1. **On GitHub, as an organisation owner.** Every colleague's login is a member of the organisation with write on the repositories they need, through a team. Under the organisation's Settings → Personal access tokens, allow fine-grained tokens (and, if you want to see each one, require approval). Protect the main branch of each repository: a token with Contents write lets the agent push a branch, and without protection, to main.
-2. **Add this row to `connectors`**, raise `serial`, sign, merge (section 4). The install acts on `name` and `ref` both `github`:
-
-   ```json
-   {"name": "github", "ref": "github", "env": "GITHUB_PERSONAL_ACCESS_TOKEN", "service": "GitHub, a fine-grained token for the company repositories",
-    "command": ["/opt/company-mcp/github/github-mcp-server", "stdio", "--toolsets=context,repos,pull_requests",
-                "--exclude-tools=merge_pull_request,delete_file,create_repository,fork_repository"]}
-   ```
-
-   The agent then lists and reads repositories, branches, commits and files, and opens pull requests; it cannot merge one, delete a file, or make or fork a repository through the tools. Drop the `--exclude-tools` word only if you want it to. A flag that names a path (`--log-file=/tmp/x`) is refused by the grammar above.
-3. **Run the install again on each laptop** (`sudo sh bin/member-install.sh` with the same arguments as the first time). The updater lands the row, but it does not download programs, so only the install puts the server and git's helper in place. The install, when the verified policy carries the row:
-   - downloads the GitHub MCP server pinned in `contracts/member-github-mcp.tsv` (version and a digest per OS and machine), refuses any other bytes, and installs it root's in `/opt/company-mcp/github/`;
-   - sets git's credential helper for `https://github.com` in the system gitconfig (`/etc/gitconfig`, root's): the helper list is cleared, then `<managed root>/bin/member-git-credential.sh` alone, which serves the stored token to git's own HTTPS transport and nothing else (contracts/hub.md, "The GitHub connector").
-   A run whose verified policy no longer carries the row takes both away, and so does `--uninstall`.
-4. **Tell each colleague** to make and store their token (docs/how-to/member-install.md, "GitHub").
-
-To move the server's version, change `contracts/member-github-mcp.tsv` (its header says how to check the digests), raise the pin (section 4), then run the install on each laptop.

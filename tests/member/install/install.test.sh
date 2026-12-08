@@ -279,35 +279,7 @@ t_eq "the Edit tool is denied on managed-mcp.json in the settings" 1 "$(jq --arg
 PCONN=''; clean; mkpolicy 3; go; tok
 t_eq "with no connectors the install writes neither file" "no no" "$([ -e "$MROOT/connectors.json" ] && echo yes || echo no) $([ -e "${MFILE%/*}/managed-mcp.json" ] && echo yes || echo no)"
 t_eq "...and the settings carry no allowAllClaudeAiMcps" false "$(jq 'has("allowAllClaudeAiMcps")' "$MFILE")"
-
-t_section "the GitHub connector: the pinned server and git's credential helper land with the policy that declares it (harbor#1725)"
-GROW='{"name":"github","ref":"github","env":"GITHUB_PERSONAL_ACCESS_TOKEN","service":"GitHub, a fine-grained token","command":["/opt/company-mcp/github/github-mcp-server","stdio","--toolsets=context,repos,pull_requests"]}'
-GD="$SYS/company-mcp/github"; GF="$SYS/etc/gitconfig"; GK='credential.https://github.com.helper'
-helpers() { git config --file "$GF" --get-all "$GK" 2>/dev/null | tr '\n' '|'; }
-PCONN="[$GROW]"; clean; mkpolicy 3; go; tok
-t_eq "the token step finishes" 0 "$RC"
-t_exit "the server is the pinned archive's own file" 0 cmp -s "$T_TMP/release-mcp/github-mcp-server" "$GD/github-mcp-server"
-t_has "...fetched from the pinned release, for this OS" "$(grep '^curl' "$CALLS")" 'releases/download/v2.3.0/github-mcp-server_Linux_'
-t_has "...and made root's" "$(cat "$CALLS")" "chown -R root:root $SYS/company-mcp"
-t_eq "the system gitconfig clears git's helper list for https://github.com, then names the company helper alone" "|!/bin/sh '$MROOT/bin/member-git-credential.sh'|" "$(helpers)"
-t_has "...and is root's" "$(cat "$CALLS")" "chown root:root $GF"
-t_exit "...and the helper it names is a floor file, inside the pin" 0 cmp -s "$T_ROOT/bin/member-git-credential.sh" "$MROOT/bin/member-git-credential.sh"
-: > "$CALLS"; tok
-t_hasnt "a re-run keeps the server it holds: nothing is fetched again" "$(cat "$CALLS") -" 'github-mcp-server_'
-t_eq "...and the helper is still named once" "|!/bin/sh '$MROOT/bin/member-git-credential.sh'|" "$(helpers)"
-cp "$MCP_TAR" "$T_TMP/mcp.keep"; mkdir -p "$T_TMP/evil-mcp"; printf '#!/bin/sh\necho swapped\n' > "$T_TMP/evil-mcp/github-mcp-server"
-tar -czf "$MCP_TAR" -C "$T_TMP/evil-mcp" github-mcp-server; rm -rf "$GD"; tok   # a well-formed archive, so only the digest stops it
-t_eq "a download that is not the pinned one is refused" 1 "$RC"; t_has "...naming both digests" "$(cat "$OUT")" 'is not the pinned one'
-t_eq "...and no server landed" no "$([ -e "$GD/github-mcp-server" ] && echo yes || echo no)"
-cp "$T_TMP/mcp.keep" "$MCP_TAR"
-PCONN='[{"name":"acme","ref":"acme-crm","env":"ACME_API_KEY","service":"Acme CRM","command":["/opt/company-mcp/acme/server"]}]'; mkpolicy 4; tok
-t_eq "a policy that drops the GitHub connector: the token step finishes" 0 "$RC"
-t_eq "...the helper is gone from the system gitconfig" '' "$(helpers)"
-t_eq "...and so is the server's folder" no "$([ -e "$GD" ] && echo yes || echo no)"
-PCONN="[$GROW]"; mkpolicy 5; tok; install --user alice --uninstall
-t_eq "leaving takes the helper away too" "0 " "$RC $(helpers)"
-t_eq "...and the server" no "$([ -e "$GD" ] && echo yes || echo no)"
-PCONN=''; unset P_JSON; SIGNERS="$KEEP_SIGNERS"
+unset P_JSON; SIGNERS="$KEEP_SIGNERS"
 
 t_section "the Windows half"
 clean; HARBOR_MEMBER_OS=WSL; PS="$T_TMP/harbor-member.ps1"; go --windows-out "$PS"

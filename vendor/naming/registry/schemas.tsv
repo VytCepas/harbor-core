@@ -97,7 +97,6 @@ contracts/risk-tiers.tsv	row	key tier set label	key	key>standards/naming/control
 contracts/member-context-rules.tsv	row	id reason	id		member	hooks/injection-rule/injection-rule.sh	the context rules that ship to a member laptop, empty by default; each id is a pack the managed root carries
 contracts/member-guards.tsv	none	matcher argv	-		member	bin/member-dispatch.sh	the PreToolUse guards the dispatcher runs and the Read deny patterns, generated from floor_hooks and the deny writers
 contracts/support-upterm.tsv	row	key value	key		member	bin/member-install.sh	the pinned upterm and uptermd digests and the public relay that is never used
-contracts/member-github-mcp.tsv	row	key value	key		member	bin/member-install.sh	the pinned GitHub MCP server version and its digest per OS and machine
 contracts/seams.tsv	row	id kind producer consumer copy_path pin schema freshness owner allowed_lag reason	id	freshness>standards/naming/controls.tsv:id	standard	bin/lint-name.sh	one row per cross-repo contract: producer, consumer, copy, pin, schema and freshness check (harbor#1425)
 contracts/session-waiting.tsv	none	id regex positive negative	id		session	hooks/session-state/session-state.sh	a pattern that says the session waits on the operator
 contracts/shims.tsv	row	name root rel	name	root>contracts/roots.tsv:var	deploy	bin/deploy-shim-install.sh	a PATH shim and the root it resolves against

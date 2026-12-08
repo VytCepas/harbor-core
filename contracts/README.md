@@ -117,7 +117,6 @@ hand-kept account of direction and status; this table is what exists.
 | [marker.md](./marker.md) | md | Detect-and-defer marker seam — FREEZE (and fix the name collision) |
 | [member-context-rules.tsv](./member-context-rules.tsv) | tsv | member-context-rules.tsv (harbor#1278) — the context rules that ship to a member laptop. EMPTY BY DEFAULT: a rule not listed here never fi |
 | [member-files.txt](./member-files.txt) | txt | member-files.txt (harbor#1278) — what member-install.sh copies into <managed root>/bin. contracts/hub.md is the format of that root. |
-| [member-github-mcp.tsv](./member-github-mcp.tsv) | tsv | member-github-mcp.tsv (harbor#1725) — the GitHub MCP server (github/github-mcp-server) a member laptop runs for the GitHub connector. |
 | [member-guards.tsv](./member-guards.tsv) | tsv | member-guards.tsv (harbor#1278) — the PreToolUse guards member-dispatch.sh runs, in order: matcher <TAB> argv, then the patterns admission |
 | [member-hosts.txt](./member-hosts.txt) | txt | member-hosts.txt (harbor#1278) — the hosts a member laptop's sandboxed commands may reach, beyond core's contracts/confinement-hosts.txt. |
 | [member-law.md](./member-law.md) | md | Company rules for Claude Code |

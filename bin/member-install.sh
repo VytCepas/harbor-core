@@ -223,58 +223,6 @@ member_connectors_refresh() {
   printf '%s\n' "$_pin" > "$WORK/floor.pin"; put_file "$WORK/floor.pin" "$MROOT/floor.pin"; chown "root:$(root_group)" "$MROOT/floor.pin"
   log_ok "the managed MCP file now carries the policy's connectors (serial $POLICY_SERIAL)"
 }
-# THE GITHUB CONNECTOR (harbor#1725, control member.connectors). A verified policy declaring github (ref github): root installs the pinned server by digest
-# (contracts/member-github-mcp.tsv) and names bin/member-git-credential.sh as git's helper for https://github.com in the system gitconfig, which the member
-# cannot write. A verified policy without it takes both away. /opt/company-mcp and /etc/gitconfig move beside the settings under a test.
-member_mcp_base() { if [ -n "${HARBOR_SCOPE_MANAGED_SETTINGS:-}" ]; then printf '%s/company-mcp' "${MFILE%/*}"; else printf /opt/company-mcp; fi; }
-member_gitconfig() { if [ -n "${HARBOR_SCOPE_MANAGED_SETTINGS:-}" ]; then printf '%s/gitconfig' "$(member_etc)"; else printf /etc/gitconfig; fi; }
-# member_git_config <gitconfig> <managed root> on|off: the helper list for https://github.com, cleared first (an empty value), then the company helper alone,
-# so a helper an earlier file names (macOS: osxkeychain, from Xcode's gitconfig) is not handed the token. off removes both values.
-member_git_config() {
-  _gk='credential.https://github.com.helper'
-  git config --file "$1" --unset-all "$_gk" 2>/dev/null || :   # exit 5: nothing to unset
-  [ "$3" = on ] || return 0
-  git config --file "$1" --add "$_gk" '' && git config --file "$1" --add "$_gk" "!/bin/sh '$2/bin/member-git-credential.sh'"
-}
-# member_github_mcp <folder>: the pinned release for this OS and machine, refused unless its digest is the pinned one. Kept when the folder already holds it.
-member_github_mcp() {
-  _gp="$ROOT/contracts/member-github-mcp.tsv"
-  case "$OS" in Darwin) _go=darwin; _gos=Darwin ;; *) _go=linux; _gos=Linux ;; esac
-  case "$(uname -m)" in x86_64|amd64) _ga=amd64; _gas=x86_64 ;; aarch64|arm64) _ga=arm64; _gas=arm64 ;; *) die "no pinned GitHub MCP server for $(uname -m)" "$_gp" ;; esac
-  _gv="$(awk -F'\t' '$1 == "version" { print $2; exit }' "$_gp")"
-  _gw="$(awk -F'\t' -v k="sha256-$_go-$_ga" '$1 == k { print $2; exit }' "$_gp")"
-  [ -n "$_gv" ] && [ -n "$_gw" ] || die "$_gp has no version or digest for $_go-$_ga" "$_gp"
-  if [ -x "$1/github-mcp-server" ] && [ "$(cat "$1/archive.sha256" 2>/dev/null)" = "$_gw" ]; then log_ok "the GitHub MCP server $_gv is in place: $1"; return 0; fi
-  _gt="$WORK/github-mcp.tar.gz"
-  curl -q --silent --show-error --fail --location --proto '=https' --max-time 180 --output "$_gt" \
-    "https://github.com/github/github-mcp-server/releases/download/v$_gv/github-mcp-server_${_gos}_${_gas}.tar.gz" \
-    || die "the GitHub MCP server $_gv could not be downloaded" 'check this box can reach github.com, then run this again'
-  _gg="$(hub_sha256 < "$_gt")"
-  [ "$_gg" = "$_gw" ] || die "refused: the GitHub MCP server download is not the pinned one (sha256 $_gg, pinned $_gw)" "$_gp"
-  rm -rf "$WORK/github-mcp"; mkdir -p "$WORK/github-mcp"
-  tar -xzf "$_gt" -C "$WORK/github-mcp" github-mcp-server || die 'the GitHub MCP server archive holds no github-mcp-server' "$_gp"
-  mkdir -p "$1"; chmod 0755 "${1%/*}" "$1"
-  put_file "$WORK/github-mcp/github-mcp-server" "$1/github-mcp-server" 0755
-  printf '%s\n' "$_gw" > "$WORK/github-mcp.sha256"; put_file "$WORK/github-mcp.sha256" "$1/archive.sha256"
-  chown -R "root:$(root_group)" "${1%/*}"
-  log_ok "the GitHub MCP server $_gv for $_go-$_ga matches its pin, in $1"
-}
-# member_github: after the policy is known. Does nothing without a verified one, so a run that has none keeps what an earlier run set.
-member_github() {
-  [ -n "$POLICY_SERIAL" ] || return 0
-  _gd="$(member_mcp_base)/github"; _gf="$(member_gitconfig)"
-  if jq -e '(.connectors // []) | any(.[]; .name == "github" and .ref == "github")' "$WORK/policy.json" >/dev/null 2>&1; then
-    member_github_mcp "$_gd"
-    mkdir -p "${_gf%/*}"
-    member_git_config "$_gf" "$MROOT" on || die "the git credential helper could not be set in $_gf" "git config --file '$_gf' --get-all credential.https://github.com.helper"
-    chown "root:$(root_group)" "$_gf"; chmod 0644 "$_gf"
-    log_ok "git reaches github.com with the person's stored token, outside the sandbox only: $_gf names $MROOT/bin/member-git-credential.sh"
-    log_note "each person stores their GitHub token once, in a terminal of their own: sh '$MROOT/bin/member-connectors.sh' key github"
-  else
-    [ ! -f "$_gf" ] || member_git_config "$_gf" "$MROOT" off
-    [ ! -d "$_gd" ] || { rm -rf "$_gd"; log_ok "the policy declares no GitHub connector now: $_gd and the git helper are gone"; }
-  fi
-}
 # stage_tree -> $STAGE holds everything that lands, relative to the folder of the managed settings file.
 stage_tree() {
   log_head 'stage · the whole tree, before anything is written'
@@ -584,8 +532,6 @@ member_uninstall() {
   _state="$(_as_member sh -c 'printf "%s/harbor/hub" "${XDG_STATE_HOME:-$HOME/.local/state}"')"
   _as_member rm -rf "$_state"
   rm -f "$(member_etc)/sudoers.d/harbor-member-prereqs" "$(member_etc)/profile.d/harbor-member.sh"
-  [ ! -f "$(member_gitconfig)" ] || member_git_config "$(member_gitconfig)" "$MROOT" off   # harbor#1725: the GitHub helper and server go with the floor
-  rm -rf "$(member_mcp_base)/github"
   if [ "$OS" = WSL ]; then
     # harbor#1581: what this install granted and locked goes with it, and the person's recorded choices too, so a later install starts from the defaults.
     rm -f "$(member_etc)/sudoers.d/harbor-member-admin"
@@ -648,7 +594,7 @@ if [ "$TOKEN" -eq 1 ] && [ -z "$HUB$LOGIN$SIGNERS$PIN" ]; then
   [ -f "$MROOT/bin/harbor-member-mode" ] || die "no member floor at $MROOT: install it first" "sh $0 --help"
   # member_policy_hosts copies the policy into WORK, and this path skips the full run that makes it (harbor#1278).
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/harbor-member.XXXXXX")"; trap 'rm -rf "$WORK"' EXIT INT TERM
-  member_token_step; member_github; log_end; exit $?
+  member_token_step; log_end; exit $?
 fi
 [ -n "$HUB" ] && [ -n "$LOGIN" ] && [ -n "$SIGNERS" ] && [ -n "$PIN" ] || die '--user --hub --login --signers --pin all go together' "sh $0 --help" 2
 slug_valid "$HUB" || die "--hub wants owner/name, got '$HUB'" "sh $0 --help" 2
@@ -682,7 +628,6 @@ member_profile
 member_user_tier
 member_integrity_check
 member_token_step
-member_github
 log_head 'next'
 log_note "have $MEMBER open a session, run /status and read Setting sources: it must say Enterprise managed settings (file), with no Skipped sources line"
 log_end; exit $?

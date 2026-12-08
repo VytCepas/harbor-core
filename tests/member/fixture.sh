@@ -45,11 +45,6 @@ core_checkout() {
   tar -czf "$T_TMP/upterm.tar.gz" -C "$T_TMP/release" upterm
   _ud="$(shasum -a 256 "$T_TMP/upterm.tar.gz" 2>/dev/null || sha256sum "$T_TMP/upterm.tar.gz")"; _ud="${_ud%% *}"
   sed -e "s/^sha256-linux-amd64\t.*/sha256-linux-amd64\t$_ud/" -e "s/^sha256-linux-arm64\t.*/sha256-linux-arm64\t$_ud/" "$T_ROOT/contracts/support-upterm.tsv" > "$CORE/contracts/support-upterm.tsv"
-  # The GitHub MCP server (harbor#1725) the same way: one fake archive, pinned for every OS and machine.
-  mkdir -p "$T_TMP/release-mcp"; printf '#!/bin/sh\nexit 0\n' > "$T_TMP/release-mcp/github-mcp-server"; chmod +x "$T_TMP/release-mcp/github-mcp-server"
-  tar -czf "$T_TMP/github-mcp.tar.gz" -C "$T_TMP/release-mcp" github-mcp-server
-  _md="$(shasum -a 256 "$T_TMP/github-mcp.tar.gz" 2>/dev/null || sha256sum "$T_TMP/github-mcp.tar.gz")"; _md="${_md%% *}"
-  sed "s/^\(sha256-[a-z]*-[a-z0-9]*\)\t.*/\1\t$_md/" "$T_ROOT/contracts/member-github-mcp.tsv" > "$CORE/contracts/member-github-mcp.tsv"
   git -C "$CORE" init -q -b main
   git -C "$CORE" add -A
   git -C "$CORE" -c user.name=t -c user.email=t@t commit -q -m core
@@ -66,15 +61,14 @@ root_stubs() {
   stub "$T_BIN/chflags" 'printf "chflags %s\n" "$*" >> "$CALLS"; exit "${FLAG_RC:-0}"'
   stub "$T_BIN/chattr" 'printf "chattr %s\n" "$*" >> "$CALLS"; exit "${FLAG_RC:-0}"'
   stub "$T_BIN/apt-get" 'printf "apt-get %s\n" "$*" >> "$CALLS"; exit "${APT_RC:-0}"'
-  stub "$T_BIN/curl" 'printf "curl %s\n" "$*" >> "$CALLS"' 'case "$*" in *github-mcp-server*) _rt="$MCP_TAR" ;; *) _rt="$RELEASE_TAR" ;; esac' \
-    'while [ $# -gt 0 ]; do [ "$1" != --output ] || { cp "$_rt" "$2"; exit "${CURL_RC:-0}"; }; shift; done' 'exit 1'
+  stub "$T_BIN/curl" 'printf "curl %s\n" "$*" >> "$CALLS"' 'while [ $# -gt 0 ]; do [ "$1" != --output ] || { cp "$RELEASE_TAR" "$2"; exit "${CURL_RC:-0}"; }; shift; done' 'exit 1'
   stub "$T_BIN/bwrap" 'exit 0'
   stub "$T_BIN/socat" 'exit 0'
 }
 SIGNERS="$T_TMP/hub-signers"
 printf 'hub namespaces="harbor-hub" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureFixtureFixtureFixtureFixtureFixtureFix\n' > "$SIGNERS"
-RELEASE_TAR="$T_TMP/upterm.tar.gz"; MCP_TAR="$T_TMP/github-mcp.tar.gz"
-export CALLS STORE MHOME RELEASE_TAR MCP_TAR
+RELEASE_TAR="$T_TMP/upterm.tar.gz"
+export CALLS STORE MHOME RELEASE_TAR
 HARBOR_SCOPE_MANAGED_SETTINGS="$MFILE"; export HARBOR_SCOPE_MANAGED_SETTINGS
 
 # fake_ps <ps1> <base>: does what the PowerShell's Put and Keep rows say, and nothing else. It proves the payload, never PowerShell.
