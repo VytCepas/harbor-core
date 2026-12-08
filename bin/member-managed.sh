@@ -30,9 +30,6 @@ MEMBER_NETWORK=allowlist
 # outside the sandbox (sudo, a system write) runs after the person's Yes. Windows stays out of reach: C: read-only and no interop
 # (member-install.sh, /etc/wsl.conf), and the floor sits in C:\Program Files, which root in the distro can't write.
 MEMBER_WSL_OPEN=true
-# harbor#1727 (operator, 2026-12-07): on macOS too a command may leave the sandbox after the person's Yes: git with the stored token, npm's cache and a dev
-# server can't work inside it. Nothing else opens: the network stays a list, and the home stays unwritable, so there is nothing to plant that runs outside unasked.
-MEMBER_DARWIN_RETRY=true
 # What stays unwritable in a WSL home: anything Claude Code or a login shell runs outside the sandbox with no prompt (PATH, rc files,
 # git config and hooks, which Claude Code's own git reads, and its install), so a sandboxed command can't plant its way out and on to sudo.
 MEMBER_WSL_HOME_DENY='~/.local/bin ~/bin ~/.local/share/claude ~/.claude.json ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login ~/.bash_logout ~/.zshrc ~/.zprofile ~/.zshenv ~/.gitconfig ~/.config/git ~/.config/systemd ~/.ssh ~/**/.git/hooks ~/**/.git/config'
@@ -148,7 +145,6 @@ member_compose() {
   else _mc_block="$(sh "$HERE/deploy-confinement.sh" $_mc_args)" || return 1; fi
   case "$MEMBER_NETWORK" in open) _mc_open=true ;; allowlist) _mc_open=false ;; *) log_fail "MEMBER_NETWORK is $MEMBER_NETWORK, not open or allowlist"; log_nofix "bin/member-managed.sh"; return 1 ;; esac
   _mc_wsl=false; [ "$1" != WSL ] || [ "$MEMBER_WSL_OPEN" != true ] || { _mc_wsl=true; _mc_open=true; }
-  _mc_retry="$_mc_wsl"; [ "$1" != Darwin ] || _mc_retry="$MEMBER_DARWIN_RETRY"
   set -f   # the rows are patterns, never globbed here
   # shellcheck disable=SC2086 # a space-separated word list by design
   _mc_hdeny="$(printf '%s\n' $MEMBER_WSL_HOME_DENY | jq -R . | jq -s -c .)"
@@ -170,7 +166,7 @@ member_compose() {
   jq -n --argjson block "$_mc_block" --argjson edit "$_mc_edit" --argjson deny "$_mc_deny" --argjson kill "$_mc_kill" --argjson mcp "$6" --argjson relays "$_mc_relays" \
      --argjson hosts "$_mc_hosts" --argjson rules "$_mc_rules" \
      --arg q "'" --arg root "$2" --arg hub "$3" --arg login "$4" --arg min "$MEMBER_MIN_VERSION" --argjson local "$MEMBER_DISABLE_LOCAL" --argjson claudeai "${CLAUDEAI_MCPS:-false}" \
-     --argjson open "$_mc_open" --arg port "$_mc_port" --arg keep "$MEMBER_HOOK_ENV" --argjson wsl "$_mc_wsl" --argjson retry "$_mc_retry" --argjson hdeny "$_mc_hdeny" '
+     --argjson open "$_mc_open" --arg port "$_mc_port" --arg keep "$MEMBER_HOOK_ENV" --argjson wsl "$_mc_wsl" --argjson hdeny "$_mc_hdeny" '
     # Absolute: a settings env reaches every hook, and a bare `sh` resolved from its PATH could exit 0 for a hook that never ran (#1278).
     # From an empty environment: an inherited exported function would run before the floor does (N2).
     ("/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin "
@@ -222,12 +218,11 @@ member_compose() {
        | .credentials.files = (.credentials.files + [{path: "~/.local/share/secret", mode: "deny"}])
        # The weaker nested sandbox swaps --unshare-pid and a fresh --proc for --bind /proc, which would show the environment of a connector server to a command.
        | .enableWeakerNestedSandbox = false
-       # harbor#1581: on WSL the home is the work area, minus what would run outside the sandbox unasked.
+       # harbor#1581: on WSL the home is the work area, minus what would run outside the sandbox unasked, and a command may leave the sandbox on a Yes.
        | if $wsl then .filesystem.allowWrite = ((.filesystem.allowWrite + ["~"]) | unique)
                       | .filesystem.denyWrite = ((.filesystem.denyWrite + $hdeny) | unique)
-         else . end
-       # On a Yes a command may leave the sandbox: WSL (harbor#1581) and macOS (harbor#1727), never Linux.
-       | if $retry then .allowUnsandboxedCommands = true else . end)}
+                      | .allowUnsandboxedCommands = true
+         else . end)}
     + (if $local then {disableDesktopLocalSessions: true} else {} end)
     # Beside managed-mcp.json (exclusive MCP control) the claude.ai connectors would stop loading, so a laptop with connectors keeps them (operator, 2026-11-12).
     + (if $claudeai then {allowAllClaudeAiMcps: true} else {} end)'

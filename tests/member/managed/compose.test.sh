@@ -158,17 +158,8 @@ t_eq "WSL: what runs outside the sandbox unasked stays unwritable (PATH, rc file
 t_eq "WSL: the sandbox itself stays on" true "$(printf '%s' "$W1581" | jq .sandbox.enabled)"
 t_eq "WSL: hooks still run from the floor" true "$(printf '%s' "$W1581" | jq .allowManagedHooksOnly)"
 
-t_section "macOS: a command may leave the sandbox on the person's Yes (harbor#1727)"
-D1727="$(HARBOR_MEMBER_OS=Darwin compose)"
-t_eq "the retry is open" true "$(printf '%s' "$D1727" | jq .sandbox.allowUnsandboxedCommands)"
-t_eq "the sandbox itself stays on, and can't be skipped" "true true" "$(printf '%s' "$D1727" | jq -r '.sandbox | "\(.enabled) \(.failIfUnavailable)"')"
-t_eq "no rule answers for the person: no allow row, and bypass mode is off" "null disable" "$(printf '%s' "$D1727" | jq -r '"\(.permissions.allow) \(.permissions.disableBypassPermissionsMode)"')"
-t_eq "the write zone is the strict one: the home stays closed, so a sandboxed command can't plant what runs outside unasked" \
-  "$(sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member 2>/dev/null | jq -c .filesystem.allowWrite)" "$(printf '%s' "$D1727" | jq -c .sandbox.filesystem.allowWrite)"
-t_eq "local ports stay closed to a sandboxed command: a dev server runs on a Yes" false "$(printf '%s' "$D1727" | jq .sandbox.network.allowLocalBinding)"
-
 t_section "the strict sandbox, composed by deploy-confinement.sh"
-t_eq "the retry is closed on Linux" false "$(HARBOR_MEMBER_OS=Linux compose | jq .sandbox.allowUnsandboxedCommands)"
+t_eq "the retry is closed off WSL" false "$(HARBOR_MEMBER_OS=Linux compose | jq .sandbox.allowUnsandboxedCommands)"
 t_eq "it can't start unconfined" true "$(q .sandbox.failIfUnavailable)"
 t_has "credential rows are on" "$(q '.sandbox.credentials.files[].path')" '~/.ssh'
 t_has "the secret store's blobs are hidden too" "$(q '.sandbox.credentials.files[].path')" '~/.local/share/secret'

@@ -66,8 +66,7 @@ root_stubs() {
   stub "$T_BIN/chflags" 'printf "chflags %s\n" "$*" >> "$CALLS"; exit "${FLAG_RC:-0}"'
   stub "$T_BIN/chattr" 'printf "chattr %s\n" "$*" >> "$CALLS"; exit "${FLAG_RC:-0}"'
   stub "$T_BIN/apt-get" 'printf "apt-get %s\n" "$*" >> "$CALLS"; exit "${APT_RC:-0}"'
-  # GH_USER is GitHub's answer to the public user lookup (harbor#1727); unset, the lookup fails.
-  stub "$T_BIN/curl" 'printf "curl %s\n" "$*" >> "$CALLS"' 'case "$*" in *api.github.com/users/*) [ -n "${GH_USER:-}" ] || exit 22; printf "%s\n" "$GH_USER"; exit 0 ;; esac' 'case "$*" in *github-mcp-server*) _rt="$MCP_TAR" ;; *) _rt="$RELEASE_TAR" ;; esac' \
+  stub "$T_BIN/curl" 'printf "curl %s\n" "$*" >> "$CALLS"' 'case "$*" in *github-mcp-server*) _rt="$MCP_TAR" ;; *) _rt="$RELEASE_TAR" ;; esac' \
     'while [ $# -gt 0 ]; do [ "$1" != --output ] || { cp "$_rt" "$2"; exit "${CURL_RC:-0}"; }; shift; done' 'exit 1'
   stub "$T_BIN/bwrap" 'exit 0'
   stub "$T_BIN/socat" 'exit 0'
