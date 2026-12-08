@@ -276,6 +276,20 @@ member_github() {
     [ ! -d "$_gd" ] || { rm -rf "$_gd"; log_ok "the policy declares no GitHub connector now: $_gd and the git helper are gone"; }
   fi
 }
+# member_git_identity (harbor#1727): git's user.name and user.email in the member's own config, as the member, so the first commit needs no Yes. Only what git
+# finds nowhere is filled: the login, and GitHub's noreply address. GitHub links <id>+<login>@ to the account, and <login>@ alone only for accounts from before
+# 2017-07-18, so the public id is asked for; with no answer the plain form is written, and the next run completes it.
+member_git_identity() {
+  _in="$(_as_member sh -c 'cd / && git config --get user.name' 2>/dev/null || :)"; _ie="$(_as_member sh -c 'cd / && git config --get user.email' 2>/dev/null || :)"
+  _ip="$LOGIN@users.noreply.github.com"
+  if [ -z "$_ie" ] || [ "$_ie" = "$_ip" ]; then
+    _ii="$(curl -q --silent --fail --proto '=https' --max-time 20 "https://api.github.com/users/$LOGIN" 2>/dev/null | jq -r '.id // empty' 2>/dev/null || :)"
+    case "$_ii" in ''|*[!0-9]*) _iw="$_ip"; log_note "GitHub gave no id for $LOGIN, so commits may not link to the account until a later install run" ;; *) _iw="$_ii+$_ip" ;; esac
+    [ "$_iw" = "$_ie" ] || _as_member git config --global user.email "$_iw" || { log_warn "git's user.email could not be set for $MEMBER"; log_fix "sudo -u $MEMBER -H git config --global user.email '$_iw'"; return 0; }
+  fi
+  [ -n "$_in" ] || _as_member git config --global user.name "$LOGIN" || { log_warn "git's user.name could not be set for $MEMBER"; log_fix "sudo -u $MEMBER -H git config --global user.name '$LOGIN'"; return 0; }
+  log_ok "git has a name and an address for $MEMBER's commits"
+}
 # stage_tree -> $STAGE holds everything that lands, relative to the folder of the managed settings file.
 stage_tree() {
   log_head 'stage · the whole tree, before anything is written'
@@ -681,6 +695,7 @@ member_law_distro
 member_connectors_distro
 member_profile
 member_user_tier
+member_git_identity
 member_integrity_check
 member_token_step
 member_github
