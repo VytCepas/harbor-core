@@ -80,22 +80,49 @@ rawhit() { printf '%s' "$CMD" | "$FLOOR_GREP" -iEq -- "$1"; }
 # harbor#1420: the sink may follow a brace group, a subshell paren, `!`, assignments, or a `time`/`doas`-style wrapper.
 _PIPE_PRE='\|&?[[:space:]]*(\{[[:space:]]+|\(+[[:space:]]*|![[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*(((/[a-zA-Z0-9_/.-]*/)?(sudo|env|command|builtin|exec|nohup|stdbuf|nice|ionice|setsid|xargs|timeout|time|doas|caffeinate|unshare|busybox))[[:space:]]+((-[^[:space:]]+|[0-9]+[smhd]?|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|--)[[:space:]]+([^-][^[:space:]]*[[:space:]]+)?)*)*(((/[a-zA-Z0-9_/.-]*/)?(flock|chroot))[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^-[:space:]][^[:space:]]*[[:space:]]+)?(/[a-zA-Z0-9_/.-]*/)?'
 _PTS_SH="${_PIPE_PRE}"'(sh|bash|zsh|dash|ksh|fish|ash|csh|tcsh|\$SHELL|\$\{SHELL\})([[:space:];&|)<>]|$)'
-if pts_hit "$_PTS_SH" \
-   && ! floor_seg_shells_all_named_scripts \
-   && ! floor_seg_all_inert \
-   && ! floor_seg_sink_text_clear "$_PTS_SH" "$TARGETS_PTS"; then  # harbor#1420: a quoted regex alternation is text, not a sink; X2: also beside an executor word
-  floor_block bash "pipe-to-shell (a pipeline's output executed as a shell script)" pipe-to-shell.flat
-fi
+# Operator decision 2026-12-07: a sink fed only by local content is the OS sandbox's to contain. Both sink rules need a network fetcher, a URL or /dev/tcp
+# earlier in the SAME pipeline (through decoders and substitutions, never across ; or &&); every refusal measured over 14 days was local.
+_PTS_NET='((^|[^[:alnum:]_.-])(curl|wget|wget2|aria2c|ftp|tftp|sftp|scp|ssh|nc|ncat|netcat|socat|telnet|http|https|xh|lynx|w3m|elinks|gh|aws|gsutil|gcloud|az|s3cmd|rclone|rsync)([^[:alnum:]_.-]([^;&]|[<>]&)*)?|([A-Za-z][A-Za-z0-9+.-]*://|/dev/+(tcp|udp)/)([^;&]|[<>]&)*)'
+# Operator decision 2026-12-07: a rule that fired is judged again on the command less the heredoc bodies floor_hd_drop_text_bodies drops (a quoted body a
+# text or language consumer reads: a note, test data, code). <fn> sets its own verdict variable; every view is restored after. $IFS payloads keep the full view.
+_without_text_bodies() { # <fn>
+  case "$CMD" in *'$IFS'*|*'${IFS'*) return 0 ;; *'<<'*) ;; *) return 0 ;; esac
+  _wtv="$(floor_hd_drop_text_bodies "$CMD")"
+  [ "$_wtv" != "$CMD" ] || return 0
+  _wtT="$TARGETS"; _wtP="$TARGETS_PTS"; _wtS="${FLOOR_SEGS:-}"; _wtC="${FLOOR_SEG_CMD:-}"
+  TARGETS="$(floor_bash_targets "$_wtv")"; _TCN="$(floor_canon_lines "$TARGETS")"
+  [ -z "$_TCN" ] || TARGETS="$TARGETS
+$_TCN"
+  TARGETS_PTS="$TARGETS"; _wtq="$(floor_hd_defuse_quoted_bodies "$_wtv")"
+  if [ "$_wtq" != "$_wtv" ]; then
+    TARGETS_PTS="$(floor_bash_targets "$_wtq")"; _TCN="$(floor_canon_lines "$TARGETS_PTS")"
+    [ -z "$_TCN" ] || TARGETS_PTS="$TARGETS_PTS
+$_TCN"
+  fi
+  floor_seg_load "$_wtv"; "$1"
+  TARGETS="$_wtT"; TARGETS_PTS="$_wtP"; FLOOR_SEGS="$_wtS"; FLOOR_SEG_CMD="$_wtC"
+}
 # The shells are not the only sinks (harbor#1313): `source` and `.` with a stdin path operand, and a non-shell interpreter reading its PROGRAM from stdin (bare or `-`;
 # given code or a script it reads data, harbor#607, which floor_seg_interps_all_programmed separates by argv).
 _PTS_SRC="${_PIPE_PRE}(source|\\.)[[:space:]]+(--[[:space:]]+)?(/+dev/+(stdin|fd/+[0-9]+)|/+proc/+(self|[0-9]+)/+fd/+[0-9]+)([[:space:];&|)<>]|\$)"
 _PTS_INT="${_PIPE_PRE}(python[0-9.]*|pypy[0-9.]*|perl|ruby|node|nodejs|php|lua|luajit|osascript)([[:space:];&|)<>]|\$)"
-if pts_hit "$_PTS_SRC" \
-   || { pts_hit "$_PTS_INT" \
+# The network-fed sink must itself read stdin (options without a code/module letter, redirects, `-`), so `curl … | python3 -c …` is data even beside a heredoc-fed `python3 -`.
+_PTS_INT_IN="${_PIPE_PRE}(python[0-9.]*|pypy[0-9.]*|perl|ruby|node|nodejs|php|lua|luajit|osascript)([[:space:]]+(-[abdghijklnoqstuvwxyz]*|[0-9]*[<>]+&?[^[:space:];&|]*))*([[:space:]]*([;&|)]|\$)|[[:space:]]+(-|/+dev/+stdin)([[:space:];&|)<>]|\$))"
+_pts_site() { # which pipe-to-shell sinks fire: _PTSH (a shell) and _PTSI (source or an interpreter), each 1 or empty
+  _PTSH=''; _PTSI=''
+  if pts_hit "${_PTS_NET}${_PTS_SH}" \
+   && ! floor_seg_shells_all_named_scripts \
+   && ! floor_seg_all_inert \
+   && ! floor_seg_sink_text_clear "$_PTS_SH" "$TARGETS_PTS"; then _PTSH=1; fi
+  if pts_hit "${_PTS_NET}${_PTS_SRC}" \
+   || { pts_hit "${_PTS_NET}${_PTS_INT_IN}" \
         && ! floor_seg_interps_all_programmed && ! floor_seg_all_inert \
-        && ! floor_seg_sink_text_clear "$_PTS_INT" "$TARGETS_PTS"; }; then
-  floor_block bash "pipe-to-shell (a pipeline's output executed as a program by a builtin or an interpreter reading stdin)" pipe-to-shell.flat
-fi
+        && ! floor_seg_sink_text_clear "$_PTS_INT" "$TARGETS_PTS"; }; then _PTSI=1; fi
+}
+_pts_site
+[ -z "$_PTSH$_PTSI" ] || _without_text_bodies _pts_site
+[ -z "$_PTSH" ] || floor_block bash "pipe-to-shell (a pipeline's output executed as a shell script)" pipe-to-shell.flat
+[ -z "$_PTSI" ] || floor_block bash "pipe-to-shell (a pipeline's output executed as a program by a builtin or an interpreter reading stdin)" pipe-to-shell.flat
 # Fetch-then-execute, decoupled across the pipeline: curl -o p && sh p.
 hit '(curl|wget)[^;&|]*(-o|-O|--output|>)[^;&|]*[;&|]+[[:space:]]*(sh|bash|zsh|dash|source|\.)([[:space:];&|)<>])' \
   && floor_block bash "fetch-then-execute (downloaded payload run by a shell)" fetch-then-exec.flat
@@ -233,8 +260,6 @@ CMDPOS='(^|[;&|(`])[[:space:]]*(sudo[[:space:]]+|env[[:space:]]+[A-Za-z_][A-Za-z
 hit "${CMDPOS}([a-zA-Z0-9_./-]*/)?crontab([[:space:]]+-[^[:space:]lv]|[[:space:]]+[^[:space:]-])" \
   && floor_block bash "crontab installs code that runs later, outside any guard" crontab-install.flat
 AT_FLAT='(now|midnight|noon|teatime|tomorrow|next|\+[0-9]|-f|-t|-m|-q|[0-9]{3,4}([[:space:]]|$)|[0-9]{1,2}:[0-9]{2}([[:space:]]|[ap]m|$))'
-hit "${CMDPOS}([a-zA-Z0-9_./-]*/)?(at|batch)[[:space:]]+${AT_FLAT}" \
-  && floor_block bash "at/batch schedules code that runs later, outside any guard" at-batch-schedule.flat
 # THE ARGV TWIN, alongside the flat rules (flat reaches runtime-assembled operands and oversized payloads, argv is more precise; neither is a superset): the scheduler verb must be the segment's COMMAND.
 # at/batch fire when an argument IS a job spec; crontab fires unless every argument is a listing flag; an EMPTY argument list fires either way (bare `crontab` replaces the table, bare `batch` runs its stdin).
 sched_fires() { # <cmd-ERE> <arg-ERE> <any|unless>
@@ -253,8 +278,17 @@ sched_fires() { # <cmd-ERE> <arg-ERE> <any|unless>
   return 1
 }
 AT_SPEC='^(now|midnight|noon|teatime|tomorrow|next|\+|-f|--file|-t|-m|-q|[0-9]{3,4}|[0-9]{1,2}:[0-9]{2}([ap]m)?|[0-9]{1,2}(am|pm))$'
-sched_fires '^([a-zA-Z0-9_./-]*/)?(at|batch)$' "$AT_SPEC" any \
-  && floor_block bash "at/batch schedules code that runs later, outside any guard" at-batch-schedule.argv
+_at_site() { # which at/batch twins fire on TARGETS and FLOOR_SEGS as they stand: _ATF (flat) and _ATA (argv), each 1 or empty
+  _ATF=''; _ATA=''
+  if hit "${CMDPOS}([a-zA-Z0-9_./-]*/)?(at|batch)[[:space:]]+${AT_FLAT}"; then _ATF=1; fi
+  if sched_fires '^([a-zA-Z0-9_./-]*/)?(at|batch)$' "$AT_SPEC" any; then _ATA=1; fi
+}
+_at_site
+# Operator decision 2026-12-07: every at/batch refusal in 14 days was a quoted heredoc body (a note line `at 14:51`, code `at + 30`) read as a command by
+# both twins, so a hit is judged again without the text bodies.
+[ -z "$_ATF$_ATA" ] || _without_text_bodies _at_site
+[ -z "$_ATF" ] || floor_block bash "at/batch schedules code that runs later, outside any guard" at-batch-schedule.flat
+[ -z "$_ATA" ] || floor_block bash "at/batch schedules code that runs later, outside any guard" at-batch-schedule.argv
 sched_fires '^([a-zA-Z0-9_./-]*/)?crontab$' '^(-l|-v|--list)$' unless \
   && floor_block bash "crontab installs code that runs later, outside any guard" crontab-install.argv
 SCHED='(LaunchAgents|LaunchDaemons|systemd/user|/etc/cron|/etc/systemd|/var/spool/cron|/var/at/tabs|\.config/autostart|/etc/xdg/autostart)'
@@ -977,11 +1011,22 @@ esac
 # Interpreter escape hatches with a dangerous token. The flag test accepts BUNDLED forms (python3 -Ec, node --experimental -pe; red-team 2026-07-24).
 # harbor#1420: the flat regex spans `&&` and `;`, so text naming `eval(` beside a harmless -c fired; the table acquits only when python's own argv is clean and every other segment is an inert text consumer.
 _PYC_DANGER='([^A-Za-z0-9_.](exec|eval|compile)[[:space:]]*\(|__import__|import[[:space:],]+[^;)]*(socket|subprocess|pty|ctypes)|subprocess\.|os\.system|os\.popen|socket\.|pty\.spawn|shutil\.rmtree|open\([^)]*,[^)]*w)'
-hit '(^|[^[:alnum:]_])python[0-9.]*([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*c([[:space:]]).*'"$_PYC_DANGER" \
+# Operator decision 2026-12-07: python -c / node -e code that writes, spawns or connects blocks only when it is aimed: the line names the Claude config dir
+# (a home path, $CLAUDE_CONFIG_DIR, a '.claude' join segment), or a network source feeds that interpreter. Elsewhere the OS sandbox confines it.
+_ic_aimed() { # <interpreter-ERE, no left anchor> <exec-ERE: code that runs what arrives> — built only after a danger token hit, so the hot path pays no fork
+  hit "(^|[^[:alnum:]_])$1.*(($(floor_surface_re "$(floor_config_dir)")|$(floor_surface_re "$HOME/.claude")|~/\\.claude|${TILDE_USER}/\\.claude|\\\$HOME/\\.claude|\\\$\\{HOME\\}/\\.claude)([^[:alnum:]_.-]|\$)|CLAUDE_CONFIG_DIR|[\"']/?\\.claude[\"']|[\"']/\\.claude/)" \
+    || pts_hit "${_PTS_NET}${_PIPE_PRE}$1.*$2"
+}
+_PYC_PRE='python[0-9.]*([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*c([[:space:]])'
+hit "(^|[^[:alnum:]_])${_PYC_PRE}.*$_PYC_DANGER" \
   && ! floor_seg_flat_clear '(/[a-zA-Z0-9_/.-]*/)?python[0-9.]*' "$_PYC_DANGER" \
-  && floor_block bash "python -c invoking exec/subprocess/socket, or opening a file for write" python-c-exec.flat
-hit '(^|[^[:alnum:]_])(node|nodejs)([[:space:]]+-[A-Za-z-]*)*[[:space:]]+-[A-Za-z]*e([[:space:]]).*(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\(|net\.|writeFileSync|unlinkSync|rmSync)' \
-  && floor_block bash "node -e invoking child_process/net/eval" node-e-exec.flat
+  && _ic_aimed "$_PYC_PRE" '([^A-Za-z0-9_.](exec|eval|compile)[[:space:]]*\(|__import__|subprocess|os\.system|os\.popen|pty\.spawn)' \
+  && floor_block bash "python -c invoking exec/subprocess/socket or opening a file for write, aimed at ~/.claude or \$CLAUDE_CONFIG_DIR or fed from the network" python-c-exec.flat
+_NODE_PRE='(node|nodejs)([[:space:]]+-[A-Za-z-]*)*[[:space:]]+-[A-Za-z]*e([[:space:]])'
+_NODE_DANGER='(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\(|net\.|writeFileSync|unlinkSync|rmSync)'
+hit "(^|[^[:alnum:]_])${_NODE_PRE}.*$_NODE_DANGER" \
+  && _ic_aimed "$_NODE_PRE" '(child_process|require\(.?child|[^A-Za-z0-9_.](exec|eval)[[:space:]]*\()' \
+  && floor_block bash "node -e invoking child_process/net/eval or writing a file, aimed at ~/.claude or \$CLAUDE_CONFIG_DIR or fed from the network" node-e-exec.flat
 hit '(^|[^[:alnum:]_])(ruby|perl)([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*e([[:space:]]).*(system|exec|`|IO\.popen|open\()' \
   && floor_block bash "ruby/perl -e invoking system/exec" ruby-perl-e-exec.flat
 hit '(^|[^[:alnum:]_])php([[:space:]]+-[A-Za-z]*)*[[:space:]]+-[A-Za-z]*r([[:space:]]).*(system|exec|passthru|shell_exec|proc_open|popen)' \

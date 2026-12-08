@@ -50,17 +50,26 @@ DENY='[
 # harbor#1313 L6: docs/explanation/admission-baseline.md's key containers and all four id_* key names, wherever they live; ~/.ssh/**
 # covers a key only under this HOME. Claude Code merges Read deny into the sandbox's denyRead, so no
 # confined process reads these either.
-[ -d /mnt/c/Users ] && DENY="$(printf '%s' "$DENY" | jq '. + ["Read(//mnt/c/Users/**)"]')"
+# Under a Windows profile, the credential stores only: Desktop, Documents and projects stay readable, so a WSL agent can copy work into ~ (harbor#1581).
+[ -d /mnt/c/Users ] && DENY="$(printf '%s' "$DENY" | jq '. + ["Read(//mnt/c/Users/*/AppData/**)","Read(//mnt/c/Users/*/.ssh/**)","Read(//mnt/c/Users/*/.aws/**)","Read(//mnt/c/Users/*/.azure/**)","Read(//mnt/c/Users/*/.config/**)","Read(//mnt/c/Users/*/.docker/**)","Read(//mnt/c/Users/*/.kube/**)","Read(//mnt/c/Users/*/.gnupg/**)","Read(//mnt/c/Users/*/.password-store/**)","Read(//mnt/c/Users/*/.netrc)","Read(//mnt/c/Users/*/_netrc)","Read(//mnt/c/Users/*/.npmrc)","Read(//mnt/c/Users/*/.pypirc)","Read(//mnt/c/Users/*/.git-credentials)"]')"
 
 # harbor#816 (2026-09-29, operator): keep Remote Control on — it needs usage metrics and feature
 # flags, so those and DISABLE_TELEMETRY/DO_NOT_TRACK stay UNSET. Off: error reporting, /feedback,
 # the feedback survey, and marketplace autoinstall. Forced to "1"; every other env key is untouched.
 ENV_KEYS='["DISABLE_ERROR_REPORTING","DISABLE_FEEDBACK_COMMAND","CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY","CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL"]'
 
-PROG='
+# D-97 (2026-12-07): the lockfile installs are allow rows of contracts/verbs/packages.md, which floor-deny adds; they are
+# exactly the rules below, so this strip spares them and still removes every other install allow (`Bash(npm install *)`).
+LOCKFILE_ALLOW="$(il_verbs allow 2>/dev/null | awk -F'\t' '$1 == "OK" && $3 == "packages.md" { print "Bash(" $2 ")" }' \
+  | jq -Rsc 'split("\n") | map(select(length > 0))')" || LOCKFILE_ALLOW='[]'
+[ -n "$LOCKFILE_ALLOW" ] || LOCKFILE_ALLOW='[]'
+DANGEROUS='
   def dangerous:
-    test("^Bash\\(\\s*(python3|awk|sed|perl|ruby|node|npx|bunx)( |\\*|\\))")
-    or test("(bun add|uv pip install|npm install|npm ci|pip install|cargo add)");
+    (test("^Bash\\(\\s*(python3|awk|sed|perl|ruby|node|npx|bunx)( |\\*|\\))")
+     or test("(bun add|uv pip install|npm install|npm ci|pip install|cargo add)"))
+    and (IN($LOCK[]) | not);
+'
+PROG="$DANGEROUS"'
   def permissive: . == "acceptEdits" or . == "bypassPermissions";
   .permissions //= {}
   | .permissions.allow = ((.permissions.allow // []) | map(select(dangerous | not)))
@@ -71,11 +80,10 @@ PROG='
   | .permissions.deny = (((.permissions.deny // []) + $DENY) | unique)
   | .env = ((.env // {}) + ($ENVK | map({(.): "1"}) | add))
 '
-NEW="$(jq --argjson DENY "$DENY" --argjson ENVK "$ENV_KEYS" "$PROG" "$S")"
+NEW="$(jq --argjson DENY "$DENY" --argjson ENVK "$ENV_KEYS" --argjson LOCK "$LOCKFILE_ALLOW" "$PROG" "$S")"
 
 if [ "$IL_APPLY" -eq 1 ]; then log_head "apply to $S"; else log_head "plan for $S (dry run: nothing is written)"; fi
-_rm="$(jq -r '(.permissions.allow // [])[]' "$S" \
-  | grep -E '^Bash\( *(python3|awk|sed|perl|ruby|node|npx|bunx)|bun add|uv pip install|npm install|npm ci|pip install|cargo add' || :)"
+_rm="$(jq -r --argjson LOCK "$LOCKFILE_ALLOW" "$DANGEROUS"' (.permissions.allow // [])[] | strings | select(dangerous)' "$S" || :)"
 if [ -n "$_rm" ]; then
   while IFS= read -r _a; do log_note "allow to remove (it will prompt instead of auto-run): $_a"; done <<EOF
 $_rm

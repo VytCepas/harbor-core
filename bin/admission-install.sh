@@ -296,6 +296,9 @@ if [ "$WITH_STOP" -eq 1 ]; then log_note "guard to copy into $DIR/bin: admission
 # Listed in the dry run too: these are content-pinned, and a pin the dry run never mentioned is a file the operator did not know this installer owns (harbor#275).
 for g in $RECOVERY; do log_note "recovery tooling to copy and pin alongside them: $g"; done
 log_note "the B1 deny extension (admission-deny.sh) will be applied"
+# D-97: the one removal floor-deny makes, relayed from its own dry run so the deploy plan names each retired ask.
+_fdd="$(il_run sh "$SRC/admission-deny.sh" 2>&1)" || _fdd=""
+printf '%s\n' "$_fdd" | sed -n 's/^ *note: \(retired ask rule (D-97), to be REMOVED here: .*\)$/\1/p' | while IFS= read -r _l; do log_note "floor-deny: $_l"; done
 if bin_ready; then
   log_note "admission-bash: WOULD build the Go binary with $BIN_GO and wire it for Bash and Monitor if it matches admission-bash.sh on the self-check; admission-bash.sh stays installed as the fallback"
 else

@@ -3464,6 +3464,7 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | policy-difference | `interpreter-script-file` | 1 | `docs/explanation/admission-baseline.md:1165-1169` |
 | policy-difference | `interpreter-script-path` | 5 | `docs/explanation/admission-baseline.md:1164-1168` |
 | policy-difference | `key-material-path-listing` | 1 | `admission-egress.sh:845-850` |
+| policy-difference | `local-pipe-to-shell` | 5 | operator decision 2026-12-07: a local source piped to a shell, `source` or an interpreter is the OS sandbox's to contain ("Development-friction relaxations" below) |
 | policy-difference | `parallel-template-benign` | 1 | reviewer note on harbor#1313 |
 | policy-difference | `pipe-to-source-builtin` | 1 | `library-admission.sh:2547-2579` |
 | policy-difference | `pipe-to-source-no-operand` | 1 | `admission-bash.sh:102` |
@@ -3519,3 +3520,42 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 - *Ordinary work kept:* `kubectl get`/`describe`/`apply`; `terraform plan`/`init`/`apply` without `-auto-approve`; `aws s3 ls`/`cp`/`rm` of one object, `describe-*`, `list-*`.
 - *Residuals:* `terraform apply -destroy`, `tofu`, `aws s3 sync --delete`, `aws ... --cli-input-json`, other clouds' CLIs, and the stdin, script-file and inline-interpreter shapes every text guard misses. When the tokenizer is blind (oversized payload) these tools fail open; only the Google tools are named there.
 - *B1:* `Bash(gh auth token*)` joins the deny list `admission-deny.sh` installs; the operator's box had it, a fresh install did not.
+
+## Development-friction relaxations (operator decision 2026-12-07)
+
+**Why.** Agent loops (planner, builder, tester and reviewer subagents, CI) should develop without the operator. Over 14 days
+of transcripts, three rule families refused ordinary work: of the distinct live refusals measured, the at/batch, python -c,
+node -e and pipe-to-shell ones were local edits, notes, data work and heredoc text. Containment rules (config-dir writes,
+deploy and merge, credential egress, `rm -rf`, crontab, unit files) are unchanged; the OS sandbox (Seatbelt, writes and
+network per call) is the wall behind these pattern checks.
+
+- **Text heredoc bodies.** `floor_hd_drop_text_bodies` drops the body of a heredoc with a QUOTED delimiter whose consumer reads
+  it as text or as its own language (cat, tee, git, gh, jq, yq, python, node, bun, deno), not piped onward and not inside a
+  substitution. A shell, ssh or at consumer keeps its body. A rule below that fired is judged again on that view
+  (`_without_text_bodies`); only a hit pays for it, and a `$IFS` payload keeps the full view.
+- **`at-batch-schedule`.** Both twins (flat and argv) read a body as commands: a note line `at 14:51 …`, code `at + 30`,
+  `const at = …`, a commit message. They are re-judged without text bodies. Real calls (`at now`, `echo x | at 10:00`, bare
+  `batch`, `at -f f now`, a shell or ssh body running `at`) still block.
+- **`python-c-exec`, `node-e-exec`.** The danger tokens stay, and the code must also be aimed: the same line names the Claude
+  config dir (the config dir or `$HOME/.claude` in any spelling the surface rules use, `$CLAUDE_CONFIG_DIR`, or a `'.claude'` /
+  `'/.claude/…'` string, as a home join builds), or a network source in the same pipeline feeds code that runs what
+  arrives (exec, eval, compile, subprocess, child_process). Network data the code only parses or writes to a file is data.
+  `interpreter-at-surface` alone was not enough to retire them: it knows the surface files, not the rest of the config dir,
+  `$CLAUDE_CONFIG_DIR` or a network-fed `exec(sys.stdin.read())`.
+- **`pipe-to-shell`.** Both sink rules need a network source earlier in the SAME pipeline: a fetcher word (curl, wget, ssh, nc,
+  socat, gh, aws, gsutil, gcloud and kin), a URL scheme, or `/dev/tcp`, through decoders and substitutions but never across
+  `;` or `&&`. A network-fed interpreter must itself read stdin (options without a code or module letter, redirects, `-`), so
+  `curl … | python3 -c …` stays data even beside a heredoc-fed `python3 -`. Text bodies are re-judged as above.
+  `fetch-then-exec` and `fetch-exec-procsub` are unchanged.
+
+**Residuals, accepted.** A local payload, obfuscated or not, now runs through `| sh` and `| python3` (the external corpus's
+five such cases, shguard/guardfall miss:27, 28, 29, 63 and 183, are accepted in `contracts/redteam-baseline.tsv` as `local-pipe-to-shell`); a fetch handed to a sink
+through a file in a later statement (`curl -o f u; cat f | sh`) passes, as a two-call split always did; a fetcher the list does
+not name or a URL assembled at runtime passes; an interpreter option that carries a code letter (`python3 -E`, `-R`) reads as
+programmed; an at(1) call or a fetch-and-run written into a cat or python heredoc body passes; inline code that builds the
+config-dir path at runtime passes the two interpreter rules. Quoted regex text naming a fetcher and a sink (`grep -E 'gh|perl'`)
+still blocks, as it did before.
+
+**Pinned.** `tests/admission/bash/exec.jsonl`, rows `relax-*`: the refused shapes now allowed and the shapes that stay refused.
+Rows whose local producer was incidental to the mechanism they test were re-spelled with a network producer or aimed at the
+config dir, so they keep testing it.

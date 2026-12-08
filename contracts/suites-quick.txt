@@ -31,7 +31,11 @@ tests/lint/conventions/red-proof.test.sh
 tests/lint/conventions/skills.test.sh
 tests/lint/conventions/suites.test.sh
 tests/lint/name/name.test.sh
+tests/lint/name/self-test.test.sh
+tests/lint/name/registers.test.sh
+tests/lint/name/controls.test.sh
 tests/lint/name/modes.test.sh
+tests/lint/name/private-overlay.test.sh
 tests/doc/graph-generate/graph-generate.test.sh
 tests/standard/rename/rename.test.sh
 tests/standard/rename/window.test.sh
@@ -39,6 +43,7 @@ tests/admission/normalize/normalize.test.sh
 tests/scope/marker/marker.test.sh
 tests/status/statusline/statusline.test.sh
 tests/status/statusline/fleet.test.sh
+tests/status/statusline/cadence.test.sh
 tests/status/statusline/row2.test.sh
 tests/status/statusline/subagent.test.sh
 tests/access/gcloud/gcloud.test.sh
