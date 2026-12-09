@@ -30,7 +30,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | policy | policy/ | system | source | living | 3 |
 | standard | standards/ | system | source | versioned | 32 |
 | contract | contracts/ | system | source | versioned | 49 |
-| decision-record | docs/decisions/ | element | source | dated | 99 |
+| decision-record | docs/decisions/ | element | source | dated | 100 |
 | hook | hooks/ | component | source | living | 50 |
 | skill | skills/ | component | source | living | 66 |
 | fixture | fixtures/ | element | source | living | 453 |
@@ -60,7 +60,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 74 | 7 | 1 |
 | `contracts/` | 135 | 15 | 2 |
-| `docs/` | 341 | 26 | 9 |
+| `docs/` | 342 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `go/` | 22 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
@@ -111,7 +111,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 8 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 0 | 17 |
-| standard | policy-function | 18 | 29 | 131 | 10 | 14 | 65 |
+| standard | policy-function | 18 | 29 | 132 | 10 | 14 | 65 |
 | status | observability | 17 | 48 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
@@ -784,6 +784,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/decisions/0096-cleanup-on-every-merge.md`
 - `docs/decisions/0097-approvals-cut-to-yes-no.md`
 - `docs/decisions/0098-workflow-edits-ask.md`
+- `docs/decisions/0099-finish-the-approval-cut.md`
 - `docs/decisions/README.md`
 - `docs/reference/check-rows/standard-coverage.txt`
 - `docs/reference/check-rows/standard-fleet-names.txt`

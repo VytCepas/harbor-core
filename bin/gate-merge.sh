@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # gate-merge.sh (harbor#1018) — the unattended merge: a PR whose change touches no protected path, green on its
-# exact head, merged at that head by the ship.config `method` (default squash). A protected PR is queued for the
-# operator instead (ship contract §4).
+# exact head, merged at that head by the ship.config `method` (default squash). A protected PR merges only when the
+# ship.config `approver` approved that head on GitHub (D-99); else it is queued for the operator (ship contract §4).
 #
 #   <cfg>/bin/gate-merge.sh <owner/repo> <pr>
 #
@@ -35,6 +35,13 @@ rc=0; gate_classify "$GATE_ROOT" <"$GATE_TMP/paths" >"$GATE_TMP/protected" || rc
 case "$rc" in
   0) log_ok "$R#$N at $A touches no protected path ($(grep -c . "$GATE_TMP/paths") path(s))" ;;
   1) while IFS="$GATE_TAB" read -r _ p c; do log_note "protected: $p ($c)"; done <"$GATE_TMP/protected"
+     if gate_gh_approved "$N" "$A"; then
+       log_ok "$R#$N: $(gate_conf "$GATE_ROOT" approver | head -1) approved $A on GitHub, which is the approval (D-99)"
+       gate_merge_pr "$N" "$A" merge-reviewed
+       gate_queue_close "$(gate_qid merge "$R" "$N" "$A")" merged
+       log_end; exit $?
+     fi
+     [ -z "$(gate_conf "$GATE_ROOT" approver)" ] || log_note "or the operator approves it at $A on GitHub, then this command again merges it: https://github.com/$R/pull/$N/files"
      _first="$(head -1 "$GATE_TMP/protected" | cut -f2-3 | tr '\t' ' ')"
      gate_ledger merge-auto "$R $N $A" queued-protected
      gate_queue_add merge "$R" "$N" "$A" "protected: $_first"   # first: its note must not split FAIL from fix

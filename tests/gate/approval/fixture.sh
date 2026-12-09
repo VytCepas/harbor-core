@@ -61,6 +61,7 @@ case "$1 $2" in
   "run watch") exit "$(cat "$F/watch/$3" 2>/dev/null || echo 0)" ;;
   "run view") jq -n --arg c "$(cat "$F/view/$3" 2>/dev/null || echo success)" '{conclusion: $c}' | emit ;;
   "api -H") p="${4#repos/*/*/contents/}"; p="${p%%\?*}"; [ -f "$F/contents/$p" ] && cat "$F/contents/$p" ;;
+  "api --paginate") case "$3" in */pulls/*/reviews*) [ ! -f "$F/reviewsfail" ] || exit 1; cat "$F/reviews.json" 2>/dev/null || echo '[]' ;; *) exit 1 ;; esac ;;
   "api repos/"*)
     case "$2" in
       */compare/*) s="${2##*...}"; cat "$F/compare/$s.json" ;;
