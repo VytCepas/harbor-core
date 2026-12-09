@@ -115,9 +115,14 @@
 # tick; cache/ci-governor.json for the statusline. POSIX sh; docker, gh, ioreg, sysctl, pgrep, iostat, pmset,
 # notifyutil, taskpolicy from PATH.
 set -eu
+GOV_DIR="${HARBOR_CI_GOVERNOR_DIR:-${HARBOR_SCOPE_CACHE_DIR:-$HOME/.claude/cache}/ci-governor}"
+# The slots alone live outside ~/.claude, so a confined `run` can take one (harbor#1032: in the sandbox every run went
+# slotless). The pid files the unconfined listener signals stay in GOV_DIR, which the confinement cannot write.
+# A scoped cache or an explicit dir keeps the slots beside the state, as a test needs.
+if [ -n "${HARBOR_CI_GOVERNOR_DIR:-}${HARBOR_SCOPE_CACHE_DIR:-}" ]; then SLOT_BASE="$GOV_DIR"; else SLOT_BASE="$HOME/.local/state/harbor/ci-governor"; fi
 # `run` with nothing to govern is a plain exec, before any config is read: every CI suite passes through here.
 if [ "${1:-}" = run ] && { [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${HARBOR_CI_GOVERNOR_SLOT:-}" ] \
-     || [ ! -d "${HARBOR_CI_GOVERNOR_DIR:-${HARBOR_SCOPE_CACHE_DIR:-$HOME/.claude/cache}/ci-governor}" ]; }; then
+     || [ ! -d "$GOV_DIR" ]; }; then
   shift; _o=""
   [ "${1:-}" != --out ] || { _o="${2:-}"; shift 2; }
   [ "${1:-}" != -- ] || shift
@@ -130,7 +135,7 @@ if [ "${1:-}" = admit ]; then
   shift; _an="${1:-}"; [ $# -eq 0 ] || shift; [ "${1:-}" != -- ] || shift
   case "$_an" in ''|-*|*[!A-Za-z0-9._-]*) echo "ci-governor: usage: admit <name> -- <cmd…>" >&2; exit 2 ;; esac
   [ $# -gt 0 ] || { echo "ci-governor: admit $_an needs a command after --" >&2; exit 2; }
-  _ad="${HARBOR_CI_GOVERNOR_DIR:-${HARBOR_SCOPE_CACHE_DIR:-$HOME/.claude/cache}/ci-governor}"
+  _ad="$GOV_DIR"
   HARBOR_CI_GOVERNOR_ADMITTED=1; export HARBOR_CI_GOVERNOR_ADMITTED
   { [ -z "${GITHUB_ACTIONS:-}" ] && [ -d "$_ad" ]; } || exec "$@"   # nothing governs here: just run
   _an_c="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.harbor-ci-governor"
@@ -181,7 +186,7 @@ usage() { awk 'NR<2{next} /^#/{ sub(/^# ?/,""); if ($0=="") exit; print; next } 
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 CONF="$CFG/.harbor-ci-governor"
 CACHE_DIR="${HARBOR_SCOPE_CACHE_DIR:-$HOME/.claude/cache}"
-STATE_DIR="${HARBOR_CI_GOVERNOR_DIR:-$CACHE_DIR/ci-governor}"
+STATE_DIR="$GOV_DIR"
 STATE="$STATE_DIR/state"
 OUT="$CACHE_DIR/ci-governor.json"
 LOG="$CACHE_DIR/checks.log"
@@ -371,7 +376,7 @@ emergency_state() {
 cmd_sample() {
   DRY=0
   case "${1:-}" in --dry-run) DRY=1 ;; '') ;; *) log_fail "unknown option $1"; log_fix "sh $0 --help"; log_end || :; exit 2 ;; esac
-  [ "$DRY" = 1 ] || [ -n "${IN_SAMPLER:-}" ] || mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"
+  [ "$DRY" = 1 ] || [ -n "${IN_SAMPLER:-}" ] || mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   NOW="$(now)"
   if [ -z "${EM_LOADED:-}" ]; then
     EM_ON="$(num_or "$(ek on)" 0)"; EM_HOT="$(num_or "$(ek hot)" 0)"; EM_SINCE="$(num_or "$(ek since)" 0)"
@@ -695,9 +700,9 @@ replay() { # <file> <cmd…> — run <cmd…> <pid> for every recorded pid whose
   rm -f "$_rf"
 }
 slot_pids() { # live slot holders (start time checked), then everything under them
-  _roots=""
-  for _f in "$STATE_DIR"/slots/*; do
-    [ -f "$_f" ] || continue
+  _roots=""; slots_real || return 0
+  for _f in "$SLOT_BASE"/slots/*; do
+    slot_file "$_f" || continue
     _p="${_f##*/}"
     kill -0 "$_p" 2>/dev/null && [ "$(sed -n 2p "$_f")" = "$(lstart "$_p")" ] && _roots="$_roots $_p"
   done
@@ -807,12 +812,12 @@ tick_unlock() { rm -rf "$STATE_DIR/tick.lock"; }
 cmd_tick() {
   DRY=0
   case "${1:-}" in --dry-run) DRY=1 ;; '') ;; *) log_fail "unknown option $1"; log_fix "sh $0 --help"; log_end || :; exit 2 ;; esac
-  if [ "$DRY" = 0 ]; then mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"; tick_lock || return 0; fi
+  if [ "$DRY" = 0 ]; then mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"; tick_lock || return 0; fi
   CHANGES=""; FAILS=""; NOW="$(now)"
   signals; emergency_state; decide; probe; allocate; ladder
   # Cores are held while any CI job runs here or a local slot is taken: the only time the sampler runs.
   HELD=0; [ "$CI_CORES" -eq 0 ] || HELD=1
-  [ -z "$(find "$STATE_DIR/slots" -type f 2>/dev/null | head -1)" ] || HELD=1
+  [ -z "$(find "$SLOT_BASE/slots" -type f 2>/dev/null | head -1)" ] || HELD=1
   if [ "$DRY" = 1 ]; then
     printf 'budget %s -> %s (target %s, %s; %s)\n' "${P_BUDGET:-none}" "$BUDGET" "$TARGET" "$MODE" "${REASON:-hold}"
     printf 'local slots %s (CI holds %s cores)\n' "$SLOTS" "$CI_CORES"
@@ -891,10 +896,10 @@ cmd_status() {
     [ -f "$_af" ] || continue
     printf 'admit     %s skipped %s time(s) over %ss (%s)\n' "${_af##*/}" "$(kv "$_af" skips)" "$(( NOW - $(num_or "$(kv "$_af" since)" "$NOW") ))" "$(kv "$_af" why)"
   done
-  _used=0; [ -d "$STATE_DIR/slots" ] && _used="$(find "$STATE_DIR/slots" -type f | wc -l | tr -d ' ')"
+  _used=0; [ -d "$SLOT_BASE/slots" ] && _used="$(find "$SLOT_BASE/slots" -type f | wc -l | tr -d ' ')"
   _sl="$(st slots)"; _sc="$(st ci_cores)"
   printf 'slots     %s in use of %s (CI holds %s cores at the last tick)\n' "$_used" "${_sl:-none yet}" "${_sc:-?}"
-  [ -d "$STATE_DIR/slots" ] && find "$STATE_DIR/slots" -type f -exec sh -c 'for f; do printf "          pid %s  %s\n" "${f##*/}" "$(sed -n 3p "$f")"; done' _ {} +
+  [ -d "$SLOT_BASE/slots" ] && find "$SLOT_BASE/slots" -type f -exec sh -c 'for f; do printf "          pid %s  %s\n" "${f##*/}" "$(sed -n 3p "$f")"; done' _ {} +
   return 0
 }
 
@@ -917,7 +922,7 @@ vm_busy() {
   [ -z "$FAILS" ] || VM_BUSY="$FAILS"
   _bz="$(printf '%s' "$LINUX" | awk 'NF && $2 != "idle" && $2 != "stopped" { printf "%s%s %s", n++ ? ", " : "", $1, $2 }')"
   [ -z "$_bz" ] || VM_BUSY="${VM_BUSY:+$VM_BUSY; }runner(s) not idle: $_bz"
-  _sn="$(find "$STATE_DIR/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  _sn="$(find "$SLOT_BASE/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
   [ "${_sn:-0}" = 0 ] || VM_BUSY="${VM_BUSY:+$VM_BUSY; }$_sn local slot(s) taken"
   emergency_state; [ "$EM_ON" != 1 ] || VM_BUSY="${VM_BUSY:+$VM_BUSY; }an emergency is on"
   return 0
@@ -925,7 +930,7 @@ vm_busy() {
 cmd_vm() {
   RESIZE=0
   case "${1:-}" in resize) RESIZE=1 ;; '') ;; *) log_fail "unknown argument $1"; log_fix "sh $0 --help"; log_end || :; exit 2 ;; esac
-  mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"; NOW="$(now)"
+  mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"; NOW="$(now)"
   if [ "$COLIMA_CPUS" = 0 ] && [ "$COLIMA_MEMORY" = 0 ]; then
     printf 'vm: no size held (set colima_cpus and colima_memory, in GiB, in %s)\n' "$CONF"; return 0
   fi
@@ -1044,22 +1049,38 @@ cmd_idle() {
 # Under LC_ALL=C: lstart follows the locale, and launchd (C) and a session (en_NZ: `Fri 20 Nov`, not `Fri Nov 20`) must
 # write and read one spelling, or every pid check across them fails (harbor#1630: status said the listener was not running).
 lstart() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' || true; }
+# Across the confinement kill -0 says "not permitted" of a live pid (measured 2026-12-09, harbor#1032): only
+# "no such process" is gone, or a sandboxed run frees every slot an unconfined one holds.
+gone() { if _ke="$(kill -0 "$1" 2>&1)"; then return 1; fi; case "$_ke" in *ermit*) return 1 ;; esac; return 0; }
+# The slots dir is writable from the confinement (harbor#1032), so an unconfined run trusts nothing in it: a symlinked
+# dir is refused, and a slot is a regular file named by a pid whose first line is that pid. Without it a planted
+# `slots -> <dir>` let an unconfined run delete the regular files of <dir> (reproduced 2026-12-09).
+slots_real() { [ -d "$SLOT_BASE/slots" ] && [ ! -L "$SLOT_BASE/slots" ] && [ ! -L "$SLOT_BASE" ]; }
+slot_file() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  case "${1##*/}" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$(sed -n 1p "$1" 2>/dev/null)" = "${1##*/}" ]
+}
 reclaim() {
-  for _f in "$STATE_DIR"/slots/*; do
-    [ -f "$_f" ] || continue
+  slots_real || return 0
+  for _f in "$SLOT_BASE"/slots/*; do
+    slot_file "$_f" || continue
     _p="${_f##*/}"
-    if ! kill -0 "$_p" 2>/dev/null || [ "$(sed -n 2p "$_f")" != "$(lstart "$_p")" ]; then rm -f "$_f"; fi
+    gone "$_p" && { rm -f "$_f"; continue; }
+    # ps reads no start time inside the confinement (measured 2026-12-09): only two known, different ones free a slot.
+    _fl="$(sed -n 2p "$_f")"; _pl="$(lstart "$_p")"
+    if [ -n "$_fl" ] && [ -n "$_pl" ] && [ "$_fl" != "$_pl" ]; then rm -f "$_f"; fi
   done
 }
 lock() {
-  if ( set -C; echo $$ > "$STATE_DIR/slots.lock" ) 2>/dev/null; then return 0; fi
-  _lp="$(lock_holder "$STATE_DIR/slots.lock")"
-  if [ -n "$_lp" ] && ! kill -0 "$_lp" 2>/dev/null && [ "$(lock_holder "$STATE_DIR/slots.lock")" = "$_lp" ]; then
-    rm -rf "$STATE_DIR/slots.lock"
+  if ( set -C; echo $$ > "$SLOT_BASE/slots.lock" ) 2>/dev/null; then return 0; fi
+  _lp="$(lock_holder "$SLOT_BASE/slots.lock")"
+  if [ -n "$_lp" ] && gone "$_lp" && [ "$(lock_holder "$SLOT_BASE/slots.lock")" = "$_lp" ]; then
+    rm -rf "$SLOT_BASE/slots.lock"
   fi
   return 1
 }
-unlock() { rm -rf "$STATE_DIR/slots.lock"; }
+unlock() { rm -rf "$SLOT_BASE/slots.lock"; }
 post() { notifyutil -p "$EVENT_KEY" >/dev/null 2>&1 || :; }
 limit() {
   _a="$(num_or "$(st at)" 0)"
@@ -1086,20 +1107,24 @@ cmd_run() {
   if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${HARBOR_CI_GOVERNOR_SLOT:-}" ] || [ ! -d "$STATE_DIR" ]; then
     if [ -n "$_out" ]; then exec "$@" > "$_out" 2>&1; else exec "$@"; fi
   fi
-  mkdir -p "$STATE_DIR/slots" 2>/dev/null || :
-  # A state dir it cannot write (the confinement denies ~/.claude, harbor#555) never yields the lock, and the deadline
+  mkdir -p "$SLOT_BASE/slots" 2>/dev/null || :
+  # A slot dir it cannot write (a confinement without the harbor#1032 row, harbor#555) never yields the lock, and the deadline
   # is read only under it: the command waited forever. A throttle, not a gate: run it now, and say so.
-  if ! { printf "" > "$STATE_DIR/.w.$$"; } 2>/dev/null; then
-    printf 'ci-governor: %s is not writable here, so this runs without a slot\n' "$STATE_DIR" >&2
+  if ! { printf "" > "$SLOT_BASE/.w.$$"; } 2>/dev/null; then
+    printf 'ci-governor: %s is not writable here, so this runs without a slot\n' "$SLOT_BASE" >&2
     if [ -n "$_out" ]; then exec "$@" > "$_out" 2>&1; else exec "$@"; fi
   fi
-  rm -f "$STATE_DIR/.w.$$"
+  rm -f "$SLOT_BASE/.w.$$"
+  if ! slots_real; then
+    printf 'ci-governor: %s/slots is not a plain directory, so this runs without a slot\n' "$SLOT_BASE" >&2
+    if [ -n "$_out" ]; then exec "$@" > "$_out" 2>&1; else exec "$@"; fi
+  fi
   _t0="$(date +%s)"; _said=""
-  take() { printf '%s\n%s\n%s\n' "$$" "$(lstart $$)" "$*" > "$STATE_DIR/slots/$$" 2>/dev/null || :; unlock; }
+  take() { printf '%s\n%s\n%s\n' "$$" "$(lstart $$)" "$*" > "$SLOT_BASE/slots/$$" 2>/dev/null || :; unlock; }
   while :; do
     if lock; then
       reclaim; limit
-      _used="$(find "$STATE_DIR/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
+      _used="$(find "$SLOT_BASE/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
       if [ "$_used" -lt "$LIMIT" ]; then take "$@"; break; fi
       _el=$(( $(date +%s) - _t0 ))
       # Any wait is said, even one the deadline ends at once; then every 60s.
@@ -1119,8 +1144,8 @@ cmd_run() {
     sleep "${HARBOR_CI_GOVERNOR_POLL:-3}"
   done
   post   # a slot is held: the governor decides, and samples while it is
-  trap 'rm -f "$STATE_DIR/slots/$$"; post' EXIT
-  trap 'rm -f "$STATE_DIR/slots/$$"; post; exit 130' INT TERM HUP
+  trap 'rm -f "$SLOT_BASE/slots/$$"; post' EXIT
+  trap 'rm -f "$SLOT_BASE/slots/$$"; post; exit 130' INT TERM HUP
   HARBOR_CI_GOVERNOR_SLOT=$$; export HARBOR_CI_GOVERNOR_SLOT
   if [ -n "$_out" ]; then
     if "$@" > "$_out" 2>&1; then _rc=0; else _rc=$?; fi
@@ -1139,7 +1164,7 @@ cmd_resume() {
 
 # One wake-up: a sample (unless the sampler is already sampling), a tick, and the sampler if cores are held.
 cmd_event() {
-  mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"
+  mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   NOW="$(now)"
   if alive "$SAMPLER"; then cmd_tick; else cmd_sample; [ "$TICKED" = 1 ] || cmd_tick; fi
   if [ "$(st held)" = 1 ] || [ "$(ek on)" = 1 ]; then
@@ -1151,7 +1176,7 @@ cmd_event() {
 # Samples every sample_interval and ticks every tick_interval while cores are held or an emergency is on,
 # then exits: the only loop in the governor, and it does not outlive the work.
 cmd_sampler() {
-  mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"
+  mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   alive "$SAMPLER" && exit 0
   pidfile "$SAMPLER"
   trap 'DRY=0; CHANGES=""; resume_all "the sampler stopped"; [ -z "$CHANGES" ] || logline "$CHANGES"; rm -f "$SAMPLER"; exit 0' TERM INT HUP
@@ -1183,7 +1208,7 @@ publish_job() { # <trigger line>
 
 # What launchd keeps alive. Two blocking streams into one FIFO; the read below is the only wait.
 cmd_listen() {
-  mkdir -p "$STATE_DIR/slots" "$CACHE_DIR"
+  mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   alive "$LISTENER" && { log_fail "a listener already runs"; log_fix "sh $0 status"; log_end || :; exit 2; }
   pidfile "$LISTENER"
   [ -f "$TRIGGER" ] || { mkdir -p "$(dirname "$TRIGGER")" && : > "$TRIGGER"; } 2>/dev/null || :

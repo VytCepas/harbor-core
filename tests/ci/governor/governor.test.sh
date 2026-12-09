@@ -210,8 +210,10 @@ O="$(runc -- echo ran 2>&1)"
 t_eq "a slot whose pid is gone does not hold the box: it runs at once" ran "$O"
 t_eq "...and the dead slot is gone" no "$([ -f "$SD/slots/$DEAD" ] && echo yes || echo no)"
 printf '%s\nWed Jan  1 00:00:00 2025\nrecycled\n' "$$" > "$SD/slots/$$"
-O="$(runc -- echo ran 2>&1)"
-t_eq "a live pid with another start time (a recycled pid) is reclaimed too" ran "$O"
+if [ -n "$(ps -o lstart= -p $$ 2>/dev/null)" ]; then
+  O="$(runc -- echo ran 2>&1)"
+  t_eq "a live pid with another start time (a recycled pid) is reclaimed too" ran "$O"
+else printf '  note: ps reads no start time here (the Claude sandbox), so a recycled pid cannot be told apart\n'; fi
 
 t_section "run: a stale state is decided at acquire, never trusted (no timer keeps it fresh)"
 reset; gov tick >/dev/null; printf 'slots=1\n' >> "$SD/state"
@@ -248,8 +250,8 @@ verdict="$( STATE_DIR="$T_TMP/lockrace"; mkdir -p "$STATE_DIR"; L="$STATE_DIR/ti
 t_eq "the live holder keeps its lock; the waiter takes it once released" intact "$verdict"
 
 t_section "the slots lock: a live holder keeps it; a dead one's file, or an older version's directory, is taken over (harbor#1378)"
-verdict="$( STATE_DIR="$T_TMP/slotlock"; mkdir -p "$STATE_DIR"; L="$STATE_DIR/slots.lock"
-  eval "$(sed -n '/^lock_holder() /p; /^lock() {/,/^}/p' "$GOV")"
+verdict="$( SLOT_BASE="$T_TMP/slotlock"; mkdir -p "$SLOT_BASE"; L="$SLOT_BASE/slots.lock"
+  eval "$(sed -n '/^lock_holder() /p; /^gone() /p; /^lock() {/,/^}/p' "$GOV")"
   sleep 30 > /dev/null & LIVE=$!
   ( exit 0 ) & DEAD=$!; wait "$DEAD"
   echo "$LIVE" > "$L"; if lock; then a=taken; else a=kept; fi; [ "$(cat "$L")" = "$LIVE" ] || a="$a-overwritten"
@@ -272,6 +274,69 @@ if [ "$(id -u)" != 0 ]; then
 fi
 printf '999999 Thu Jan 1 00:00:00 1970\n' > "$CACHE/ci-governor/listener"
 t_has "control: a pid that does not exist is NOT running" "$(gov status)" "listener NOT running"
+
+t_section "run: the slots sit outside ~/.claude, so a confined run takes one (harbor#1032)"
+# The confinement denies writes under ~/.claude: with the slots there, every sandboxed run went slotless. The state and the
+# pid files the listener signals stay there.
+reset; gov tick >/dev/null
+HH="$T_TMP/home"; HS="$HH/.claude/cache/ci-governor"; HD="$HH/.local/state/harbor/ci-governor"
+rm -rf "$HH"; mkdir -p "$HS"; cp "$SD/state" "$HS/state"
+hrun() { env -u HARBOR_SCOPE_CACHE_DIR -u HARBOR_CI_GOVERNOR_DIR -u HARBOR_CI_GOVERNOR_SLOT HOME="$HH" HARBOR_TEST_NOW="$AT" \
+  HARBOR_CI_GOVERNOR_POLL=0.2 sh "$GOV" run "$@"; }
+t_eq "with no scoped cache, run takes its slot in ~/.local/state/harbor/ci-governor" 1 \
+  "$(hrun -- sh -c 'ls "$1" | wc -l | tr -d " "' _ "$HD/slots" 2>/dev/null)"
+t_eq "...and gives it back" 0 "$(find "$HD/slots" -type f | wc -l | tr -d ' ')"
+t_eq "...and writes no slot under ~/.claude" no "$([ -d "$HS/slots" ] && echo yes || echo no)"
+t_section "run: a planted slots dir deletes nothing (harbor#1032: the confinement can write there)"
+V="$T_TMP/victim"; rm -rf "$V" "$HD/slots"; mkdir -p "$V"; echo keep > "$V/important.txt"; echo 999999 > "$V/999999"
+ln -s "$V" "$HD/slots"
+O="$(hrun -- echo ran 2>&1)"
+t_has "a symlinked slots dir runs without a slot, and says so" "$O" "is not a plain directory, so this runs without a slot"
+t_eq "...and every file it points at is still there" "999999 important.txt" "$(ls "$V" | tr '\n' ' ' | sed 's/ $//')"
+rm -f "$HD/slots"; mkdir -p "$HD/slots"; echo keep > "$HD/slots/999999"; echo keep > "$HD/slots/notes"
+hrun -- true >/dev/null 2>&1
+t_eq "a file in slots that is not a slot (first line is not its pid name) is never removed" "999999 notes" "$(ls "$HD/slots" | tr '\n' ' ' | sed 's/ $//')"
+printf '999999\n\nslot\n' > "$HD/slots/999999"; hrun -- true >/dev/null 2>&1
+t_eq "control: a real slot of a dead pid is reclaimed" "notes" "$(ls "$HD/slots" | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$HS"
+t_eq "control: with no governor state, run is a plain exec" none "$(hrun -- sh -c 'echo "${HARBOR_CI_GOVERNOR_SLOT:-none}"' 2>/dev/null)"
+
+t_section "run: a slot held across the confinement is not freed (harbor#1032)"
+# There kill -0 says "not permitted" of a live pid and ps gives no start time: neither is a dead holder.
+if [ "$(id -u)" != 0 ]; then
+  reset; gov tick >/dev/null; printf 'slots=1\n' >> "$SD/state"; printf 'run_deadline=1\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"
+  printf '1\n\nheld beyond our sight\n' > "$SD/slots/1"   # pid 1: kill -0 is refused to a non-root user
+  O="$(runc -- echo ran 2>&1)"
+  t_has "a slot whose pid we may not signal still counts" "$O" "waiting for a CPU slot: 1 of 1 in use"
+  t_eq "...and stays" yes "$([ -f "$SD/slots/1" ] && echo yes || echo no)"
+  rm -f "$SD/slots/1"; printf '999999\n\ngone\n' > "$SD/slots/999999"
+  O="$(runc -- echo ran 2>&1)"
+  t_hasnt "control: a pid that does not exist frees its slot" "$O" "waiting for a CPU slot"
+fi
+
+t_section "lint-conventions: a direct run goes through the governor, once (harbor#1032)"
+# The wrapper is the linter's own header, cut before its body; the governor is a stub that records and runs the command.
+LB="$T_TMP/lintbin"; rm -rf "$LB"; mkdir -p "$LB"
+sed '/^ROOT=/,$d' "$T_ROOT/bin/lint-conventions.sh" > "$LB/lint-conventions.sh"
+echo 'echo "body governed=${HARBOR_LINT_GOVERNED:-} args=$*"' >> "$LB/lint-conventions.sh"
+cat > "$LB/ci-governor.sh" <<EOF
+#!/bin/sh
+[ "\$(cat "$LB/gov.log" 2>/dev/null | wc -l)" -lt 3 ] || exit 9   # a re-exec loop ends here, red
+echo "gov \$*" >> "$LB/gov.log"; shift 2; exec "\$@"
+EOF
+lrun() { rm -f "$LB/gov.log"; env -u HARBOR_LINT_GOVERNED -u HARBOR_CI_GOVERNOR_SLOT "$@"; }
+O="$(lrun sh "$LB/lint-conventions.sh" --only x 2>&1)"
+t_eq "the lint body ran, marked governed, with its arguments" "body governed=1 args=--only x" "$O"
+t_eq "...through exactly one governor run" "gov run -- sh $LB/lint-conventions.sh --only x" "$(cat "$LB/gov.log")"
+O="$(lrun HARBOR_CI_GOVERNOR_SLOT=1 sh "$LB/lint-conventions.sh" 2>&1)"
+t_eq "inside a held slot (pre-push, a suite) it runs plainly" "body governed= args=" "$O"
+t_eq "...with no governor call" no "$([ -f "$LB/gov.log" ] && echo yes || echo no)"
+lrun sh "$LB/lint-conventions.sh" --list >/dev/null 2>&1
+t_eq "--list takes no slot" no "$([ -f "$LB/gov.log" ] && echo yes || echo no)"
+for f in --ids -h --help; do lrun sh "$LB/lint-conventions.sh" "$f" >/dev/null 2>&1
+  t_eq "$f takes no slot" no "$([ -f "$LB/gov.log" ] && echo yes || echo no)"; done
+mv "$LB/ci-governor.sh" "$LB/gov.off"
+t_eq "with no governor beside it, lint runs plainly" "body governed= args=" "$(lrun sh "$LB/lint-conventions.sh" 2>&1)"
 
 t_red check.ci-governor   # the falsifier this suite names for them (harbor#1422)
 t_done
