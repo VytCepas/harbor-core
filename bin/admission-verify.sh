@@ -185,6 +185,21 @@ if [ -f "$DIR/bin/admission-ask.sh" ]; then
     printf '{"permissions":{"ask":["mcp__floor_verify__probe"]}}\n' >"$_ak/settings.json"
     _d="$(printf '{"tool_name":"mcp__floor_verify__probe","tool_input":{}}' | CLAUDE_CONFIG_DIR="$_ak" sh "$FIRE/bin/admission-ask.sh" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)"
     [ "$_d" = ask ] && ok "decides (ask): a call an ask rule names" || no "NO DECISION: a call an ask rule names — $DIR/bin/admission-ask.sh allowed it silently" "$FLOOR_FIX"
+    # D-98: workflow files are held by an ask this guard enforces, or by the deny. Neither, or an ask whose hook is not there, is a hole.
+    printf '{"permissions":{"ask":["Edit(//**/.github/workflows/**)"]}}\n' >"$_ak/settings.json"
+    _d="$(printf '{"tool_name":"Edit","permission_mode":"auto","tool_input":{"file_path":"%s/.github/workflows/probe.yml"}}' "$_ak" | CLAUDE_CONFIG_DIR="$_ak" sh "$FIRE/bin/admission-ask.sh" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)"
+    if [ -f "$S" ] && jq -e '.permissions.deny // [] | index("Edit(//**/.github/workflows/**)")' "$S" >/dev/null 2>&1; then
+      ok "workflow files: denied (the ask of D-98 is not installed here)"
+    elif ! { [ -f "$S" ] && jq -e '.permissions.ask // [] | index("Edit(//**/.github/workflows/**)")' "$S" >/dev/null 2>&1; }; then
+      no "workflow files are in neither deny nor ask, in $S" "$B1_FIX"
+    elif [ "$_d" != deny ]; then
+      no "NO DECISION: an auto-mode edit of a workflow file — $DIR/bin/admission-ask.sh let it through" "$FLOOR_FIX"
+    else
+      ok "decides (deny): an auto-mode edit of a workflow file with no yes"
+      for _t in Edit Write MultiEdit NotebookEdit; do
+        wired PreToolUse "$_t" admission-ask.sh && ok "wired: $_t → guard-ask" || no "NOT wired: $_t → guard-ask, in $S" "$FLOOR_FIX"
+      done
+    fi
     rm -rf "$_ak"
   else
     no "admission-ask was NOT probed: mktemp gave no directory" "$FLOOR_FIX"
