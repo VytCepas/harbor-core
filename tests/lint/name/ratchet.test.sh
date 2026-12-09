@@ -72,7 +72,10 @@ t_section "what it cannot judge is never a pass"
 rm "$BL"
 t_eq "a missing baseline is red" "1" "$(rrc "$D")"
 : > "$BL"
-t_eq "an empty baseline is valid: the clean copy has no finding to hold" "0" "$(rrc "$D")"
+# judged by a stub that finds nothing: whether the copy of the real tree is finding-free on this date is not the
+# ratchet's subject, and it went red on hosted CI twice with no declared path changed (harbor#1706)
+printf '#!/bin/sh\nexit 0\n' > "$TMP/judge-none.sh"
+t_eq "an empty baseline is valid: with nothing found, nothing is new" "0" "$(HARBOR_SCOPE_ROOT="$D" LINT_NAME_BIN="$TMP/judge-none.sh" sh "$R" >/dev/null 2>&1; echo $?)"
 printf '#!/bin/sh\necho boom >&2\nexit 2\n' > "$TMP/judge-broken.sh"
 printf 'name.case\tx\n' > "$BL"
 t_eq "a judge that exits above 1 is red (exit 2), not green" "2" "$(HARBOR_SCOPE_ROOT="$D" LINT_NAME_BIN="$TMP/judge-broken.sh" sh "$R" >/dev/null 2>&1; echo $?)"
