@@ -8,7 +8,18 @@ status: unreviewed
 
 How a colleague gets help on their laptop from an admin, with their say-so at every step. The format is in [contracts/hub.md](../../contracts/hub.md), "Remote support".
 
-## If you are asking for help
+## Support by message (the default)
+
+While the hub runs no relay of its own, support is a message, not a shared terminal:
+
+1. In Claude, type `harbor support`, or just say what is wrong and that you need the admin.
+2. Claude writes a short message for your admin: what you were doing, what went wrong, the exact error, and what you need. It shows you the message first.
+3. Say yes, or say what to change. Only after your yes does Claude send it to your admin as a direct message, through the connector the skill names.
+4. Your admin answers you there.
+
+Opening **Harbor Support** from the Start Menu shows these same steps. The skill that does this, `harbor-support`, is a hub pack (`packs/support` in the hub repo), so the recipient, the channel and the format are the hub's, never core's. Without that connector, Claude gives you the finished message to send yourself.
+
+## Remote session (only with the hub's own relay)
 
 1. Open **Harbor Support** from the Start Menu. On Linux, run `sh <managed root>/bin/member-support.sh` in a terminal.
 2. Read what it says, type what you need (`update`, `fix` or `question`), then type `allow`.

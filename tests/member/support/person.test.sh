@@ -51,11 +51,13 @@ t_eq "and nothing reached the board" 0 "$(filed)"
 
 t_section "4 - it refuses a laptop that isn't ready, before asking anything"
 se_reset 'del(.support)'
-se_run 'expect not turned on'
-t_eq "no support key: support is off" 1 "$SE_RC"
+se_run 'expect harbor support' 'expect Press Enter' 'send '
+t_eq "no support key: support is a message, and the person is told to ask Claude" 0 "$SE_RC"
+t_has "it names the person's yes" "$SE_OUT" 'to your admin only after you say yes'
+t_eq "nothing reached the board" 0 "$(filed)"
 se_reset 'del(.support.relay, .support.relay_key)'
-se_run 'expect off until your company runs its own'
-t_eq "keys and no relay of the hub's own: support is off, said plainly" 1 "$SE_RC"
+se_run 'expect harbor support' 'expect Press Enter' 'send '
+t_eq "keys and no relay of the hub's own: the message route, said plainly" 0 "$SE_RC"
 t_eq "and the public relay is no fallback: upterm never ran" no "$([ -e "$SE_UP" ] && echo yes || echo no)"
 # hub-format.sh refuses it first, so the policy doesn't read; support_relay's own refusal is in tests/hub/support/format.test.sh.
 se_reset '.support.relay = "wss://uptermd.upterm.dev"'
