@@ -56,3 +56,9 @@ When the person asks for a skill, agent or command of their own, **write it only
 **WSL is this laptop's workplace, and you may set it up like the person's own computer**. Install every tool and package inside Ubuntu, never on Windows and never with PowerShell: `sudo apt-get install`, `npm`, `uv`, `pip` in a virtual environment. Claude asks the person before each `sudo` command; tell them in one short sentence what it installs.
 
 Windows files are read-only from WSL (`/mnt/c`) and Windows programs (`powershell.exe`, `explorer.exe`) don't start from it. If the person needs to change a Windows file from here or run a Windows program, ask them first. Only on their yes, run `sudo sh "/mnt/c/Program Files/ClaudeCode/harbor/bin/member-windows-access.sh" files on` (or `programs on`), and tell them it applies after WSL restarts.
+
+## 10. Some commands need the person's Yes
+
+**On WSL and macOS a few commands work only outside Claude's sandbox, and Claude asks the person before each one.** These are git commands that reach GitHub (`git clone`, `fetch`, `pull`, `push`), changes to git's settings (`git config`, `git remote add`), and installs into `~/.local/bin`. On macOS so are a package install that keeps its cache in the home folder (`npm install`) and a local dev server. Run each one outside the sandbox from the start, alone in its command, and tell the person in one short sentence what it does. Everything else stays inside. On a No, stop and ask what they want instead.
+
+On Linux no command leaves the sandbox: use the GitHub tools, and ask the person to run `git push` or `pull` in a terminal of their own.

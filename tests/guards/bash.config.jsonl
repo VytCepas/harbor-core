@@ -350,3 +350,5 @@
 {"id":"p13-git-log-pickaxe-patch-control","rule":"destructive-at-cfg","want":"allow","cmd":"git log -S patch -- ~/.claude/settings.json"}
 {"id":"ar-setup-models-renamed","rule":"api-route-setup-models","want":"block","cmd":"sh .agents/scripts/setup-models.sh"}
 {"id":"ar-setup-models-renamed-at-command","rule":"api-route-setup-models","want":"block","cmd":"cd x && ./setup-models.sh --help"}
+{"id":"fp1420-cd-projects-then-append","rule":"cd-cfg-then-redirect","want":"block","todo":"allow","cmd":"cd {cfg}/projects/p/memory && echo x >> note.md","why":"harbor#1420: projects/ is session-writable, and cfg280-cd-then-projects allows the same file from the config dir"}
+{"id":"fp1420-cd-projects-heredoc-greater-than","rule":"cd-cfg-then-redirect","want":"block","todo":"allow","cmd":"cd {cfg}/projects/p && python3 - <<'EOF'\nprint(5 > 4)\nEOF","why":"harbor#1420: a > inside a quoted heredoc body is not a redirect"}

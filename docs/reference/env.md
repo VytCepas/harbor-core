@@ -100,7 +100,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CI_DOCKER` | path | `docker` | Docker command used by the CI queue and runner scripts; defaults to docker, tests swap in a fake | ci |  | tests only |
 | `HARBOR_CI_EVENTS_DIR` | path | `$HOME/runners/harbor-linux/events` | Directory holding the CI runner event files that ci-runners.sh reads (default ~/runners/harbor-linux/events) | ci |  | tests only |
 | `HARBOR_CI_GOVERNOR_ADMITTED` | handoff | none | Set by ci-governor admit on the job it lets run, so a poller that re-execs itself through admit runs once instead of asking again | ci |  | tests only |
-| `HARBOR_CI_GOVERNOR_DIR` | path | `$CACHE_DIR/ci-governor` | Directory holding the CI governor's state and slots; with none present, ci-governor run is a plain exec | ci |  | tests only |
+| `HARBOR_CI_GOVERNOR_DIR` | path | `$CACHE_DIR/ci-governor` | Directory holding the CI governor's state, and its slots when set (else ~/.local/state/harbor/ci-governor, writable from the sandbox); with none present, ci-governor run is a plain exec | ci |  | tests only |
 | `HARBOR_CI_GOVERNOR_DOCKERENV` | test-only | `/.dockerenv` | path of the file whose presence marks a CI container for the governor hook; tests point it elsewhere (default /.dockerenv) | ci |  | tests only |
 | `HARBOR_CI_GOVERNOR_EVENTS` | path | `/gov-events` | Directory where the CI governor hook writes its events inside the runner container, default /gov-events | ci |  | tests only |
 | `HARBOR_CI_GOVERNOR_POLL` | tuning | `3` | Seconds the CI governor sleeps between polls while waiting for a runner slot (default 3) | ci |  | tests only |
@@ -239,6 +239,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_LINT_FINDINGS_OUT` | path | none | File the lint passes append their structured findings records to; unset means no findings are recorded | lint |  | tests only |
 | `HARBOR_LINT_FINDINGS_REPO` | value | `computed` | owner/name of the GitHub repo that stores lint findings as issues; defaults to this checkout's origin | lint |  | tests only |
 | `HARBOR_LINT_FINDINGS_URL` | value | `$URL` | repo URL for the lint-findings run, honoured only with --overrides; otherwise pinned from the installed repo slug | lint |  | tests only |
+| `HARBOR_LINT_GOVERNED` | handoff | none | Set by lint-conventions when it re-execs itself through ci-governor run, so the governed child lints instead of queueing again | lint |  | tests only |
 | `HARBOR_LINT_RULE_HEALTH_COST_S` | tuning | `5` | Cost floor in whole seconds for lint-rule-health, default 5 | lint |  | tests only |
 | `HARBOR_LINT_RULE_HEALTH_LINT` | test-only | `$ROOT/bin/lint-conventions.sh` | Path of the linter script that lint-rule-health.sh runs (default bin/lint-conventions.sh), overridden by its suite | lint |  | tests only |
 | `HARBOR_LINT_RULE_HEALTH_NAME_LINT` | path | `$ROOT/bin/lint-name.sh` | Name-lint script the rule-health check runs; defaults to bin/lint-name.sh in the repo | lint |  | tests only |
@@ -375,6 +376,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_MEMBER_PREFS_DIR` | test-only | `/Library/Managed Preferences` | Folder the member install searches for an MDM profile; a test seam, refused under root | member |  | tests only |
 | `HARBOR_MEMBER_WINDOWS_ACCESS_FILE` | test-only | `/etc/wsl.conf` | The wsl.conf that bin/member-windows-access.sh reads and writes, default /etc/wsl.conf; a test seam, refused under root (harbor#1581) | member |  | tests only |
 | `HARBOR_MEMBER_CONNECTOR_VALUE_FILE` | test-only | none | A file whose first line the key prompt would have returned; honoured by bin/member-connectors.sh only with no member marker beside it (harbor#1278) | member |  | tests only |
+| `HARBOR_MEMBER_LAUNCH_RESOLV` | test-only | none | The resolv.conf whose link bin/member-mcp-launch.sh reads to find WSL's resolver file (default /etc/resolv.conf); honoured only with no member marker beside it (harbor#1736) | member |  | tests only |
 | `HARBOR_MEMBER_LAUNCH_TRUST_UNDER` | test-only | none | A folder at and above which bin/member-mcp-launch.sh skips its writable-server check; honoured only with no member marker beside it (harbor#1278) | member |  | tests only |
 | `HARBOR_MEMBER_LAUNCH_ROOT` | test-only | none | The folder that stands for /opt/company-mcp in bin/member-mcp-launch.sh (a connector server lives in <root>/<name>); honoured only with no member marker beside it (harbor#1278) | member |  | tests only |
 | `HARBOR_MEMBER_LAUNCH_SYSDIRS` | test-only | none | The folders that stand for /usr/bin /usr/local/bin /bin in bin/member-mcp-launch.sh (where an interpreter may be written); honoured only with no member marker beside it (harbor#1278) | member |  | tests only |
