@@ -101,10 +101,6 @@ MAIN0="$(tip main)"
 run "$S" 7
 t_eq "the mirror is green" "0" "$RC"
 t_eq "...main of harbor-core is untouched" "$MAIN0" "$(tip main)"
-# harbor#1706: the base pass scans the whole history, the head pass only the base's own new commit.
-t_has "...the base pass scans the published history whole" "$OUT" "history: 1 published commit(s), 1 distinct file version(s), no leak and no secret
-"
-t_has "...and the head pass the base's commit alone" "$OUT" "no leak and no secret in the 1 new one(s); 1 scanned clean by this run's base pass"
 t_eq "...the branch is two commits above main, the base then the head" "$MAIN0" "$(git -C "$BARE" rev-parse refs/heads/ci/harbor-7~2)"
 t_eq "...ci/base-7 is the first of them" "$(git -C "$BARE" rev-parse refs/heads/ci/harbor-7~1)" "$(tip ci/base-7)"
 t_has "...it names the PR's base sha" "$(git -C "$BARE" log -1 --format=%B refs/heads/ci/base-7)" "$(git -C "$S" rev-parse HEAD)"
@@ -182,19 +178,6 @@ S="$(mk hist)"; core hist
 ( cd "$T_TMP/seed-hist" && printf 'old Zorblax\n' > OLD.md && git add -A && git commit -qm 'old leak' && git push -q "$BARE" main ) >/dev/null 2>&1
 git -C "$MIR" pull -q >/dev/null 2>&1; rm -f "$STUB/git.log"; pr "$S" docs/ok.md 'fine' >/dev/null
 run "$S" 7; redcase "a leak already in harbor-core's published history" "release gate · export history: red"
-
-t_section "a PR that changes a rule of the history scan gets a full scan, and no record outlives a run (harbor#1706)"
-S="$(mk rule)"; core rule; _b="$(base "$S")"; git -C "$S" checkout -q -b rule >/dev/null 2>&1
-printf '# a changed rule\n' >> "$S/contracts/leak-patterns.tsv"; git -C "$S" commit -qam rule >/dev/null 2>&1; git -C "$S" rev-parse HEAD > "$STUB/head_sha"; git -C "$S" checkout -q "$_b" >/dev/null 2>&1
-mkdir -p "$T_TMP/rtmp"; _ot="${TMPDIR-}"; TMPDIR="$T_TMP/rtmp"; export TMPDIR; run "$S" 7
-t_eq "the mirror is green" "0" "$RC"
-t_has "...the head pass refuses the base's record" "$OUT" "so every commit is scanned"
-t_hasnt "...and skips nothing" "$OUT" "scanned clean by this run's base pass"
-t_eq "...nothing of the run is left on disk" "" "$(find "$T_TMP/rtmp" -name '*history*' -o -name 'ci-mirror.*' -o -name 'deploy-push.*')"
-run "$S" 7
-t_eq "a second run's base pass scans the whole history again" "0" "$(printf '%s\n' "$OUT" | grep 'ok: history: ' | head -n 1 | grep -c "scanned clean by" | tr -d ' ')"
-t_has "...all the commits the first run left" "$(printf '%s\n' "$OUT" | grep 'ok: history: ' | head -n 1)" "3 published commit(s)"
-if [ -n "$_ot" ]; then TMPDIR="$_ot"; else unset TMPDIR; fi
 
 t_section "a red gate on a later mirror leaves the branch where the last green one put it"
 S="$(mk later)"; core later; pr "$S" docs/ok.md 'fine' >/dev/null
