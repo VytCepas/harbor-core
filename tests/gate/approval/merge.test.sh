@@ -132,8 +132,27 @@ ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
 t_eq "a red-refused approval adds one row" 1 "$(grep -c . "$CFG/.helm-approvals/ledger.tsv")"
 ag_world; ag_mutant "M6 the stale refusal writes no row" gate-approve.sh 's/gate_ledger approve-merge "\$R \$N \$A" "refused-stale head=\$H"/:/'
 echo "$SHA_B" > "$GF/pr/7.head"; ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
-t_eq "M6: the mutant leaves no row" 0 "$(grep -c . "$CFG/.helm-approvals/ledger.tsv" 2>/dev/null || echo 0)"
+t_eq "M6: the mutant leaves no row" 0 "$(ag_ledger | grep -c .)"
 ag_restore gate-approve.sh
+
+t_section "no record, no merge: an unwritable ledger or queue refuses before anything merges"
+# A directory where the file belongs refuses the append for every user, root in a CI container included.
+for _rec in "$CLAUDE_CONFIG_DIR/.helm-approvals/ledger.tsv" "$HOME/.local/state/harbor/approvals/queue.jsonl"; do
+  _rn="${_rec##*/}"
+  ag_world; mkdir -p "$_rec"; ag_run gate-merge.sh "$AG_R" 7
+  t_eq "gate-merge.sh, $_rn unwritable: exit 1" 1 "$RC"
+  t_eq "...nothing merged" "" "$(ag_merged)"
+  t_has "...naming the file" "$OUT" "/$_rn cannot be written"
+  t_has "...and the exact command to run again" "$OUT" "$GB/gate-merge.sh $AG_R 7"
+  ag_world; mkdir -p "$_rec"; ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
+  t_eq "gate-approve.sh, $_rn unwritable: exit 1, nothing merged" "1:" "$RC:$(ag_merged)"
+  t_has "...and the exact command to run again" "$OUT" "$GB/gate-approve.sh merge $AG_R 7 $SHA_A"
+done
+ag_world; mkdir -p "$CFG/.helm-approvals/ledger.tsv"
+ag_mutant "M7 the record check is skipped" gate-merge.sh 's/^gate_records_ready .*/:/'
+ag_run gate-merge.sh "$AG_R" 7
+t_eq "M7: the mutant merges with no ledger row" "pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$(ag_merged)"
+ag_restore gate-merge.sh
 
 t_section "an approved protected PR merges, and its queue row closes"
 ag_world; ag_files "$SHA_A" bin/admission-bash.sh

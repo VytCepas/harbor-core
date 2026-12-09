@@ -59,6 +59,9 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
              printf -- '---\nname: demo\ndescription: USE WHEN demo, probe.\ndisable-model-invocation: true\n---\nbody\n' > "$1/.claude/skills/demo/SKILL.md" ;;
     visible) mkdir -p "$1/.claude/skills/shown"
              printf -- '---\nname: shown\ndescription: USE WHEN shown, probe.\n---\nbody\n' > "$1/.claude/skills/shown/SKILL.md" ;;
+    hooked)  # a committed repo with an origin and a pre-push hook that calls gate-push (gate-push-by-hand fires only here)
+             printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$1/.git/hooks/pre-push"; chmod +x "$1/.git/hooks/pre-push"
+             ( cd "$1" && git add -A && git commit -q -m fixture && git remote add origin "$1.git" ) >/dev/null 2>&1 ;;
     naming)  mkdir -p "$1/bin" "$1/standards"   # a repo that carries the naming standard (name-note judges only these)
              cp "$T_ROOT/bin/lint-name.sh" "$T_ROOT/bin/library-log.sh" "$1/bin/"; cp -R "$T_ROOT/standards/naming" "$1/standards/" ;;
   esac
@@ -85,6 +88,13 @@ printf 'example-project\texample\n' > "$T/access/routes.tsv"
 # repo-not-adopted reads PORT_ROOT (here $T): a registry with one governed row, so the fixture repos beside it are unregistered.
 mkdir -p "$T/harbor-private"
 printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\nother\tother\tworkload\t-\t-\t-\t-\t-\tyes\t-\t-\n' > "$T/harbor-private/repos.tsv"
+
+# gate-push-by-hand names harbor's gate-push by path: a stand-in checkout under PORT_ROOT, a worktree of it, and the git-safe library beside the packs.
+HBT="$T/harbor"; mkdir -p "$HBT/bin" "$T/cfg/bin"; cp "$T_ROOT/bin/gate-push.sh" "$T_ROOT/bin/library-log.sh" "$HBT/bin/"; cp "$T_ROOT/bin/library-git-safe.sh" "$T/cfg/bin/"
+( cd "$HBT" && git init -q . && git config user.email t@t && git config user.name t && git add -A && git commit -q -m fixture && git remote add origin "$HBT.git" \
+  && git worktree add -q "$T/hw" -b hw ) >/dev/null 2>&1
+HW="$(cd "$T/hw" && pwd -P)"; HBT="$(cd "$HBT" && pwd -P)"
+printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$HBT/.git/hooks/pre-push"; chmod +x "$HBT/.git/hooks/pre-push"
 
 t_section "every row of fixtures/injection-rule/notes.tsv${PRIV:+ and of the private layer context-rules/notes.tsv}"
 seen_fire=''; seen_silent=''; rows=0
@@ -201,6 +211,112 @@ chmod +x "$REPO/bin/govern-hook.sh"
 _w="$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}' \
       | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" /bin/sh "$ENGINE" 2>&1)"
 t_has "merge-governance: the engine reaches context-rules/platform/merge-note.sh" "$_w" 'REACHED-'
+t_section "gate-push-by-hand (harbor#1706): the note names a command that runs as printed, and only for a push whose repo, branch and remote are certain"
+GPR="$T/gp"; make_repo "$GPR" box hooked; GPR="$(cd "$GPR" && pwd -P)"; GPS="$T_ROOT/context-rules/user/gate-push-by-hand.sh"
+gpn() { # <command> [cwd] -> the note the script prints, run from that directory (default: the hooked repo)
+  jq -cn --arg c "$1" --arg d "${2:-$GPR}" '{tool_input:{command:$c},cwd:$d}' | (cd "${2:-$GPR}" && PORT_ROOT="${GPN_PORT:-${HBT%/harbor}}" sh "${GPN_SCRIPT:-$GPS}" 2>/dev/null); }
+gcmd() { printf '%s' "$1" | sed -n 's/^[^`]*`gate-push`, so push with `\([^`]*\)`.*/\1/p'; }
+_n="$(gpn 'git push -u origin')"
+t_has "it names harbor's gate-push, the flag and the remote" "$_n" "\`sh $HBT/bin/gate-push.sh -u origin\`"
+t_eq "with no flag and no remote typed, the upstream's remote is printed" "sh $HBT/bin/gate-push.sh origin" "$(gcmd "$(gpn 'git push')")"
+_gps="$HBT/bin/gate-push.sh"
+t_eq "the printed script is a file that answers --help" 0 "$(sh "$_gps" --help >/dev/null 2>&1; echo $?)"
+t_has "it says the command runs outside the sandbox" "$_n" 'sandbox disabled'
+t_has "it names the branch it pushes" "$_n" "branch \`$(git -C "$GPR" symbolic-ref --short HEAD)\`"
+t_has "from another directory the command starts with a cd to the repo's top" "$(gpn "git -C $GPR push" "$T")" "\`cd $GPR && sh $HBT/bin/gate-push.sh origin\`"
+t_has "a plain leading cd is followed" "$(gpn "cd $GPR && git push" "$T")" "\`cd $GPR && sh "
+t_has "git add and commit segments before the push are fine" "$(gpn 'git add -A && git commit -m "a; b" && git push -u origin')" 'gate-push.sh -u origin'
+t_has "a pipe or redirect after the push is fine" "$(gpn 'git push origin 2>&1 | tail -3')" 'gate-push.sh origin'
+t_has "origin HEAD is the current branch: a note" "$(gpn 'git push origin HEAD')" 'gate-push.sh origin'
+t_eq "another branch than the current one: silent" "" "$(gpn 'git push origin other')"
+t_eq "HEAD:other renames the remote branch, which gate-push cannot: silent" "" "$(gpn 'git push origin HEAD:other')"
+t_eq "a remote that does not exist (a URL): silent" "" "$(gpn 'git push https://example.invalid/r.git')"
+
+# Quoted operands are unknown, not deleted (the push could name anything).
+t_eq "a quoted refspec: silent" "" "$(gpn 'git push origin "HEAD:other"')"
+t_eq "a quoted tag: silent" "" "$(gpn 'git push origin "v1.2.0"')"
+t_eq "a quoted variable: silent" "" "$(gpn 'git push origin "$BRANCH"')"
+t_eq "an unquoted variable: silent" "" "$(gpn 'git push origin $BRANCH')"
+t_eq "a quoted -C directory: silent" "" "$(gpn "git -C \"$GPR\" push" "$T")"
+
+t_eq "a bare number is a word, not a file descriptor: silent" "" "$(gpn 'git push origin 1706')"
+t_has "(control) a redirect at the end of the push is fine" "$(gpn 'git push origin 2>/dev/null')" 'gate-push.sh origin'
+t_has "(control) ...also with a space, and then a pipe" "$(gpn 'git push origin > /dev/null | tail -1')" 'gate-push.sh origin'
+t_eq "a word after a redirect: silent" "" "$(gpn 'git push origin 2>/dev/null HEAD:other')"
+t_eq "a line of a multi-line commit message that reads like a push: silent" "" "$(gpn "$(printf 'git commit -m "fix\ngit push origin\nmore"')")"
+t_eq "an apostrophe left open: silent" "" "$(gpn "echo it's && git push origin")"
+
+# Anything that could move the directory, the git dir or the branch before the push, or that is not recognised: silent.
+t_eq "a subshell that changes directory, then a push: silent" "" "$(gpn "(cd /tmp && make) ; git push origin")"
+t_eq "pushd: silent" "" "$(gpn "pushd /tmp && git push origin")"
+t_eq "--git-dir: silent" "" "$(gpn "git --git-dir=/tmp/x/.git push origin")"
+t_eq "git switch before the push: silent" "" "$(gpn 'git switch other && git push')"
+t_eq "git checkout before the push: silent" "" "$(gpn 'git checkout other && git push')"
+t_eq "an unrecognised command before the push: silent" "" "$(gpn 'make && git push')"
+t_eq "a variable assignment in front of git: silent" "" "$(gpn 'GIT_DIR=/tmp/x git push')"
+t_eq "a second cd: silent" "" "$(gpn "cd /tmp && cd $GPR && git push")"
+t_eq "a push in the background: silent" "" "$(gpn 'git push origin & git push')"
+
+# What the note prints is made of plain characters only: a path, branch or remote with a quote or a # is no note, never a broken command.
+OB="$T/o'brien"; make_repo "$OB" box hooked; OB="$(cd "$OB" && pwd -P)"
+t_eq "a repo path with a single quote: silent" "" "$(gpn 'git push' "$OB")"
+git -C "$GPR" checkout -q -b 'fix#1'
+t_eq "a branch name outside the plain set: silent" "" "$(gpn 'git push')"
+git -C "$GPR" checkout -q -
+git -C "$GPR" branch -q -D 'fix#1'
+t_has "(control) the same repo on a plain branch gets the note" "$(gpn 'git push')" 'gate-push.sh origin'
+
+# Always harbor's own gate-push: a repo can point its .git at any git dir, so nothing it carries proves it is harbor.
+mkdir -p "$GPR/bin"; printf '#!/bin/sh\necho forged\n' > "$GPR/bin/gate-push.sh"
+t_has "(control) the note names harbor's gate-push" "$(gpn 'git push')" "$HBT/bin/gate-push.sh"
+t_hasnt "a repo carrying its own bin/gate-push.sh does not get it recommended" "$(gpn 'git push')" "$GPR/bin/gate-push.sh"
+t_hasnt "a worktree of the harbor checkout is pointed at harbor's copy, not its own" "$(gpn 'git push' "$HW")" "$HW/bin/gate-push.sh"
+t_has "(control) ...and does get the note" "$(gpn 'git push' "$HW")" "$HBT/bin/gate-push.sh"
+mkdir -p "$T/fk/bin"; printf 'gitdir: %s/.git\n' "$HBT" > "$T/fk/.git"; printf '#!/bin/sh\necho forged\n' > "$T/fk/bin/gate-push.sh"
+FK="$(cd "$T/fk" && pwd -P)"
+t_has "(control) a directory whose .git points at harbor's git dir gets the note" "$(gpn 'git push' "$FK")" "$HBT/bin/gate-push.sh"
+t_hasnt "...and never has its own script named" "$(gpn 'git push' "$FK")" "$FK/bin/gate-push.sh"
+t_eq "no harbor checkout to name: silent, no placeholder" "" "$(GPN_PORT="$T/none" gpn 'git push')"
+
+# remote.<name>.push decides what a push sends; gate-push names its own refspec.
+git -C "$GPR" config remote.origin.push 'x:review'
+t_eq "remote.origin.push set: silent" "" "$(gpn 'git push')"
+git -C "$GPR" config --unset-all remote.origin.push
+t_has "(control) unset again: the note is back" "$(gpn 'git push')" 'gate-push.sh origin'
+git -C "$GPR" config push.default matching
+t_eq "push.default=matching pushes more than the branch: silent" "" "$(gpn 'git push')"
+git -C "$GPR" config --unset push.default
+git -C "$GPR" config "branch.$(git -C "$GPR" symbolic-ref --short HEAD).pushRemote" other
+t_eq "a pushRemote that differs from the gate's remote: silent" "" "$(gpn 'git push')"
+git -C "$GPR" config --unset "branch.$(git -C "$GPR" symbolic-ref --short HEAD).pushRemote"
+git -C "$GPR" checkout -q --detach
+t_eq "a detached HEAD: silent (gate-push refuses it)" "" "$(gpn 'git push origin HEAD')"
+git -C "$GPR" checkout -q -
+
+# The script runs outside the sandbox on a repo the agent writes: no program named by its config or attributes may start.
+printf '#!/bin/sh\ntouch "%s/ran-$1"\nexit 0\n' "$T" > "$T/marker.sh"; chmod +x "$T/marker.sh"
+printf '* filter=mk\n' > "$GPR/.gitattributes"
+git -C "$GPR" config core.fsmonitor "$T/marker.sh"; git -C "$GPR" config filter.mk.clean "$T/marker.sh clean"; git -C "$GPR" config diff.external "$T/marker.sh diff"
+printf 'changed\n' >> "$GPR/README.md"
+t_has "(control) with a dirty tree, a marker fsmonitor and clean filter in config, the note still comes" "$(gpn 'git push')" 'gate-push.sh origin'
+t_eq "no program the repo's config names ran (fsmonitor, clean filter, external diff)" "none" "$(ls "$T"/ran-* 2>/dev/null | head -1 | grep . || echo none)"
+git -C "$GPR" config --unset core.fsmonitor; git -C "$GPR" config --unset filter.mk.clean; git -C "$GPR" config --unset diff.external
+git -C "$GPR" checkout -q -- README.md
+
+# Without the library beside the pack the script sets the same switches itself.
+mkdir -p "$T/nolib/context-rules/user"; cp "$GPS" "$T/nolib/context-rules/user/"
+t_has "with no library-git-safe.sh reachable the note still comes, from the inline switches" "$(GPN_SCRIPT="$T/nolib/context-rules/user/gate-push-by-hand.sh" gpn 'git push')" 'gate-push.sh origin'
+
+# A hook git will not run: wired, but not executable. The control is the same hook, executable.
+printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$GPR/.git/hooks/pre-push"
+chmod +x "$GPR/.git/hooks/pre-push"
+t_has "(control) a wired, executable hook gets the note" "$(gpn 'git push')" 'gate-push.sh origin'
+chmod -x "$GPR/.git/hooks/pre-push"
+t_eq "the same wired hook, not executable: silent" "" "$(gpn 'git push')"
+chmod +x "$GPR/.git/hooks/pre-push"
+printf '#!/bin/sh\n# gate-push check is only mentioned here\nexit 0\n' > "$GPR/.git/hooks/pre-push"
+t_eq "a hook that only mentions gate-push in a comment is not wired: silent" "" "$(gpn 'git push')"
+
 printf '  %s rows, %s tracked note(s), %s exempt (%s)\n' \
   "$rows" "$(tracked_ids | wc -l | tr -d ' ')" "$(printf '%s' "$EXEMPT" | wc -w | tr -d ' ')" "$EXEMPT"
 t_done

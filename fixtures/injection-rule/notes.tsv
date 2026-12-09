@@ -183,3 +183,15 @@ box	plain	worktree-add-by-hand	fire	a worktree added behind -C	{"hook_event_name
 box	plain	worktree-add-by-hand	silent	git worktree list	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git worktree list"}}
 box	plain	worktree-add-by-hand	silent	the helper itself	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sh bin/worktree.sh new feat/x"}}
 box	plain	worktree-add-by-hand	silent	the phrase quoted in a commit message	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git commit -m \"no more git worktree add by hand\""}}
+box	hooked	gate-push-by-hand	fire	a raw push	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push"}}
+box	hooked	gate-push-by-hand	fire	a first push with -u	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -u origin"}}
+box	hooked	gate-push-by-hand	fire	a push behind -C	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git -C @REPO@ push origin"}}
+box	hooked	gate-push-by-hand	fire	a push after &&	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status && git push origin HEAD"}}
+box	hooked	gate-push-by-hand	silent	the helper itself	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sh bin/gate-push.sh -u origin"}}
+box	hooked	gate-push-by-hand	silent	a dry run	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push --dry-run origin"}}
+box	hooked	gate-push-by-hand	silent	a tag, which gate-push cannot push	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin v1.2.0"}}
+box	hooked	gate-push-by-hand	silent	a branch deletion, which gate-push cannot do	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin --delete old"}}
+box	hooked	gate-push-by-hand	silent	a force push, which gate-push does not do	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push --force-with-lease origin"}}
+box	hooked	gate-push-by-hand	silent	git stash push is not a push	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git stash push -m wip"}}
+box	hooked	gate-push-by-hand	silent	the phrase quoted in a commit message	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git commit -m \"no raw git push here\""}}
+box	plain	gate-push-by-hand	silent	a repo with no pre-push hook	{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin"}}
