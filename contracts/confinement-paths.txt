@@ -33,13 +33,6 @@ write ~/.local/state/harbor/events
 # off the suggestions, and own every entry in the folder. Each verb logs an origin to switch.log, but origin is the caller's claim in a file
 # the same command can rewrite: a record, never a control. The tool also runs outside the sandbox, so it treats the folder as hostile (its header).
 write ~/.local/state/harbor/suggest
-# The CI governor's slots (harbor#1032): `ci-governor.sh run` takes a CPU slot by writing a file here, and a sandboxed lint or
-# suite run took none while the slots sat under ~/.claude (load past 3x cores on 14 of 16 days to 2026-12-08). Only slots and
-# their lock live here; the pid files the unconfined listener signals stay under ~/.claude. Operator review: a confined command
-# can plant slot files for live pids, which makes other runs wait up to run_deadline (1800s). The emergency SIGSTOP acts only on
-# a slot whose start time matches the pid's, and the confinement cannot read another process's start time (ps is refused).
-# An unconfined run trusts nothing here: a symlinked slots dir, or a file not shaped as a slot, is never acted on.
-write ~/.local/state/harbor/ci-governor
 # CA bundles a Read deny rule closes (`Read(//**/*.pem)`): the system bundle, and certifi inside uv's cache
 read /etc/ssl/cert.pem
 read /private/etc/ssl/cert.pem

@@ -25,15 +25,6 @@
 # Every rule states a CHECKABLE assertion and prints the offending path. Adding
 # a rule here is how a convention becomes binding.
 set -u
-# A direct run takes a CPU slot, as a suite does (harbor#1032: hand-run lint went ungoverned). Once per process tree:
-# the governor's plain-exec paths set no slot variable, so this one breaks the loop.
-case "${1:-}" in --list|--ids|-h|--help) ;; *)
-  _gov="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/ci-governor.sh"
-  if [ -z "${HARBOR_LINT_GOVERNED:-}" ] && [ -z "${HARBOR_CI_GOVERNOR_SLOT:-}" ] && [ -f "$_gov" ]; then
-    HARBOR_LINT_GOVERNED=1; export HARBOR_LINT_GOVERNED
-    exec sh "$_gov" run -- sh "$0" "$@"
-  fi ;;
-esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 FAIL=0
 RULES=0
