@@ -31,37 +31,6 @@ t_eq "ledger: queued-protected" "merge-auto	$AG_R 7 $SHA_A	queued-protected" "$(
 ag_run gate-merge.sh "$AG_R" 7
 t_eq "a second refusal does not queue twice" 1 "$(grep -c . "$HOME/.local/state/harbor/approvals/queue.jsonl")"
 
-t_section "a protected PR merges on the approver's GitHub approval of the exact head, and on nothing less (D-99)"
-ag_review() { # <login> <type> <state> <sha> — appended, oldest first, as GitHub lists them
-  [ -f "$GF/reviews.json" ] || echo '[]' > "$GF/reviews.json"
-  jq --arg l "$1" --arg t "$2" --arg s "$3" --arg c "$4" '. + [{user: {login: $l, type: $t}, state: $s, commit_id: $c}]' \
-    "$GF/reviews.json" > "$GF/r.tmp" && mv "$GF/r.tmp" "$GF/reviews.json"
-}
-ag_prot() { ag_world; ag_files "$SHA_A" bin/admission-bash.sh; printf 'approver boss\n' >> "$GF/contents/.agents/ship.config"; }
-ag_refused() { ag_run gate-merge.sh "$AG_R" 7; t_eq "$1: refused, nothing merged" "1:" "$RC:$(ag_merged)"; }
-ag_prot; ag_refused "no review"
-t_has "...and the note names the GitHub route" "$OUT" "https://github.com/$AG_R/pull/7/files"
-ag_review boss User APPROVED "$SHA_A"; ag_run gate-merge.sh "$AG_R" 7
-t_eq "approved at the head: exit 0" 0 "$RC"
-t_eq "...merged, bound to that head" "pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$(ag_merged)"
-t_has "...ledger: merge-reviewed" "$(ag_ledger)" "merge-reviewed	$AG_R 7 $SHA_A	merged"
-ag_prot; ag_review boss User APPROVED "$SHA_A"; ag_review boss User COMMENTED "$SHA_A"; ag_run gate-merge.sh "$AG_R" 7
-t_eq "a later comment does not cancel it" 0 "$RC"
-ag_prot; ag_review boss User APPROVED "$SHA_B"; ag_refused "approved at another head"
-ag_prot; ag_review boss User APPROVED "$SHA_A"; ag_review boss User CHANGES_REQUESTED "$SHA_A"; ag_refused "changes requested after the approval"
-ag_prot; ag_review boss User DISMISSED "$SHA_A"; ag_refused "a dismissed approval"
-ag_prot; ag_review other User APPROVED "$SHA_A"; ag_refused "someone else's approval"
-ag_prot; ag_review boss Bot APPROVED "$SHA_A"; ag_refused "a bot's approval"
-ag_prot; ag_review boss User APPROVED "$SHA_A"; : > "$GF/reviewsfail"; ag_refused "reviews that cannot be read"
-ag_prot; ag_review boss User APPROVED "$SHA_A"; echo 1 > "$GF/watch/900"; echo failure > "$GF/view/900"; ag_refused "approved but red"
-ag_world; ag_files "$SHA_A" bin/admission-bash.sh; ag_review boss User APPROVED "$SHA_A"; ag_refused "no approver line on the default branch"
-ag_prot; ag_review boss User APPROVED "$SHA_B"
-ag_mutant "M-D99a the head is not compared" library-gate.sh 's/ and \.commit_id == \$h//'
-ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99a: the mutant merges a head nobody approved" 0 "$RC"
-ag_prot; ag_review other User APPROVED "$SHA_A"
-ag_mutant "M-D99b the login is not compared" library-gate.sh 's/\.user\.login == \$l and //'
-ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99b: the mutant merges on anyone's approval" 0 "$RC"
-
 t_section "renames and deletions: both paths are judged"
 ag_world; ag_files "$SHA_A" "docs/x.sh=>bin/admission-x.sh"
 ag_run gate-merge.sh "$AG_R" 7

@@ -288,16 +288,6 @@ gate_pr_head() { # <n> → the head sha of an OPEN PR into the default branch, o
   [ "${3:-}" = "$GATE_MAIN" ] || die "$R#$1 is based on ${3:-?}, not $GATE_MAIN: the gate merges into the default branch only" "gh pr edit $1 -R $R --base $GATE_MAIN"
   case "${4:-}" in [0-9abcdef]*) printf '%s' "$4" ;; *) die "$R#$1: no head sha" "gh pr view $1 -R $R" ;; esac
 }
-# gate_gh_approved <n> <sha>: 0 when the person ship.config's `approver` names approved exactly <sha> on GitHub (D-99).
-# Their latest decision counts (a comment is none); a bot, another login, an older head or an unreadable answer is a no.
-gate_gh_approved() {
-  _gal="$(gate_conf "$GATE_ROOT" approver | head -1)"; [ -n "$_gal" ] || return 1
-  _gaj="$(gh api --paginate "repos/$R/pulls/$1/reviews?per_page=100" 2>/dev/null)" || return 1
-  printf '%s' "$_gaj" | jq -es --arg l "$_gal" --arg h "$2" 'add
-    | [.[] | select(.user.login == $l and .user.type == "User")
-           | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
-    | last | .state == "APPROVED" and .commit_id == $h' >/dev/null 2>&1
-}
 gate_pr_paths() { # <sha> → every path the change at <sha> touches against its merge-base: renames give both
   _gj="$(gh api "repos/$R/compare/$GATE_MAIN...$1" 2>/dev/null)" || die "could not compare $GATE_MAIN...$1" "gh api repos/$R/compare/$GATE_MAIN...$1"
   _gn="$(printf '%s' "$_gj" | jq '.files | length' 2>/dev/null || echo x)"

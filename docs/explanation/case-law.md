@@ -152,13 +152,6 @@ a real-terminal or sudo step, a decision), each with the one clause saying why i
 is theirs. A long hand-over hides the one step that blocks. Nothing enforces this
 rule.
 
-**Unasked pushes.** The operator took the recommended option on 36 of 39 push or PR
-questions in two weeks (2026-11-25 to 2026-12-08), while the same repos already merged
-on green with nobody asked (D-97). The opt-in is `.agents/ship.config` on the default
-branch whose `protected` register has no row (D-99). Harbor and the Flow repos still
-ask, and so does a push to a default branch, a force push or a new remote. №3 decides
-what may reach a public repo, asked or not.
-
 **Blank tool output.** Never batch a write or a dispatch against reads that have
 not returned.
 

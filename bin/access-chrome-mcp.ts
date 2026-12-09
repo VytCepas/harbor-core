@@ -417,7 +417,7 @@ async function guardSnapshot(c: Conn, S: string, wd: string, verb: string, ref: 
   if (!found) refuse(`ref ${ref} is not in the current snapshot (stale after a page change)`, 'harbor chrome snapshot');
   const lab = label.replace(/[ \t]+/g, ' ').replace(/^ *- /, '').replace(/ $/, '');
   const hit = destructive(lab);
-  if (hit && !confirmed) handoff(`destructive ${verb} refused: '${lab}' (${ref}) matches '${hit}' — a live change you were asked for takes one deliberate call, not a new question (D-97)`, `${verb === 'click' ? `mcp__harbor_chrome__confirm_click with args ["${ref}"] (allowed since D-97; on a box that still asks, the operator approves it in the dialog, or in auto mode answers "Yes" to an AskUserQuestion quoting ${ref} and ${lab}); or ` : ''}HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome ${verb} ${ref}`);
+  if (hit && !confirmed) handoff(`destructive ${verb} refused: '${lab}' (${ref}) matches '${hit}' — the operator confirms one call`, `${verb === 'click' ? `mcp__harbor_chrome__confirm_click with args ["${ref}"] (allowed since D-97; on a box that still asks, the operator approves it in the dialog, or in auto mode answers "Yes" to an AskUserQuestion quoting ${ref} and ${lab}); or ` : ''}HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome ${verb} ${ref}`);
   if ((verb === 'click' || verb === 'dblclick') && noWindow(wd) && copyClick(lab)) refuse(`copy click refused: '${lab}' (${ref}) would copy into the headless Chrome's own clipboard, never the macOS one, so --value-clipboard would read the operator's (2026-11-23)`,
     `use harbor chrome intake ${ref} rotate <id>: mcp__harbor_chrome__intake with args ["${ref}", "rotate", "<id>"] (or "add", "<id>", the add flags); it clicks, reads this Chrome's clipboard and stores the key unseen`);
   if (confirmed) { try { fs.appendFileSync(path.join(wd, '.confirmed.tsv'), `${new Date().toISOString()}\t${ref}\t${hit || '-'}\t${lab}\n`); } catch { /* the dialog is the record */ } }
@@ -446,7 +446,7 @@ async function submitGuard(c: Conn, S: string, wd: string, verb: string, args: s
   if ((verb === 'press' || verb === 'keydown') && noWindow(wd) && copyClick(lab)) refuse(`copy key refused: '${pos[0]}' on the focused '${lab.slice(0, 200)}' would copy into the headless Chrome's own clipboard, never the macOS one`,
     'harbor chrome snapshot, then mcp__harbor_chrome__intake with args ["<ref of that Copy>", "rotate", "<id>"]');
   const hit = destructive(lab);
-  if (hit) handoff(`destructive ${verb} refused: ${verb === 'fill' || verb === 'type' ? '--submit' : `'${pos[0]}'`} would commit '${lab.slice(0, 200)}', which matches '${hit}' — a live change you were asked for takes one deliberate click, not a new question (D-97)`,
+  if (hit) handoff(`destructive ${verb} refused: ${verb === 'fill' || verb === 'type' ? '--submit' : `'${pos[0]}'`} would commit '${lab.slice(0, 200)}', which matches '${hit}' — the operator confirms one click`,
     'harbor chrome snapshot, then mcp__harbor_chrome__confirm_click with args ["<ref of that button>"] (allowed since D-97)');
 }
 
