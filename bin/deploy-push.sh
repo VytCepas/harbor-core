@@ -3,6 +3,7 @@
 #
 #   deploy-push.sh [--dry-run] <target>   target: a LOCAL git checkout (its top level), clean, not on `stable`
 #   deploy-push.sh --ci-base <target>     the same, for a CI mirror's comparison base: pass-score and redteam are not run
+#   --history-record=<file>               ci-mirror's two passes share one history scan: --ci-base writes the file, the other pass reads it
 #
 # The gate scans every staged file, tests and fixtures included (LEAKS_EXPORT=1), then gitleaks scans the same set.
 # Core = the paths of contracts/layers.tsv at HEAD. They are staged, gated by `lint-leaks.sh --zero` and gitleaks on exactly that set,
@@ -20,12 +21,13 @@ log_init deploy-push
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 
-DRY=0; TARGET=''; CIBASE=0
+DRY=0; TARGET=''; CIBASE=0; HRECF=''; HREC=''
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --ci-base) CIBASE=1 ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --history-record=?*) HRECF="${a#*=}" ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "deploy-push: unknown option '$a'" >&2; exit 2 ;;
     *) [ -z "$TARGET" ] || { echo "deploy-push: one target only" >&2; exit 2; }; TARGET="$a" ;;
   esac
@@ -36,6 +38,9 @@ refuse() { log_fail "$1"; [ -z "${2:-}" ] || log_fix "$2"; log_end || :; exit 1;
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/deploy-push.XXXXXX")" || exit 2
 trap 'rm -rf "$TMP"' EXIT INT TERM
+# Read before the staged tree's own builders run below: they are the PR's code and could rewrite the file (harbor#1706).
+# The base pass only writes the record and the head pass only reads it, so no pass that ran a PR's code can mint one.
+if [ "$CIBASE" = 0 ] && [ -n "$HRECF" ] && [ -f "$HRECF" ] && [ ! -L "$HRECF" ]; then HREC="$(cat "$HRECF" 2>/dev/null)" || HREC=''; fi
 
 # The target first: nothing is built for a destination that would be refused anyway.
 if [ -n "$TARGET" ]; then
@@ -135,12 +140,45 @@ FIXS="clear the gitleaks finding or install gitleaks, as the fix above says"
 
 # hist_scan <target>: its published history (harbor#1274) under the stage's leak patterns and gitleaks. A leak pushed
 # once stays published, so one in any earlier export refuses the next. Notes name commit, path:line and pattern id only.
-HIST=0; HISTN=0; HISTB=0
+HIST=0; HISTN=0; HISTB=0; HISTS=0
 hist_note() { # <hits file> <label>: at most 20 notes, then a count
   awk -v l="$2" 'NR <= 20 { print l ": " $0 } END { if (NR > 20) print l ": and " NR - 20 " more" }' "$1" |
     while IFS= read -r _l; do log_note "$_l"; done
 }
 hist_err() { log_fail "history: $1 failed, so the published history was not scanned"; log_fix "git fsck in the target names a broken object or ref"; return 1; }
+# hist_rules <target>: one hash over everything that decides a history verdict (harbor#1706). Non-zero when any of it
+# cannot be read, and then nothing is skipped or recorded.
+hist_rules() {
+  _gl="$(command -v gitleaks)" && [ -f "$_gl" ] || return 1
+  # A config that extends another file is judged by a file not hashed here.
+  if [ -f "$STAGE/.gitleaks.toml" ] && grep -Eq "(^|[^A-Za-z_])path[\"']?[[:space:]]*=" "$STAGE/.gitleaks.toml"; then return 1; fi
+  { printf '%s\n' "$1" "$PATH" "${HOME:-}" "${LEAKS_OWN_USER-unset}" "${LC_ALL:-}/${LC_CTYPE:-}/${LANG:-}" && id -un && git --version && gitleaks version &&
+    git -C "$1" config --list && git -C "$1" ls-files -s -- '*.gitattributes'; } > "$TMP/hist.rules" 2>/dev/null || return 1
+  # git log -p obeys the target's attributes and gitleaks its .gitleaksignore, so both are rules too.
+  for _f in "$SRC/deploy-push.sh" "$SRC/lint-leaks.sh" "$SRC/library-log.sh" "$ROOT/contracts/leak-patterns.tsv" "$PRIV/leaks.tsv" "$PRIV/terms.tsv" \
+            "$STAGE/.gitleaks.toml" "$_gl" "$1/.gitleaksignore" "$(git -C "$1" rev-parse --path-format=absolute --git-path info/attributes)"; do
+    if [ -e "$_f" ]; then git hash-object --no-filters -- "$_f" >> "$TMP/hist.rules" 2>/dev/null || return 1; else echo absent >> "$TMP/hist.rules"; fi
+  done
+  git hash-object --no-filters -- "$TMP/hist.rules"
+}
+# hist_new <rules>: the commits of $TMP/hist.all the record does not hold, into $TMP/hist.new. Non-zero, so a full scan,
+# for a record of other rules, a malformed or cut one, one naming a commit the target lacks, or too many new commits for an argv.
+hist_new() {
+  [ -n "$1" ] || return 1
+  printf '%s\n' "$HREC" | awk -v r="$1" '
+    NR == 1 { if ($0 != "harbor-history-clean 1") bad = 1; next }
+    NR == 2 { if ($0 != "rules " r) bad = 1; next }
+    end { bad = 1 }
+    /^end / { end = 1; if ($0 != "end " n) bad = 1; next }
+    { if ($0 !~ /^[0-9a-f]+$/) bad = 1; n++; print }
+    END { exit (bad || !end || !n) }' > "$TMP/hist.known" || return 1
+  awk 'NR == FNR { cur[$0] = 1; o[++n] = $0; next } { if (!($0 in cur)) bad = 1; k[$0] = 1 }
+       END { if (bad) exit 1; for (i = 1; i <= n; i++) if (!(o[i] in k)) { print o[i]; c++ } exit (c > 200) }' "$TMP/hist.all" "$TMP/hist.known" > "$TMP/hist.new"
+}
+hist_record() { # <rules>: every commit of this clean scan. A record that cannot be written costs the next pass a full scan.
+  { printf 'harbor-history-clean 1\nrules %s\n' "$1" && cat "$TMP/hist.all" && printf 'end %s\n' "$HISTN"; } > "$HRECF.new" 2>/dev/null && mv -f "$HRECF.new" "$HRECF" ||
+    { rm -f "$HRECF.new" "$HRECF"; log_note "history: the clean result could not be recorded"; }
+}
 hist_scan() {
   git -C "$1" rev-parse -q --verify HEAD >/dev/null || return 0  # no commit yet: nothing is published
   [ "$(git -C "$1" rev-parse --is-shallow-repository)" = false ] ||
@@ -158,13 +196,24 @@ hist_scan() {
     fi
   fi
   # Every commit HEAD, the tags and the remote branches reach: what a push publishes and what is already published.
-  set -- "$1" HEAD --tags --remotes
-  HISTN="$(git -C "$1" rev-list --count "$2" "$3" "$4")" || { hist_err "listing the commits"; return 1; }
+  _t="$1"; set -- HEAD --tags --remotes
+  git -C "$_t" rev-list "$@" > "$TMP/hist.all" || { hist_err "listing the commits"; return 1; }
+  HISTN="$(wc -l < "$TMP/hist.all" | tr -d ' ')"; _rules=''
+  [ -z "$HRECF" ] || _rules="$(hist_rules "$_t")" || _rules=''
+  # A commit this run's base pass scanned clean under the same rules is not scanned again; any doubt scans them all (harbor#1706).
+  if [ -n "$HREC" ]; then
+    if hist_new "$_rules"; then
+      HISTS=$((HISTN - $(wc -l < "$TMP/hist.new" | tr -d ' ')))
+      [ -s "$TMP/hist.new" ] || return 0
+      # shellcheck disable=SC2046 # one sha per word
+      set -- --no-walk=unsorted $(cat "$TMP/hist.new")
+    else log_note "history: the base pass's record cannot be used (other rules, a broken or foreign record, or over 200 new commits), so every commit is scanned"; fi
+  fi
   _h="$TMP/hist"; mkdir -p "$_h"; git -C "$_h" init -q . || { hist_err "the scan checkout"; return 1; }
-  git -C "$1" rev-parse --path-format=absolute --git-path objects > "$_h/.git/objects/info/alternates" || { hist_err "reaching the objects"; return 1; }
+  git -C "$_t" rev-parse --path-format=absolute --git-path objects > "$_h/.git/objects/info/alternates" || { hist_err "reaching the objects"; return 1; }
   # Each blob once, at <commit12>-<blob12>/<path> of the oldest commit holding it: one directory per blob, so paths that
   # differ only in case cannot overwrite each other on macOS. A symlink's target is read as text.
-  git -C "$1" -c core.quotePath=false log --reverse --root -m --raw --no-abbrev --no-renames --format='C %H' "$2" "$3" "$4" \
+  git -C "$_t" -c core.quotePath=false log --reverse --root -m --raw --no-abbrev --no-renames --format='C %H' "$@" \
     > "$TMP/hist.raw" || { hist_err "reading the commits"; return 1; }
   awk '/^C [0-9a-f]+$/ { c = substr($0, 3, 12); next }
        /^:/ { t = index($0, "\t"); split(substr($0, 1, t - 1), M, " ")
@@ -174,7 +223,7 @@ hist_scan() {
   HISTB="$(wc -l < "$TMP/hist.index" | tr -d ' ')"
   { git -C "$_h" update-index --add --index-info < "$TMP/hist.index" && git -C "$_h" checkout-index -a -f; } || { hist_err "writing the file versions"; return 1; }
   # Commit messages are published too: each one as <commit12>.msg.
-  git -C "$1" log --format='%H%x01%B%x02' "$2" "$3" "$4" > "$TMP/hist.msgs" || { hist_err "reading the messages"; return 1; }
+  git -C "$_t" log --format='%H%x01%B%x02' "$@" > "$TMP/hist.msgs" || { hist_err "reading the messages"; return 1; }
   awk -v d="$_h" 'BEGIN { RS = "\002" } { sub(/^\n/, ""); i = index($0, "\001"); if (!i) next
                   f = d "/" substr($0, 1, 12) ".msg"; printf "%s", substr($0, i + 1) > f; close(f) }' "$TMP/hist.msgs" ||
     { hist_err "writing the messages"; return 1; }
@@ -194,8 +243,8 @@ hist_scan() {
   command -v gitleaks >/dev/null 2>&1 || { log_fail "history: gitleaks is missing, so the published commits were not scanned for secrets"; log_fix "$(pkg_hint gitleaks)"; return 1; }
   # The stage's config decides, as for the stage; without one the defaults, never the target's own copy.
   _cfg="$STAGE/.gitleaks.toml"; [ -f "$_cfg" ] || { _cfg="$TMP/default.toml"; printf '[extend]\nuseDefault = true\n' > "$_cfg"; }
-  if ( cd "$1" || exit 2; unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
-       set -- --no-banner --redact --exit-code 1 --report-format json --report-path "$TMP/hist-gl.json" --config "$_cfg" --log-opts="$2 $3 $4"
+  if ( cd "$_t" || exit 2; unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+       set -- --no-banner --redact --exit-code 1 --report-format json --report-path "$TMP/hist-gl.json" --config "$_cfg" --log-opts="$*"
        if gitleaks git --help >/dev/null 2>&1; then exec gitleaks git "$@" .; else exec gitleaks detect "$@" --source .; fi
      ) > "$TMP/hist-gl.out" 2>&1; then :
   else
@@ -206,12 +255,15 @@ hist_scan() {
       log_fail "history: gitleaks: $(wc -l < "$TMP/hist-gl.hits" | tr -d ' ') secret(s) in the target's published commits"; log_fix "$FIXH"
     else log_fail "history: gitleaks could not scan the target: $(tr -d '\033' < "$TMP/hist-gl.out" | sed 's/\[[0-9;]*m//g' | tail -n 1)"; log_fix "gitleaks git --redact in the target shows its error"; fi
   fi
+  # Only a clean scan is recorded, and only by the base pass.
+  if [ "$_r" = 0 ] && [ "$CIBASE" = 1 ] && [ -n "$_rules" ]; then hist_record "$_rules"; fi
   return "$_r"
 }
 FIXH="a leak already published is not removed by a new commit: before the announcement, recreate the export repo from a clean snapshot; after it, rotate the leaked value (harbor#1149)"
 if [ -n "$TARGET" ]; then
   hist_scan "$TDIR" || HIST=1
-  [ "$HIST" = 1 ] || log_ok "history: $HISTN published commit(s), $HISTB distinct file version(s), no leak and no secret"
+  _skip=''; [ "$HISTS" = 0 ] || _skip=" in the $((HISTN - HISTS)) new one(s); $HISTS scanned clean by this run's base pass under the same rules"
+  [ "$HIST" = 1 ] || log_ok "history: $HISTN published commit(s), $HISTB distinct file version(s), no leak and no secret$_skip"
 fi
 
 # Domain ratchet at zero over the stage (harbor#1274): core carries no workload tool's name.
