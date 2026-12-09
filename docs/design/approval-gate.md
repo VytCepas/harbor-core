@@ -20,15 +20,6 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
    2026-12-07). It is never a command the operator types, and the agent cannot give it: Claude Code writes the answer
    from the operator's own pick.
 
-5. Where ship.config names an `approver`, that person's GitHub approval of the exact head is the approval too, and
-   `gate-merge.sh` lands the protected PR on it (D-99, 2026-12-09). A deploy still takes the click or the "Yes".
-6. Where ship.config says `agent-review required`, the review fan-out's `agent-review` commit status on the exact head
-   is the approval: `gate-merge.sh` refuses an unprotected head without it and lands a protected one on it (D-99); the approver's
-   GitHub approval (item 5) still lands a protected one without it. `gate-push`
-   sets it, after refusing a push no `bin/gate-review.sh` record covers. GitHub must let the App merge: in Harbor the
-   operator adds the App as a pull-request bypass actor of the `agent merge wall` ruleset, in the pipeline repos
-   of their organisation's review ruleset. A deploy still takes the click or the "Yes".
-
 Harbor's register is `.agents/protected-paths.tsv`. Its `persistent-job` rows (`launchd/**`, `systemd/**`, and any
 `*.plist`, `*.service` or `*.timer`) apply the standing rule that a recurring job needs the operator's explicit yes.
 A change that adds or alters a job is never applied unattended; it waits in the queue for the click. That includes

@@ -7,15 +7,7 @@ owns-content: "\bgh pr (diff|review)\b"
 
 # audit-review-fanout — distinct lenses, then verification
 
-**Every push gets one, before it, beside the work (harbor/D-99).** Start the lenses as background subagents as soon as the
-branch has a commit worth judging, and keep working while they run; do not save the review for the end. Verify, fix
-what is confirmed, commit, then `gate-review record <unfixed> '<one-line summary>'` and `gate-push`. `gate-push`
-refuses a head no record covers (check `push.review`) and sets the `agent-review` status that `gate-merge.sh` requires
-where ship.config says `agent-review required`; in Harbor and Flow that status is the approval. A record covers up to
-200 changed lines after its commit, so one review, its fixes and one CI cycle is the normal shape. Count the lenses
-against the session's agent ceiling: two waves of at most five.
-
-**After a PR opens, a backstop.** Check `session.review` (`docs/reference/checks.md`): when a session opens a PR, its Stop hook asks
+**Every PR gets one.** Check `session.review` (`docs/reference/checks.md`): when a session opens a PR, its Stop hook asks
 that session once to run this skill on it, standards lenses included. Off: `~/.local/state/harbor/review-auto.off`.
 A member laptop runs no user-tier Stop hook, so there the note is the core context rule `review-on-pr-open`
 (`contracts/member-context-rules.tsv`), fired after `gh pr create`. A company's or workload's own rules reach the standards

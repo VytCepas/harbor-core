@@ -585,7 +585,7 @@ _submit_guard() { # <arg>... of $VERB
   esac
   if _hit="$(_destructive "$_sl")"; then
     case "$VERB" in fill|type) _sw='--submit' ;; *) _sw="'$_sk'" ;; esac
-    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — a live change you were asked for takes one deliberate click, not a new question (D-97)" 'harbor chrome snapshot, then HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button'
+    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — the operator confirms one click" 'harbor chrome snapshot, then HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button'
   fi
 }
 
@@ -629,7 +629,7 @@ _guard() { # <verb> <ref>
     if [ "$CONFIRM" = "$2" ]; then
       log_warn "operator-confirmed destructive $1: '$G_LABEL' ($2, matches '$_hit')"
     else
-      _handoff "destructive $1 refused: '$G_LABEL' ($2) matches '$_hit' — a live change you were asked for takes one deliberate call, not a new question (D-97)" "HARBOR_ACCESS_BROWSER_CONFIRM=$2 harbor chrome $1 $2"
+      _handoff "destructive $1 refused: '$G_LABEL' ($2) matches '$_hit' — the operator confirms one call" "HARBOR_ACCESS_BROWSER_CONFIRM=$2 harbor chrome $1 $2"
     fi
   fi
   case "$1" in click|dblclick)

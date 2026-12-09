@@ -255,7 +255,7 @@ if [ ! -e "$STATE/review-auto.off" ] && [ "$NRUN" -eq 0 ] && [ "$ACTIVE" != true
         RASKED="${_r%%	*}"; _rsub="${_r#*	}"
         _tok=""; [ ! -f "$HERE/govern-token.sh" ] || _tok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$HERE/govern-token.sh" --token "$SID" 2>/dev/null)" || _tok=""
         case "$_tok" in *[!0123456789abcdef]*) _tok="" ;; esac
-        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If gate-review check passes on its head, the review already ran before the push (D-99): say so in one line and carry on. If this session is not the one to run it, say so in one line and carry on."
+        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If this session is not the one to run it, say so in one line and carry on."
       fi
     fi ;;
   esac
