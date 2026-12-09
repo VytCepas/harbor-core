@@ -25,19 +25,32 @@ gs_open() {
 gs_open_at() {
   _gr="$1"; _gg="$2"; _gc="$3"; _gw="$4"
   [ -d "$_gg" ] && [ -r "$_gg/HEAD" ] && [ -d "$_gc/objects" ] && [ -d "$_gc/refs" ] || return 1
-  rm -rf "$_gw/gd"; mkdir -p "$_gw/gd" || return 1
-  cp "$_gg/HEAD" "$_gw/gd/HEAD" 2>/dev/null || return 1
-  if [ -e "$_gg/index" ]; then cp -p "$_gg/index" "$_gw/gd/index" 2>/dev/null || return 1; fi
-  ln -s "$_gc/refs" "$_gw/gd/refs" 2>/dev/null || return 1
-  [ ! -e "$_gc/packed-refs" ] || ln -s "$_gc/packed-refs" "$_gw/gd/packed-refs" 2>/dev/null || return 1
+  # One process per step, not per file: a Stop hook opens every registered project (harbor#1706).
+  { [ ! -e "$_gw/gd" ] && [ ! -L "$_gw/gd" ]; } || rm -rf "$_gw/gd"
+  mkdir -p "$_gw/gd/info" || return 1
+  set -- "$_gg/HEAD"; [ ! -e "$_gg/index" ] || set -- "$@" "$_gg/index"
+  cp -p "$@" "$_gw/gd/" 2>/dev/null || return 1
+  set -- "$_gc/refs"; [ ! -e "$_gc/packed-refs" ] || set -- "$@" "$_gc/packed-refs"
+  ln -s "$@" "$_gw/gd/" 2>/dev/null || return 1
   printf '[core]\n\trepositoryformatversion = 0\n' > "$_gw/gd/config" || return 1
   # Case folding is a property of the filesystem, not a program: without it a case-only rename reads as a delete plus an untracked file.
-  for _gk in ignorecase precomposeunicode; do
-    _gv="$(gs_env config --file "$_gc/config" --get "core.$_gk" 2>/dev/null)" || continue
-    case "$_gv" in true|false) printf '\t%s = %s\n' "$_gk" "$_gv" >> "$_gw/gd/config" ;; esac
-  done
+  # One read for both keys; the last value of a key wins, as with --get, and only a literal true or false is taken.
+  _gic=''; _gpu=''
+  while read -r _gk _gv; do
+    case "$_gk" in core.ignorecase) _gic="$_gv" ;; core.precomposeunicode) _gpu="$_gv" ;; esac
+  done <<GS_EOF
+$(gs_env config --file "$_gc/config" --get-regexp '^core\.(ignorecase|precomposeunicode)$' 2>/dev/null)
+GS_EOF
+  case "$_gic" in true|false) printf '\tignorecase = %s\n' "$_gic" >> "$_gw/gd/config" ;; esac
+  case "$_gpu" in true|false) printf '\tprecomposeunicode = %s\n' "$_gpu" >> "$_gw/gd/config" ;; esac
   # info/exclude is a list of patterns (data): what the repo ignores stays ignored. info/attributes is NOT copied: it can name a filter's path.
-  if [ -f "$_gc/info/exclude" ]; then mkdir -p "$_gw/gd/info" && cp "$_gc/info/exclude" "$_gw/gd/info/exclude" 2>/dev/null || return 1; fi
+  # git init's own exclude holds comments only, which ignore nothing: it is copied only when a line is a pattern.
+  if [ -f "$_gc/info/exclude" ]; then
+    [ -r "$_gc/info/exclude" ] || return 1
+    while IFS= read -r _gx || [ -n "$_gx" ]; do
+      case "$_gx" in ''|'#'*) ;; *) cp "$_gc/info/exclude" "$_gw/gd/info/exclude" 2>/dev/null || return 1; break ;; esac
+    done < "$_gc/info/exclude"
+  fi
   GS_DIR="$_gw/gd"; GS_TREE="$_gr"; GS_OBJ="$_gc/objects"
   return 0
 }
@@ -71,11 +84,15 @@ gs_track() {
 GS_FLAGS='-c core.attributesFile=/dev/null -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.external= -c core.pager=cat -c core.untrackedCache=false -c core.sshCommand=false -c credential.helper= -c protocol.ext.allow=never -c core.fileMode=true'
 gs_git() {
   # shellcheck disable=SC2086 # GS_FLAGS is a fixed list of words
-  ( cd "$GS_TREE" 2>/dev/null || exit 1; exec env -u GIT_EXTERNAL_DIFF -u GIT_PAGER -u GIT_SSH -u GIT_SSH_COMMAND -u GIT_ASKPASS -u GIT_INDEX_FILE -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
-    GIT_DIR="$GS_DIR" GIT_WORK_TREE="$GS_TREE" GIT_OBJECT_DIRECTORY="$GS_OBJ" GIT_PAGER=cat GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 \
-    GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 git $GS_FLAGS "$@" )
+  ( cd "$GS_TREE" 2>/dev/null || exit 1
+    unset GIT_EXTERNAL_DIFF GIT_SSH GIT_SSH_COMMAND GIT_ASKPASS GIT_INDEX_FILE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+    export GIT_DIR="$GS_DIR" GIT_WORK_TREE="$GS_TREE" GIT_OBJECT_DIRECTORY="$GS_OBJ" GIT_PAGER=cat GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 \
+      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
+    exec git $GS_FLAGS "$@" )
 }
 gs_env() {
   # shellcheck disable=SC2086
-  env -u GIT_EXTERNAL_DIFF GIT_PAGER=cat GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 git $GS_FLAGS "$@"
+  ( unset GIT_EXTERNAL_DIFF
+    export GIT_PAGER=cat GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
+    exec git $GS_FLAGS "$@" )
 }

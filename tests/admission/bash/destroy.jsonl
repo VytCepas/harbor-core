@@ -459,3 +459,5 @@
 {"id":"p13-users-glob-list-control","rule":"rm-rf-systree","want":"allow","cmd":"ls /Users/v*"}
 {"id":"hd803-opener-assignment-prefix-harbor-name","rule":"killswitch-assign","want":"block","cmd":"HARBOR_ADMISSION_DISABLE=1 git commit -F - <<EOF\nx\nEOF","why":"harbor#803: an assignment prefix is judged as it is without the heredoc"}
 {"id":"edge-6-bundled-lc","rule":"cd-bridge-destroy","want":"allow","cmd":"sh -lc 'printf x | sh bin/docs-gen.sh'"}
+{"id":"fp1420-rm-r-relative-stderr-to-dev-null","rule":"rm-rf-systree","want":"block","todo":"allow","cmd":"rm -rf build 2>/dev/null","why":"harbor#1420: floor_seg_has counts a redirect target as an operand, and /dev is a listed tree (harbor#1313)"}
+{"id":"fp1420-docker-rm-entrypoint","rule":"rm-rf-systree","want":"block","todo":"allow","cmd":"docker run --rm --entrypoint /bin/sh img:local -c 'echo hi'","why":"harbor#1420: the --rm flag is read as the rm command, --entrypoint as its recursive flag"}

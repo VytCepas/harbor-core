@@ -198,6 +198,8 @@ _rd_hit() { # <lowercased absolute path>. A folder row (`x/**`) covers the folde
           # shellcheck disable=SC2254 # the row is a pattern, from a table only an admin can write
           case "$_rh_q" in $_rh_x|$_rh_x/*|$_rh_y) return 0 ;; esac
         done ;;
+      '//*/.env.*')   # harbor#1727: a template is no credential, as cred_all_excused has it. A link is judged by its target too, and what sits in an `.env.*` folder stays a hit.
+        case "$1" in */.env.*/*) return 0 ;; */.env.example|*/.env.sample|*/.env.template|*/.env.dist) ;; */.env.*) return 0 ;; esac ;;
       '//*/'*) _rh_x="${_rh_r#//}"; _rh_y="${_rh_x%/\*}"
         # shellcheck disable=SC2254 # as above
         case "$1" in $_rh_x|$_rh_x/*|$_rh_y) return 0 ;; esac ;;

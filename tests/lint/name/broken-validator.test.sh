@@ -16,8 +16,9 @@ sh "$M/bin/lint-name.sh" --root "$M" --gen validators > /dev/null 2>&1   # what 
 t_section "a validator that rejects its example goes red: break it on disk, the self-test goes red"
 cp "$V" "$TMP/v-good"
 sed -e '/^bin[[:space:]]/s/(access|admission|/(access|/' "$V" > "$TMP/v-broken" && cp "$TMP/v-broken" "$V"
-t_exit "the broken file is not the derivation: the self-test exits 1" 1 sh -c 'sh "$1" --root "$2" --self-test > /dev/null 2>&1' _ "$M/bin/lint-name.sh" "$M"
-_brk="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test 2>&1)"
+# one run, rc and text: --rule keeps the validator checks (bin/lint-name.sh header) and judges one fixture, not ~78 s of them
+_brk="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test --rule standard.env-registered 2>&1)"; _brkrc=$?
+t_eq "the broken file is not the derivation: the self-test exits 1" "exit 1" "exit $_brkrc"
 t_has "…and names the example its validator refuses" "$_brk" "bin its example admission-bash.sh does not match its validator"
 t_has "…and says the file is not what the derivation gives" "$_brk" "build/validators.txt is not what --gen validators derives"
 t_done

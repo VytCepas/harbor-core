@@ -10,6 +10,7 @@ Bash	admission-cloud.sh
 Bash	admission-destroy.sh
 Bash	admission-ask.sh
 mcp__.*	admission-ask.sh
+Write|Edit|MultiEdit|NotebookEdit	admission-ask.sh
 Bash|Write|Edit|MultiEdit	admission-deliverables.sh
 Bash	govern-hook.sh --box
 Monitor	admission-hook.sh admission-bash.sh

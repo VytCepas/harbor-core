@@ -179,6 +179,7 @@
 /bin/gate-register-derive.sh @VytCepas
 /bin/gate-repo-drift.sh @VytCepas
 /bin/gate-required-generate.sh @VytCepas
+/bin/gate-review.sh @VytCepas
 /bin/gate-verbs.sh @VytCepas
 /bin/gcloud @VytCepas
 /bin/gcloud-credentials @VytCepas
