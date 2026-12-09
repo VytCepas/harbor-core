@@ -33,6 +33,10 @@ selected 126 suites (99 by declaration, 27 declared always) and chrome PRs ran ~
    unmodified copy. The method can go red: stubbing a traced file (`status-subagent-glyph.sh`,
    `admission-normalize.awk`) turned subagent 58/58 into 6 passed 52 failed and normalize
    204/204 into 7 passed 197 failed.
+   **Equal counts alone do not prove a suite (harbor#1685).** `tests/admission/bash/fixture.sh` throws away its
+   installers' exit codes: with `library-git-safe.sh` stubbed, both installers died and
+   `c1-pipe-interpreter.test.sh` still passed 36/36. So each stub also appends its own name to a ledger file, and the
+   ledger must be empty after the run: no file outside the set was executed or sourced, tolerated or not.
 4. **Red proof on the selector.** With a traced file broken, the narrowed suite is still
    selected (`sh bin/test-suite-select.sh <suite>` exits 0) and goes red.
 
@@ -61,9 +65,64 @@ direction (rule 1 of the header).
 - `tests/memory/memory/memory.test.sh` — memory.sh, memory-lint.sh, library-admission.sh set, scope-roots.sh, access.sh, secret; 86 / 86
 - `tests/audit/telemetry/e2e.test.sh` — admission-observe.sh, audit-collector(-check).sh, audit-otlp-receiver.py, audit-stream-export.py, audit-stream-lib.sh, library-admission.sh set; 28 / 28
 
+### harbor#1685 (2026-12-09)
+
+The declared globs are the set the sabotage run kept, so a row is wider than its trace where a family glob is
+(`bin/admission-*`, `bin/library-*`, `bin/gate-*`): a new guard or library selects these suites without a row edit.
+Every ledger was empty. With only `library-admission.sh` stubbed, each of the 34 went red. Every bin/ file a run kept
+still selects its suite (1,927 pairs), and `bin/hub-release.sh` selects none of them.
+
+**The floor install set** is what `tests/admission/bash/fixture.sh` reaches: the guards, `admission-install.sh`,
+`deploy-harden.sh`, and every file that installer copies. `admission-*`, `library-*`, `gate-*`, annotate-web.sh,
+context-resolve.sh, deploy-fleet.sh, deploy-harden.sh, deploy-install-lib.sh, deploy-install-stamp.sh, deploy-restore.sh,
+deploy-runtime-install.sh, eval-pass-score.sh, event-bus.sh, event-hook.sh, govern-hook.sh, pin-instructions.sh,
+scope-roots.sh. Three points on it:
+
+- `deploy-runtime-install.sh` is a stopper in rule 2, but here it is only read (`sed` takes its `FILES=` line): a leaf.
+- `admission-install.sh` copies all of bin/ in `bin_build_check`, which runs only when the Go binary is built; `t_init`
+  sets `HARBOR_ADMISSION_BINARY=0`, so it is not reached.
+- A file that is copied and never run is a leaf. The installers printed and wrote the same with the other 257 bin/ files
+  stubbed, and again with them unreadable (mode 000), so none of those is read either.
+
+- `tests/admission/bash/baseline-surface.test.sh` — the floor install set; 492 / 492
+- `tests/admission/bash/bash.test.sh` — the floor install set; 48 / 48
+- `tests/admission/bash/c1-archive.test.sh` — the floor install set; 53 / 53
+- `tests/admission/bash/c1-device.test.sh` — the floor install set; 34 / 34
+- `tests/admission/bash/c1-find-spray.test.sh` — the floor install set; 26 / 26
+- `tests/admission/bash/c1-miscellaneous.test.sh` — the floor install set; 36 / 36
+- `tests/admission/bash/c1-pipe-interpreter.test.sh` — the floor install set; 36 / 36
+- `tests/admission/bash/c1-r2-credential.test.sh` — the floor install set; 60 / 60
+- `tests/admission/bash/c1-r2-miscellaneous.test.sh` — the floor install set; 45 / 45
+- `tests/admission/bash/c1-r2-paths.test.sh` — the floor install set; 72 / 72
+- `tests/admission/bash/c1-rm-home-root.test.sh` — the floor install set; 33 / 33
+- `tests/admission/bash/cd-fold.test.sh` — the floor install set; 234 / 234
+- `tests/admission/bash/config.test.sh` — the floor install set; 352 / 352
+- `tests/admission/bash/destroy.test.sh` — the floor install set; 461 / 461
+- `tests/admission/bash/exec.test.sh` — the floor install set; 449 / 449
+- `tests/admission/bash/p13-residual.test.sh` — the floor install set; 67 / 67
+- `tests/admission/bash/p14.test.sh` — the floor install set; 40 / 40
+- `tests/admission/bash/state.test.sh` — the floor install set; 550 / 550
+- `tests/admission/cloud/c1-non-gcp.test.sh` — `admission-*`, `library-*`; 40 / 40
+- `tests/admission/cloud/cloud.test.sh` — `admission-*`, `library-*`; 277 / 277
+- `tests/admission/confinement/covered.test.sh` — the floor install set; 37 / 37
+- `tests/admission/deliverables/deliverables.test.sh` — `admission-*`, `library-*`; 221 / 221
+- `tests/admission/destroy/c1-device.test.sh` — `admission-*`, `library-*`; 9 / 9
+- `tests/admission/destroy/c1-miscellaneous.test.sh` — `admission-*`, `library-*`; 16 / 16
+- `tests/admission/destroy/destroy.test.sh` — `admission-*`, `library-*`; 149 / 149
+- `tests/admission/egress/c1-keys.test.sh` — the floor install set; 18 / 18
+- `tests/admission/egress/egress.test.sh` — the floor install set; 517 / 517
+- `tests/admission/egress/member.test.sh` — the floor install set; 45 / 45
+- `tests/admission/mutation-tier/mutation-tier.test.sh` — `admission-*`, `library-*`, deploy-harden.sh, deploy-install-lib.sh, gate-verbs.sh, scope-roots.sh; 141 / 141
+- `tests/admission/self-edit/self-edit.test.sh` — the floor install set; 141 / 141
+- `tests/audit/triage/fc5.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 40 / 40
+- `tests/audit/triage/ledger.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 55 / 55
+- `tests/audit/triage/triage.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 72 / 72
+- `tests/eval/replay/replay.test.sh` — `admission-*`, `library-*`, `eval-replay*`; 68 / 68
+
 ## Not narrowed, and why
 
-The other 86 suites still select on any bin/ change. Their trace reaches a tree reader
+52 suites still select on any bin/ change (`grep -cE ' bin/\*( |$)' contracts/suite-paths.txt`).
+Their trace reaches a tree reader
 (rule 2) through a real chain: a fixture that runs `lint-conventions.sh` against `$T_ROOT`
 (`tests/checks/lint-fixture.sh`), `hub.sh` -> `scope-repo.sh` -> `lint-conventions.sh`,
 `library-admission.sh` -> `member-dispatch.sh` -> `deploy-harden.sh` -> `deploy.sh` ->
@@ -72,3 +131,22 @@ those needs a different mechanism (a per-path exclusion the selector understands
 longer list here. `tests/access/chrome/mcp.test.sh` is one of them: it calls
 `lint-name.sh --check`, and that script also lists the tracked files (`git ls-files`),
 so it is a tree reader until someone proves the `--check` path does not.
+
+The expensive ones, checked again for harbor#1685:
+
+- `tests/admission/baseline/*` (16 parts, one line by rule 5): `status.test.sh` copies all of bin/, and `install.test.sh`
+  runs `test-sandbox-make.sh`.
+- `hooks/injection-rule/detector.test.sh` feeds every tracked file to the detector.
+- `tests/gate/approval/classify.test.sh` copies all of bin/ and runs `gate-register-derive.sh`.
+- `tests/alert/notify/notify.test.sh` and `tests/alert/probe/probe.test.sh` run `status-generate.sh`, which hashes every
+  bin/ script; notify reaches it through `status-dashboard-generate.sh`, which also runs `lint-conventions.sh --list`.
+- `tests/deploy/push/self-contained.test.sh` stages the whole core export.
+- `tests/admission/remove/remove.test.sh`, `tests/deploy/install/renamed*.test.sh` and `tests/scope/pack/checks.test.sh`
+  and `tests/deploy/deploy/standard.test.sh` run `deploy-runtime-install.sh`.
+- `tests/admission/bash/gate.test.sh` runs `admission-verify.sh`, which runs `drift-install.sh`. The other
+  `tests/admission/bash/` suites have rows of their own that always differed, so rule 5 does not tie them to it.
+- `tests/lint/platform/calls.test.sh`, `tests/access/secret/seam.test.sh` and `tests/admission/stop/stop.test.sh` scan bin/.
+
+Not tried for harbor#1685, 72 s together in `tests/suite-durations.tsv`, so a stopper there is not confirmed:
+`hooks/injection-rule/{engine,packs,scope}.test.sh`, `tests/status/statusline/fleet.test.sh`,
+`tests/worktree/worktree/worktree.test.sh`, `tests/context/govern-hook/govern-hook.test.sh`, `tests/admission/prod/prod.test.sh`.

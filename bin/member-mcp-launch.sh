@@ -49,8 +49,8 @@ resolve() { # <abs path> -> its target with no link in it, or nothing
   _d="$(CDPATH='' cd -P -- "${_p%/*}" 2>/dev/null && pwd -P)" || return 1
   printf '%s/%s' "${_d%/}" "${_p##*/}"
 }
-TRUST=''; KEEP=''; BWSEAM=''; TREES='/usr /etc'
-[ "$MARKER" = 0 ] && { TRUST="${HARBOR_MEMBER_LAUNCH_TRUST_UNDER:-}"; KEEP="${HARBOR_MEMBER_LAUNCH_KEEP_ENV:-}"; BWSEAM="${HARBOR_MEMBER_LAUNCH_BWRAP:-}"; TREES="${HARBOR_MEMBER_LAUNCH_TREES:-$TREES}"; }
+TRUST=''; KEEP=''; BWSEAM=''; TREES='/usr /etc'; RESOLV=/etc/resolv.conf
+[ "$MARKER" = 0 ] && { TRUST="${HARBOR_MEMBER_LAUNCH_TRUST_UNDER:-}"; KEEP="${HARBOR_MEMBER_LAUNCH_KEEP_ENV:-}"; BWSEAM="${HARBOR_MEMBER_LAUNCH_BWRAP:-}"; TREES="${HARBOR_MEMBER_LAUNCH_TREES:-$TREES}"; RESOLV="${HARBOR_MEMBER_LAUNCH_RESOLV:-$RESOLV}"; }
 walkp() { # <abs path, as it is written>: 0 when it and every folder from / down to it are not writable here
   [ -e "$1" ] || [ -L "$1" ] || return 1
   _q=''; _rest="${1#/}"
@@ -206,6 +206,10 @@ case "$JK" in
     done
     # /etc/claude-code holds the member's own writable log (the dispatcher writes it as the member) and the managed floor, which a server has no use for: masked, so nothing member-writable is in the view
     [ ! -d /etc/claude-code ] || set -- --tmpfs /etc/claude-code "$@"
+    # harbor#1736: WSL's /etc/resolv.conf is a link to this one file, and without it the server has no DNS. Root's file only, and nothing else under /mnt.
+    case "$(readlink "$RESOLV" 2>/dev/null || :)" in
+      /mnt/wsl/resolv.conf|../mnt/wsl/resolv.conf) [ -w /mnt/wsl/resolv.conf ] || set -- --ro-bind-try /mnt/wsl/resolv.conf /mnt/wsl/resolv.conf "$@" ;;
+    esac
     set -- --unshare-pid --unshare-ipc --die-with-parent --new-session --cap-drop ALL --proc /proc --dev /dev --tmpfs /tmp --ro-bind /usr /usr --ro-bind /etc /etc --ro-bind-try /run/systemd/resolve /run/systemd/resolve "$@"
     set -- "$BW" "$@" ;;
   seatbelt)

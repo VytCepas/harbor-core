@@ -20,8 +20,8 @@ usage.daily	MEMORY/USAGE/<host>/usage.jsonl	bin/status-usage-aggregate.sh	usage.
 usage.sessions	MEMORY/USAGE/<host>/sessions.jsonl	bin/status-usage-aggregate.sh	sessions.jsonl	per-session counts and byte shares	rewrite-merge	derived	closed	spill	4
 checks.log	cache/checks.log	bin/lint-findings-run.sh	checks.log	[check:<id>] <ts> <msg>	none	free-text	open	spill	4
 check.receipts	cache/checks/<id>.json	bin/library-log.sh	receipt_dir	{id,ran_at,status,subjects}	overwrite	derived	warn	spill	4
-approvals	.helm-approvals/ledger.tsv	bin/library-gate.sh	.helm-approvals	time action args sha256 outcome	none	derived	warn	block	3
-approvals.queue	~/.local/state/harbor/approvals/queue.jsonl	bin/library-gate.sh	queue.jsonl	{id,ts,kind,repo,pr,sha,reason,command}	none	derived	open	block	3
+approvals	.helm-approvals/ledger.tsv	bin/library-gate.sh	.helm-approvals	time action args sha256 outcome	none	derived	closed	block	3
+approvals.queue	~/.local/state/harbor/approvals/queue.jsonl	bin/library-gate.sh	queue.jsonl	{id,ts,kind,repo,pr,sha,reason,command}	none	derived	closed	block	3
 ci.reruns	cache/ci-reruns.tsv	bin/ci-runners-github-lib.sh	ci-reruns.tsv	slug id epoch	truncate-prune	derived	open	spill	4
 ci.lost	cache/ci-lost-reruns.tsv	bin/ci-runners-github-lib.sh	ci-lost-reruns.tsv	slug id epoch	truncate-prune	derived	open	spill	4
 ci.governor	cache/ci-governor/state	bin/ci-governor.sh	ci-governor	key=value current state	overwrite	derived	open	spill	2

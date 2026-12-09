@@ -154,6 +154,8 @@ PreToolUse;Bash;admission-destroy.sh
 # auto mode was measured running ask-matched calls unprompted. Standalone and fail-OPEN, as guard-destroy.
 PreToolUse;Bash;admission-ask.sh
 PreToolUse;mcp__.*;admission-ask.sh
+# D-98: the `Edit(<path>)` ask rules, on every tool that writes a file. floor-deny keeps workflow files in deny until this row is wired.
+PreToolUse;Write|Edit|MultiEdit|NotebookEdit;admission-ask.sh
 # guard-deliverables — the FILING gate. Same standalone, fail-OPEN wiring and
 # the same reason: it denies a NEW loose .html/.md/.pdf in $HOME, Desktop,
 # Documents or Downloads and names ~/Deliverables/<date>-<slug>/ instead. A
@@ -299,6 +301,10 @@ log_note "the B1 deny extension (admission-deny.sh) will be applied"
 # D-97: the one removal floor-deny makes, relayed from its own dry run so the deploy plan names each retired ask.
 _fdd="$(il_run sh "$SRC/admission-deny.sh" 2>&1)" || _fdd=""
 printf '%s\n' "$_fdd" | sed -n 's/^ *note: \(retired ask rule (D-97), to be REMOVED here: .*\)$/\1/p' | while IFS= read -r _l; do log_note "floor-deny: $_l"; done
+# D-98: said from the rule's own place in settings, since floor-deny's dry run still sees the hook as it was before this run.
+if jq -e --arg r "$IL_WORKFLOW_RULE" '(.permissions.ask // [] | index($r)) == null' "$S" >/dev/null 2>&1; then
+  log_note "floor-deny: $IL_WORKFLOW_RULE will be an ask, not a deny, once admission-ask.sh is wired for file edits (D-98)"
+fi
 if bin_ready; then
   log_note "admission-bash: WOULD build the Go binary with $BIN_GO and wire it for Bash and Monitor if it matches admission-bash.sh on the self-check; admission-bash.sh stays installed as the fallback"
 else
@@ -457,6 +463,17 @@ wire_floor
 [ -z "$_OPTN" ] || il_renamed_retire "$SRC/.." 1 $_OPTN || { log_end; exit 1; }
 il_write_json "$NEW" "$S" || { log_end; exit 1; }
 log_ok "hooks merged into $S; its pre-run bytes are in $IL_BK"
+# D-98: the first floor-deny ran before the file-edit hook was wired, so on a box new to it the workflow rule is still a deny. Moved now, after
+# the hook: at no moment is it in neither list, and one deploy is enough.
+if jq -e --arg r "$IL_WORKFLOW_RULE" '(.permissions.ask // [] | index($r)) == null' "$S" >/dev/null 2>&1; then
+  il_run sh "$SRC/admission-deny.sh" --apply >/dev/null 2>&1 || :
+fi
+if jq -e --arg r "$IL_WORKFLOW_RULE" '.permissions.ask // [] | index($r)' "$S" >/dev/null 2>&1; then
+  log_ok "B1: workflow-file edits ask the operator (D-98): $IL_WORKFLOW_RULE is in ask"
+else
+  log_warn "B1: workflow-file edits are still denied, not asked: floor-deny did not find the hook enforcing them (D-98)"
+  log_fix "sh $SRC/admission-deny.sh --apply $(il_spell)"
+fi
 
 # OBSERVE-1 bootstrap: the hot path creates NOTHING (guard-lib property 3), so without this the ledger does not exist until the next SessionStart and decisions until then go unrecorded. Run once here, where a fork costs nothing.
 CLAUDE_CONFIG_DIR="$DIR" sh "$DIR/bin/admission-observe.sh" </dev/null >/dev/null 2>&1 || true
