@@ -46,7 +46,7 @@ Copy `bin/member-bootstrap.sh` and the signers file to the laptop, then:
 sudo sh member-bootstrap.sh --pin <commit> --user <member> --hub <owner/name> --login <github login> --signers <file>
 ```
 
-It asks nothing. It clones `harbor-core` at the pin into `/opt/harbor-core`, installs the prerequisites, writes the managed root and settings, and installs the user tier as the member.
+It asks nothing. It clones `harbor-core` at the pin into `/opt/harbor-core`, installs the prerequisites, writes the managed root and settings, and installs the user tier as the member. On every laptop it also gives git a name and an address where the person has none: the GitHub login, and GitHub's noreply address for that account, in the person's own git config.
 
 **A stock Mac has no `git`, only a `/usr/bin/git` placeholder that opens Apple's install dialog.** Then the bootstrap stops with exit 1 and says it "could not clone" (measured in a macOS 26 VM, 2026-12-02). Install Apple's command line tools first: `xcode-select --install`, or without a dialog, `softwareupdate -i "Command Line Tools for Xcode <version>"` (about 17 minutes in that VM).
 
@@ -84,6 +84,14 @@ Decided 2026-11-19 (harbor#1581): on WSL the distro is the boundary, not a sandb
 ### Windows from WSL
 
 `bin/member-windows-access.sh` sets this in `/etc/wsl.conf`. By default C: is read-only and Windows programs are off. Read-only is a remount at boot, so C: stays mounted: without `/mnt/c` the floor's settings would not be read. The person overrides on request: the agent asks, then runs `sudo sh ".../member-windows-access.sh" files on` or `programs on`. A choice is kept, so a re-install doesn't undo it. A change applies after WSL restarts. If `[boot] command` is already set, C: stays writable and the tool says so. Not yet run on a real laptop: the first install is the pilot, and `/status` after the restart must still say `Enterprise managed settings`.
+
+## macOS: leaving the sandbox on a Yes
+
+Decided 2026-12-07 (harbor#1727): on a Mac, too, a command may run outside Claude's sandbox after the person's Yes (`MEMBER_DARWIN_RETRY` in `bin/member-managed.sh`). Git with the stored token, npm's cache and a local dev server can't work inside it.
+
+- **What stays:** the sandbox is on for every other command, the network inside it is the host list, and it can't write the home folder or open a local port.
+- **What a Yes means:** that command runs as the person, with their files and their network. On a Mac where the person is an administrator, `sudo` still asks for their password, which the agent doesn't have.
+- **Linux** keeps the strict sandbox: no command leaves it.
 
 ## The network
 
@@ -255,8 +263,8 @@ When the admin declares the GitHub connector (docs/how-to/hub-admin.md, "The Git
 3. **Restart Claude Code.** The agent now has GitHub tools: it lists and reads repositories, branches, commits and files, and opens pull requests. It cannot merge one or delete a file through them.
 4. **git on the command line** uses the same token, through a helper root set in the system gitconfig, for `https://github.com` only. Use HTTPS addresses (`https://github.com/<org>/<repo>.git`, not `git@github.com:`), and the system git (`/usr/bin/git`; Homebrew's git reads another system config).
    - In a terminal of your own, `git clone`, `pull` and `push` just work, on every laptop.
-   - **On WSL**, the agent's own `git push` or `pull` works only as a command outside the sandbox, which Claude Code asks you to approve first. Inside the sandbox git stops with "the GitHub token could not be read from the company store. Inside Claude Code's sandbox it never can be": that is the design, not a fault.
-   - **On macOS and Linux** the agent's commands never leave the sandbox, so the agent uses its GitHub tools, and you run `git push` and `pull` yourself.
+   - **On WSL and macOS**, the agent's own `git push` or `pull` works only as a command outside the sandbox, which Claude Code asks you to approve first. Inside the sandbox git stops with "the GitHub token could not be read from the company store. Inside Claude Code's sandbox it never can be": that is the design, not a fault.
+   - **On Linux** the agent's commands never leave the sandbox, so the agent uses its GitHub tools, and you run `git push` and `pull` yourself.
 5. **If git says another credential helper would be handed the token**, your own git config names one (`store`, `cache` or a manager). Find it with `git config --show-origin --get-regexp credential` and remove it, or scope it to its own host: it would keep a copy of the token where the agent can read it.
 6. **When GitHub refuses the token** (it expired, or was revoked), git says so: make a new one and run step 2 again.
 
@@ -296,4 +304,5 @@ No Windows laptop and no root were available when this was built. Tests stub roo
 | The file store on a real WSL laptop, and writing a logged-out member's macOS Keychain | Proved in an Ubuntu 24.04 container with systemd as PID 1 and a `login -f` session, never on Windows. `--store-check` is the two-minute answer on the first laptop | W7 |
 | `sshHostAllowlist: []` turning SSH off | Read from a summary of the docs, not tested | A Desktop run |
 | The whole chain on a clean laptop | Plan step 4's done-when | A real laptop |
-| `git push` through the GitHub helper, and the GitHub MCP server under the launcher, on a member laptop (harbor#1725) | Tested with a stand-in transport and a stub store. Probed on a Mac: real `git ls-remote` against github.com asked the helper through `git-remote-https` and sent its answer; the server, in the launcher's Seatbelt profile, reached GitHub's API. Not run: the real launcher (it needs root's `/opt/company-mcp`), bwrap on WSL, where `/etc/resolv.conf` may be a link into `/mnt/wsl`, which the jail does not bind, so the server could not resolve GitHub's API host | The pilot laptop: the agent lists the repo through its tools, and a `git pull` outside the sandbox |
+| The agent's commands outside the sandbox on a Mac (harbor#1727) | Composed and tested as JSON, never run in a member's session on a Mac | The first Mac: the agent runs `git pull`, Claude Code asks, and it works on a Yes |
+| `git push` through the GitHub helper, and the GitHub MCP server under the launcher, on a member laptop (harbor#1725) | Tested with a stand-in transport and a stub store. Probed on a Mac: real `git ls-remote` against github.com asked the helper through `git-remote-https` and sent its answer; the server, in the launcher's Seatbelt profile, reached GitHub's API. Not run: the real launcher (it needs root's `/opt/company-mcp`), bwrap on WSL. On the pilot laptop (2026-12-08) clone and push worked and the server's calls failed; the jail now binds `/mnt/wsl/resolv.conf`, the file WSL links `/etc/resolv.conf` to (harbor#1736), not yet run on a laptop | The pilot laptop: the agent lists the repo through its tools, and a `git pull` outside the sandbox |
