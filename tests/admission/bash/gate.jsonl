@@ -178,3 +178,5 @@
 {"id":"ag1018-installed-read","rule":"inplace-floor-surface","want":"allow","cmd":"sed -n 1,5p {cfg}/bin/gate-lib.sh"}
 {"id":"ag1018-p30-runtime-install-live","rule":"deploy-raw","want":"block","cmd":"sh bin/runtime-install.sh --live --apply"}
 {"id":"ag1018-p30-restore-live","rule":"deploy-raw","want":"block","cmd":"sh bin/restore.sh --apply --live --from x"}
+{"id":"fp1420-heredoc-note-backtick-gate-merge","rule":"gate-noncanonical","want":"block","todo":"allow","cmd":"cat >> notes.md <<'EOF'\nWhen CI is green: `gate-merge.sh o/r 12`.\nEOF","why":"harbor#1420: a backtick in a quoted heredoc body is markdown, not a substitution"}
+{"id":"fp1420-heredoc-note-backtick-gh-pr-merge","rule":"merge-raw","want":"block","todo":"allow","cmd":"cat >> notes.md <<'EOF'\nWhen CI is green: `gh pr merge 12 --squash`.\nEOF","why":"harbor#1420: the same split as fp1420-heredoc-note-backtick-gate-merge"}

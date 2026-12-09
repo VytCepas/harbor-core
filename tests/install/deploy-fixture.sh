@@ -117,8 +117,9 @@ run() { # [answers] -- deploy args. With answers, under a pty; without, stdin is
   if [ -n "${GONE:-}" ]; then _cwd="$T/gone"; mkdir -p "$_cwd"; fi
   if [ -n "$_ans" ]; then
     rm -f "$T/done"
+    # Echo off: the answer is typed while deploy prints, and an echoed `y` between two of its lines turned CI red (harbor#1706).
     { sleep 1; printf "$_ans"; _i=0; while [ ! -f "$T/done" ] && [ "$_i" -lt 90 ]; do sleep 1; _i=$((_i + 1)); done; } \
-      | { cd "$_cwd" && pty env -u CLAUDE_CONFIG_DIR -u HARBOR_SCOPE_LOCAL_BIN CLAUDECODE="${CC:-}" $_env sh "$@" >"$T/out" 2>&1; echo $? >"$T/rc"; touch "$T/done"; }
+      | { cd "$_cwd" && pty sh -c 'stty -echo; exec "$@"' sh env -u CLAUDE_CONFIG_DIR -u HARBOR_SCOPE_LOCAL_BIN CLAUDECODE="${CC:-}" $_env sh "$@" >"$T/out" 2>&1; echo $? >"$T/rc"; touch "$T/done"; }
     RC="$(cat "$T/rc")"
   else
     RC=0
