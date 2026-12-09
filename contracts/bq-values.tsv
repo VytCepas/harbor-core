@@ -1457,3 +1457,5 @@ rule	1447	context.worktree-add-by-hand	live	standards/naming/controls.tsv
 rule	1448	worktree-add-by-hand	live	standards/naming/controls.tsv, the id less its family
 rule	1449	context.gate-push-by-hand	live	standards/naming/controls.tsv
 rule	1450	gate-push-by-hand	live	standards/naming/controls.tsv, the id less its family
+rule	1451	check.push-review	live	standards/naming/controls.tsv
+rule	1452	push-review	live	standards/naming/controls.tsv, the id less its family
