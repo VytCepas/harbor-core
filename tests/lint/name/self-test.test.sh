@@ -79,6 +79,5 @@ awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "case" { $7 = "path.test" } { print }' "$
 t_has "a view of a view is a shape finding" "$(sh "$VW/bin/lint-name.sh" --root "$VW" --check registry standards/naming 2>&1)" "view \`path.test\` is itself a view"
 awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "case" { $7 = "path:name.nope" } { print }' "$REG/surfaces.tsv" > "$VW/standards/naming/surfaces.tsv"
 t_has "a view rule that is not a control is one too" "$(sh "$VW/bin/lint-name.sh" --root "$VW" --check registry standards/naming 2>&1)" "view rule \`name.nope\` is not a row of controls.tsv"
-cp "$REG/surfaces.tsv" "$VW/standards/naming/surfaces.tsv"   # the copy, not harbor's tree: a registry check reads the whole root
-t_has "…and a view whose surface is not a row" "$(sh "$LN" --root "$VW" --check registry fixtures/naming/registry/fail/surface-bad-view 2>&1)" "view \`no-such-surface\` is not a row of surfaces.tsv"
+t_has "…and a view whose surface is not a row" "$(sh "$LN" --check registry fixtures/naming/registry/fail/surface-bad-view 2>&1)" "view \`no-such-surface\` is not a row of surfaces.tsv"
 t_done
