@@ -60,6 +60,7 @@ register.contracts-domain-terms-tsv	register	contracts/domain-terms.tsv	control-
 register.contracts-event-kinds-tsv	register	contracts/event-kinds.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-event-rules-tsv	register	contracts/event-rules.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-fresh-checks-tsv	register	contracts/fresh-checks.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+register.contracts-hook-latency-tsv	register	contracts/hook-latency.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-hooks-external-tsv	register	contracts/hooks-external.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-issue-taxonomy-tsv	register	contracts/issue-taxonomy.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-layers-tsv	register	contracts/layers.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload

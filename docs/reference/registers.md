@@ -63,6 +63,7 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/standard-coverage.tsv` | standard | id | `id kind path header note` | - | `bin/standard-inventory.sh` | the data each installed context rule reads and the package managers whose PATH tools are not ours, for the coverage check (harbor#978) |
 | `contracts/fresh-checks.tsv` | doc | file+check | `file check fix needs?` | - | `bin/doc-fresh-verify.sh` | a generated file and the command that proves it current |
 | `contracts/hooks-external.tsv` | lint | script | `script event why` | - | `bin/lint-conventions.sh` | a hook the box runs that no installer wires |
+| `contracts/hook-latency.tsv` | eval | event+hook+tool | `event hook tool timeout_s p50_ms p95_ms budget_x budget_ms` | - | `bin/eval-hook-latency.sh` | the latency budget of every hook the installers wire, in calibration units, derived from a measurement; held on CI by tests/eval/hook-latency/budget.test.sh (harbor#1706) |
 | `contracts/issue-taxonomy.tsv` | standard | kind+label | `kind label glob meaning` | - | `bin/standard-issue-label.sh` | the issue type and theme sets, generated from label-axes.tsv |
 | `contracts/launchd-wall-exempt.tsv` | admission | label+path | `label path reason` | - | `bin/drift-launchd-wall.sh` | a launchd job allowed to run code from inside the confinement write list, with the reason (harbor#1442) |
 | `contracts/layers.tsv` | deploy | path | `path layer note` | - | `bin/lint-layout-map.sh` | the layer of every path |
