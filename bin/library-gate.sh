@@ -176,6 +176,15 @@ gate_ledger() { # <action> <args> <outcome>
     >>"$GATE_STATE/ledger.tsv" || log_warn "could not append to $GATE_STATE/ledger.tsv"
 }
 
+# Before anything merges or deploys: no record, no action (streams.tsv, approvals -> block). The sandbox closes both
+# files, and a merge made inside it once landed on GitHub with no row here (2026-12-08).
+gate_records_ready() { # <the exact command to run again>
+  for _grf in "$GATE_STATE/ledger.tsv" "$GATE_QDIR/queue.jsonl"; do
+    ( mkdir -p "${_grf%/*}" && chmod 700 "${_grf%/*}" && : >>"$_grf" ) 2>/dev/null \
+      || die "$_grf cannot be written, so this would leave no record: nothing is done" "$1   # the same command, alone, with the Bash sandbox off (dangerouslyDisableSandbox)"
+  done
+}
+
 # ── the queue (contract §4): approvals waiting for the operator, never asked unattended ──
 # queue.jsonl: {id, ts, kind, repo, pr?, sha, reason, command} opens a row, {id, ts, closed, outcome} closes it.
 # Each open is an approval.open (subject = id) on the event bus, kind approval in the ledger, so it shows as ⧗N.

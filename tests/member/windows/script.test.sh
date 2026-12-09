@@ -156,6 +156,8 @@ t_has "...at the hub's pin, with the member's values" "$(cat "$CALLS")" "bootstr
 printf '%s\n' "$PIN2" > "$UB/harbor/core.commit"; : > "$CALLS"
 t_has "already at the pin: nothing to do" "$(sh "$UIN")" 'already up to date'
 t_eq "...and no bootstrap" '' "$(cat "$CALLS")"
+sh "$UIN" again >/dev/null; t_has "the run after the Windows half goes on, though that half wrote the new pin (harbor#1733)" "$(cat "$CALLS")" "bootstrap --pin $PIN2"
+t_eq "...and the shortcut asks for it in the second run alone" "1 2" "$(printf '%s\n' "$UP" | grep -c -F -- '$inner again;') $(printf '%s\n' "$UP" | grep -c -F -- '--exec /bin/sh $inner')"
 : > "$CALLS"; RC=0; NO_POLICY=1 sh "$UIN" 2>/dev/null || RC=$?
 t_eq "no verified policy on the laptop: refused, before the bootstrap" "1 " "$RC $(cat "$CALLS")"
 printf '{"core":{"commit":"abc"}}\n' > "$T_TMP/upol.json"; RC=0; sh "$UIN" 2>/dev/null || RC=$?
