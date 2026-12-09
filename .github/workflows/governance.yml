@@ -162,9 +162,9 @@ jobs:
   #
   # TIMEOUT. 33 min stays. Since harbor#1172 tests/suite-durations.tsv holds the
   # MEDIAN in-CI time per suite over 85 sharded-era logs (so CI contention is
-  # already in it, not a 2.73x factor on top) plus a lint-conventions row that
-  # pre-loads shard 1: the full manifest predicts 2954 s per leg / 3 at a time
-  # = 16.4 min, so 33 is 2x. Re-derive with `sh bin/test-suite-run.sh --plan --shard 1/2`.
+  # already in it, not a 2.73x factor on top). The linter is its own job (`lint`,
+  # harbor#1706), so no shard is pre-loaded. Re-derive the per-leg prediction with
+  # `sh bin/test-suite-run.sh --plan --shard 1/2`.
   #
   # RESULTS CROSS JOBS AS OUTPUTS, not artifacts (actions/checkout stays the only
   # action). Each leg sets results_<K> and green_<K> only: matrix outputs with
@@ -183,7 +183,6 @@ jobs:
       matrix:
         shard: ${{ fromJSON(vars.HARBOR_TEST_SUITE_SHARDS || '[1,2]') }}
     outputs:
-      conventions: ${{ steps.out.outputs.conventions }}
       results_1: ${{ steps.out.outputs.results_1 }}
       results_2: ${{ steps.out.outputs.results_2 }}
       results_3: ${{ steps.out.outputs.results_3 }}
@@ -291,17 +290,10 @@ jobs:
       - name: Generated files are current (fresh-check)
         if: ${{ matrix.shard == 1 }}
         run: sh bin/doc-fresh-verify.sh
-      # CONTINUE-ON-ERROR, NOT `|| :`: the outcome is what `conventions linter`
-      # relays, and the last step below still fails this leg on it. Shard 1 only.
-      - name: Enforce contracts/naming.md + house style
-        id: conv
-        if: ${{ matrix.shard == 1 }}
-        continue-on-error: true
-        run: sh bin/lint-conventions.sh
       # SAME CHECK AS THE doc.refs-conform ADVISORIES ABOVE, with its own summary block (harbor#996 E2).
       # Never gates: exit 0 whatever it finds, 3 only when no entry doc could be read, and that is shown.
       # A citation it could not look at (no sibling checkouts in CI) is counted "not judged" in the summary line.
-      # Shard 1 only, like lint-conventions, and outside the leg's verdict: it is a report.
+      # Shard 1 only, and outside the leg's verdict: it is a report.
       - name: Entry docs cite paths that exist (doc-refs, warn)
         id: docrefs
         if: ${{ matrix.shard == 1 }}
@@ -340,22 +332,85 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           K: ${{ matrix.shard }}
-          CONV: ${{ steps.conv.outcome }}
           RUN: ${{ steps.run.outcome }}
           DASH: ${{ steps.dash.outcome }}
         run: |
           r="$RUNNER_TEMP/suites.tsv"; [ -f "$r" ] || : > "$r"
           echo "results_$K=$(gzip -9 < "$r" | base64 | tr -d '\n')" >> "$GITHUB_OUTPUT"
           g=success
-          for o in "$CONV" "$RUN" "$DASH"; do case "$o" in success|skipped) ;; *) g=failure ;; esac; done
+          for o in "$RUN" "$DASH"; do case "$o" in success|skipped) ;; *) g=failure ;; esac; done
           [ "$RUN" = success ] || g=failure
           echo "green_$K=$g" >> "$GITHUB_OUTPUT"
           echo "green=$g" >> "$GITHUB_OUTPUT"
-          [ "$K" != 1 ] || echo "conventions=$CONV" >> "$GITHUB_OUTPUT"
-          echo "shard $K: conventions=$CONV suites=$RUN dash=$DASH -> $g"
+          echo "shard $K: suites=$RUN dash=$DASH -> $g"
       - name: This shard is green only if every part of it was
         if: ${{ !cancelled() }}
         run: '[ "${{ steps.out.outputs.green }}" = success ]'
+
+  # THE LINTER, IN ITS OWN JOB (harbor#1706 item 2). It ran in shard 1 before that leg's
+  # suites, 169-272 s on hosted runners (5 runs, 2026-12-07), which made leg 1 the slow leg.
+  # Same checkout depth, environment, tools and command as there. Its outcome reaches
+  # `suites` and the `conventions linter` relay where shard 1's did, so a red lint still
+  # fails both, and this job fails with it.
+  lint:
+    name: lint-conventions
+    needs: verified
+    if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
+    timeout-minutes: 15
+    outputs:
+      conventions: ${{ steps.conv.outcome }}
+    env:
+      HARBOR_CI_BASE: ${{ (github.event_name == 'push' && needs.verified.outputs.base) || format('origin/{0}', github.base_ref || 'main') }}
+      HARBOR_CI_LEVEL: ${{ (inputs.level || vars.HARBOR_CI_LEVEL) }}
+      HARBOR_TEST_SUITE_CACHE: ${{ github.event_name != 'push' && vars.HARBOR_TEST_SUITE_CACHE || '' }}
+    runs-on: ${{ fromJSON((!github.event.repository.private || (inputs.runner || vars.HARBOR_CI_RUNNER) == 'github-hosted') && '["ubuntu-latest"]' || '["self-hosted","Linux","ARM64","harbor-pool"]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0          # lint C2 needs main..HEAD; the added-path rules diff against the base
+          persist-credentials: false
+      - name: Install dependencies (hosted runners only)
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq jq shellcheck dash
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+          # bun: the memory engine and console suites skip without it (harbor#1409). Same pin and checksum as runners/linux/Dockerfile.
+          curl -fsSL https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64.zip -o /tmp/bun.zip
+          echo "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913  /tmp/bun.zip" | sha256sum -c -
+          sudo unzip -q -j /tmp/bun.zip bun-linux-x64/bun -d /usr/local/bin && sudo chmod 755 /usr/local/bin/bun
+          # go: the floor builds go/admission-bash, and its drift suite fails without it (D6). Same pin and checksum as runners/linux/Dockerfile.
+          curl -fsSL https://go.dev/dl/go1.27.4.linux-amd64.tar.gz -o /tmp/go.tgz
+          echo "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840  /tmp/go.tgz" | sha256sum -c -
+          sudo rm -rf /usr/local/go && sudo tar -xz -C /usr/local -f /tmp/go.tgz
+          echo /usr/local/go/bin >> "$GITHUB_PATH"
+          # vale v3.26.0, Linux_64-bit tarball. SHA-256 per the release asset digest; checksums file:
+          # https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_checksums.txt
+          curl -fsSL https://github.com/vale-cli/vale/releases/download/v3.26.0/vale_3.26.0_Linux_64-bit.tar.gz -o /tmp/vale.tgz
+          echo "22aa69a556558e4a9dfc63c17030777383d8d3c48dcdfad655fa98e839d666ed  /tmp/vale.tgz" | sha256sum -c -
+          sudo tar -xz -C /usr/local/bin -f /tmp/vale.tgz vale
+          # A missing tool now fails its suite instead of skipping green (tests/status/console, tests/memory/memory, tests/doc/vale).
+          echo "HARBOR_TEST_REQUIRE_BUN=1" >> "$GITHUB_ENV"
+          echo "HARBOR_TEST_REQUIRE_VALE=1" >> "$GITHUB_ENV"
+      - name: Install tools/ui packages
+        run: |
+          if command -v bun >/dev/null 2>&1; then (cd tools/ui && bun install --frozen-lockfile --ignore-scripts); fi
+      - name: shellcheck arms lint rule F12 — report, do not fail, when absent
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            echo "shellcheck $(shellcheck --version | awk '/version:/ {print $2}') — F12 is armed"
+          else
+            echo "::warning::shellcheck absent: lint rule F12 verified NOTHING this run."
+          fi
+      # CONTINUE-ON-ERROR, NOT `|| :`: the outcome is what `suites` and `conventions linter`
+      # relay, and the step below still fails this job on it.
+      - name: Enforce contracts/naming.md + house style
+        id: conv
+        continue-on-error: true
+        run: sh bin/lint-conventions.sh
+      - name: This job is green only if the linter was
+        if: ${{ !cancelled() }}
+        run: '[ "${{ steps.conv.outcome }}" = success ]'
 
   # ONE VERDICT FROM N SHARDS. The relays below read this job's outputs exactly as
   # they read the single pool's, so their names, needs and checks are unchanged.
@@ -372,11 +427,11 @@ jobs:
   # reads as satisfied. The cost: red relays on superseded branch runs.
   suites:
     name: suites
-    needs: [verified, suite-shard]
+    needs: [verified, suite-shard, lint]
     if: ${{ !cancelled() && needs.verified.outputs.verified != 'true' }}
     timeout-minutes: 5
     outputs:
-      conventions: ${{ needs.suite-shard.outputs.conventions }}
+      conventions: ${{ needs.lint.outputs.conventions }}
       floor: ${{ steps.tally.outputs.floor }}
       floor_ran: ${{ steps.tally.outputs.floor_ran }}
       floor_count: ${{ steps.tally.outputs.floor_count }}
@@ -441,8 +496,8 @@ jobs:
       - name: The pool is green only if every shard and the combine were
         if: ${{ !cancelled() }}
         run: |
-          echo "lint-conventions=${{ needs.suite-shard.outputs.conventions }} shards+combine=${{ steps.combine.outcome }}"
-          [ "${{ needs.suite-shard.outputs.conventions }}" = success ] && [ "${{ steps.combine.outcome }}" = success ]
+          echo "lint-conventions=${{ needs.lint.outputs.conventions }} shards+combine=${{ steps.combine.outcome }}"
+          [ "${{ needs.lint.outputs.conventions }}" = success ] && [ "${{ steps.combine.outcome }}" = success ]
 
   conventions:
     name: conventions linter

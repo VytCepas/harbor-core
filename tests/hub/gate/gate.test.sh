@@ -35,6 +35,12 @@ gate "$H"; t_eq "a company name is not known without its patterns" "0" "$RC"
 gate_with HARBOR_HUB_GATE_PRIVATE="$T_TMP/priv" "$H"
 red "a company name from HARBOR_HUB_GATE_PRIVATE" ":fixture-client"
 
+# harbor#1706: a git grep that crashes read as no match, so the leak below passed.
+make_hub "$H"; printf 'see /Users/%s/work for the file\n' realperson >> "$H/README.md"
+mkdir -p "$T_TMP/ggbin"; printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != grep ] || exit 128; done\nexec "%s" "$@"\n' "$(command -v git)" > "$T_TMP/ggbin/git"; chmod +x "$T_TMP/ggbin/git"
+gate_with PATH="$T_TMP/ggbin:$PATH" "$H"
+red "a leak scan that crashed is red, never a pass" "the scan did not complete"
+
 t_section "3 - a planted secret is red, and a missing scanner is a finding"
 make_hub "$H"; gate_with HARBOR_HUB_GATE_GITLEAKS="$T_TMP/no-such-gitleaks" "$H"
 red "no gitleaks is red, never a pass" "gitleaks is not installed"

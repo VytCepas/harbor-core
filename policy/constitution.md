@@ -316,7 +316,7 @@ Long forms: `./docs/explanation/case-law.md`.
 - **Ask before irreversible or outward-facing actions**: deleting files or
   branches, pushing, deploying, merging, modifying `.env`, changing the operator's
   written content, publishing anything. Approval in one context does not carry to
-  the next.
+  the next. Not asked: what a ship manifest lets land (case: *Unasked pushes*).
 - **Do every step you are allowed to; hand the operator only what is refused to
   you.** As exact commands, in run order; when they say done, verify it live
   (case: *Hand over only what is refused*).
