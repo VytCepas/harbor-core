@@ -147,7 +147,10 @@ fi
 git -C "$ROOT" worktree add -q --detach "$WT" "$HEAD_SHA" || refuse "cannot check out $HEAD_SHA" ""
 BASE_SHA="$(git -C "$ROOT" merge-base "$HEAD_SHA" HEAD 2>/dev/null)" || refuse "no merge-base of $HEAD_SHA and this checkout's HEAD" "check out the PR's base with its history (fetch-depth: 0)"
 
-gate() { HARBOR_SCOPE_ROOT="$WT" sh "$SRC/deploy-push.sh" "$@"; }
+# The base pass records the history it scanned clean, so the head pass scans only what is new since (harbor#1706). The record
+# dies with this run: the runner also runs PR code, so a record kept between runs could be one a PR wrote.
+HRECARG="--history-record=$TMP/history.record"
+gate() { HARBOR_SCOPE_ROOT="$WT" sh "$SRC/deploy-push.sh" "$HRECARG" "$@"; }
 
 if [ "$MODE" = publish ]; then
   AUTH="$(printf 'x-access-token:%s' "${HARBOR_CI_CORE_MIRROR_TOKEN}" | base64 | tr -d '\n')"  # secret-seam: entry github-mirror-vytcepas
@@ -202,7 +205,7 @@ fi
 git -C "$ROOT" worktree add -q --detach "$WTB" "$BASE_SHA" || refuse "cannot check out the base $BASE_SHA" ""
 # A red base falls back to $CORE main's tree (harbor#1149 lane 5): refusing locked main whenever a new private term hit it,
 # the PR removing the hits included. Main is already public, and the head below still passes every gate.
-if HARBOR_SCOPE_ROOT="$WTB" sh "$SRC/deploy-push.sh" --ci-base "$TDIR"; then BASE_COMMIT="$(git -C "$TDIR" rev-parse HEAD)"
+if HARBOR_SCOPE_ROOT="$WTB" sh "$SRC/deploy-push.sh" --ci-base "$HRECARG" "$TDIR"; then BASE_COMMIT="$(git -C "$TDIR" rev-parse HEAD)"
 else
   log_warn "the PR's base $(printf '%s' "$BASE_SHA" | cut -c1-12) failed a gate, so it is not pushed; $CORE main stands in as the base, and hosted CI selects against it"
   BASE_COMMIT="$(git -C "$TDIR" commit-tree "refs/remotes/origin/main^{tree}" -p HEAD -m "ci base for harbor#$PR: $CORE main (the PR's base failed a gate)")" &&

@@ -213,6 +213,46 @@ rm -f "$D/bin/o.txt"; git -C "$D" add -A; unset LEAKS_OWN_USER
 EXH() { HOME="$T_TMP/h/fixhome" LEAKS_EXPORT=1 HARBOR_SCOPE_ROOT="$1" HARBOR_SCOPE_PRIVATE="$T_TMP/nopriv" sh "$T_ROOT/bin/lint-leaks.sh" "$2" ${3:+"$3"}; }
 planted EXH "without LEAKS_OWN_USER, the name from HOME" bin/h.txt "see ~fixhome/x" own-user
 
+# A search that failed read as "no match", so a crashed scan was clean (harbor#1706). Each stub fails one tool, the rest is real.
+t_section "a search that fails is red in every mode, never clean"
+unset PV; PV="$(pv brk 'k1	word	Zorblax	n' 'k2	regex	ACCT-[0-9]{4}	n')"; D="$(mk brk 99)"; printf 'clean\n' > "$D/bin/a.sh"; rm -rf "$D/tests" "$D/fixtures" "$D/evals"; commit "$D"
+SB="$T_TMP/stubs"; mkdir -p "$SB"; RGIT="$(command -v git)"; RGREP="$(command -v grep)"; RAWK="$(command -v awk)"
+stub() { rm -f "$SB"/*; printf '#!/bin/sh\n%s\nexec "%s" "$@"\n' "$3" "$2" > "$SB/$1"; chmod +x "$SB/$1"; }
+brk() { ( PATH="$SB:$PATH"; export PATH; "$@" 2>&1; echo "rc=$?" ); }   # <runner> <checkout> <mode>
+ggfail() { stub git "$RGIT" 'case " $* " in *" grep "*'"$1"'*) exit '"$2"' ;; esac'; }
+t_has "control: the checkout holds a leak, and a working scan finds it" "$(RT "$D" --list 2>&1)" "README.md:1:k1"
+for e in 2 128 139; do ggfail "" "$e"
+  for m in --zero --list --check --count; do for run in RT EX; do
+    OUT="$(brk "$run" "$D" "$m")"
+    t_has "git grep exits $e, $run $m: red" "$OUT" "rc=1"
+    t_has "...and says so" "$OUT" "FAIL: the scan did not complete"
+    t_hasnt "...never zero" "$OUT" "zero leak occurrences"
+    t_hasnt "...nor a baseline to lower" "$OUT" "lower "
+  done; done
+done
+ggfail "ACCT" 128; OUT="$(brk RT "$D" --list)"
+t_has "one pattern git cannot compile is red" "$OUT" "rc=1"
+t_has "...named by its id" "$OUT" "first git grep on k2 (exit 128)"
+t_hasnt "...never by its text" "$OUT" "ACCT"
+t_has "...and the other patterns still list their hits" "$OUT" "README.md:1:k1"
+ggfail "" 1; t_has "exit 1 is still no match" "$(brk RT "$D" --zero)" "rc=0"
+stub awk "$RAWK" 'case " $* " in *" id=k1 "*) exit 2 ;; esac'
+t_has "an awk that drops the hits is red" "$(brk RT "$D" --list)" "first awk on k1 (exit 2)"
+stub awk "$RAWK" 'case " $* " in *" mode=pat "*" src=leaks.tsv "*) exit 2 ;; esac'
+OUT="$(brk RT "$D" --zero)"; t_has "a pattern file awk cannot read is red" "$OUT" "first awk on leaks.tsv (exit 2)"; t_has "...in its exit too" "$OUT" "rc=1"
+stub grep "$RGREP" 'case "$*" in "-E -e ACCT"*) exit 3 ;; esac'
+t_has "a regex check that fails with another exit than 2 is red" "$(brk RT "$D" --zero)" "the regex of k2 does not compile"
+rm -f "$SB"/*; printf 'P=/Users/probe/a\n' > "$D/README.md"; commit "$D"
+t_eq "control: the allow row forgives its placeholder" "0" "$(RT "$D" --count core 2>/dev/null)"
+stub grep "$RGREP" 'case "$*" in *"-e (^|[^A-Za-z0-9])Zorblax"*) exit 2 ;; esac'; OUT="$(brk RT "$D" --list)"
+t_has "an allow row whose check failed forgives nothing" "$OUT" "README.md:1:home-path"
+t_has "...and the run is red" "$OUT" "first grep on k1 (exit 2)"
+rm -f "$SB"/*; printf 'clean\n' > "$D/README.md"; commit "$D"
+t_has "control: a clean tree with working tools is green" "$(brk RT "$D" --zero)" "rc=0"
+ggfail "" 128; unset PV; D="$(mk brklint 2)"
+t_has "the lint rule reports it" "$(PATH="$SB:$PATH"; export PATH; lint1 lint.leaks "$D")" "the scan did not complete"
+rm -f "$SB"/*; t_eq "...and is silent with a working git" "0" "$(vcount "$(lint1 lint.leaks "$D")")"
+
 t_section "lint.leaks runs the same check"
 unset PV; D="$(mk lintok 2)"
 t_eq "at the baseline the rule is silent" "0" "$(vcount "$(lint1 lint.leaks "$D")")"
