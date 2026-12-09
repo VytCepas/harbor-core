@@ -10,14 +10,15 @@
 #                                                              `allow|ask<TAB>Bash(..)<TAB>register` per row; reads no settings.json
 #   The target, --help and every standard flag come from bin/deploy-install-lib.sh (lint D7): no positional dir.
 
-# Extends the SEC-0 read-deny set with EDIT coverage of the same credential stores, workflow-file protection and harness-layer protection of the live config surfaces. deny is additive, evaluated before hooks, and un-swallowable in every mode.
-# Append-only: --apply never removes or rewrites an existing entry, except the asks D-97 retired (IL_RETIRED_ASK in
-# deploy-install-lib.sh), which it removes. Re-pins .sec0-baseline.sha256 with the SAME recipe as deploy-harden.sh.
+# Extends the SEC-0 read-deny set with EDIT coverage of the same credential stores and harness-layer protection of the live config surfaces. deny is additive, evaluated before hooks, and un-swallowable in every mode.
+# Append-only: --apply never removes or rewrites an existing entry, with two exceptions: the asks D-97 retired (IL_RETIRED_ASK in
+# deploy-install-lib.sh), which it removes, and the workflow-file rule, which it moves from deny to ask (D-98, WF_ROUTE below). Re-pins .sec0-baseline.sha256 with the SAME recipe as deploy-harden.sh.
 # Removed notes: docs/explanation/code-cases/bin-admission-deny.md
 #
 # DELIBERATELY ONE FILE (docs/explanation/modularity.md): every mode writes the same settings.json and re-pins with the same two hashes; splitting would put four copies of the pin recipe in four files, and divergent copies are how B6 comes to block every session on a hash computed a different way.
-# Deliberate frictions (harbor#3 + REVIEW F-findings): Edit(//**/.github/workflows/**) blocks ALL in-session workflow-file edits (the gh token keeps `workflow` scope, since dropping it breaks CI pushes without stopping dispatch). Legit CI edits: lift the entry in an unguarded session, or edit outside. It binds the FILE TOOLS only (harbor#61: `git apply` on the same file succeeds), so keep it but do not call it sufficient.
-# Deny is NOT bypassed by the kill-switch: that env only stands down the B2-B6 hook layer. Deny entries change only by editing settings.json.
+# WORKFLOW FILES (D-98): Edit(//**/.github/workflows/**) is an ASK. The operator answers one Yes/No per file, which opens that file for 30 minutes (admission-ask.sh); nobody lifts an entry or applies a patch by hand for it.
+# It binds the FILE TOOLS only (harbor#61: `git apply` on the same file succeeds); the shell side is admission-bash.sh and the sandbox row in contracts/confinement-paths.txt.
+# Deny is NOT bypassed by the kill-switch: that env only stands down the B2-B6 hook layer, and with it the workflow ask in auto mode. Deny entries change only by editing settings.json.
 set -eu
 . "$(dirname -- "$0")/library-log.sh"
 . "$(dirname -- "$0")/deploy-install-lib.sh"
@@ -128,7 +129,6 @@ ADD='[
   "Edit(//**/*.jks)",
   "Edit(//**/*.keystore)",
   "Edit(~/.local/share/gcalcli/**)",
-  "Edit(//**/.github/workflows/**)",
   "Edit(~/.claude/settings.json)",
   "Edit(~/.claude/settings.local.json)",
   "Edit(~/.claude/bin/**)",
@@ -203,11 +203,43 @@ for _b1u in "$(id -un 2>/dev/null || true)" "$(basename "${HOME:-/}" 2>/dev/null
     ] | unique')"
 done
 
+# WF_ROUTE (D-98): ask only while the target's own hook enforces it on file edits, else deny, so the rule is never held by neither. An ask
+# rule alone stops nothing in auto mode (harbor#1545). Wired for every file tool, not switched off in settings, and the wired command FIRED
+# as a shell runs it: an older admission-ask.sh under the same name ignores Edit rules, and a space in the path leaves a hook that cannot run.
+wf_hook_enforces() {
+  _wfc="/bin/sh $DIR/bin/admission-ask.sh"   # as admission-install.sh wires it
+  jq -e --arg c "$_wfc" '
+    [.hooks.PreToolUse[]? | select(any(.hooks[]?; .command == $c)) | .matcher // "" | split("|")[]] as $m
+    | all("Edit", "Write", "MultiEdit", "NotebookEdit"; . as $t | $m | index($t))' "$S" >/dev/null 2>&1 || return 1
+  # Every settings file of this dir whose switches reach a hook, as the guards list them. One that does not parse may hold either switch.
+  _wfl="$(dirname -- "$0")/library-admission.sh"; [ -f "$_wfl" ] || return 1
+  # shellcheck disable=SC1090 # the library beside this file
+  _wfs="$(CLAUDE_CONFIG_DIR="$DIR"; export CLAUDE_CONFIG_DIR; . "$_wfl"; floor_switch_settings_files)" && [ -n "$_wfs" ] || return 1
+  while IFS= read -r _wff; do
+    [ -f "$_wff" ] || continue
+    [ "$(jq -s 'any(.[]; .disableAllHooks == true or (.env.HARBOR_ADMISSION_DISABLE? // "" | tostring) == "1")' "$_wff" 2>/dev/null)" = false ] || return 1
+  done <<WFS
+$_wfs
+WFS
+  _wft="$(mktemp -d "${TMPDIR:-/tmp}/floor-deny-ask.XXXXXX")" || return 1
+  jq -n --arg r "$IL_WORKFLOW_RULE" '{permissions: {ask: [$r]}}' >"$_wft/settings.json"
+  _wfd="$(jq -cn --arg p "$_wft/.github/workflows/probe.yml" '{tool_name: "Edit", tool_input: {file_path: $p}, permission_mode: "auto"}' \
+    | env -u HARBOR_ADMISSION_DISABLE CLAUDE_CONFIG_DIR="$_wft" /bin/sh -c "$_wfc" 2>/dev/null \
+    | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" || _wfd=""
+  rm -rf "$_wft"
+  [ "$_wfd" = deny ]
+}
+WF_ROUTE=deny; if wf_hook_enforces; then WF_ROUTE=ask; fi
+WF_DENIES="$(jq -cn --arg r "$IL_WORKFLOW_RULE" --arg o "$IL_WORKFLOW_OLD" '[$r, $o]')"
+[ "$WF_ROUTE" = ask ] || ADD="$(printf '%s' "$ADD" | jq --arg r "$IL_WORKFLOW_RULE" '. + [$r]')"
+
 # ADD minus WITHDRAWN, subtracted HERE and not trusted to whoever edits ADD: the lists are far apart in this file.
 ADD="$(jq -n --argjson a "$ADD" --argjson w "$WITHDRAWN" '$a - $w')"
 
-NEW="$(jq --argjson ADD "$ADD" \
-  '.permissions //= {} | .permissions.deny = (((.permissions.deny // []) + $ADD) | unique)' "$S")"
+NEW="$(jq --argjson ADD "$ADD" --arg wf "$WF_ROUTE" --argjson wd "$WF_DENIES" '
+  .permissions //= {} | .permissions.deny = (((.permissions.deny // []) + $ADD) | unique)
+  | if $wf == "ask" then .permissions.deny -= $wd | .permissions.ask = (((.permissions.ask // []) + [$wd[0]]) | unique)
+    else .permissions.ask = ((.permissions.ask // []) - [$wd[0]]) end' "$S")"
 
 # THE APPROVAL GATE'S RULES (harbor#1018, docs/design/approval-gate.md). `ask` makes every gate-approve.sh call show Claude Code's own dialog (in auto mode, admission-ask.sh denies it until the operator's Yes to a question quoting the call, D-97); the allow rules let the unattended merge and queue run without the classifier. Each names the INSTALLED copy under this config dir, which the floor guards; guard-bash refuses every other spelling. Append-only like the deny entries.
 # harbor#1488, D-97: harbor chrome's confirm_click runs only while a rule names it; since D-97 that rule is an allow (below), so a
@@ -258,7 +290,8 @@ NEW="$(printf '%s' "$NEW" | jq --argjson a "$VERB_ASK" --argjson l "$VERB_ALLOW"
 if [ "$REPIN" -eq 1 ]; then
   log_head "B1 · re-pin only · $S"
   _absent="$(jq -n --argjson old "$(jq '.permissions.deny // []' "$S")" \
-                   --argjson add "$ADD" -r '$add - $old | .[]' 2>/dev/null || true)"
+                   --argjson add "$ADD" --arg wf "$WF_ROUTE" --arg r "$IL_WORKFLOW_RULE" --argjson ask "$(jq '.permissions.ask // []' "$S")" \
+                   -r '($add - $old) + (if $wf == "ask" and ($old + $ask | index($r)) == null then ["\($r) (ask)"] else [] end) | .[]' 2>/dev/null || true)"
   if [ -n "$_absent" ]; then
     log_warn "$(printf '%s\n' "$_absent" | grep -c .) B1 entries are NOT present in this settings.json — the re-pin blesses their absence"
     log_fix "sh $IL_SELF --apply $(il_spell)"
@@ -332,10 +365,13 @@ if [ "$PRUNE" -eq 1 ]; then
       else . end;
     def inert: test("^(Write|NotebookEdit|MultiEdit|Glob)\\(.+\\)$");
   '
+  # D-98: a workflow rule the target already holds as an enforced ask needs no deny twin; adding one would undo the move.
+  WF_HELD='[]'
+  if [ "$WF_ROUTE" = ask ] && jq -e --arg r "$IL_WORKFLOW_RULE" '.permissions.ask // [] | index($r)' "$S" >/dev/null 2>&1; then WF_HELD="$WF_DENIES"; fi
   _twins="$(jq -r "$TWIN_MAP"'
     (.permissions.deny // []) as $d
     | [ $d[] | select(inert) | twin ]
-    | map(select(. as $e | ($d | index($e)) | not)) | unique | .[]' "$S" 2>/dev/null || true)"
+    | map(select(. as $e | ($d | index($e)) | not)) | unique | . - $wf | .[]' --argjson wf "$WF_HELD" "$S" 2>/dev/null || true)"
   if [ -n "$_twins" ]; then
     printf '%s\n' "$_twins" | while IFS= read -r _e; do log_note "consulted twin MISSING for a pruned entry, added so protection only increases: $_e"; done
   else
@@ -343,9 +379,9 @@ if [ "$PRUNE" -eq 1 ]; then
   fi
   PRUNED="$(jq "$TWIN_MAP"'
     .permissions.deny = (
-      ((.permissions.deny // []) + [ (.permissions.deny // [])[] | select(inert) | twin ])
+      ((.permissions.deny // []) + ([ (.permissions.deny // [])[] | select(inert) | twin ] - $wf))
       | map(select(inert | not))
-      | unique)' "$S")"
+      | unique)' --argjson wf "$WF_HELD" "$S")"
   if [ "$APPLY" -eq 0 ]; then
     log_note "dry run: nothing written"
     il_next "$(il_cmd --apply)"
@@ -370,6 +406,13 @@ printf '%s' "$GATE_ASK" | jq -r '.[]' | while IFS= read -r _e; do log_note "ask 
 printf '%s' "$GATE_ALLOW" | jq -r '.[]' | while IFS= read -r _e; do log_note "allow rule (approval gate): $_e"; done
 printf '%s' "$VERB_ASK" | jq -r '.[]' | while IFS= read -r _e; do log_note "ask rule (verbs): $_e"; done
 printf '%s' "$VERB_ALLOW" | jq -r '.[]' | while IFS= read -r _e; do log_note "allow rule (verbs): $_e"; done
+if [ "$WF_ROUTE" = ask ]; then
+  log_note "ask rule (workflow files, D-98): $IL_WORKFLOW_RULE"
+  jq -r --argjson w "$WF_DENIES" '(.permissions.deny // [])[] | select(. as $e | $w | index($e))' "$S" 2>/dev/null \
+    | while IFS= read -r _e; do log_note "deny rule moved to ask (D-98), to be REMOVED from deny here: $_e"; done
+else
+  log_note "workflow files stay a deny (D-98): $S does not run an admission-ask.sh that holds file edits, and an ask alone stops nothing in auto mode; admission-install.sh wires it and moves the rule"
+fi
 _retired_here="$(jq -r --argjson r "$IL_RETIRED_ASK" '(.permissions.ask // []) | map(select(. as $e | $r | index($e))) | .[]' "$S" 2>/dev/null || true)"
 if [ -n "$_retired_here" ]; then
   printf '%s\n' "$_retired_here" | while IFS= read -r _e; do log_note "retired ask rule (D-97), to be REMOVED here: $_e"; done

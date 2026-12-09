@@ -8,6 +8,8 @@ T="$T_TMP"; ST="$T/state"; REPO="$T/repo"; CFG="$T/cfg"
 export HARBOR_STATUS_DIR="$ST" HARBOR_EVENT_DIR="$T/bus"
 # Auto-compact off for every section but its own, and never a real osascript: a test must not type into a terminal.
 export HARBOR_SESSION_AUTOCOMPACT_PERCENT=101 HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT=false
+# Never the real sweep either (harbor#1706): only the temp HOME keeps it off the box, and an exported PORT_ROOT would not. A section that tests it sets its own stub.
+SWEEP="$T/sweep-default"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s.calls"\n' "$SWEEP" > "$SWEEP"; export HARBOR_SESSION_CLEANUP_TOOL="$SWEEP"
 mkdir -p "$REPO/docs/how-to" "$CFG" "$ST"
 : > "$ST/review-auto.off"  # the review ask is off for every section but its own: their PR events would draw it
 git -C "$REPO" init -q && git -C "$REPO" config user.email t@t && git -C "$REPO" config user.name t
@@ -201,6 +203,8 @@ printf '10\n' > "$ST/ctx/ac-low2"; run ac-low2 plain 'All done.
 [cleanup-ok] [compact-ok]'
 sleep 0.5; t_eq "[compact-ok] under 30%, with ctx unknown, or beside [cleanup-ok]: nothing typed" "" "$(cat "$T/osa.calls")"
 t_eq "...and nothing printed" "" "$(cat "$T/out")"
+_n=0; until { grep -q -- '--record' "$SWEEP.calls" 2>/dev/null && [ ! -f "$ST/sessions/cleanup.pid" ]; } || [ "$_n" -ge 80 ]; do sleep 0.25; _n=$((_n + 1)); done
+t_has "...and its [cleanup-ok] starts the suite's stub, not the real sweep" "$(cat "$SWEEP.calls" 2>/dev/null)" '--apply --live'
 HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT=40; export HARBOR_SESSION_AUTOCOMPACT_MIN_PERCENT
 printf '35\n' > "$ST/ctx/ac-min"; run ac-min plain 'Done.
 [compact-ok]'
@@ -313,7 +317,7 @@ t_has "the preset is a default rule on pr.merged that runs this script" \
   "$(grep -E '^event\.merge-cleanup	|^#default	event\.merge-cleanup$' "$T_ROOT/contracts/event-rules.tsv" | tr '\t\n' '  ')" \
   'event.merge-cleanup "kind":"pr\.merged" 300 6 0 sh {cfg}/bin/session-cleanup.sh #default event.merge-cleanup'
 : > "$T/clean.calls"
-unset HARBOR_SESSION_AUTOCOMPACT_TTY HARBOR_SESSION_AUTOCOMPACT_DELAY HARBOR_SESSION_CLEANUP_TOOL; export HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT=false
+unset HARBOR_SESSION_AUTOCOMPACT_TTY HARBOR_SESSION_AUTOCOMPACT_DELAY; export HARBOR_SESSION_AUTOCOMPACT_OSASCRIPT=false HARBOR_SESSION_CLEANUP_TOOL="$SWEEP"
 
 t_section "review: a PR this session opened draws one continuation to review it against the standards; once per PR"
 rm -f "$ST/review-auto.off"

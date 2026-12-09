@@ -7,8 +7,9 @@
 #
 # Runs only as the installed copy, the path its allow rule names. Refuses while <cfg>/.harbor-autoship.off exists,
 # for a repo with no .agents/ship.config on its default branch, for a red or moving head, and for a protected change:
-# that one is queued and its exact approve command printed. The manifest and register are read from GitHub, never
-# from a local checkout. Exit 0 merged, 1 refused (the FAIL line says why), 2 usage. There is no override.
+# that one is queued and its exact approve command printed. Refuses too when the ledger or the queue cannot be
+# written, as inside the Bash sandbox: run it with the sandbox off. The manifest and register are read from GitHub,
+# never from a local checkout. Exit 0 merged, 1 refused (the FAIL line says why), 2 usage. There is no override.
 set -eu
 case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
 HERE="$(CDPATH='' cd -P -- "$HERE" && pwd -P)"
@@ -17,7 +18,7 @@ LOG_FD=2   # stdout carries only a queued approve command
 . "$HERE/library-log.sh"
 . "$HERE/library-gate.sh"
 log_init gate-merge
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 [ $# -eq 2 ] && gate_repo_ok "$1" && case "$2" in ''|*[!0-9]*) false ;; esac \
   || { usage >&2; exit 2; }
@@ -27,6 +28,7 @@ log_head "merge $R#$N"
 ! gate_killed || die "the kill switch $GATE_CFG/.harbor-autoship.off exists: no unattended merge" "rm $GATE_CFG/.harbor-autoship.off   # the operator, from a terminal"
 gate_fetch_conf "$R"
 [ -f "$GATE_ROOT/$GATE_MANIFEST" ] || die "$R has no .agents/ship.config on $GATE_MAIN: nothing about it is unattended" "gh pr view $N -R $R   # a person merges it"
+gate_records_ready "$GATE_BIN/gate-merge.sh $R $N"
 A="$(gate_pr_head "$N")"
 gate_pr_paths "$A" >"$GATE_TMP/paths"
 rc=0; gate_classify "$GATE_ROOT" <"$GATE_TMP/paths" >"$GATE_TMP/protected" || rc=$?

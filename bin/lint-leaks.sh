@@ -24,6 +24,7 @@
 # written: no exclusions, no layers.tsv narrowing, binary or .gitattributes-marked files scanned as text (harbor#1149).
 # It also counts the running user's name (LEAKS_OWN_USER, else id -un and $HOME's last part) as ~<user>, -Users-<user>,
 # -home-<user> or a home path with no trailing slash, as core id own-user; no name is written here (harbor#1149).
+# A search that fails (git grep or grep above exit 1, an awk error) is red in every mode: the scan did not complete (harbor#1706).
 # A word or domain ends at any character that is not a letter or digit, so X_<word>_LT and <domain>-x match (harbor#1149).
 set -eu
 
@@ -40,7 +41,9 @@ LOG_FD=2
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lint-leaks.XXXXXX")" || exit 2
 trap 'rm -rf "$TMP"' EXIT INT TERM
-: > "$TMP/core.hits"; : > "$TMP/private.hits"; : > "$TMP/findings"; : > "$TMP/rows"; : > "$TMP/allow"; : > "$TMP/allow.rows"
+: > "$TMP/core.hits"; : > "$TMP/private.hits"; : > "$TMP/findings"; : > "$TMP/rows"; : > "$TMP/allow"; : > "$TMP/allow.rows"; : > "$TMP/broken"
+# broken <pattern id or file> <tool> <exit>: a search that failed. Never the tool's own message: git's quotes the pattern.
+broken() { printf '%s on %s (exit %s)\n' "$2" "$1" "$3" >> "$TMP/broken"; }
 
 # rows <file> <src> <mode>: print "R<TAB>id<TAB>kind<TAB>pattern" per good row and "E<TAB>message" per bad one.
 # mode pat reads id,kind,pattern,note; mode terms reads a terms.tsv and keeps the client and system rows.
@@ -82,11 +85,11 @@ rows() {
 # esc: an ERE-safe copy of a literal, read from stdin.
 esc() { sed 's/[.[\*^$(){}?+|]/\\&/g'; }
 
-# gg <git grep flags>: the scan. LEAKS_EXPORT=1 scans every tracked file as text (-a: a NUL or a binary attribute hides nothing); no --untracked there, which would skip a tracked file a .gitignore matches (harbor#1149).
+# gg <git grep flags>: the scan, with git grep's own exit: 0 match, 1 none, anything else is a failed scan. LEAKS_EXPORT=1 scans every tracked file as text (-a: a NUL or a binary attribute hides nothing); no --untracked there, which would skip a tracked file a .gitignore matches (harbor#1149).
 gg() {
-  if [ "${LEAKS_EXPORT:-0}" = 1 ]; then git -C "$ROOT" grep -a -n -o "$@" -- . 2>/dev/null; return 0; fi
+  if [ "${LEAKS_EXPORT:-0}" = 1 ]; then git -C "$ROOT" grep -a -n -o "$@" -- . 2>/dev/null; return; fi
   git -C "$ROOT" grep -I --untracked -n -o "$@" -- . \
-      ':!tests/**' ':!fixtures/**' ':!evals/**' ':!**/tests/**' ':!**/fixtures/**' ':!**/evals/**' ':!skills/test-strength/targets/**' 2>/dev/null || return 0
+      ':!tests/**' ':!fixtures/**' ':!evals/**' ':!**/tests/**' ':!**/fixtures/**' ':!**/evals/**' ':!skills/test-strength/targets/**' 2>/dev/null
 }
 
 # mkre <kind> <pattern>: sets _hf (grep flags) and _hp (the ERE or fixed string) for one pattern row.
@@ -120,30 +123,39 @@ own_rows() {
 # hits <id> <kind> <pattern> <bucket> → file:line:id per occurrence on stdout. The pattern text goes to git only.
 # A core hit whose exact match is in $TMP/allow as "<id>=<text>" is dropped (the allow-list, harbor#1149).
 hits() {
-  mkre "$2" "$3"
+  mkre "$2" "$3"; _x=0
   # git grep, not grep: grep here is ugrep and skips gitignored files. -o prints the match; only file:line is kept.
   # shellcheck disable=SC2086
-  gg $_hf -e "$_hp" |
-    awk -F: -v id="$1" -v bucket="$4" -v allow="$TMP/allow" '
+  gg $_hf -e "$_hp" > "$TMP/gg.out" || _x=$?
+  [ "$_x" -le 1 ] || broken "$1" "git grep" "$_x"
+  awk -F: -v id="$1" -v bucket="$4" -v allow="$TMP/allow" '
       BEGIN { if (bucket == "core") while ((getline a < allow) > 0) ok[a] = 1 }
       { m = $0; sub(/^[^:]*:[^:]*:/, "", m); if ((id "=" m) in ok) next
-        printf "%s:%s:%s\n", $1, $2, id }' |
-    cat || :
+        printf "%s:%s:%s\n", $1, $2, id }' "$TMP/gg.out" || broken "$1" awk "$?"
 }
 
 # load <file> <src> <mode> <bucket>: rows into $TMP/rows as bucket TAB id TAB kind TAB pattern; findings to $TMP/findings.
 load() {
   [ -f "$1" ] || return 0
-  rows "$1" "$2" "$3" > "$TMP/r.out"
+  rows "$1" "$2" "$3" > "$TMP/r.out" || broken "$2" awk "$?"
   while IFS='	' read -r tag a b c; do
     case "$tag" in
       E) printf '%s\n' "$a" >> "$TMP/findings" ;;
       R) if [ "$b" = allow ]; then printf '%s\t%s\n' "$a" "$c" >> "$TMP/allow.rows"
-         elif [ "$b" = regex ] && { printf '' | grep -E -e "$c" >/dev/null 2>&1; [ $? -eq 2 ]; }; then
+         elif [ "$b" = regex ] && { printf '' | grep -E -e "$c" >/dev/null 2>&1; [ $? -gt 1 ]; }; then
            printf '%s: the regex of %s does not compile\n' "$2" "$a" >> "$TMP/findings"
          else printf '%s\t%s\t%s\t%s\n' "$4" "$a" "$b" "$c" >> "$TMP/rows"; fi ;;
     esac
   done < "$TMP/r.out"
+}
+
+# forgives <id> <grep flags> <pattern>: true when $_txt matches. A grep that fails counts as a match, so the row forgives nothing.
+forgives() {
+  _x=0
+  # shellcheck disable=SC2086
+  printf '%s\n' "$_txt" | grep $2 -e "$3" >/dev/null 2>&1 || _x=$?
+  [ "$_x" -le 1 ] || broken "$1" grep "$_x"
+  [ "$_x" -ne 1 ]
 }
 
 # check_allow: an allow row may forgive a placeholder only. One whose text matches a private-layer pattern, or names
@@ -157,14 +169,13 @@ check_allow() {
     _txt="${_ent#*=}"; _why=""
     for _n in $_own; do
       case "$_n" in home|Users|root|tmp|var) continue ;; esac  # a directory name, not a person
-      if printf '%s\n' "$_txt" | grep -i -E -e "(^|[^A-Za-z0-9_.-])$(printf '%s' "$_n" | esc)([^A-Za-z0-9_.-]|\$)" >/dev/null 2>&1; then _why="the operator's own user name"; break; fi
+      if forgives "$_aid" "-i -E" "(^|[^A-Za-z0-9_.-])$(printf '%s' "$_n" | esc)([^A-Za-z0-9_.-]|\$)"; then _why="the operator's own user name"; break; fi
     done
     if [ -z "$_why" ]; then
       while IFS='	' read -r _b _pid _k _pat; do
         [ "$_b" = private ] || continue
         mkre "$_k" "$_pat"
-        # shellcheck disable=SC2086
-        if printf '%s\n' "$_txt" | grep $_hf -e "$_hp" >/dev/null 2>&1; then _why="private pattern $_pid"; break; fi
+        if forgives "$_pid" "$_hf" "$_hp"; then _why="private pattern $_pid"; break; fi
       done < "$TMP/rows"
     fi
     if [ -n "$_why" ]; then printf 'leak-patterns.tsv: allow row %s would forgive %s, so it forgives nothing\n' "$_aid" "$_why" >> "$TMP/findings"
@@ -187,14 +198,19 @@ collect() {
   done < "$TMP/rows"
   sort -o "$TMP/core.hits" "$TMP/core.hits"; sort -o "$TMP/private.hits" "$TMP/private.hits"
   NCORE="$(wc -l < "$TMP/core.hits" | tr -d ' ')"; NPRIV="$(wc -l < "$TMP/private.hits" | tr -d ' ')"
-  NFIND="$(wc -l < "$TMP/findings" | tr -d ' ')"
+  NFIND="$(wc -l < "$TMP/findings" | tr -d ' ')"; NBROKE="$(wc -l < "$TMP/broken" | tr -d ' ')"
 }
 
-# findings: a malformed pattern file is a finding, never silence.
+# findings: a malformed pattern file is a finding, never silence, and so is a search that failed. Non-zero when there is one.
 report_findings() {
-  [ "$NFIND" -gt 0 ] || return 0
+  if [ "$NBROKE" -gt 0 ]; then
+    log_fail "the scan did not complete: $NBROKE search(es) failed, first $(head -n 1 "$TMP/broken")"
+    log_fix "run it again; if it repeats, that pattern does not compile on this machine or git cannot read the checkout (git fsck)"
+  fi
+  [ "$NFIND" -gt 0 ] || return "$((NBROKE > 0))"
   while IFS= read -r _f; do log_fail "$_f"; done < "$TMP/findings"
   log_fix "correct the file; its bad rows were skipped, so the count is a lower bound (contracts/private-layer.md)"
+  return 1
 }
 
 base_of() { grep -vE '^[[:space:]]*(#|$)' "$1" 2>/dev/null | head -1 | tr -d ' ' || :; }
@@ -228,12 +244,13 @@ case "${1:-}" in
              '') printf 'core\t%s\nprivate\t%s\n' "$NCORE" "$NPRIV" ;;
              *) echo "lint-leaks: --count takes core or private" >&2; exit 2 ;;
            esac
-           [ "$NFIND" -eq 0 ] || { report_findings; log_end || :; exit 1; } ;;
+           report_findings || { log_end || :; exit 1; } ;;
   --list)  collect >&2; cat "$TMP/core.hits" "$TMP/private.hits" | sort
-           [ "$NFIND" -eq 0 ] || { report_findings; log_end || :; exit 1; } ;;
+           report_findings || { log_end || :; exit 1; } ;;
   --check)
     collect; RC=0
-    report_findings; [ "$NFIND" -eq 0 ] || RC=1
+    report_findings || RC=1
+    [ "$NBROKE" -eq 0 ] || { log_end || :; exit 1; }  # a partial count would advise lowering the baseline
     ratchet core "$NCORE" "$BASE" "name no real entity in the tree; real names live in the private layer (contracts/private-layer.md)" || RC=1
     if [ ! -d "$PRIV" ]; then log_note "no private layer at the private path: private patterns not checked"
     elif [ -f "$PRIV/leaks-baseline.txt" ]; then ratchet private "$NPRIV" "$PRIV/leaks-baseline.txt" "move the named client, company or account out of the tracked file into the private layer" || RC=1
@@ -241,12 +258,12 @@ case "${1:-}" in
     log_end || :; exit $RC ;;
   --zero)
     collect; RC=0
-    report_findings; [ "$NFIND" -eq 0 ] || RC=1
+    report_findings || RC=1
     [ -d "$PRIV" ] || log_note "no private layer: only the core patterns were checked"
     if [ $((NCORE + NPRIV)) -gt 0 ]; then
       log_fail "$NCORE core and $NPRIV private leak occurrence(s); the export gate needs zero"
       log_fix "sh bin/lint-leaks.sh --list names each file:line and pattern id"; RC=1
-    else log_ok "zero leak occurrences"; fi
+    elif [ "$NBROKE" -eq 0 ]; then log_ok "zero leak occurrences"; fi
     log_end || :; exit $RC ;;
   -h|--help|help|'') sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "lint-leaks: unknown argument '$1'" >&2; exit 2 ;;

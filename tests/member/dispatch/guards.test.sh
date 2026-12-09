@@ -83,7 +83,25 @@ m_call "$(m_tool Read "$(jq -cn --arg p "$W/b.txt" '{file_path:$p}')")"
 t_eq "a Read of a hard link to an ordinary file runs" silent "$M_DEC"
 rm -f "$W/notes.txt" "$W/a.txt" "$W/b.txt"
 
-t_section "4c - the agent's shell can't read the hub token (contracts/hub.md, Events)"
+t_section "4b2 - an env template is no credential, the env file beside it is (harbor#1727)"
+mkdir -p "$W/.env.local.d"; for _f in .env .env.local .env.example .env.local.d/.env.example; do printf 'K=v\n' > "$W/$_f"; done
+ln -s .env "$W/.env.sample"
+_read() { m_reset; m_enforce; m_call "$(m_tool Read "$(jq -cn --arg p "$W/$1" '{file_path:$p}')")"; }
+_grep() { m_reset; m_enforce; m_call "$(m_tool Grep "$(jq -cn --arg p "$W/$1" '{pattern:"K",path:$p}')")"; }
+_glob() { m_reset; m_enforce; m_call "$(m_tool Grep "$(jq -cn --arg p "$W" --arg g "$1" '{pattern:"K",path:$p,glob:$g}')")"; }
+_cat() { m_reset; m_enforce; m_call "$(m_bash "cat $W/$1")"; }
+for _f in .env.example .env.template .env.dist .ENV.EXAMPLE; do
+  for _v in _read _grep _cat; do "$_v" "$_f"; t_eq "$_v $_f runs" silent "$M_DEC"; done
+done
+_glob .env.example; t_eq "a search filtered to .env.example runs" silent "$M_DEC"
+# A template name that links to .env, a name that only starts like a template, and a template under an .env.* folder stay credentials.
+for _f in .env .env.local .env.production .env.sample .env.example.local .env.examples .env.local.d/.env.example; do
+  for _v in _read _grep _cat; do "$_v" "$_f"; t_eq "$_v $_f is denied" deny "$M_DEC"; done
+done
+for _g in '.env*' '.env.*' '.env.{example,local}'; do _glob "$_g"; t_eq "a search filtered to $_g is denied" deny "$M_DEC"; done
+rm -rf "$W/.env" "$W/.env.local" "$W/.env.example" "$W/.env.sample" "$W/.env.local.d"
+
+t_section "4c -the agent's shell can't read the hub token (contracts/hub.md, Events)"
 TAB="$(printf '\t')"
 # id <TAB> command <TAB> deny | silent
 cat > "$T_TMP/token-cases" <<EOF
