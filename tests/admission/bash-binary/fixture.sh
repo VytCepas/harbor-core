@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Shared by the drift suites (drift, drift-two to drift-five), split for CI time (harbor#1706): each builds the binary
-# and the corpus, then drift_compare compares its fifth of the 100-payload batches, whose edges are the unsplit suite's.
+# and the corpus, then drift_compare compares every fifth payload, so each part draws on every source the corpus holds.
 # What it checks and its one named exception: drift.test.sh. Sourced after t_init.
 GOSRC="$T_ROOT/go/admission-bash"
 GO="$(command -v go 2>/dev/null || :)"
@@ -35,8 +35,16 @@ rows() { # <file>
      elif (.tool? != null) and (.input? != null) then {tool_name: .tool, tool_input: .input}
      else empty end) + {hook_event_name: "PreToolUse"}' "$1" >> "$C.raw" 2>/dev/null || :
 }
-for f in "$T_ROOT/fixtures/admission-corpus.jsonl" $(find "$T_ROOT/tests/admission" -name '*.jsonl' | LC_ALL=C sort) \
-         $(for g in bash.config benign cloud destroy deliverables egress selfedit; do echo "$T_ROOT/tests/guards/$g.jsonl"; done); do
+# Tables t_table runs against admission-bash.sh (tests/admission/bash/, guards/bash.config, benign via t_shared) compare
+# each row there (tests/lib/table.sh); only their rows the twin skips or shapes otherwise (fixture, env, ctx, pad, {root},
+# {j}, a file tool) come here. Every other guard's table reaches the sh guard only here, so it all stays.
+TW="$T_TMP/twin-other.jsonl"
+for f in $(find "$T_ROOT/tests/admission/bash" -name '*.jsonl' | LC_ALL=C sort) "$T_ROOT/tests/guards/bash.config.jsonl" "$T_ROOT/tests/guards/benign.jsonl"; do
+  jq -c 'select(.fixture or .env or .ctx or .pad or .tool or (tostring | test("\\{(root|j)\\}")))' "$f"
+done > "$TW"
+for f in "$T_ROOT/fixtures/admission-corpus.jsonl" \
+         $(find "$T_ROOT/tests/admission" -path "$T_ROOT/tests/admission/bash" -prune -o -name '*.jsonl' -print | LC_ALL=C sort) \
+         $(for g in cloud destroy deliverables egress selfedit; do echo "$T_ROOT/tests/guards/$g.jsonl"; done) "$TW"; do
   [ -f "$f" ] && rows "$f"
 done
 for f in "$T_ROOT"/fixtures/pretooluse-*-real.json; do [ -f "$f" ] && jq -c . "$f" >> "$C.raw"; done
@@ -63,34 +71,32 @@ same() { # <n> <dir>: 0 iff both implementations agree on all three
   grep -v '^awk: warning: escape sequence ' "$2/$1.sh.err" > "$2/$1.sh.err-gawk" || :
   cmp -s "$2/$1.sh.err-gawk" "$2/$1.go.err"
 }
-worker() { # <first> <last> <k> <jobs> <dir> [guard-root]
-  _j="$1"; while [ "$_j" -le "$2" ]; do
-    if [ $((_j % $4)) -eq "$3" ]; then
-      fire sh "$_j" "$5" "${6:-}"; fire go "$_j" "$5" "${6:-}"
-      # The wrapper's own retry (admission-hook.sh): a bash 3.2 builtin printf interrupted by a signal exits 1 with no
-      # verdict; it is retried there, so it is retried here rather than read as drift.
-      if ! same "$_j" "$5" && grep -q 'Interrupted system call' "$5/$_j.sh.err" 2>/dev/null; then fire sh "$_j" "$5" "${6:-}"; fi
-    fi
-    _j=$((_j + 1))
+worker() { # <payload-list> <k> <jobs> <dir> [guard-root]: lines k+1, k+1+jobs, ... of the list
+  awk -v k="$2" -v n="$3" '(NR - 1) % n == k' "$1" | while IFS= read -r _j; do
+    fire sh "$_j" "$4" "${5:-}"; fire go "$_j" "$4" "${5:-}"
+    # The wrapper's own retry (admission-hook.sh): a bash 3.2 builtin printf interrupted by a signal exits 1 with no
+    # verdict; it is retried there, so it is retried here rather than read as drift.
+    if ! same "$_j" "$4" && grep -q 'Interrupted system call' "$4/$_j.sh.err" 2>/dev/null; then fire sh "$_j" "$4" "${5:-}"; fi
   done
 }
 
-# drift_compare <part> <parts>: the section "every payload" over batches (part-1)*nb/parts+1 .. part*nb/parts, nb = ceil(N/100)
+# drift_compare <part> <parts>: the section "every payload" over payloads part, part+parts, part+2*parts, ... in batches of 100.
+# Strided, not cut in runs: the corpus is grouped by source, and a run of one source can hold almost no denies.
 drift_compare() {
-t_section "every payload: identical exit code, stdout and stderr (batches part $1 of $2)"
-D="$T_TMP/d"; mkdir -p "$D"; DIFF="$T_TMP/diff.list"; : > "$DIFF"
-B=100; _nb=$(( (N + B - 1) / B )); first=$(( ($1 - 1) * _nb / $2 * B + 1 )); _end=$(( $1 * _nb / $2 * B )); [ "$_end" -le "$N" ] || _end="$N"; _cnt=$((_end - first + 1))  # a line per batch: the runner cuts a suite whose log stops growing for 900 s
-while [ "$first" -le "$_end" ]; do
-  last=$((first + B - 1)); [ "$last" -le "$_end" ] || last="$_end"
-  k=0; while [ "$k" -lt "$JOBS" ]; do worker "$first" "$last" "$k" "$JOBS" "$D" & k=$((k + 1)); done; wait
-  nd=0; j="$first"
-  while [ "$j" -le "$last" ]; do
-    if ! same "$j" "$D"; then nd=$((nd + 1)); printf '%s\n' "$j" >> "$DIFF"; fi
-    j=$((j + 1))
-  done
-  t_eq "payloads $first-$last: no difference" 0 "$nd"
-  echo "  .. payloads $first-$last of $N compared"
-  first=$((last + 1))
+t_section "every payload: identical exit code, stdout and stderr (part $1 of $2: every ${2}th payload)"
+D="$T_TMP/d"; mkdir -p "$D"; DIFF="$T_TMP/diff.list"; : > "$DIFF"; BL="$T_TMP/batch.list"
+B=100; _cnt=0; j="$1"
+while [ "$j" -le "$N" ]; do  # a line per batch: the runner cuts a suite whose log stops growing for 900 s
+  : > "$BL"; _n=0; _first="$j"
+  while [ "$j" -le "$N" ] && [ "$_n" -lt "$B" ]; do printf '%s\n' "$j" >> "$BL"; _n=$((_n + 1)); _last="$j"; j=$((j + $2)); done
+  k=0; while [ "$k" -lt "$JOBS" ]; do worker "$BL" "$k" "$JOBS" "$D" & k=$((k + 1)); done; wait
+  nd=0
+  while IFS= read -r _p; do
+    if ! same "$_p" "$D"; then nd=$((nd + 1)); printf '%s\n' "$_p" >> "$DIFF"; fi
+  done < "$BL"
+  t_eq "payloads $_first-$_last (every ${2}th): no difference" 0 "$nd"
+  echo "  .. $_n payloads of $_first-$_last of $N compared"
+  _cnt=$((_cnt + _n))
 done
 # The first differences, in full, so a red run names its payload and both outputs.
 head -5 "$DIFF" | while IFS= read -r j; do
