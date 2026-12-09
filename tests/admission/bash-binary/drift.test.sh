@@ -2,7 +2,7 @@
 # The Go admission-bash binary and bin/admission-bash.sh cannot drift (D6): every payload of the
 # repo's own corpora goes to both, from one disposable guard tree under one env, and exit code, stdout and stderr must
 # be byte-identical. Then one rule is changed in the sh copy only, and the same comparison must see it.
-# Corpora, none added here: fixtures/admission-corpus.jsonl, pretooluse-*-real.json, tests/admission, tests/guards.
+# Corpora, none added here: admission-corpus.jsonl, pretooluse-*-real.json, the tables no t_table twins (fixture.sh says which).
 # ONE NAMED EXCEPTION: GNU awk warns on stderr when the sh guard hands it a `-v` value with an escape it does not know
 # (`awk: warning: escape sequence \`\.' treated as plain \`.'`), then reads it exactly as BWK awk does. The binary does not
 # print that tool noise, so those lines alone are dropped from the sh side's stderr; everything else stays byte-exact.
