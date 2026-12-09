@@ -21,6 +21,7 @@
 #                   the snapshot id to HARBOR_DEPLOY_SNAPSHOT, and answers No to the restore and the B8 re-pin
 #   --member --pin <commit>   a company laptop (harbor#1278), run by member-install.sh as the member: the member set
 #                   (constitution shim runtime skills inject packs), never floor, sec0 or prod-guard, whose copy is managed.
+#                   Its shim and agent installers get --member: contracts/operator-only.tsv's rows are left out, and removed on an update.
 #                   HEAD must be the pin and clean; no branch or origin check, no scheduled job, no B6, B8 or floor-verify.
 #                   ROLLBACK: the same run with an older pin. It takes --accept-loss implicitly, and each loss is a WARN
 #   -h, --help      this text. The live box only: each installer takes --dir for a sandbox.
@@ -145,6 +146,8 @@ HARBOR_DEPLOY_ACTIVE=1; export HARBOR_DEPLOY_ACTIVE
 AL=''; [ "$IL_ACCEPT_LOSS" -eq 0 ] || AL=' --accept-loss'
 # The constitution's branch gate takes the pin in place of main on a member box (harbor#1278); its own check is that HEAD is the pin.
 CPIN=''; [ "$MEMBER" -eq 0 ] || CPIN=" --pin $PIN"
+# The shim and agent installers leave out what contracts/operator-only.tsv lists and remove an earlier member install's copy (harbor#1278).
+MPASS=''; [ "$MEMBER" -eq 0 ] || MPASS=' --member'
 # deploy's own command line, for the fix lines that send the operator back here: its --only and opt-ins kept.
 _deploy_cmd() { # [<checkout>] [--accept-loss] — the apply, spelled for its gate
   _dc_r="$ROOT"; case "${1-}" in /*) _dc_r="$1"; shift ;; esac
@@ -407,7 +410,7 @@ _preflight() {
 
   # Shims: shim-install's own dry run refuses a regular file where a shim belongs (exit 1).
   if ! _want shim; then :
-  elif sh "$ROOT/bin/deploy-shim-install.sh" --live >"$WORK/shim" 2>&1; then
+  elif sh "$ROOT/bin/deploy-shim-install.sh" --live$MPASS >"$WORK/shim" 2>&1; then
     log_ok "shims: $(grep -c ': would ' "$WORK/shim" || :) to write, none blocked"
     [ -z "$LOG_PATH" ] || _relay "$WORK/shim" >/dev/null
   else
@@ -814,17 +817,17 @@ _register_rerecord() {
 _install() {
   log_head 'install'
   for _p in "constitution:policy-constitution-install.sh --apply --live$AL$CPIN" \
-            'shim:deploy-shim-install.sh --live --apply' \
+            "shim:deploy-shim-install.sh --live --apply$MPASS" \
             'sec0:deploy-harden.sh --apply --live' \
             "runtime:deploy-runtime-install.sh --live --apply$AL" \
             "floor:admission-install.sh --live --apply$AL$FLOOR_OPTS" \
             'prod-guard:prod-guard-install.sh --live --apply' \
             "skills:skill-install.sh --all --apply --live$AL" \
             "skills:skill-install.sh commands --all --apply --live$AL" \
-            "skills:skill-install.sh agents --all --apply --live$AL" \
+            "skills:skill-install.sh agents --all --apply --live$AL$MPASS" \
             'inject:context-injection-install.sh --live --apply' \
             'packs:PACKS' \
-            'packs:deploy-shim-install.sh --live --apply' \
+            "packs:deploy-shim-install.sh --live --apply$MPASS" \
             'runtime:EVENTS' \
             'skills:skill-catalog.sh install --apply --live' \
             'yard:XREPO' 'fleet:XREPO'; do
