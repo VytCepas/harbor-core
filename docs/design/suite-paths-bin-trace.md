@@ -119,6 +119,28 @@ scope-roots.sh. Three points on it:
 - `tests/audit/triage/triage.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 72 / 72
 - `tests/eval/replay/replay.test.sh` — `admission-*`, `library-*`, `eval-replay*`; 68 / 68
 
+### harbor#1706 (2026-12-09): tests/lint/name parts, `always` to their inputs
+
+`lint-name.sh` is a stopper in rule 2 only where it judges a whole root. These parts run it on the `mini` copy
+(`tests/lint/name/fixture.sh`), or with `--check`, `--list`, `--render`, `--parse` and `--self-test --rule` on harbor's
+tree, which read the registry and fixtures alone. Three `--check registry` calls on harbor's tree (which list and
+census the whole root) now judge a mini copy; `name.test.sh`'s real-tree self-test still runs those fixtures there.
+The set: lint-name.sh and what it sources or runs (library-log, standard-register, standard-inventory), the files
+mini copies (`admission-*`, library-admission, lint-conventions, access-desktop-helper.swift and -mcp.ts,
+`docs/reference/checks.md`, `contracts/seams.tsv`, `contracts/required-checks.tsv`, `context-rules/*`, three hooks),
+`standards/naming*`, `fixtures/naming/*` and the test helpers. The sabotage copy also deleted every other tracked
+non-bin file; every ledger was empty. Stubbing library-log, standard-register, standard-inventory or lint-conventions
+turned registers or findings red.
+
+- `tests/lint/name/repo-verb.test.sh` — the set above; 18 / 18
+- `tests/lint/name/controls.test.sh` — the set above; 60 / 60
+- `tests/lint/name/findings.test.sh` — the set above; 45 / 45
+- `tests/lint/name/self-test.test.sh` — the set above; 30 / 30
+- `tests/lint/name/registers.test.sh` — the set above; 76 / 76
+
+`tests/lint/name/modes.test.sh` and `private-overlay.test.sh` stay `always`: each runs a full `--self-test` on
+harbor's tree, whose registry fixtures list and census the whole root.
+
 ## Not narrowed, and why
 
 52 suites still select on any bin/ change (`grep -cE ' bin/\*( |$)' contracts/suite-paths.txt`).
