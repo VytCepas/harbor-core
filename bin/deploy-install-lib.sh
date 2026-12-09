@@ -171,6 +171,16 @@ il_backup() { # <path>
   return 1
 }
 
+# The shims and agents a member laptop is not given: one register, contracts/operator-only.tsv (harbor#1278), read only by an
+# installer that was handed --member. A missing register is an error to the caller, never "nothing is operator-only".
+il_operator_only() { # <register> <kind> <name> — 0 when the register lists it
+  [ -f "$1" ] && awk -F'\t' -v k="$2" -v n="$3" '/^#/ || $1 == "kind" { next } $1 == k && $2 == n { f = 1 } END { exit !f }' "$1"
+}
+# 0 when the register exists and holds a row of <kind>: a missing or empty one would leave every operator tool in.
+il_operator_rows() { # <register> <kind>
+  [ -f "$1" ] && awk -F'\t' -v k="$2" '/^#/ || $1 == "kind" { next } $1 == k { f = 1 } END { exit !f }' "$1"
+}
+
 # A bare `jq . >tmp && mv` cannot fail loudly under set -e, and `jq . >file` truncates it in place
 # (red-team pass 8, sec0-harden). The temp copy keeps dest's mode; a symlinked dest is written through.
 il_write_json() { # <json-text> <dest>

@@ -38,6 +38,18 @@ t_hasnt "floor-verify doesn't run, or it would fail on purpose" "$(out)" 'floor-
 t_has "verify reads what a member box should have" "$(out)" 'no user-tier floor'
 t_has "the snapshot id reached the caller" "$(cat "$SNAPF")" backups/deploy-
 
+t_section "the operator-only shims and agents (harbor#1278): a member deploy hands --member to the installers that read contracts/operator-only.tsv"
+for s in 'deploy-shim-install.sh' 'skill-install.sh agents'; do
+  t_has "$s is handed --member" "$(grep "^$s" "$LOGF" | grep -- '--apply' | tail -1)" '--member'
+done
+t_eq "every apply of the shim installer carries it (core's, and the packs step's)" "$(grep -c '^deploy-shim-install.sh.*--apply' "$LOGF")" "$(grep '^deploy-shim-install.sh.*--apply' "$LOGF" | grep -c -- '--member')"
+member_fixture dry; run '' --live --member --pin "$OLD"
+t_has "the dry run's shim plan is the member one" "$(grep '^deploy-shim-install.sh' "$LOGF" | tail -1)" '--member'
+fixture opbox; : > "$T/snap"; HARBOR_DEPLOY_SNAPSHOT="$T/snap"; export HARBOR_DEPLOY_SNAPSHOT; run '' --apply --live --unattended; t_eq "CONTROL: the operator's unattended deploy exits 0" 0 "$RC"
+t_hasnt "CONTROL: the operator's deploy never passes --member to the shim installer" "$(grep '^deploy-shim-install.sh' "$LOGF")" '--member'
+t_hasnt "...nor to the agents installer" "$(grep '^skill-install.sh agents' "$LOGF")" '--member'
+t_has "...and its agents are installed all the same" "$(grep '^skill-install.sh agents' "$LOGF")" '--apply'
+
 t_section "what stays refused at a pin"
 member_fixture wrong; git -C "$REPO" checkout -q --detach "$TIP"; mrun
 t_eq "HEAD isn't the pin" 1 "$RC"; t_has "...named" "$(out)" 'not the pinned commit'
