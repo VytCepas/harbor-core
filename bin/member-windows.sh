@@ -119,6 +119,7 @@ win_inner() {
     "exec /bin/sh '$WSL_BASE/setup/member-bootstrap.sh' --pin '$1' --user '$2' --hub '$3' --login '$4' --signers '$WSL_BASE/setup/hub-signers'"
 }
 # win_update_inner <member> <hub> <login> (harbor#1589): root's update inside the distro, the setup's own bootstrap at the pin the hub signed.
+# `again` is the run after the Windows half, which has already written the new core.commit: it must not stop on it (harbor#1733).
 # The pin comes from hub-sync.sh path, which verifies the policy against the root's hub-signers on every call, so the member's copy of it is safe to read.
 win_update_inner() {
   printf '%s\n' \
@@ -130,7 +131,7 @@ win_update_inner() {
     "PIN=\"\$(jq -r '.core.commit // empty' \"\$_p\")\"" \
     "case \"\$PIN\" in *[!0123456789abcdef]*|'') echo 'harbor: the company policy names no version' >&2; exit 1 ;; esac" \
     "[ \"\${#PIN}\" -eq 40 ] || { echo 'harbor: the company policy names no version' >&2; exit 1; }" \
-    "[ \"\$PIN\" != \"\$(cat '$WSL_BASE/harbor/core.commit' 2>/dev/null)\" ] || { echo 'harbor: already up to date'; exit 0; }" \
+    "[ \"\${1:-}\" = again ] || [ \"\$PIN\" != \"\$(cat '$WSL_BASE/harbor/core.commit' 2>/dev/null)\" ] || { echo 'harbor: already up to date'; exit 0; }" \
     "exec /bin/sh '$WSL_BASE/update/member-bootstrap.sh' --pin \"\$PIN\" --user '$1' --hub '$2' --login '$3' --signers '$WSL_BASE/harbor/hub-signers'"
 }
 # win_update <member> (harbor#1589): what the Harbor update shortcut runs. It asks Windows for an administrator once, then does what the setup does
@@ -151,7 +152,7 @@ win_update() {
     "  \$half = Join-Path \$base 'update\\harbor-member.ps1'" \
     "  & wsl.exe -d \$distro -u root --exec cat /opt/harbor-member.ps1 | Set-Content -Encoding ASCII \$half" \
     "  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File \$half" \
-    "  if (\$LASTEXITCODE -ne 0) { \$rc = 1 } else { & wsl.exe -d \$distro -u root --exec /bin/sh \$inner; \$rc = \$LASTEXITCODE }" \
+    "  if (\$LASTEXITCODE -ne 0) { \$rc = 1 } else { & wsl.exe -d \$distro -u root --exec /bin/sh \$inner again; \$rc = \$LASTEXITCODE }" \
     "  Remove-Item -Force \$half -ErrorAction SilentlyContinue" \
     "}" \
     "if (\$rc -eq 0) { & wsl.exe --terminate \$distro; Write-Output 'Harbor update: done. Close Claude completely (Task Manager, End task) and open it again.' }" \

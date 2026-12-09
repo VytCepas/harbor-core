@@ -25,6 +25,8 @@ case "$1 $2" in
     if [ -f "$STUB/diverge" ]; then d="$(cat "$STUB/diverge")"; git -C "$d" commit -q --allow-empty -m local
       git clone -q "$(git -C "$d" config --get remote.origin.url)" "$STUB/dv" && git -C "$STUB/dv" commit -q --allow-empty -m theirs && git -C "$STUB/dv" push -q origin main; fi ;;
   "pr review") : ;;
+  "run list") if [ -f "$STUB/run.json" ]; then cat "$STUB/run.json"; else echo '[]'; fi ;;
+  "run view") cat "$STUB/run.log" ;;
   *) echo "gh stub: unhandled $*" >&2; exit 9 ;;
 esac
 STUBEOF
@@ -298,4 +300,37 @@ rel --run --pr o/r#7
 t_eq "exit 0" 0 "$RC"; t_has "the merged PR is skipped" "$(OUT)" "already merged"; t_has "no merge left" "$(OUT)" "no PR left to merge"
 t_eq "gh pr merge never ran" 0 "$(grep -c '^gh pr merge' "$STUB/gh.log" || :)"
 t_has "the hub step is skipped" "$(OUT)" "the hub is already on pin/"; t_eq "hub-pin-upgrade did not run" 0 "$(grep -c '^pin ' "$STUB/calls" || :)"
+
+t_section "run: GitHub's suites at the pin are read, and only the rest runs here"
+cat > "$T_BIN/uname" <<'STUBEOF'
+#!/bin/sh
+if [ "$*" = -s ] && [ -f "$STUB/uname" ]; then cat "$STUB/uname"; else exec /usr/bin/uname "$@"; fi
+STUBEOF
+chmod +x "$T_BIN/uname"
+ghrun() { # <status> <conclusion> <suite the log shows passing>...
+  printf '[{"databaseId":41,"status":"%s","conclusion":"%s"}]\n' "$1" "$2" > "$STUB/run.json"; shift 2; : > "$STUB/run.log"
+  for _g in "$@"; do printf 'suites 1/4\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z   ok: 12s %s\n' "$_g" >> "$STUB/run.log"; done
+}
+ran() { grep '^tests/' "$STUB/calls" | tr '\n' ' '; }
+SA=tests/member/a.test.sh; SB=tests/hub/b.test.sh
+sc; echo Linux > "$STUB/uname"; ghrun completed success $SA $SB; rel --run --core-repo o/core
+t_eq "green there: exit 0" 0 "$RC"; t_eq "nothing is run twice" '' "$(ran)"; t_has "the run is named" "$(OUT)" "governance run 41 is green"
+t_has "it asked for the new pin" "$(grep 'run list' "$STUB/gh.log")" "-c $(git -C "$C" rev-parse refs/remotes/origin/main)"
+sc; echo Linux > "$STUB/uname"; ghrun completed success $SA; rel --run --core-repo o/core
+t_eq "a suite its log does not show runs here, alone" "$SB " "$(ran)"; t_eq "and the release goes on" 0 "$RC"
+sc; echo Linux > "$STUB/uname"; ghrun completed failure $SA $SB; rel --run --core-repo o/core
+t_eq "red there: exit 1" 1 "$RC"; t_has "it says why" "$(OUT)" "governance run 41 is failure at"; t_eq "no zips after it" 0 "$(grep -c '^zips ' "$STUB/calls" || :)"
+sc; echo Linux > "$STUB/uname"; rel --run --core-repo o/core --ci-wait 0
+t_eq "no run there: every suite runs here" "$SB $SA " "$(ran)"; t_has "and it says so" "$(OUT)" "no finished governance run"
+sc; echo Linux > "$STUB/uname"; ghrun in_progress '' $SA $SB; rel --run --core-repo o/core --ci-wait 0
+t_eq "a run still going proves nothing: every suite runs here" "$SB $SA " "$(ran)"
+sc; echo Linux > "$STUB/uname"; ghrun completed success $SA $SB; rel --run --core-repo o/core --full-local
+t_eq "--full-local: every suite runs here" "$SB $SA " "$(ran)"; t_eq "and no run is read" 0 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+for _u in Darwin Linux; do
+  sc; echo $_u > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
+  mkdir -p "$S/cw/tests/member"; echo 'sandbox-exec -p x' > "$S/cw/$SA"
+  git -C "$S/cw" add -A; git -C "$S/cw" commit -q -m mac; git -C "$S/cw" push -q origin main
+  ghrun completed success $SA $SB; rel --run --core-repo o/core
+  case $_u in Darwin) t_eq "on a Mac, a suite that branches on macOS runs here too" "$SA " "$(ran)" ;; *) t_eq "elsewhere it does not" '' "$(ran)" ;; esac
+done
 t_done
