@@ -1420,6 +1420,7 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-96</code></td><td>Every merge removes that PR's own worktree and branch, whether or not its session is still there</td><td>accepted</td><td>2026-12-06</td><td>-</td></tr>
 <tr><td><code>D-97</code></td><td>Approvals stay only for Harbor and the Flow repos, and every approval left is a plain Yes/No</td><td>accepted</td><td>2026-12-07</td><td>-</td></tr>
 <tr><td><code>D-98</code></td><td>An agent's edit of a workflow file is a Yes/No question, not a refusal</td><td>accepted</td><td>2026-12-08</td><td>-</td></tr>
+<tr><td><code>D-99</code></td><td>The review fan-out before the push is the approval, in Harbor and the pipeline repos too</td><td>accepted</td><td>2026-12-09</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -2855,6 +2856,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/gate-register-derive.sh</code></td><td>gate-register-derive.sh (harbor#1018, review finding 3) — the rows of harbor's protected-paths register that are</td></tr>
 <tr><td><code>bin/gate-repo-drift.sh</code></td><td>gate-repo-drift.sh (harbor#1418) — each governed repo's GitHub rules, declared in .agents/ship.config, against live.</td></tr>
 <tr><td><code>bin/gate-required-generate.sh</code></td><td>gate-required-generate.sh (harbor#1149, D-79) - the rows a local merge gate reads: core's contracts/required-checks.tsv</td></tr>
+<tr><td><code>bin/gate-review.sh</code></td><td>gate-review.sh (harbor#1018, D-99) — the review fan-out's record: gate-push refuses a push no record covers, and</td></tr>
 <tr><td><code>bin/gate-verbs.sh</code></td><td>gate-verbs.sh (harbor#1419) — the one reader of the verb registers in contracts/verbs/, one file per CLI.</td></tr>
 <tr><td><code>bin/govern-hook.sh</code></td><td>govern-hook.sh (harbor#7) — just-in-time governance. Inject the rule at the</td></tr>
 <tr><td><code>bin/govern-token.sh</code></td><td>govern-token.sh (harbor#7) — provenance for injected governance notes.</td></tr>
