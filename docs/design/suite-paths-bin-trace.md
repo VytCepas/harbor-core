@@ -64,6 +64,8 @@ direction (rule 1 of the header).
 - `tests/scope/marker/marker.test.sh` — scope-roots.sh, library-admission.sh set, access.sh, secret, library-hub.sh; 54 / 54
 - `tests/memory/memory/memory.test.sh` — memory.sh, memory-lint.sh, library-admission.sh set, scope-roots.sh, access.sh, secret; 86 / 86
 - `tests/audit/telemetry/e2e.test.sh` — admission-observe.sh, audit-collector(-check).sh, audit-otlp-receiver.py, audit-stream-export.py, audit-stream-lib.sh, library-admission.sh set; 28 / 28
+- `tests/gate/approval/derive-red-proof.test.sh` — gate-register-derive.sh, library-log.sh, gate-classify.sh, library-gate.sh, library-fs.sh;
+  runs on a fixture tree the deriver derives in full, so the rule-2 reader reads only the fixture (harbor#1706); 38 / 38
 
 ### harbor#1685 (2026-12-09)
 
@@ -137,7 +139,8 @@ The expensive ones, checked again for harbor#1685:
 - `tests/admission/baseline/*` (16 parts, one line by rule 5): `status.test.sh` copies all of bin/, and `install.test.sh`
   runs `test-sandbox-make.sh`.
 - `hooks/injection-rule/detector.test.sh` feeds every tracked file to the detector.
-- `tests/gate/approval/classify.test.sh` copies all of bin/ and runs `gate-register-derive.sh`.
+- `tests/gate/approval/classify.test.sh` runs `gate-register-derive.sh --check`. Its red-proofs, which copied all of bin/,
+  are `derive-red-proof.test.sh` (harbor#1706), rebuilt on a fixture tree and narrowed below.
 - `tests/alert/notify/notify.test.sh` and `tests/alert/probe/probe.test.sh` run `status-generate.sh`, which hashes every
   bin/ script; notify reaches it through `status-dashboard-generate.sh`, which also runs `lint-conventions.sh --list`.
 - `tests/deploy/push/self-contained.test.sh` stages the whole core export.
