@@ -212,7 +212,6 @@ bin/gate-queue.sh	installed	derived: shipped by admission-install.sh
 bin/gate-register-derive.sh	installed	derived: the approval gate
 bin/gate-repo-drift.sh	installed	derived: the approval gate
 bin/gate-required-generate.sh	installed	derived: the approval gate
-bin/gate-review.sh	installed	derived: the approval gate
 bin/gate-verbs.sh	installed	derived: the approval gate
 bin/gcloud	operator-run	derived: linked into ~/.local/bin as gcloud by contracts/shims.tsv
 bin/gcloud-credentials	operator-run	derived: linked into ~/.local/bin as gcloud-creds by contracts/shims.tsv

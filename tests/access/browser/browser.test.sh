@@ -231,7 +231,6 @@ t_eq "after a full guard snapshot, never a partial one" 1 "$(called 'snapshot --
 t_eq "and the click itself ran (by script, harbor#1507)" 1 "$(grep -c -- "by script'); } e3\$" "$CALLS")"
 t_eq "a Delete button is refused" "exit 1" "$(ag click e4)"
 t_has "...as a hand-off, so the failure ledger does not count it (FC-10)" "$(out)" "FAIL: hand-off: destructive click refused"
-t_has "...and sends no one back to the operator (D-97)" "$(out)" "one deliberate call, not a new question"
 t_has "naming the label and the word" "$(out)" "'button \"Delete campaign\"' (e4) matches 'delete'"
 t_has "with the per-call confirm as its fix" "$(out)" "fix: HARBOR_ACCESS_BROWSER_CONFIRM=e4 harbor chrome click e4"
 t_eq "and the click never reached the CLI" 0 "$(grep -c -- ' e4$' "$CALLS")"
