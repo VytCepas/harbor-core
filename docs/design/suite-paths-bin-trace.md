@@ -146,6 +146,13 @@ The expensive ones, checked again for harbor#1685:
 - `tests/admission/bash/gate.test.sh` runs `admission-verify.sh`, which runs `drift-install.sh`. The other
   `tests/admission/bash/` suites have rows of their own that always differed, so rule 5 does not tie them to it.
 - `tests/lint/platform/calls.test.sh`, `tests/access/secret/seam.test.sh` and `tests/admission/stop/stop.test.sh` scan bin/.
+- `tests/standard/rename/sandbox-home.test.sh` (harbor#1706) runs `standard-rename.sh`, which reads the whole tree.
+  It also runs `lint-name.sh`, plus `drift-install.sh` through `admission-verify.sh` and `deploy-runtime-install.sh` through
+  `b6.test.sh`. So by rule 2 it cannot be narrowed. Its row was never `bin/*`, and it is still narrower than rule 1 asks for.
+  harbor#1706 only made the row follow rule 3: the 43 bin/ files the suite reads or runs (with the other 280 stubbed: 22 / 22,
+  ledger empty). It also dropped `bin/floor-*` and `tests/floor/*`, which match no tracked file. A guard-family change can
+  break it without touching a file the codemod rewrites. In the harbor#1754 review, a `library-admission.sh` change that judges `admission-*.sh` turned it
+  18/4 while the real-tree b6 stayed 161/161, so `bin/admission-*`, `bin/library-admission.sh` and `tests/guards/*` stay.
 
 Not tried for harbor#1685, 72 s together in `tests/suite-durations.tsv`, so a stopper there is not confirmed:
 `hooks/injection-rule/{engine,packs,scope}.test.sh`, `tests/status/statusline/fleet.test.sh`,
