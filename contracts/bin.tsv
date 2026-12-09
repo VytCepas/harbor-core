@@ -167,6 +167,7 @@ bin/gate-merged-check.sh	command	floor	answer "is this branch's work already in 
 bin/gate-pr-plan.sh	command	floor	how a pull request lands, derived from the live repo, never typed from memory.	harbor#1413
 bin/gate-pr-wait.sh	command	floor	wait on a pull request until the FIRST thing that needs a person or an agent: a review thread, a failed check, or a green finish.	harbor#552
 bin/gate-push.sh	command	floor	run a repo's pre-push checks BEFORE git connects, then push in seconds.	harbor#1411
+bin/gate-review.sh	command	floor	the review fan-out's record: gate-push refuses a head none covers, and the agent-review status it sets lands a merge.	harbor#1018
 bin/gate-queue.sh	command	floor	the approvals that wait for the operator: the ONLY queue writer (ship contract §5b.9). <cfg>/bin/gate-queue.sh add <merge|deploy>	harbor#1018
 bin/gate-register-derive.sh	command	floor	the rows of harbor's protected-paths register that are DERIVED, never kept by hand: every file an installer ships into the config	harbor#1018
 bin/gate-repo-drift.sh	command	floor	each governed repo's GitHub rules, declared in .agents/ship.config, against live.	harbor#1418

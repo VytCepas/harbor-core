@@ -12,7 +12,7 @@ SHA_M=cccccccccccccccccccccccccccccccccccccccc
 _ag_live="$(eval "printf %s ~$(id -un)")/.claude"; [ -d "$_ag_live" ] || mkdir -p "$_ag_live"
 ag_world() {
   GF="$T_TMP/gf";rm -rf "$GF" "$HOME/.local" "$CLAUDE_CONFIG_DIR"; export GF
-  mkdir -p "$GF/contents/.agents" "$GF/pr" "$GF/compare" "$GF/runs" "$GF/watch" "$GF/checks" "$CLAUDE_CONFIG_DIR/bin"
+  mkdir -p "$GF/contents/.agents" "$GF/pr" "$GF/compare" "$GF/runs" "$GF/watch" "$GF/checks" "$GF/view" "$CLAUDE_CONFIG_DIR/bin"
   CFG="$(CDPATH='' cd -P -- "$CLAUDE_CONFIG_DIR" && pwd -P)"; GB="$CFG/bin"
   for f in library-log.sh library-fs.sh library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-queue.sh gate-merge-check.sh event-bus.sh \
            gate-merge-stack.sh gate-merge-stack-resolve.py; do
@@ -61,10 +61,13 @@ case "$1 $2" in
   "run watch") exit "$(cat "$F/watch/$3" 2>/dev/null || echo 0)" ;;
   "run view") jq -n --arg c "$(cat "$F/view/$3" 2>/dev/null || echo success)" '{conclusion: $c}' | emit ;;
   "api -H") p="${4#repos/*/*/contents/}"; p="${p%%\?*}"; [ -f "$F/contents/$p" ] && cat "$F/contents/$p" ;;
+  "api --paginate") case "$3" in */pulls/*/reviews*) [ ! -f "$F/reviewsfail" ] || exit 1; cat "$F/reviews.json" 2>/dev/null || echo '[]' ;; *) exit 1 ;; esac ;;
   "api repos/"*)
     case "$2" in
       */compare/*) s="${2##*...}"; cat "$F/compare/$s.json" ;;
-      */commits/*) jq -n --arg s "$(cat "$F/main.sha")" '{sha: $s}' | emit ;;
+      */commits/*/statuses*) [ ! -f "$F/statusesfail" ] || exit 1; s="${2#*/commits/}"; s="${s%%/*}"
+          cat "$F/statuses/$s.json" 2>/dev/null || echo '[]' ;;
+      */commits/*)jq -n --arg s "$(cat "$F/main.sha")" '{sha: $s}' | emit ;;
       */branches/*/protection) echo "HTTP 403: Upgrade to GitHub Pro" >&2; exit 1 ;;
       *) echo '{"default_branch":"main"}' | emit ;;
     esac ;;
