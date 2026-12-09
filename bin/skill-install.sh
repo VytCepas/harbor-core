@@ -5,6 +5,9 @@
 #     <name> | --all      install or update one, or every tracked skill (a dry run unless --apply)
 #     commands            the slash commands in commands/ instead of skills
 #     agents              the subagent definitions in agents/ (flat files, as commands)
+#     --member            agents only (a company laptop, harbor#1278; deploy.sh passes it): the agents contracts/operator-only.tsv lists are
+#                         not installed, and a copy an earlier member install left, byte-identical to one this repo shipped, is moved
+#                         into the backup. A person's own file of that name stays.
 #     --uninstall         agents only: move the named tracked agent (or --all) out of the target into the backup
 #     --from-old OLD      a rename: the old dir moves into the backup
 #     --accept-loss       install over a newer live copy, or one holding files the repo does not
@@ -26,12 +29,13 @@ log_init skills-install
 
 # Two payload kinds, one gate (harbor#7): commands are flat files, skills are directories. The nesting refusal and
 # `--from-old` are directory-shaped; the gate (dry run, verify after writing, no live surface without --live) is shared.
-KIND=skills; ALL=0; NAME=''; FROM_OLD=''; UNINSTALL=0
+KIND=skills; ALL=0; NAME=''; FROM_OLD=''; UNINSTALL=0; MEMBER=0
 il_opt() {
   # shellcheck disable=SC2034 # IL_TAKE: read by deploy-install-lib.sh
   case "$1" in
     commands|skills|agents) KIND="$1"; IL_TAKE=1 ;;
     --uninstall) UNINSTALL=1; IL_TAKE=1 ;;
+    --member) MEMBER=1; IL_TAKE=1 ;;
     --all) ALL=1; IL_TAKE=1 ;;
     # A TRAILING `--from-old` USED TO ABORT WITH NO OUTPUT; il_value makes it a usage error.
     --from-old) il_value --from-old "$2"; FROM_OLD="$2"; IL_TAKE=2 ;;
@@ -44,6 +48,14 @@ il_parse "$@"
 [ "$UNINSTALL" -eq 0 ] || [ "$KIND" = agents ] || il_usage_error '--uninstall takes the agents kind only'
 [ "$UNINSTALL" -eq 0 ] || [ "$ALL" -eq 1 ] || [ -n "$NAME" ] || il_usage_error '--uninstall names an agent, or --all'
 [ "$UNINSTALL" -eq 0 ] || [ -z "$FROM_OLD" ] || il_usage_error '--uninstall and --from-old are two operations; give one'
+[ "$MEMBER" -eq 0 ] || [ "$KIND" = agents ] || il_usage_error '--member takes the agents kind only: the operator-only register lists agents'
+[ "$MEMBER" -eq 0 ] || [ "$UNINSTALL" -eq 0 ] || il_usage_error '--member and --uninstall are two operations; give one'
+OPONLY="$ROOT/contracts/operator-only.tsv"
+if [ "$MEMBER" -eq 1 ] && ! il_operator_rows "$OPONLY" agent; then
+  log_fail "--member: no agent row in the operator-only register at $OPONLY (missing or empty), so none could be left out"
+  log_nofix "contracts/operator-only.tsv"
+  log_end; exit 1
+fi
 il_target
 DEST_ROOT="$IL_TARGET/$KIND"
 WROTE=0; BAD=0
@@ -379,6 +391,16 @@ elif [ "$KIND" = commands ] || [ "$KIND" = agents ]; then
     [ -n "$NAME" ] && [ "$NAME" != "${b%.md}" ] && [ "$NAME" != "$b" ] && continue
     found=1
     d="$DEST_ROOT/$b"
+    # A member laptop is not given the operator's agents; an earlier member install's copy goes, a person's own file stays.
+    if [ "$MEMBER" -eq 1 ] && il_operator_only "$OPONLY" agent "${b%.md}"; then
+      if [ ! -f "$d" ]; then log_ok "${b%.md}: operator-only, not installed here"; continue; fi
+      if ! cmp -s "$f" "$d" && ! il_known "$IL_TARGET" "agents/$b" "$d" "$ROOT" "agents/$b"; then
+        log_note "${b%.md}: not removed: $d is not a copy this repo shipped"; continue
+      fi
+      if [ "$IL_APPLY" -eq 0 ]; then log_note "${b%.md}: would remove (operator-only; moved into the backup)"; continue; fi
+      if _aside "$d"; then WROTE=1; il_manifest_drop "agents/$b"; log_ok "${b%.md}: removed, kept in $IL_BK"; else BAD=1; fi
+      continue
+    fi
     if [ -f "$d" ] && cmp -s "$f" "$d"; then log_ok "${b%.md}: current"; il_manifest "$KIND/$b"; continue; fi
     if [ "$IL_APPLY" -eq 0 ]; then
       if [ -f "$d" ]; then log_note "${b%.md}: would update (drifted)"; else log_note "${b%.md}: would install (absent)"; fi

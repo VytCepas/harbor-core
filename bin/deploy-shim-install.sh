@@ -1,11 +1,14 @@
 #!/usr/bin/env sh
 # deploy-shim-install.sh — the ~/.local/bin commands, from contracts/shims.tsv. harbor#630.
-#   sh deploy-shim-install.sh [--apply] (--live | --dir BIN)   DRY RUN unless --apply
+#   sh deploy-shim-install.sh [--apply] [--member] (--live | --dir BIN)   DRY RUN unless --apply
 #     --live is the operator's shim dir (HARBOR_SCOPE_LOCAL_BIN, default ~/.local/bin); --dir BIN any other.
 #     The table is core's contracts/shims.tsv plus the shims.tsv of every installed pack (contracts/pack.md): `harbor pack
 #     install` copies a pack's to <config dir>/shims.d/<repo-id>.tsv, and each row links to the pack's installed bin/ file.
 #     --live reads ~/.claude/shims.d; a --dir run reads HARBOR_PACK_SHIMS_DIR, and with neither it links core's table alone.
 #     A dry run exits 1 only when --apply would refuse: a regular file where a shim goes.
+#     --member (a company laptop, harbor#1278; deploy.sh passes it): the shims contracts/operator-only.tsv lists are not linked, and
+#     one an earlier member install linked is removed, only when it is a symlink into this harbor root (a person's own link or
+#     file of that name stays). Core's table only: a pack's rows are the pack's to offer.
 #
 # WHY. Nineteen symlinks point into harbor and nothing created them — each
 # script's help text prints the `ln -sfn` a reader is meant to type, so the set
@@ -40,7 +43,11 @@ TABLE="${HARBOR_DEPLOY_SHIMS_TABLE:-$ROOT/contracts/shims.tsv}"
 IL_LIVE_DIR="$(sh "$SRC/scope-roots.sh" --get HARBOR_SCOPE_LOCAL_BIN)"
 # shellcheck disable=SC2034 # IL_ENV: read by deploy-install-lib.sh
 IL_ENV=''
+MEMBER=0
+# shellcheck disable=SC2034 # IL_TAKE: read by deploy-install-lib.sh
+il_opt() { case "$1" in --member) MEMBER=1; IL_TAKE=1 ;; esac; }
 il_parse "$@"
+OPONLY="$ROOT/contracts/operator-only.tsv"
 # Backups and the log go to the config dir for the live PATH dir, not into a dir that is on PATH.
 if [ "$IL_LIVE" -eq 1 ] && [ -d "${HOME:-}/.claude" ]; then IL_STATE="$HOME/.claude"; fi
 il_target
@@ -53,6 +60,11 @@ if [ "$IL_APPLY" -eq 1 ]; then log_head "apply to $BIN"; else log_head "plan for
 if [ ! -f "$TABLE" ]; then
   log_fail "no shim table at $TABLE"
   log_nofix "contracts/shims.tsv (HARBOR_DEPLOY_SHIMS_TABLE overrides it)"
+  log_end; exit 1
+fi
+if [ "$MEMBER" -eq 1 ] && ! il_operator_rows "$OPONLY" shim; then
+  log_fail "--member: no shim row in the operator-only register at $OPONLY (missing or empty), so none could be left out"
+  log_nofix "contracts/operator-only.tsv"
   log_end; exit 1
 fi
 
@@ -87,6 +99,21 @@ fi
 # One line per row; a redirect, never a pipe, so the counts reach the summary.
 while IFS="$(printf '\t')" read -r NAME VAR REL; do
   printf '%s\n' "$NAME" >> "$W.managed"
+  # A member laptop is not given the operator's commands (contracts/operator-only.tsv); an earlier member install's link goes.
+  if [ "$MEMBER" -eq 1 ] && [ "$VAR" != = ] && il_operator_only "$OPONLY" shim "$NAME"; then
+    LINK="$BIN/$NAME"; HR="$(sh "$SRC/scope-roots.sh" --get "$VAR")"
+    [ -e "$LINK" ] || [ -L "$LINK" ] || continue
+    HAVE="$(readlink "$LINK" 2>/dev/null || true)"
+    case "$HAVE" in
+      "$HR"/*|"$ROOT"/*) ;;
+      *) log_note "$NAME: $LINK is not a link into $HR: left alone"; continue ;;
+    esac
+    if [ "$IL_APPLY" -eq 0 ]; then log_note "$NAME: would remove -> $HAVE (operator-only)"; continue; fi
+    il_backup "$LINK" || continue
+    if rm -f "$LINK"; then log_ok "$NAME: removed -> $HAVE (operator-only; the old link is in $IL_BK)"
+    else BAD=1; log_fail "$NAME: could not remove $LINK"; log_nofix "the rm error above"; fi
+    continue
+  fi
   if [ "$VAR" = = ]; then WANT="$REL"; else WANT="$(sh "$SRC/scope-roots.sh" --get "$VAR")/$REL"; fi
   LINK="$BIN/$NAME"
   if [ -e "$LINK" ] && [ ! -L "$LINK" ]; then
