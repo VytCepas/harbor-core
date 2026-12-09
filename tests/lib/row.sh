@@ -5,6 +5,8 @@
 # and reads `timeout`, so a loop cannot hang the suite (harbor#768). A pad is words, not one token:
 # a single 33 KB token costs guard-egress ~5 s of CPU (quadratic -o scan), >60 s under CI load (harbor#1092).
 # {j} expands to nothing: it splits a token-shaped literal in a row so no scanner sees it in the tracked file (harbor#1149).
+# T_TWIN=<binary> (t_table sets it for admission-bash.sh, D6): the same stdin, env and cwd also go to it, and <out>.twin says
+# whether exit code, stdout and stderr were byte-identical. The comparison and its one named exception: tests/admission/bash-binary/drift.test.sh.
 . "$(dirname "$0")/../admission/helper/lib.sh"
 _g="$1"; _o="$3"
 _root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
@@ -36,7 +38,9 @@ _kill_tree() { # <root pid>
   kill -9 $_kt_all 2>/dev/null
 }
 set -m 2>/dev/null  # own process group, so a timeout also kills the guard's children
-{ env "$@" sh "$_g" < "$_o.in" > "$_o.raw" 2> "$_o.err" & } 2>/dev/null; _gp=$!  # before the fork: bash 3.2 can warn from the child
+# Under a twin, SIGPIPE at its default for both sides: ignored, dash's `printf | grep -q` adds "printf: I/O error" (harbor#1677).
+_sd=""; [ -z "${T_TWIN:-}" ] || ! env --default-signal=PIPE true 2>/dev/null || _sd="--default-signal=PIPE"
+{ env $_sd "$@" sh "$_g" < "$_o.in" > "$_o.raw" 2> "$_o.err" & } 2>/dev/null; _gp=$!  # before the fork: bash 3.2 can warn from the child
 set +m
 ( trap 'kill $_s 2>/dev/null; exit' TERM; sleep "${T_ROW_SECS:-60}" & _s=$!; wait $_s
   : > "$_o.late"; kill -9 -"$_gp" 2>/dev/null || _kill_tree "$_gp" ) > /dev/null 2>&1 & _wd=$!
@@ -46,4 +50,26 @@ _out="$(cat "$_o.raw")"
   if [ "$_rc" = 2 ]; then cat "$_o.err"
   else printf '%s' "$_out" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null; fi
 } > "$_o"
+if [ -n "${T_TWIN:-}" ]; then
+  _same() { # <sh-rc> <sh-out> <sh-err>: 0 iff the twin answered the same; GNU awk's escape-sequence warnings are dropped
+    [ "$1" = "$_tr" ] && cmp -s "$2" "$_o.go.out" || return 1
+    cmp -s "$3" "$_o.go.err" && return 0
+    grep -q '^awk: warning: escape sequence ' "$3" 2>/dev/null || return 1
+    { grep -v '^awk: warning: escape sequence ' "$3" || :; } > "$3-gawk"; cmp -s "$3-gawk" "$_o.go.err"
+  }
+  if [ -n "$_fx" ]; then echo "skip: fixture $_fx varies the sh guard's own tree" > "$_o.twin"
+  elif [ -e "$_o.late" ]; then echo "skip: timeout" > "$_o.twin"
+  else
+    env $_sd "$@" "$T_TWIN" < "$_o.in" > "$_o.go.out" 2> "$_o.go.err"; _tr=$?
+    _ts="$_rc"; _tf="$_o"
+    # The wrapper's own retry (admission-hook.sh): bash 3.2's printf interrupted by a signal exits 1 with no verdict.
+    if ! _same "$_ts" "$_o.raw" "$_o.err" && grep -q 'Interrupted system call' "$_o.err" 2>/dev/null; then
+      env $_sd "$@" sh "$_g" < "$_o.in" > "$_o.sh2.raw" 2> "$_o.sh2.err"; _ts=$?; _tf="$_o.sh2"
+    fi
+    if _same "$_ts" "$_tf.raw" "$_tf.err"; then echo same > "$_o.twin"
+    else printf 'differ\n  sh rc=%s out=%s err=%s\n  go rc=%s out=%s err=%s\n' "$_ts" "$(head -c 200 "$_tf.raw")" "$(head -c 300 "$_tf.err")" \
+           "$_tr" "$(head -c 200 "$_o.go.out")" "$(head -c 300 "$_o.go.err")" > "$_o.twin"; fi
+  fi
+  rm -f "$_o.go.out" "$_o.go.err" "$_o.err-gawk" "$_o.sh2.raw" "$_o.sh2.err" "$_o.sh2.err-gawk"
+fi
 rm -f "$_o.in" "$_o.raw" "$_o.err"
