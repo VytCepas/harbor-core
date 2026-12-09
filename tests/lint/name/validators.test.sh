@@ -90,7 +90,7 @@ cp "$V" "$TMP/v-good"
 sed -e '/^bin[[:space:]]/s/(access|admission|/(access|/' "$V" > "$TMP/v-broken" && cp "$TMP/v-broken" "$V"
 sh "$M/bin/lint-name.sh" --root "$M" --gen validators > /dev/null 2>&1
 t_eq "restored by --gen validators, the file is byte-identical to the first derivation" "" "$(cmp "$V" "$TMP/v-good" 2>&1)"
-_rst="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test 2>&1)"
+_rst="$(sh "$M/bin/lint-name.sh" --root "$M" --self-test --rule standard.env-registered 2>&1)"   # --rule keeps the validator checks
 t_has "…and the self-test's validator checks are green again" "$_rst" "ok: build/validators.txt is what --gen validators derives"
 t_hasnt "…with no validator line red" "$_rst" "FAIL: build/validators.txt"
 

@@ -37,7 +37,7 @@ bin/access-github-app/git-credential.sh	command	floor	git credential helper (har
 bin/access-github-app/mint-token.sh	command	floor	a 1-hour installation token for the harbor-claude GitHub App, on stdout. Reuses the cached token while it has <min-left> seconds left (default 600; the git helper asks 3000, so a push outlives its pre-push gate).	harbor#1018
 bin/access-redact.sh	command	floor	mask credentials (provider token shapes, secret-labelled field values, secret URL parameters) in text an agent is about to read; --check says whether any would be	-
 bin/access.sh	command	floor	`harbor access`: the access register, the one list of every identity an agent may use, and the only door to a secret's name.	harbor#1205
-bin/admission-ask.sh	command	floor	PreToolUse(Bash|Monitor|mcp__*) ASK gate: a permissions.ask match gets the dialog; in auto mode, a deny, or one run after the operator's yes to a question quoting it (gate-approve.sh too, harbor/D-97); an exact allow outranks a bare-prefix match.	harbor#1545
+bin/admission-ask.sh	command	floor	PreToolUse(Bash|Monitor|mcp__*|file tools) ASK gate: a permissions.ask match gets the dialog; in auto mode, a deny, or one run after the operator's yes to a question quoting it (gate-approve.sh too, harbor/D-97); an Edit(<path>) yes opens that one file for 30 min (harbor/D-98); an exact allow outranks a bare-prefix match.	harbor#1545
 bin/admission-api-route.sh	command	floor	PostToolUse(Bash|Write|Edit|MultiEdit) and SessionStart. Claude Code's own API route is not a setting anything a session runs may	harbor#545
 bin/admission-bash.sh	command	floor	PreToolUse(Bash) shell-injection / local-exec guard. Ports upstream DANGEROUS_PATTERNS @ a4e8e74 (safety-classifier.ts:44-76). The reference and fallback for its Go port, go/admission-bash, which floor-install builds into <cfg>/bin/admission-bash (D6)	harbor#3
 bin/admission-cloud.sh	command	floor	PreToolUse(Bash) ASK-gate for destructive cloud operations.	harbor#194
@@ -167,6 +167,7 @@ bin/gate-merged-check.sh	command	floor	answer "is this branch's work already in 
 bin/gate-pr-plan.sh	command	floor	how a pull request lands, derived from the live repo, never typed from memory.	harbor#1413
 bin/gate-pr-wait.sh	command	floor	wait on a pull request until the FIRST thing that needs a person or an agent: a review thread, a failed check, or a green finish.	harbor#552
 bin/gate-push.sh	command	floor	run a repo's pre-push checks BEFORE git connects, then push in seconds.	harbor#1411
+bin/gate-review.sh	command	floor	the review fan-out's record: gate-push refuses a head none covers, and the agent-review status it sets lands a merge.	harbor#1018
 bin/gate-queue.sh	command	floor	the approvals that wait for the operator: the ONLY queue writer (ship contract §5b.9). <cfg>/bin/gate-queue.sh add <merge|deploy>	harbor#1018
 bin/gate-register-derive.sh	command	floor	the rows of harbor's protected-paths register that are DERIVED, never kept by hand: every file an installer ships into the config	harbor#1018
 bin/gate-repo-drift.sh	command	floor	each governed repo's GitHub rules, declared in .agents/ship.config, against live.	harbor#1418

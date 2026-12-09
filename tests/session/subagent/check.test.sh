@@ -43,6 +43,14 @@ t_section "state files are aged out"
 mkdir -p "$ST/agent-stop"; : > "$ST/agent-stop/oldagent"; touch -t 202001010000 "$ST/agent-stop/oldagent"
 run ag13 'fresh' "$NONE";    t_eq "a state file older than 7 days is removed" "" "$(find "$ST/agent-stop" -name oldagent)"
 t_eq "a fresh one stays" 1 "$(find "$ST/agent-stop" -name ag13 | wc -l | tr -d ' ')"
+# Both edges of the 7-day window (find -mtime +7: whole 24 h periods > 7), so +6, +8, +0 or +2000 goes red.
+# Ages are counted in seconds: `date -v-8d` steps calendar days, 191 h across a DST start, which +7 does not match.
+ago() { _s=$(( $(date +%s) - $1 )); date -r "$_s" +%Y%m%d%H%M 2>/dev/null || date -d "@$_s" +%Y%m%d%H%M; }  # <secs> → touch -t
+: > "$ST/agent-stop/past8d"; touch -t "$(ago $((8*86400 + 3600)))" "$ST/agent-stop/past8d"
+: > "$ST/agent-stop/past7d"; touch -t "$(ago $((7*86400 + 3600)))" "$ST/agent-stop/past7d"
+run ag14 'edge' "$NONE"
+t_eq "a state file 8 days and 1 hour old is removed" "" "$(find "$ST/agent-stop" -name past8d)"
+t_eq "a state file 7 days and 1 hour old stays" 1 "$(find "$ST/agent-stop" -name past7d | wc -l | tr -d ' ')"
 
 t_section "never blocks: exit 0, one systemMessage, nothing on stderr"
 run ag7 'x' "$RUN77"

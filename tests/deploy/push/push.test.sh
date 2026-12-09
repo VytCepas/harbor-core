@@ -273,4 +273,24 @@ printf 'a Zorblax line\n' > "$S/docs/leak.md"; ( cd "$S" && git add -A && git co
 t_eq "a leak still refuses a --ci-base" "1" "$(prc "$S" --ci-base "$T")"
 t_eq "...writing nothing" "0" "$(ncommits "$T")"
 
+t_section "a leak scan that crashed refuses the push, at the stage and over the history (harbor#1706)"
+# The stub fails git grep only in the checkout named by \$FAILIN: the stage (*/stage) or the history scan's (*/hist).
+RGIT="$(command -v git)"; mkdir -p "$T_TMP/ggbin"
+printf '#!/bin/sh\ncase "$2 $3" in *"/${FAILIN:-none} grep") exit 128 ;; esac\nexec "%s" "$@"\n' "$RGIT" > "$T_TMP/ggbin/git"; chmod +x "$T_TMP/ggbin/git"
+gg() { ( PATH="$T_TMP/ggbin:$PATH"; FAILIN="$1"; export PATH FAILIN; shift; push "$@"; echo "rc=$?" ); }
+S="$(mk crash)"; T="$(tgt crash)"; printf 'a Zorblax line\n' > "$S/docs/leak.md"; ( cd "$S" && git add -A && git commit -qm leak ) >/dev/null 2>&1
+OUT="$(gg stage "$S" "$T")"
+t_has "the stage scan crashed over a leak: refused" "$OUT" "release gate · leak gate 0: red"
+t_has "...saying the scan did not complete" "$OUT" "the scan did not complete"
+t_eq "...and nothing is written" "0" "$(ncommits "$T")"
+S="$(mk crashh)"; T="$(tgt crashh)"; prc "$S" "$T" >/dev/null
+printf 'old Zorblax\n' > "$T/docs/old.md"; ( cd "$T" && git add -A && git commit -qm e && git rm -q docs/old.md && git commit -qm l ) >/dev/null 2>&1
+H="$(git -C "$T" rev-parse HEAD)"; printf 'next\n' > "$S/docs/a.md"; ( cd "$S" && git add -A && git commit -qm next ) >/dev/null 2>&1
+OUT="$(gg hist "$S" "$T")"
+t_has "the history scan crashed over a leak: refused" "$OUT" "release gate · export history: red"
+t_has "...saying why" "$OUT" "history: the leak scan did not complete"
+t_eq "...and nothing is written" "$H" "$(git -C "$T" rev-parse HEAD)"
+S="$(mk crashok)"; T="$(tgt crashok)"
+t_has "control: the same stub with nothing failing pushes a clean source" "$(gg none "$S" "$T")" "one snapshot commit in the target"
+
 t_done

@@ -133,6 +133,10 @@ refused leak-in-binary-attribute ga "client-free"
 mkpack gi; printf '*\n' > "$PW/gi/harbor-pack/skills/demo/.gitignore"; printf '%s\n' "$LEAK" > "$PW/gi/harbor-pack/skills/demo/SKILL.md"; G "$PW/gi" add -f -A; G "$PW/gi" commit -q -m i
 refused leak-under-own-gitignore gi "client-free"
 
+# harbor#1706: a git grep that crashes read as no match, so a leaking pack installed.
+mkdir -p "$T_TMP/ggbin"; printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != grep ] || exit 128; done\nexec "%s" "$@"\n' "$(command -v git)" > "$T_TMP/ggbin/git"; chmod +x "$T_TMP/ggbin/git"
+OPATH="$PATH"; PATH="$T_TMP/ggbin:$PATH"; refused leak-scan-crashed gt "the leak gate could not run cleanly"; PATH="$OPATH"
+
 t_section "secrets: gitleaks scans the same stage, by its default rules, and a missing scanner refuses (harbor#1274)"
 # A GitHub-token shape, joined at run time so this file holds none: tests/ is exported and gitleaks scans it too.
 SEC="$(printf '%s%s%s' ghp_ Zq8LmN2pR7tY4wXc9Vb K3jHs6DfG1aQe5UoI)"

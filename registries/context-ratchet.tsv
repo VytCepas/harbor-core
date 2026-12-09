@@ -11,3 +11,4 @@
 19617	2026-11-27	lowered 1104 B from 20721: ambient skill descriptions trimmed to their routing triggers, explanation cut (P10, 124ey1kjcu0)
 20516	2026-11-29	raised 899 B: constitution scope-offer and investigation-depth clauses (ctx.5, ctx.6), operator ask on harbor#1648
 20577	2026-12-02	raised 61 B: the constitution's language-by-layer rule admits Go built on the box and held byte-equal to its sh twin (D6), operator approved on harbor#1677 (shortened from +128 B)
+20645	2026-12-09	raised 68 B: the constitution exempts what a ship manifest lets land from the ask-before-push rule (harbor/D-99, operator ask on harbor#1747; shortened from +205 B)

@@ -86,7 +86,7 @@ sed 's/tests\/\*|test\/\*|spec\/\*|specs\/\*|__tests__\/\*|\*\/tests\/\*|\*\/tes
 t_eq "mutant 1 (no test class) differs from the hook" 1 "$(cmp -s "$H" "$T_TMP/m1.sh" && echo 0 || echo 1)"
 set -- $(sh "$T_ROOT/tests/member/tests/measure.sh" --hook "$T_TMP/m1.sh" --set holdout --pct)
 t_eq "mutant 1: precision falls under the floor (red)" low "$([ "${1:-0}" -lt 95 ] && echo low || echo "${1:-0} percent")"
-sed 's/^  \[ "\$(printf .%s. "\$IN" | "\$JQ" -r .\.stop_hook_active.*$/  :/' "$H" > "$T_TMP/m2.sh"
+sed 's/^\[ "\$MODE" = stop \] && \[ "\$ACTIVE" = true \] && exit 0$/:/' "$H" > "$T_TMP/m2.sh"
 t_eq "mutant 2 (no stop_hook_active guard) differs from the hook" 1 "$(cmp -s "$H" "$T_TMP/m2.sh" && echo 0 || echo 1)"
 fresh; cp "$T_TMP/m2.sh" "$MB/m2.sh"; snap; echo 'more' >> "$PORT/proj/app.py"
 t_eq "mutant 2: with the guard gone it blocks again (red)" block "$(stop true "$MB/m2.sh" | jq -r .decision)"
@@ -189,6 +189,56 @@ t_eq "the timed-out snapshot holds the eleven projects read before the bound" 11
 echo 'def k(): return 5' >> "$PORT/p05/app.py"
 t_has "...and a code-only change in one of them is sent back" "$(reason "$(stop)")" "p05 (app.py)"
 mkdir -p "$PORT/p05/tests"; echo 't' > "$PORT/p05/tests/test_app.py"
+
+t_section "10 - the cost of a turn end: a ceiling on processes, never on seconds (harbor#1706)"
+# A shim dir logs each call of the tools the hook starts, so the count is the same on any machine under any load.
+CNT="$T_TMP/count"; mkdir -p "$CNT"
+for _c in git awk sed tr sort comm cmp wc paste rm cp mkdir ln mv head cat; do
+  _r=/usr/bin/$_c; [ -x "$_r" ] || _r=/bin/$_c
+  printf '#!/bin/sh\necho %s >> "%s"\nexec %s "$@"\n' "$_c" "$T_TMP/calls" "$_r" > "$CNT/$_c"; chmod +x "$CNT/$_c"
+done
+calls() { # <snap|stop> [tool] -> processes that run started, of one tool or of all
+  : > "$T_TMP/calls"; ( HPATH="$CNT:/usr/bin:/bin"; "$1" > "$T_TMP/o" ); if [ -n "${2:-}" ]; then grep -cx "$2" "$T_TMP/calls"; else wc -l < "$T_TMP/calls" | tr -d ' '; fi; }
+atmost() { t_eq "$1: $3 at most" ok "$([ "${2:-9999}" -le "$3" ] && echo ok || echo "$2")"; }
+for _i in 01 02 03 04 05 06 07 08 09 10 11 12; do git -C "$PORT/p$_i" add -A; git -C "$PORT/p$_i" commit -q --allow-empty -m clean; done
+cp "$PORT/harbor-private/repos.tsv" "$T_TMP/twelve"
+rm -rf "$HM/.local"; S12G="$(calls snap git)"; S12="$(calls snap)"; E12G="$(calls stop git)"; E12="$(calls stop)"
+head -n 6 "$T_TMP/twelve" > "$PORT/harbor-private/repos.tsv"
+S6="$(calls snap)"; E6="$(calls stop)"; cp "$T_TMP/twelve" "$PORT/harbor-private/repos.tsv"
+atmost "git calls per clean project at the prompt" "$(((S12G + 11) / 12))" 2
+atmost "git calls per clean project at Stop" "$(((E12G + 11) / 12))" 2
+atmost "processes one more clean project adds at the prompt" "$(((S12 - S6 + 5) / 6))" 7
+atmost "processes one more clean project adds at Stop" "$(((E12 - E6 + 5) / 6))" 7
+# A turn that pulls or commits many files: the count must not grow with the files (100 took 6 s, 300 passed the 8 s bound unchecked).
+turn_of() { # <n> -> the processes of a Stop after a commit that edits n code files, deletes n, and leaves n dirty
+  fresh; mkdir -p "$PORT/proj/src" "$PORT/proj/old"; _k=0
+  while [ "$_k" -lt "$1" ]; do echo "a$_k" > "$PORT/proj/src/f$_k.py"; echo "b$_k" > "$PORT/proj/old/o$_k.py"; _k=$((_k + 1)); done
+  git -C "$PORT/proj" add -A; git -C "$PORT/proj" commit -qm files; snap; _k=0
+  while [ "$_k" -lt "$1" ]; do echo more >> "$PORT/proj/src/f$_k.py"; _k=$((_k + 1)); done
+  rm -rf "$PORT/proj/old"; git -C "$PORT/proj" add -A; git -C "$PORT/proj" commit -qm turn; _k=0
+  while [ "$_k" -lt "$1" ]; do echo "n$_k" > "$PORT/proj/n$_k.md"; _k=$((_k + 1)); done
+  calls stop; }
+fresh; snap; mv "$PORT/proj/app.py" "$PORT/proj/moved.py"
+t_eq "a pure rename, left uncommitted, is not sent back" "" "$(stop)"
+fresh; snap; mv "$PORT/proj/app.py" "$PORT/proj/mo\\ved.py"
+t_eq "...but one to a name with a backslash is, as before the rename check became one awk" block "$(stop | jq -r .decision)"
+T3="$(turn_of 3)"; T40="$(turn_of 40)"
+t_has "a turn of 40 changed, 40 deleted and 40 dirty files is judged" "$(reason "$(cat "$T_TMP/o")")" "src/f0.py, src/f1.py, src/f10.py and 37 more"
+t_eq "...with the same number of processes as a turn of 3 of each" "$T3" "$T40"
+
+t_section "11 - the payload is read once, and a state cut short is no state"
+ev() { printf '{"session_id":"%s","hook_event_name":"%s","stop_hook_active":%s}' "$1" "$2" "${3:-false}" | hook "$MB/member-tests.sh" event; }
+fresh; ev s1 UserPromptSubmit > "$T_TMP/o"; echo 'more' >> "$PORT/proj/app.py"
+t_eq "event mode: the prompt prints nothing" "" "$(cat "$T_TMP/o")"
+t_eq "...Stop sends the turn back" block "$(ev s1 Stop | jq -r .decision)"
+t_eq "...stop_hook_active stands it down" "" "$(ev s1 Stop true)"
+t_eq "...any other event does nothing" "" "$(ev s1 SubagentStop)"
+t_eq "...a session id with a newline is refused" "" "$(ev 's1\ns1' Stop)"
+# A git status ended by the bound's signal printed nothing: read as a clean tree, it made work from before the prompt look like this turn's.
+mkdir -p "$T_TMP/cut"; printf '#!/bin/sh\ncase " $* " in *" status "*) kill -TERM $$ ;; esac\nexec /usr/bin/git "$@"\n' > "$T_TMP/cut/git"; chmod +x "$T_TMP/cut/git"
+fresh; echo 'before' >> "$PORT/proj/app.py"; ( HPATH="$T_TMP/cut:/usr/bin:/bin"; snap )
+t_eq "a status ended by a signal leaves no snapshot" 0 "$(find "$HM/.local/state/harbor/member-tests/s1" -type f 2>/dev/null | wc -l | tr -d ' ')"
+t_eq "...so code that was dirty before the prompt is not blamed on the turn" "" "$(stop)"
 
 t_section "6 - the law and the register hold the same names"
 L="$(cat "$T_ROOT/contracts/member-law.md")"

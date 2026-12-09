@@ -18,7 +18,7 @@ t_eq "the install lands the floor, and stops at the token (exit 4)" 4 "$RC"
 t_eq "upterm is in the managed bin" yes "$([ -x "$MROOT/bin/upterm" ] && echo yes || echo no)"
 t_eq "byte for byte the release's" "$(cat "$T_TMP/release/upterm")" "$(cat "$MROOT/bin/upterm")"
 t_has "from the pinned version's release" "$(grep '^curl' "$CALLS")" 'github.com/owenthereal/upterm/releases/download/v0.41.1/upterm_linux_'
-t_has "over https only" "$(grep '^curl' "$CALLS")" '--proto =https'
+t_has "over https only" "$(grep '^curl.*/upterm/releases/' "$CALLS")" '--proto =https'
 t_has "the person's own support script lands too" "$(ls "$MROOT/bin")" member-support.sh
 t_has "and the pin file" "$(ls "$MROOT/bin")" support-upterm.tsv
 _before="$(cat "$MROOT/floor.pin")"
@@ -87,7 +87,7 @@ chmod -R u+w "$SYS"; rm -rf "$SYS"; mkdir -p "$SYS"
 RELEASE_TAR="$T_TMP/upterm2.tar.gz"; go
 t_eq "the install still lands, to the token" 4 "$RC"
 t_has "it says what it skipped" "$(cat "$OUT")" 'upterm is not installed here'
-t_eq "nothing was downloaded" 0 "$(grep -c '^curl' "$CALLS" || :)"
+t_eq "nothing was downloaded" 0 "$(grep -c '^curl.*--output' "$CALLS" || :)"   # the public id lookup (harbor#1727) saves no file
 HARBOR_MEMBER_OS=Linux
 
 t_section "7 - the Windows shortcut (text only: PowerShell has never run here)"
