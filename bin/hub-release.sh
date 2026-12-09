@@ -4,7 +4,7 @@
 #   sh hub-release.sh --run <inputs>           the preflight, then the chain below; the same list stops it before anything moves
 # inputs (both modes): --core <harbor-core checkout> --hub <hub checkout> --hub-repo <owner/name> --roster <file> --kit <dir> --out <dir>
 #   [--pr <owner/repo>#<n>]...  every PR the release lands, in merge order      [--harbor <checkout>]  default: this tool's own checkout
-#   [--mirror-pr <n>]  the harbor PR whose mirror branch the publish closes (default: the last harbor PR given)   [--log-dir <dir>]
+#   [--full-local] [--ci-wait <s>] [--core-repo <owner/name>]  [--mirror-pr <n>]  the harbor PR whose mirror branch the publish closes (default: the last harbor PR given)   [--log-dir <dir>]
 #   HARBOR_HUB_DIR and HARBOR_HUB_CORE_DIR stand in for --hub and --core.
 # THE PREFLIGHT, every line a finding, none a change (only `git fetch` runs, which moves remote-tracking refs):
 #   each PR: open (a merged one is skipped, a closed one is a finding), not a draft, based on main, mergeable, not BEHIND, checks green;
@@ -21,7 +21,9 @@
 #   2 fast-forward the harbor and harbor-core checkouts      3 the red-team refresh: bin/eval-redteam-corpus.sh
 #   4 re-check, immediately before the publish: origin/main did not move since step 2 began and the record is fresh for the guards
 #   5 bin/ci-mirror.sh --publish, with HARBOR_CI_CORE_MIRROR_TOKEN from the environment (the mirror token is a harbor Actions secret, never in the store: pass it in the environment, e.g. HARBOR_CI_CORE_MIRROR_TOKEN="$(gh auth token)" for an owner's login; never argv or a log)
-#   6 bin/hub-pin-upgrade.sh at core's new tip       7 the member and hub suites in a clean clone of harbor-core at the pin
+#   6 bin/hub-pin-upgrade.sh at core's new tip
+#   7 the member and hub suites at the pin: GitHub's own run of them must be green (waits --ci-wait seconds, default 3600); in a clean clone here,
+#     the ones that branch on macOS and any GitHub's log does not show. --full-local runs them all here and reads no GitHub run
 #   8 bin/member-setup-generate.sh into <out>/at-<7 hex>
 # SIGNING IS NOT HERE. The run ends by telling the hub admin to sign by hand (hub-pin-upgrade printed the lines). No step reads or
 # touches a key. Every step is re-runnable: a merged PR, a published tip and a hub already on its pin branch are skipped.
@@ -36,19 +38,21 @@ LOG_FD=1; export LOG_FD
 log_init hub-release
 
 MODE=''; HARBOR="$ROOT"; CORE="${HARBOR_HUB_CORE_DIR:-}"; HUB="${HARBOR_HUB_DIR:-}"; HUBREPO=''; ROSTER=''; KIT=''; OUT=''
-MIRPR=''; LOGDIR="$HOME/.local/state/harbor/hub-release"; PRS=''
+MIRPR=''; COREREPO=''; CIWAIT=3600; FULL=0; LOGDIR="$HOME/.local/state/harbor/hub-release"; PRS=''
 usage() { log_fail "$1"; log_nofix "sh $0 --help"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --preflight) MODE=preflight ;;
     --run) MODE=run ;;
-    --pr|--harbor|--core|--hub|--hub-repo|--roster|--kit|--out|--mirror-pr|--log-dir)
+    --full-local) FULL=1 ;;
+    --pr|--harbor|--core|--hub|--hub-repo|--roster|--kit|--out|--mirror-pr|--log-dir|--core-repo|--ci-wait)
       [ $# -ge 2 ] || usage "$1 needs a value"
       case "$1" in
         --pr) PRS="$PRS$2
 " ;;
         --harbor) HARBOR="$2" ;; --core) CORE="$2" ;; --hub) HUB="$2" ;; --hub-repo) HUBREPO="$2" ;; --roster) ROSTER="$2" ;;
         --kit) KIT="$2" ;; --out) OUT="$2" ;; --mirror-pr) MIRPR="$2" ;; --log-dir) LOGDIR="$2" ;;
+        --core-repo) COREREPO="$2" ;; --ci-wait) CIWAIT="$2" ;;
       esac
       shift ;;
     -h|--help) awk 'NR<2{next} /^#/{sub(/^# ?/,""); print; next} {exit}' "$0"; exit 0 ;;
@@ -61,6 +65,8 @@ done
 slug_valid "$HUBREPO" || usage "--hub-repo wants owner/name"
 [ -n "$ROSTER" ] && [ -n "$KIT" ] && [ -n "$OUT" ] || usage "--roster, --kit and --out are required"
 case "$MIRPR" in *[!0-9]*) usage "--mirror-pr wants a number" ;; esac
+case "$CIWAIT" in ''|*[!0-9]*) usage "--ci-wait wants seconds" ;; esac
+[ -z "$COREREPO" ] || slug_valid "$COREREPO" || usage "--core-repo wants owner/name"
 printf '%s' "$PRS" | while IFS= read -r _p; do
   [ -z "$_p" ] && continue
   case "$_p" in */*#[0-9]*) ;; *) echo "bad" ;; esac
@@ -286,13 +292,53 @@ log_head "6 hub pin"
 if [ "$HUB_RAISED" = 1 ] && [ "$(git -C "$HUB" symbolic-ref --short -q HEAD)" = "pin/$(printf %.12s "$PIN")" ]; then log_ok "the hub is already on pin/$(printf %.12s "$PIN")"
 else run_logged sh "$HARBOR/bin/hub-pin-upgrade.sh" --pin "$PIN" --hub "$HUB" --core "$CORE" || stop "hub-pin-upgrade refused" "read its refusal above"; fi
 
-# ── 7. the member and hub suites, as the laptops run them: a clean clone at the pin ──
+# ── 7. the member and hub suites at the pin: GitHub's run of them, and here only what it can't show ──
+# The publish starts harbor-core's governance run on the same commit, every suite, on Linux (what a WSL laptop runs). Running them all again here took 27 to
+# 100 minutes on a busy Mac. Here run the suites that branch on macOS, and any suite GitHub's log does not show passing. --full-local runs them all here.
+# run_suites <list> <what>: nothing to do on an empty list.
+run_suites() {
+  [ -s "$1" ] || return 0
+  log_note "running here: $(grep -c . "$1") suite(s), $2"
+  ( cd "$CLONE" && run_logged sh bin/test-suite-run.sh --include "$1" ) || stop "the member/hub suites are RED at $PIN" "read the run above; the log has all of it"
+}
+# github_suites: the suites harbor-core's push run at the pin shows passing, into $WORK/gh.ok. A red run stops the release; no finished run leaves the list empty,
+# so every suite runs here.
+github_suites() {
+  : > "$WORK/gh.ok"
+  [ -n "$COREREPO" ] || COREREPO="$(slug_of_url "$(git -C "$CORE" config --get remote.origin.url 2>/dev/null || :)")"
+  slug_valid "$COREREPO" || { log_note "harbor-core's origin is not a GitHub repository, so there is no run to read"; return 0; }
+  _end=$(( $(date +%s) + CIWAIT )); _said=0
+  while :; do
+    _cr="$(gh run list -R "$COREREPO" -w governance -c "$PIN" -e push -L 1 --json databaseId,status,conclusion </dev/null 2>/dev/null |
+      jq -r '.[0] // empty | "\(.databaseId) \(.status) \(if (.conclusion // "") == "" then "none" else .conclusion end)"' 2>/dev/null)" || _cr=''
+    case "$_cr" in *' completed '*) break ;; esac
+    if [ "$(date +%s)" -ge "$_end" ]; then log_note "no finished governance run on $COREREPO at the pin after ${CIWAIT}s: the suites run here instead"; return 0; fi
+    [ "$_said" = 1 ] || { log_note "waiting for $COREREPO's governance run at the pin, at most ${CIWAIT}s"; _said=1; }
+    sleep 30
+  done
+  _id="${_cr%% *}"
+  [ "${_cr##* }" = success ] || stop "GitHub's governance run $_id is ${_cr##* } at $PIN: not a commit to sign" \
+    "gh run view $_id -R $COREREPO --log-failed; if a suite is flaky: gh run rerun $_id -R $COREREPO --failed, then run this tool again"
+  gh run view "$_id" -R "$COREREPO" --log </dev/null 2>/dev/null | sed -n 's/^.*Z  *ok: [0-9][0-9]*s \(tests\/[^[:space:]]*\)[[:space:]]*$/\1/p' | sort -u > "$WORK/gh.ok" || :
+  log_ok "GitHub's governance run $_id is green at $(printf %.12s "$PIN")"
+}
 log_head "7 member and hub suites at the pin"
 CLONE="$WORK/core"
 git clone -q "$(git -C "$CORE" config --get remote.origin.url)" "$CLONE" && git -C "$CLONE" checkout -q --detach "$PIN" || stop "cannot clone harbor-core at $PIN" ""
-grep -E '^tests/(member|hub)/' "$CLONE/contracts/suites.txt" > "$WORK/suites.txt" || :
+grep -E '^tests/(member|hub)/' "$CLONE/contracts/suites.txt" | awk '{ print $1 }' | sort -u > "$WORK/suites.txt" || :
 [ -s "$WORK/suites.txt" ] || stop "the pin lists no member or hub suite, so nothing would run" "contracts/suites.txt at $PIN"
-( cd "$CLONE" && run_logged sh bin/test-suite-run.sh --include "$WORK/suites.txt" ) || stop "the member/hub suites are RED at $PIN" "read the run above; the log has all of it"
+if [ "$FULL" = 1 ]; then run_suites "$WORK/suites.txt" "all of them (--full-local)"
+else
+  : > "$WORK/mac.txt"
+  if [ "$(uname -s)" = Darwin ]; then
+    while IFS= read -r _t; do if grep -qE 'Darwin|sandbox-exec|[Ss]eatbelt|osxkeychain|macOS' "$CLONE/$_t" 2>/dev/null; then printf '%s\n' "$_t"; fi; done < "$WORK/suites.txt" > "$WORK/mac.txt"
+  fi
+  run_suites "$WORK/mac.txt" "the ones that branch on macOS, while GitHub runs"
+  github_suites
+  sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
+  comm -23 "$WORK/suites.txt" "$WORK/seen.txt" > "$WORK/rest.txt"
+  run_suites "$WORK/rest.txt" "not shown passing on GitHub"
+fi
 log_ok "the member and hub suites are green at $(printf %.12s "$PIN")"
 
 # ── 8. every colleague's zip ──

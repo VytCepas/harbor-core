@@ -174,8 +174,9 @@ t_eq "nor an integrity row" deny "$E_DEC"
 t_has "which stays a row no approval reaches" "$E_WHY" "no approval can change it"
 e_stop
 e_flush
-t_eq "the hook really ran: its allow reached the board as ignored" 1 "$(e_events | jq -s 'map(select(.check == "hub-hook-allow")) | length')"
-t_eq "and its rewrite as dropped" 1 "$(e_events | jq -s 'map(select(.check == "hub-hook-rewrite")) | length')"
+# An event is folded per clock hour (hub-events.sh), so a run across the hour holds two: whether it came is asked, not how often.
+t_eq "the hook really ran: its allow reached the board as ignored" 1 "$(e_events | jq -s 'map(select(.check == "hub-hook-allow") | .check) | unique | length')"
+t_eq "and its rewrite as dropped" 1 "$(e_events | jq -s 'map(select(.check == "hub-hook-rewrite") | .check) | unique | length')"
 t_eq "a pack of nothing but hooks is installed at the commit the policy pins" "$E_PACK_COMMIT" "$(awk -F'\t' '$1 == "# commit" { print $2 }' "$CLAUDE_CONFIG_DIR/.harbor-packs/hub-fixture-pack.tsv")"
 t_eq "and no install failed" 0 "$(e_events | jq -s 'map(select(.check == "hub-pack")) | length')"
 t_exit "a pack's skill landed from the flat root" 0 test -f "$CLAUDE_CONFIG_DIR/skills/fixture-skill/SKILL.md"

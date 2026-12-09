@@ -263,6 +263,14 @@ t_eq "every real manifest suite reaches a verdict" "$N_MAN" "$(real 'skills/exam
 t_eq "a skills-only change does not select the floor (harbor#150)" SKIP \
   "$(real 'skills/example-skill/SKILL.md' | awk '$2 == "tests/admission/baseline/baseline.test.sh" { print $1 }')"
 t_eq "a guard change selects the floor" RUN "$(real 'bin/admission-bash.sh' | awk '$2 == "tests/admission/baseline/baseline.test.sh" { print $1 }')"
+# harbor#1685: a guard and the library it loads select every suite in the guard's own folder. A missing space in
+# cloud.test.sh's row stood it down on both, and the run was only greener and shorter.
+guard_pairs() { ( set +f; cd "$T_ROOT" && for _g in bin/admission-*; do _b="${_g#bin/admission-}"
+  _l=''; ! grep -q '^\. ".*/library-admission\.sh"' "$_g" || _l=bin/library-admission.sh
+  for _s in tests/admission/"${_b%.*}"/*.test.sh; do [ ! -f "$_s" ] || for _p in "$_g" $_l; do echo "$_p $_s"; done; done; done ); }
+t_has "the guard folders are found" "$(guard_pairs)" "bin/admission-bash.sh tests/admission/bash/bash.test.sh"
+t_eq "no guard suite stands down for its own guard or library-admission.sh" "" \
+  "$(guard_pairs | while read -r _g _s; do HARBOR_TEST_CHANGED="$_g" sh "$SEL" "$_s" >/dev/null 2>&1 || echo "$_g:$_s"; done)"
 # harbor#150: each declaration added to stop a known owner's path running everything.
 rv() { real "$1" | awk -v s="$2" '$2 == s { print $1; exit }'; }  # <path> <suite>
 t_eq "the naming registry is classified, not run-everything" SKIP "$(rv standards/naming/exemptions.tsv tests/admission/baseline/baseline.test.sh)"

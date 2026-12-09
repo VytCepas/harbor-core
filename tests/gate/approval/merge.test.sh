@@ -31,6 +31,71 @@ t_eq "ledger: queued-protected" "merge-auto	$AG_R 7 $SHA_A	queued-protected" "$(
 ag_run gate-merge.sh "$AG_R" 7
 t_eq "a second refusal does not queue twice" 1 "$(grep -c . "$HOME/.local/state/harbor/approvals/queue.jsonl")"
 
+t_section "a protected PR merges on the approver's GitHub approval of the exact head, and on nothing less (D-99)"
+ag_review() { # <login> <type> <state> <sha> — appended, oldest first, as GitHub lists them
+  [ -f "$GF/reviews.json" ] || echo '[]' > "$GF/reviews.json"
+  jq --arg l "$1" --arg t "$2" --arg s "$3" --arg c "$4" '. + [{user: {login: $l, type: $t}, state: $s, commit_id: $c}]' \
+    "$GF/reviews.json" > "$GF/r.tmp" && mv "$GF/r.tmp" "$GF/reviews.json"
+}
+ag_prot() { ag_world; ag_files "$SHA_A" bin/admission-bash.sh; printf 'approver boss\n' >> "$GF/contents/.agents/ship.config"; }
+ag_refused() { ag_run gate-merge.sh "$AG_R" 7; t_eq "$1: refused, nothing merged" "1:" "$RC:$(ag_merged)"; }
+ag_prot; ag_refused "no review"
+t_has "...and the note names the GitHub route" "$OUT" "https://github.com/$AG_R/pull/7/files"
+ag_review boss User APPROVED "$SHA_A"; ag_run gate-merge.sh "$AG_R" 7
+t_eq "approved at the head: exit 0" 0 "$RC"
+t_eq "...merged, bound to that head" "pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$(ag_merged)"
+t_has "...ledger: merge-reviewed" "$(ag_ledger)" "merge-reviewed	$AG_R 7 $SHA_A	merged"
+ag_prot; ag_review boss User APPROVED "$SHA_A"; ag_review boss User COMMENTED "$SHA_A"; ag_run gate-merge.sh "$AG_R" 7
+t_eq "a later comment does not cancel it" 0 "$RC"
+ag_prot; ag_review boss User APPROVED "$SHA_B"; ag_refused "approved at another head"
+ag_prot; ag_review boss User APPROVED "$SHA_A"; ag_review boss User CHANGES_REQUESTED "$SHA_A"; ag_refused "changes requested after the approval"
+ag_prot; ag_review boss User DISMISSED "$SHA_A"; ag_refused "a dismissed approval"
+ag_prot; ag_review other User APPROVED "$SHA_A"; ag_refused "someone else's approval"
+ag_prot; ag_review boss Bot APPROVED "$SHA_A"; ag_refused "a bot's approval"
+ag_prot; ag_review boss User APPROVED "$SHA_A"; : > "$GF/reviewsfail"; ag_refused "reviews that cannot be read"
+ag_prot; ag_review boss User APPROVED "$SHA_A"; echo 1 > "$GF/watch/900"; echo failure > "$GF/view/900"; ag_refused "approved but red"
+ag_world; ag_files "$SHA_A" bin/admission-bash.sh; ag_review boss User APPROVED "$SHA_A"; ag_refused "no approver line on the default branch"
+ag_prot; ag_review boss User APPROVED "$SHA_B"
+ag_mutant "M-D99a the head is not compared" library-gate.sh 's/ and \.commit_id == \$h//'
+ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99a: the mutant merges a head nobody approved" 0 "$RC"
+ag_prot; ag_review other User APPROVED "$SHA_A"
+ag_mutant "M-D99b the login is not compared" library-gate.sh 's/\.user\.login == \$l and //'
+ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99b: the mutant merges on anyone's approval" 0 "$RC"
+ag_restore library-gate.sh
+
+t_section "agent-review required: every head needs the review fan-out's status, and a protected one lands on it (D-99)"
+ag_status() { # <sha> <state>… — the head's agent-review statuses, newest first, as GitHub lists them
+  _s="$1"; shift; mkdir -p "$GF/statuses"
+  for _st in "$@"; do jq -n --arg s "$_st" '{context: "agent-review", state: $s}'; done \
+    | jq -s '[{context: "public-ci", state: "success"}] + .' > "$GF/statuses/$_s.json"
+}
+ag_agr() { ag_world; printf 'agent-review required\n' >> "$GF/contents/.agents/ship.config"; }
+ag_agr; ag_refused "an unprotected head with no agent-review status"
+t_has "...the refusal names the review route" "$OUT" "gate-review record 0"
+t_eq "...ledger: refused-unreviewed" "merge-auto	$AG_R 7 $SHA_A	refused-unreviewed" "$(ag_ledger)"
+ag_agr; ag_status "$SHA_A" success; ag_run gate-merge.sh "$AG_R" 7
+t_eq "an unprotected head with agent-review success merges" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success; ag_run gate-merge.sh "$AG_R" 7
+t_eq "a protected head with agent-review success merges, nobody asked" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
+t_has "...ledger: merge-agent-reviewed" "$(ag_ledger)" "merge-agent-reviewed	$AG_R 7 $SHA_A	merged"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_refused "a protected head with no status"
+t_has "...it is queued, and the review route is named" "$OUT" "or spawn audit-review-fanout"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" failure success; ag_refused "the newest agent-review status failed"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_B" success; ag_refused "the status is on another head"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success; : > "$GF/statusesfail"; ag_refused "statuses that cannot be read"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success; echo 1 > "$GF/watch/900"; echo failure > "$GF/view/900"
+ag_refused "reviewed but red"
+ag_world; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success; ag_refused "a protected head with a review status, in a repo with no agent-review line"
+ag_world; ag_run gate-merge.sh "$AG_R" 7; t_eq "no agent-review line: an unprotected head merges unreviewed, as before" 0 "$RC"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" failure
+ag_mutant "M-D99c the state is not compared" library-gate.sh 's/| first | \.state == "success"/| length > 0/'
+ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99c: the mutant lands a protected head whose review failed" 0 "$RC"
+ag_restore library-gate.sh
+ag_agr; ag_files "$SHA_A" docs/a.md
+ag_mutant "M-D99d the unprotected requirement is dropped" gate-merge.sh 's/\[ "\$AGOK" = yes \] || { gate_ledger/true || { gate_ledger/'
+ag_run gate-merge.sh "$AG_R" 7; t_eq "M-D99d: the mutant merges an unreviewed head" 0 "$RC"
+ag_restore gate-merge.sh
+
 t_section "renames and deletions: both paths are judged"
 ag_world; ag_files "$SHA_A" "docs/x.sh=>bin/admission-x.sh"
 ag_run gate-merge.sh "$AG_R" 7
@@ -132,8 +197,27 @@ ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
 t_eq "a red-refused approval adds one row" 1 "$(grep -c . "$CFG/.helm-approvals/ledger.tsv")"
 ag_world; ag_mutant "M6 the stale refusal writes no row" gate-approve.sh 's/gate_ledger approve-merge "\$R \$N \$A" "refused-stale head=\$H"/:/'
 echo "$SHA_B" > "$GF/pr/7.head"; ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
-t_eq "M6: the mutant leaves no row" 0 "$(grep -c . "$CFG/.helm-approvals/ledger.tsv" 2>/dev/null || echo 0)"
+t_eq "M6: the mutant leaves no row" 0 "$(ag_ledger | grep -c .)"
 ag_restore gate-approve.sh
+
+t_section "no record, no merge: an unwritable ledger or queue refuses before anything merges"
+# A directory where the file belongs refuses the append for every user, root in a CI container included.
+for _rec in "$CLAUDE_CONFIG_DIR/.helm-approvals/ledger.tsv" "$HOME/.local/state/harbor/approvals/queue.jsonl"; do
+  _rn="${_rec##*/}"
+  ag_world; mkdir -p "$_rec"; ag_run gate-merge.sh "$AG_R" 7
+  t_eq "gate-merge.sh, $_rn unwritable: exit 1" 1 "$RC"
+  t_eq "...nothing merged" "" "$(ag_merged)"
+  t_has "...naming the file" "$OUT" "/$_rn cannot be written"
+  t_has "...and the exact command to run again" "$OUT" "$GB/gate-merge.sh $AG_R 7"
+  ag_world; mkdir -p "$_rec"; ag_run gate-approve.sh merge "$AG_R" 7 "$SHA_A"
+  t_eq "gate-approve.sh, $_rn unwritable: exit 1, nothing merged" "1:" "$RC:$(ag_merged)"
+  t_has "...and the exact command to run again" "$OUT" "$GB/gate-approve.sh merge $AG_R 7 $SHA_A"
+done
+ag_world; mkdir -p "$CFG/.helm-approvals/ledger.tsv"
+ag_mutant "M7 the record check is skipped" gate-merge.sh 's/^gate_records_ready .*/:/'
+ag_run gate-merge.sh "$AG_R" 7
+t_eq "M7: the mutant merges with no ledger row" "pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$(ag_merged)"
+ag_restore gate-merge.sh
 
 t_section "an approved protected PR merges, and its queue row closes"
 ag_world; ag_files "$SHA_A" bin/admission-bash.sh
