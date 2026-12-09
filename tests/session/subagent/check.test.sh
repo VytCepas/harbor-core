@@ -43,6 +43,13 @@ t_section "state files are aged out"
 mkdir -p "$ST/agent-stop"; : > "$ST/agent-stop/oldagent"; touch -t 202001010000 "$ST/agent-stop/oldagent"
 run ag13 'fresh' "$NONE";    t_eq "a state file older than 7 days is removed" "" "$(find "$ST/agent-stop" -name oldagent)"
 t_eq "a fresh one stays" 1 "$(find "$ST/agent-stop" -name ag13 | wc -l | tr -d ' ')"
+# Both edges of the 7-day window, so a window of 0 or 2000 days goes red (the 2020 file alone passed either).
+ago() { date -v-"$1"d +%Y%m%d%H%M 2>/dev/null || date -d "$1 days ago" +%Y%m%d%H%M; }  # <days> → touch -t
+: > "$ST/agent-stop/eightday"; touch -t "$(ago 8)" "$ST/agent-stop/eightday"
+: > "$ST/agent-stop/sixday"; touch -t "$(ago 6)" "$ST/agent-stop/sixday"
+run ag14 'edge' "$NONE"
+t_eq "a state file 8 days old is removed" "" "$(find "$ST/agent-stop" -name eightday)"
+t_eq "a state file 6 days old stays" 1 "$(find "$ST/agent-stop" -name sixday | wc -l | tr -d ' ')"
 
 t_section "never blocks: exit 0, one systemMessage, nothing on stderr"
 run ag7 'x' "$RUN77"
