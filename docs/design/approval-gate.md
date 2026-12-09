@@ -198,6 +198,8 @@ direct `gh` call lacks, so it is not checked there.
     `approval-queue`, also closes an id the queue file closed.
 - **Ledger:** `<cfg>/.helm-approvals/ledger.tsv`, one row per decision: `time, action, args, sha256(args), outcome`.
   The click's one-shot tokens live beside it in `approved/`.
+  - **No record, no action:** both tools check that the ledger and the queue can be written before they merge or
+    deploy, and refuse if not. The Bash sandbox closes both, so a session runs them with the sandbox off.
 - **Required checks:** each repo's own `.agents/required-checks.tsv`, read from GitHub (§5a.6). Without one,
   merge-check falls back to branch protection, and refuses when nothing gates. Harbor ships its own, a copy of its
   rows in `contracts/required-checks.tsv` that must be kept in step.

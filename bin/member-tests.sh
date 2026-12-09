@@ -2,6 +2,7 @@
 # member-tests.sh (harbor#1278) — check `member.tests`, holds contracts/member-law.md §8: a code change in a registered project comes with a test.
 #   <hook json> | sh member-tests.sh snap     UserPromptSubmit: remembers each registered project's git state; prints nothing
 #   <hook json> | sh member-tests.sh          Stop: prints {"decision":"block","reason":…} or nothing; exit 0 on every path
+#   <hook json> | sh member-tests.sh event    snap or Stop by the payload's hook_event_name, nothing on any other event (hooks/box-tests)
 #
 # THE SIGNAL is git, not the transcript: the project's state at prompt submit against its state at Stop, so a write made by a subagent or by
 # Bash is seen as well as an Edit. State = HEAD plus every dirty path with the hash of its content. A path is CHANGED in the turn when its
@@ -34,8 +35,9 @@ log_init member-tests
 
 MODE=stop
 case "${1:-}" in
-  -h|--help) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   snap) MODE=snap ;;
+  event) MODE=event ;;
   '') ;;
   *) exit 0 ;;
 esac
@@ -43,16 +45,20 @@ JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ="$(command -v jq 2>/dev/null || printf '')"
 [ -n "$JQ" ] || exit 0
 command -v git >/dev/null 2>&1 || exit 0
-IN="$(cat 2>/dev/null)" || exit 0
-[ -n "$IN" ] || exit 0
-SID="$(printf '%s' "$IN" | "$JQ" -r '.session_id // ""' 2>/dev/null)" || exit 0
+# The payload is parsed once (harbor#1706). The session id comes first, so a newline inside it stays in SID and is refused below.
+NL='
+'
+IN="$("$JQ" -r '(.session_id // ""), (.hook_event_name // "" | tostring), (.stop_hook_active // false | tostring)' 2>/dev/null)" || exit 0
+ACTIVE="${IN##*"$NL"}"; IN="${IN%"$NL"*}"; EVENT="${IN##*"$NL"}"; SID="${IN%"$NL"*}"
 case "$SID" in ''|*[!A-Za-z0-9._-]*) exit 0 ;; esac
-if [ "$MODE" = stop ]; then
-  [ "$(printf '%s' "$IN" | "$JQ" -r '.stop_hook_active // false' 2>/dev/null)" = "true" ] && exit 0
+if [ "$MODE" = event ]; then
+  case "$EVENT" in UserPromptSubmit) MODE=snap ;; Stop) MODE=stop ;; *) exit 0 ;; esac
 fi
+[ "$MODE" = stop ] && [ "$ACTIVE" = true ] && exit 0
 [ -n "${HOME:-}" ] || exit 0
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/harbor/member-tests"
 LC_ALL=C; export LC_ALL
+TAB="$(printf '\t')"
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/member-tests.XXXXXX" 2>/dev/null)" || exit 0
 BOUNDED_PID=''
@@ -75,7 +81,7 @@ bounded() {
 registered_projects() {
   _pv="$(sh "$HERE/scope-roots.sh" --private 2>/dev/null)" || return 0
   [ -f "$_pv/repos.tsv" ] || return 0
-  sh "$HERE/scope-roots.sh" --repos 2>/dev/null | head -n 24 | while IFS="$(printf '\t')" read -r _n _p; do
+  sh "$HERE/scope-roots.sh" --repos 2>/dev/null | head -n 24 | while IFS="$TAB" read -r _n _p; do
     case "$_n" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
     case "$_p" in /*) ;; *) continue ;; esac
     [ -e "$_p/.git" ] || continue
@@ -88,61 +94,97 @@ registered_projects() {
 # Every git call goes through library-git-safe.sh (gs_open, gs_git): the repo's own config and attributes are never read, and the hash is of the
 # bytes (--no-filters), so nothing the agent wrote into the repo makes git run a program on this hook's behalf.
 # A second argument is the work dir for its scratch files (default $W), so states_of can run several at once.
+# One status call gives HEAD and the dirty paths (porcelain v2), so a clean project, the usual one, costs two git calls, the open's
+# config read included (harbor#1706; ceiling: suite section 10). A status ended by a signal (the bound) is no state at all.
 state_of() {
-  _sw="${2:-$W}"; mkdir -p "$_sw" 2>/dev/null || return 1
+  _sw="${2:-$W}"
   gs_open "$1" "$_sw/g" || return 1
-  _head="$(gs_git rev-parse -q --verify HEAD 2>/dev/null)" || _head=none
-  gs_git status --porcelain -z -uall 2>/dev/null | tr '\0' '\n' | awk '
-    skip { skip = 0; print substr($0, 1); next }
-    length($0) < 4 { next }
-    { s = substr($0, 1, 2); print substr($0, 4); if (s ~ /[RC]/) skip = 1 }' | sort -u > "$_sw/dirty" || return 1
-  [ "$(wc -l < "$_sw/dirty" | tr -d ' ')" -le 600 ] || return 1
+  [ -d "$_sw" ] || mkdir -p "$_sw" 2>/dev/null || return 1   # gs_open made it, so no process here
+  _src=0; gs_git status --porcelain=v2 --branch -z -uall > "$_sw/raw" 2>/dev/null || _src=$?
+  [ "$_src" -le 128 ] || return 1
+  tr '\0' '\n' < "$_sw/raw" > "$_sw/lines" || return 1
+  _l1=''; _l3=''
+  { IFS= read -r _l1; IFS= read -r _l3; IFS= read -r _l3; } < "$_sw/lines" || :
+  case "$_l1" in
+    '# branch.oid (initial)') _head=none ;;
+    '# branch.oid '*) _head="${_l1#\# branch.oid }" ;;
+    *) _head="$(gs_git rev-parse -q --verify HEAD 2>/dev/null)" || _head=none   # status could not read the repo
+       gs_git hash-object --no-filters --stdin-paths < /dev/null > /dev/null 2>&1 || return 1 ;;
+  esac
+  if [ -z "$_l3" ]; then printf 'HEAD %s\n' "$_head"; return 0; fi
+  # Entry kinds: 1 changed, 2 renamed (its old path is the next record), u unmerged, ? untracked; else the tail of a path with a newline.
+  awk '
+    function tail(n,   s) { s = $0; while (n-- > 0) s = substr(s, index(s, " ") + 1); return s }
+    NR <= 2 && /^# / { next }
+    skip { skip = 0; print; next }
+    /^1 / { print tail(8); next }
+    /^2 / { print tail(9); skip = 1; next }
+    /^u / { print tail(10); next }
+    /^[?] / { print substr($0, 3); next }
+    length($0) >= 4 { print substr($0, 4) }' "$_sw/lines" | sort -u > "$_sw/dirty" || return 1
+  [ $(($(wc -l < "$_sw/dirty"))) -le 600 ] || return 1
   printf 'HEAD %s\n' "$_head"
-  : > "$_sw/exist"
-  while IFS= read -r _f; do [ -f "$1/$_f" ] && [ ! -L "$1/$_f" ] && printf '%s\n' "$_f" >> "$_sw/exist"; done < "$_sw/dirty"
-  gs_git hash-object --no-filters --stdin-paths < "$_sw/exist" > "$_sw/hashes" 2>/dev/null || return 1
-  i=0
+  : > "$_sw/exist"; : > "$_sw/state"
   while IFS= read -r _f; do
-    if [ -f "$1/$_f" ] && [ ! -L "$1/$_f" ]; then i=$((i + 1)); printf '%s\t%s\n' "$_f" "$(sed -n "${i}p" "$_sw/hashes")"
-    else printf '%s\tgone\n' "$_f"; fi
-  done < "$_sw/dirty" | sort -u
+    if [ -f "$1/$_f" ] && [ ! -L "$1/$_f" ]; then printf '%s\n' "$_f" >&3; else printf '%s\tgone\n' "$_f" >&4; fi
+  done < "$_sw/dirty" 3>> "$_sw/exist" 4>> "$_sw/state"
+  if [ -s "$_sw/exist" ]; then
+    gs_git hash-object --no-filters --stdin-paths < "$_sw/exist" > "$_sw/hashes" 2>/dev/null || return 1
+    paste "$_sw/exist" "$_sw/hashes" >> "$_sw/state" || return 1
+  fi
+  sort -u "$_sw/state"
 }
 
 # states_of <projects file> <out dir> -> <out dir>/<name> holds each project's state_of, only when it succeeded. PAR at a time (124ey1kjcu0
 # P2): one after another, 17 projects took ~0.45 s each, so the 5 s snapshot bound cut the snapshot to the first few and the rest went
-# unchecked. Every project is still read, at the prompt and at Stop; only the order changes, so no verdict does.
+# unchecked. Every project is still read, at the prompt and at Stop; only the order changes, so no verdict does. Each of PAR workers takes
+# every PAR-th project, so a slow project holds up its own worker's later ones and no one else's (harbor#1706).
 # Each lands in <out dir> by rename as it finishes, so a bound that ends the pass keeps every project already read.
 PAR=6
 states_of() {
   mkdir -p "$2" 2>/dev/null || return 1
-  _sn=0
-  while IFS="$(printf '\t')" read -r _n _p; do
-    [ -n "$_n" ] || continue
-    # No job holds the hook's stdout: a subshell forked as the bound kills its parent outlived it and kept Stop open 40 s.
-    ( state_of "$_p" "$W/j.$_n" > "$2/.$_n.part" 2>/dev/null && mv -f "$2/.$_n.part" "$2/$_n" || rm -f "$2/.$_n.part" ) </dev/null >/dev/null 2>&1 &
-    _sn=$((_sn + 1))
-    if [ "$_sn" -ge "$PAR" ]; then wait; _sn=0; fi
-  done < "$1"
+  _sk=0
+  while [ "$_sk" -lt "$PAR" ]; do
+    # No worker holds the hook's stdout: a subshell forked as the bound kills its parent outlived it and kept Stop open 40 s.
+    ( _si=0
+      while IFS="$TAB" read -r _n _p; do
+        [ -n "$_n" ] || continue
+        _si=$((_si + 1)); [ $((_si % PAR)) -eq "$_sk" ] || continue
+        state_of "$_p" "$W/j.$_n" < /dev/null > "$2/.$_n.part" && mv -f "$2/.$_n.part" "$2/$_n" || rm -f "$2/.$_n.part"
+      done < "$1" ) </dev/null >/dev/null 2>&1 &
+    _sk=$((_sk + 1))
+  done
   wait
   return 0
 }
 
-class_of() { # <path> -> test | code | other
-  _lp="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+# same_state <file> <file> -> 0 when both hold the same bytes. Two clean projects (one line each) are compared without a process.
+same_state() {
+  [ -s "$1" ] && [ -s "$2" ] || return 1
+  _a1=''; _a2=''; _b1=''; _b2=''
+  { IFS= read -r _a1; IFS= read -r _a2; } < "$1" || :
+  { IFS= read -r _b1; IFS= read -r _b2; } < "$2" || :
+  [ "$_a1" = "$_b1" ] || return 1
+  [ -n "$_a2$_b2" ] || return 0
+  cmp -s "$1" "$2" 2>/dev/null
+}
+
+class_of() { # <path> -> CLASS is test, code or other; a variable, not stdout: a turn that pulls commits has thousands of paths (harbor#1706)
+  case "$1" in *[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) _lp="$(printf '%s' "$1" | tr 'A-Z' 'a-z')" ;; *) _lp="$1" ;; esac
   case "$_lp" in
-    .git/*|.github/*|.claude/*|.agents/*|docs/*|doc/*|node_modules/*|*/node_modules/*|vendor/*|dist/*|build/*|.venv/*|venv/*|__pycache__/*|*/__pycache__/*|.idea/*|.vscode/*) echo other; return ;;
+    .git/*|.github/*|.claude/*|.agents/*|docs/*|doc/*|node_modules/*|*/node_modules/*|vendor/*|dist/*|build/*|.venv/*|venv/*|__pycache__/*|*/__pycache__/*|.idea/*|.vscode/*) CLASS=other; return ;;
     tests/*|test/*|spec/*|specs/*|__tests__/*|*/tests/*|*/test/*|*/__tests__/*|*/spec/*|*.test.*|*.spec.*|*_test.*|*_spec.*|test_*|*/test_*|conftest.py|*/conftest.py)
       # a test path counts only as a file with a code extension: a README or a data file inside tests/ is not a test written
       case "${_lp##*/}" in
-        *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.rs|*.rb|*.java|*.kt|*.php|*.sql|*.c|*.cc|*.cpp|*.h|*.hpp|*.cs|*.swift|*.lua|*.r|*.pl|*.ps1|*.gs|*.vue|*.svelte|*.ipynb) echo test ;;
-        *) echo other ;;
+        *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.rs|*.rb|*.java|*.kt|*.php|*.sql|*.c|*.cc|*.cpp|*.h|*.hpp|*.cs|*.swift|*.lua|*.r|*.pl|*.ps1|*.gs|*.vue|*.svelte|*.ipynb) CLASS=test ;;
+        *) CLASS=other ;;
       esac
       return ;;
-    models/*.yml|models/*.yaml|*/models/*.yml|*/models/*.yaml) echo test; return ;;
+    models/*.yml|models/*.yaml|*/models/*.yml|*/models/*.yaml) CLASS=test; return ;;
   esac
   case "${_lp##*/}" in
-    *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.rs|*.rb|*.java|*.kt|*.php|*.sql|*.c|*.cc|*.cpp|*.h|*.hpp|*.cs|*.swift|*.lua|*.r|*.pl|*.ps1|*.gs|*.vue|*.svelte|*.ipynb) echo code ;;
-    *) echo other ;;
+    *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.rs|*.rb|*.java|*.kt|*.php|*.sql|*.c|*.cc|*.cpp|*.h|*.hpp|*.cs|*.swift|*.lua|*.r|*.pl|*.ps1|*.gs|*.vue|*.svelte|*.ipynb) CLASS=code ;;
+    *) CLASS=other ;;
   esac
 }
 
@@ -172,18 +214,17 @@ changed_paths() { # <checkout> <snapshot file> <state now, from states_of>
   fi
   # a pure rename in the work tree: a present path whose bytes are a deleted path's bytes at the prompt's HEAD
   : > "$W/gone_blobs"
-  awk -F'\t' '$1 == "gone" { print $2 }' "$W/c0" | while IFS= read -r _d; do
-    [ -z "$_h0" ] || [ "$_h0" = none ] || printf '%s\t%s\n' "$(gs_git rev-parse -q --verify "$_h0:$_d" 2>/dev/null)" "$_d"
-  done > "$W/gone_blobs"
-  sort -u "$W/c0" | while IFS="$(printf '\t')" read -r _st _p; do
-    case "$_st" in
-      renamed) continue ;;
-      present)
-        _hb="$(awk -F'\t' -v p="$_p" '$1 == p { print $2 }' "$W/now")"
-        if [ -n "$_hb" ] && awk -F'\t' -v h="$_hb" '$1 == h { f = 1 } END { exit f ? 0 : 1 }' "$W/gone_blobs"; then continue; fi ;;
-    esac
-    printf '%s\t%s\n' "$_st" "$_p"
-  done
+  if [ -n "$_h0" ] && [ "$_h0" != none ]; then   # one cat-file for every deleted path, not a git each (harbor#1706)
+    awk -F'\t' -v h="$_h0" '$1 == "gone" { print h ":" $2 }' "$W/c0" > "$W/gone"
+    [ ! -s "$W/gone" ] || gs_git cat-file --batch-check='%(objectname) %(objecttype)' < "$W/gone" 2>/dev/null | awk '$2 == "blob" && NF == 2 { print $1 }' > "$W/gone_blobs"
+  fi
+  # A name with a backslash is never taken for a rename: it stays a change, as it always was here.
+  sort -u "$W/c0" > "$W/c1"
+  awk -F'\t' -v blobs="$W/gone_blobs" -v now="$W/now" '
+    BEGIN { while ((getline l < blobs) > 0) gone[l] = 1
+            while ((getline l < now) > 0) { split(l, f, "\t"); hash[f[1]] = f[2] } }
+    $1 == "renamed" || ($1 == "present" && !index($2, "\\") && ($2 in hash) && (hash[$2] in gone)) { next }
+    { print $1 "\t" $2 }' "$W/c1"
 }
 
 # size_of <checkout> <snapshot file> <code paths file> -> changed lines over those paths, about (a path dirty at the prompt counts from HEAD at the prompt)
@@ -211,22 +252,24 @@ stop_work() {
   [ -d "$STATE/$SID" ] || return 0
   registered_projects > "$W/projects"
   : > "$W/out"
-  while IFS="$(printf '\t')" read -r _n _p; do [ -f "$STATE/$SID/$_n" ] && printf '%s\t%s\n' "$_n" "$_p"; done < "$W/projects" > "$W/snapped"
+  while IFS="$TAB" read -r _n _p; do [ -f "$STATE/$SID/$_n" ] && printf '%s\t%s\n' "$_n" "$_p"; done < "$W/projects" > "$W/snapped"
   states_of "$W/snapped" "$W/now.d"
-  while IFS="$(printf '\t')" read -r _n _p; do
+  while IFS="$TAB" read -r _n _p; do
     [ -f "$STATE/$SID/$_n" ] || continue
     # The same state as at the prompt (HEAD and every dirty path with its hash) is no change: nothing more to read.
-    ! cmp -s "$STATE/$SID/$_n" "$W/now.d/$_n" 2>/dev/null || continue
+    ! same_state "$STATE/$SID/$_n" "$W/now.d/$_n" || continue
     changed_paths "$_p" "$STATE/$SID/$_n" "$W/now.d/$_n" | sort -u > "$W/changed" || continue
     awk -F'\t' '$1 == "present" { print $2 }' "$W/changed" > "$W/changed.present"   # a deleted path is neither a code change nor a test written
     : > "$W/code"; _t=0
     while IFS= read -r _f; do
       [ -n "$_f" ] || continue
-      case "$(class_of "$_f")" in code) printf '%s\n' "$_f" >> "$W/code" ;; test) _t=1 ;; esac
+      class_of "$_f"
+      case "$CLASS" in code) printf '%s\n' "$_f" >> "$W/code" ;; test) _t=1 ;; esac
     done < "$W/changed.present"
     [ -s "$W/code" ] && [ "$_t" -eq 0 ] || continue
     gs_open "$_p" "$W/g" || continue
-    _nf="$(wc -l < "$W/code" | tr -d ' ')"; _nl="$(size_of "$_p" "$STATE/$SID/$_n" "$W/code")"
+    _nf="$(wc -l < "$W/code" | tr -d ' ')"
+    _nl=20; [ "$_nf" -gt 1 ] || _nl="$(size_of "$_p" "$STATE/$SID/$_n" "$W/code")"   # the size only tells one small file from the rest
     _arch=full; { [ "$_nf" -le 1 ] && [ "$_nl" -lt 20 ]; } && _arch=trivial
     _list="$(head -n 3 "$W/code" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"; [ "$_nf" -le 3 ] || _list="$_list and $((_nf - 3)) more"
     printf 'member.tests: code changed in %s (%s) with no test. Add one now (company rules §8), by %s: red without the change, green with it, run by `sh tests/run.sh`. If no test fits, say why in one line.\n' "$_n" "$_list" "$(architecture "$_arch")" > "$W/out"
