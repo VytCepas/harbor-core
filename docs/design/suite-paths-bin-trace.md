@@ -119,25 +119,6 @@ scope-roots.sh. Three points on it:
 - `tests/audit/triage/triage.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 72 / 72
 - `tests/eval/replay/replay.test.sh` — `admission-*`, `library-*`, `eval-replay*`; 68 / 68
 
-### harbor#1706: the rename codemod on a real floor (2026-12-09)
-
-`tests/standard/rename/sandbox-home.test.sh` was never `bin/*`. Its row carried the guard families (`bin/admission-*`,
-`library-admission.sh`, `tests/guards/*`) and two globs dead since W6 (`bin/floor-*`, `tests/floor/*`). It runs 43 bin/
-files: the codemod (`standard-rename.sh`, `lint-name.sh`, `doc-graph-generate.sh`, `scope-roots.sh`, `library-log.sh`,
-`deploy-install-lib.sh`) and the floor it renames in. The rest of that set is a fixture. Three hooks have their first line
-read by the kill-switch check, and `deploy.sh` has its `SNAP_SET` read. With the other 280 stubbed: 22 / 22, ledger empty.
-
-The row keeps the codemod, `standards/naming/*` (`lint-name.sh --check` judges the new name against it), the subject, and
-the **rename delta** that the suite runs. That delta is every floor file the codemod rewrites (`--plan` patch:
-`admission-install.sh`, `-verify`, `-integrity`, `-decider-set`, `deploy-restore.sh`, `govern-hook.sh`, `b6.test.sh`,
-`tests/admission/bash/fixture.sh`), plus `pin-instructions.sh`. Every other floor file is byte-identical in the renamed
-tree. Its changes still select the real-tree baseline suites, which carry `bin/*`.
-
-Red proof that the delta must stay: `admission-install.sh` spelling the subject `'"annotate-web"'.sh` gives the same shell
-value, so the real-tree `b6.test.sh` stays 161/161. But the codemod cannot see that reference, and this suite goes 12/10.
-What is dropped: a guard PR that adds such a reference *outside* the delta runs this suite only at the next delta or
-codemod change. The codemod's `pattern` rows for the subject are 0 today.
-
 ## Not narrowed, and why
 
 52 suites still select on any bin/ change (`grep -cE ' bin/\*( |$)' contracts/suite-paths.txt`).
