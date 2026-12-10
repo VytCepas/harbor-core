@@ -184,6 +184,8 @@ member_compose() {
     {type: "command", command: ($sh + "member-tests.sh" + $q)} as $tests |
     {type: "command", command: ($sh + "member-tests.sh" + $q + " snap")} as $testsnap |
     {type: "command", command: ($sh + "hub-approval.sh" + $q + " note UserPromptSubmit")} as $note |
+    # A company update is said while Claude is in use, at most once in 2 hours (member-session.sh remind); the fetch inside is bounded at 8 seconds.
+    {type: "command", command: ($sh + "member-session.sh" + $q + " remind"), timeout: 15} as $remind |
     # The context rules: the engine in member mode, handed the root as an argument so no environment value can aim it at a repo.
     {type: "command", command: ($sh + "injection-rule.sh" + $q + " --member-root " + $q + $root + $q)} as $engine |
     # After the existing entries of each event, so the dispatcher stays hooks.PreToolUse[0]. A tool event takes the derived matcher.
@@ -209,7 +211,7 @@ member_compose() {
        PostToolUse: [{matcher: "*", hooks: [$post]}],
        PostToolUseFailure: [{matcher: "*", hooks: [$post]}],
        Stop: [{hooks: [$post, $upgrade, $tests, $tools]}],
-       UserPromptSubmit: [{hooks: [$note, $testsnap]}],
+       UserPromptSubmit: [{hooks: [$note, $testsnap, $remind]}],
        SessionStart: [{hooks: [$session]}],
        # The default is a shared 1.5 seconds, and member-session.sh bounds its send at 8: a slow send would be cancelled and wait for the next one.
        SessionEnd: [{hooks: [$session + {timeout: 15}]}]}

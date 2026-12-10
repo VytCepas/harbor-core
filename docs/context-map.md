@@ -35,8 +35,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | skills/ | component | source | living | 66 |
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
-| registry | registries/ | component | source | versioned | 88 |
-| test | tests/ | component | source | living | 746 |
+| registry | registries/ | component | source | versioned | 87 |
+| test | tests/ | component | source | living | 750 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -59,7 +59,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `bin/` | 324 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 76 | 8 | 1 |
-| `contracts/` | 136 | 15 | 2 |
+| `contracts/` | 135 | 15 | 2 |
 | `docs/` | 342 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `go/` | 22 | 2 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 746 | 30 | 1 |
+| `tests/` | 750 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -92,13 +92,13 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 3 | 6 | 0 | 1 | 68 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 19 | 1 | 4 | 1 | 56 |
+| context | control-plane | 6 | 22 | 1 | 4 | 1 | 56 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
 | eval | control-plane | 11 | 8 | 0 | 1 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 13 | 0 | 2 |
-| gate | control-plane | 20 | 13 | 0 | 6 | 0 | 6 |
+| gate | control-plane | 20 | 14 | 0 | 6 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 1 | 0 | 0 |
@@ -892,7 +892,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 56 |
-| `contracts/` | 101 |
+| `contracts/` | 100 |
 | `docs/` | 136 |
 | `fixtures/` | 271 |
 | `go/` | 21 |

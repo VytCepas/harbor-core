@@ -46,7 +46,7 @@ Copy `bin/member-bootstrap.sh` and the signers file to the laptop, then:
 sudo sh member-bootstrap.sh --pin <commit> --user <member> --hub <owner/name> --login <github login> --signers <file>
 ```
 
-It asks nothing. It clones `harbor-core` at the pin into `/opt/harbor-core`, installs the prerequisites, writes the managed root and settings, and installs the user tier as the member, less the shims and agents `contracts/operator-only.tsv` lists (the operator's `gcloud` commands, the `browser-runner` agent): a laptop that an earlier install gave them loses them at its next update, unless the file or link is the person's own. On every laptop it also gives git a name and an address where the person has none: the GitHub login, and GitHub's noreply address for that account, in the person's own git config.
+It asks nothing. It clones `harbor-core` at the pin into `/opt/harbor-core`, installs the prerequisites, writes the managed root and settings, and installs the user tier as the member. On every laptop it also gives git a name and an address where the person has none: the GitHub login, and GitHub's noreply address for that account, in the person's own git config.
 
 **A stock Mac has no `git`, only a `/usr/bin/git` placeholder that opens Apple's install dialog.** Then the bootstrap stops with exit 1 and says it "could not clone" (measured in a macOS 26 VM, 2026-12-02). Install Apple's command line tools first: `xcode-select --install`, or without a dialog, `softwareupdate -i "Command Line Tools for Xcode <version>"` (about 17 minutes in that VM).
 

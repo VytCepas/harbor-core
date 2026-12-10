@@ -8,7 +8,18 @@ status: unreviewed
 
 How a colleague gets help on their laptop from an admin, with their say-so at every step. The format is in [contracts/hub.md](../../contracts/hub.md), "Remote support".
 
-## If you are asking for help
+## Support by message (the default)
+
+While the hub runs no relay of its own, support is a message, not a shared terminal:
+
+1. In Claude, type `harbor support`, or just say what is wrong and that you need the admin.
+2. Claude writes a short message for your admin: what you were doing, what went wrong, the exact error, and what you need. It shows you the message first.
+3. Say yes, or say what to change. Only after your yes does Claude send it to your admin as a direct message, through the connector the skill names.
+4. Your admin answers you there.
+
+Opening **Harbor Support** from the Start Menu shows these same steps. The skill that does this, `harbor-support`, is a hub pack (`packs/support` in the hub repo), so the recipient, the channel and the format are the hub's, never core's. Without that connector, Claude gives you the finished message to send yourself.
+
+## Remote session (only with the hub's own relay)
 
 1. Open **Harbor Support** from the Start Menu. On Linux, run `sh <managed root>/bin/member-support.sh` in a terminal.
 2. Read what it says, type what you need (`update`, `fix` or `question`), then type `allow`.
@@ -133,8 +144,8 @@ What this leaves open: uptermd lets any client register a session, because a lap
 
 | The person sees | What it means |
 |---|---|
-| Remote support is not turned on | No `support` key in the verified policy |
-| Remote support is off until your company runs its own support service | The `support` key names no `relay` and `relay_key`. Run the relay, then put both in policy |
+| To ask your admin for help, open Claude and type: harbor support | No `support` key, or one with no `relay` and `relay_key`: help goes as a message. For a live session, run the relay and put both in policy |
+| The company settings name the public support service, which is never used | The policy names upterm's public relay: it could read the session |
 | The company settings on this computer could not be read | Among other causes, a policy naming upterm's public relay: `hub-format.sh` refuses it |
 | The support program is not installed | The install hasn't landed `upterm`. Run it again. macOS isn't covered: only Linux and WSL have a pinned binary |
 | Remote support moved to a new service | The relay in policy isn't in this laptop's `deniedDomains`. Run the updater or the install again |

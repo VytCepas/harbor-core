@@ -127,6 +127,8 @@ tests/skill/install/install.test.sh
 tests/context/govern-hook/govern-hook.test.sh
 hooks/injection-rule/engine.test.sh
 hooks/injection-rule/detector.test.sh
+tests/context/injection-rule/sweep.test.sh
+tests/context/injection-rule/sweep-changed.test.sh
 hooks/injection-rule/packs.test.sh
 hooks/injection-rule/scope.test.sh
 hooks/injection-rule/compaction-digest.test.sh
@@ -336,6 +338,7 @@ tests/ci/merge-stack/real-check.test.sh
 tests/ci/merge-stack/private-rows.test.sh
 tests/ci/required-checks/compose.test.sh
 tests/gate/approval/classify.test.sh
+tests/gate/approval/derive-red-proof.test.sh
 tests/gate/approval/merge.test.sh
 tests/gate/approval/deploy.test.sh
 tests/gate/approval/queue.test.sh

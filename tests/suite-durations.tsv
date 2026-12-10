@@ -4,12 +4,11 @@
 342	tests/standard/rename/sandbox-home.test.sh
 284	tests/status/console/unit.test.sh
 283	tests/deploy/deploy/deploy.test.sh
-234	tests/gate/approval/classify.test.sh
 216	tests/scope/pack/pack.test.sh
 212	tests/admission/bash-binary/drift.test.sh
 201	tests/admission/bash-binary/drift-four.test.sh
-194	hooks/injection-rule/detector.test.sh
 191	tests/admission/bash-binary/drift-five.test.sh
+180	tests/context/injection-rule/sweep.test.sh
 176	tests/admission/baseline/b6.test.sh
 173	tests/admission/bash-binary/drift-three.test.sh
 172	tests/admission/baseline/install.test.sh
@@ -21,6 +20,7 @@
 135	tests/lint/name/validators.test.sh
 127	tests/doc/decision/table.test.sh
 126	tests/lint/name/name.test.sh
+123	tests/gate/approval/classify.test.sh
 122	tests/admission/git/probe.test.sh
 116	tests/lint/name/private-overlay.test.sh
 115	tests/admission/bash/state.test.sh
@@ -181,6 +181,7 @@
 16	tests/context/injection-rule/default-way-deny.test.sh
 16	tests/deploy/shim-install/shim-install.test.sh
 16	tests/member/upgrade/upgrade.test.sh
+15	tests/gate/approval/derive-red-proof.test.sh
 15	tests/admission/bash/c1-r2-miscellaneous.test.sh
 15	tests/admission/bash/p14.test.sh
 15	tests/admission/confinement/covered.test.sh
@@ -197,6 +198,7 @@
 14	tests/lint/locale-ranges/ranges.test.sh
 14	tests/member/update/update.test.sh
 14	tests/status/statusline/row2.test.sh
+14	hooks/injection-rule/detector.test.sh
 13	tests/access/browser/intake.test.sh
 13	tests/access/cli/clipboard.test.sh
 13	tests/access/cli/status-json.test.sh
@@ -336,6 +338,7 @@
 5	tests/scope/roots/roots.test.sh
 5	tests/scope/system/system.test.sh
 5	tests/session/react/presets.test.sh
+5	tests/context/injection-rule/sweep-changed.test.sh
 4	tests/access/cli/secret-gate.test.sh
 4	tests/access/desktop/desktop.test.sh
 4	tests/admission/baseline/annotate.test.sh

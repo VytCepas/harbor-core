@@ -978,7 +978,7 @@ WHEN
 
     # ONCE: session | context | match | never.
     # `match` keys the ledger on what matched, so a benign hit on a document ABOUT injection does not spend the session's single note.
-    # The known false-positive set is in hooks/injection-rule/detector.test.sh, not here.
+    # The known false-positive set is in tests/context/injection-rule/sweep.sh, not here.
     fm_get once; _once="$FMV"; [ -n "$_once" ] || _once=session
     _key="$_id"
     [ "$_once" != context ] || _key="ctx:$_id"

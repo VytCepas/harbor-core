@@ -13,7 +13,6 @@ Validated by `bin/hub-format.sh`; shared code in `bin/library-hub.sh`; vocabular
 | Kill switches on a member box | Pinned to `0` in managed `env`, and cleared by the dispatcher before any guard runs | A `settings` `env` block reaches every hook |
 | Floor code | `<managed root>/bin/` | Only an admin can write it. `HARBOR_MEMBER_ROOT` is the one setting that moves it if the Windows test changes the answer |
 | Pin state | `<managed root>/floor.pin` (the floor's hash), `core.commit` (the pinned commit), `pin.serial` (the last policy serial applied) and `floor.extra` (what the install placed in `bin/` that isn't core code, such as `upterm`), all written at install and by `member-update.sh` | The updater refuses a lower serial and carries `floor.extra` across a swap; `member-integrity.sh check` fails a floor missing a file it names |
-| Operator-only shims and agents | `contracts/operator-only.tsv`: `kind` (`shim` or `agent`), `name`, `reason`. `deploy.sh --member` hands `--member` to `bin/deploy-shim-install.sh` and `bin/skill-install.sh agents`, which skip the rows and, on an update, remove what an earlier member install left: a shim only when it is a symlink into the harbor root, an agent only when its bytes are one this repo shipped | A member set is the whole checkout's shims and agents otherwise, and some cannot run on a laptop without the operator's box (a command that needs its identity folders, an agent whose tools are a server only that box runs). A person's own file or link of the same name is never touched |
 | Signing key | `<managed root>/hub-signers`, OpenSSH `allowed_signers`, principal `hub`, namespace `harbor-hub` | Policy is daily data in a user-owned folder, so its integrity comes from a signature, not ownership |
 | Policy, requests, outbox | `HUB_STATE` = `<home>/.local/state/harbor/hub` on a marker box. Off it, `${XDG_STATE_HOME:-$HOME/.local/state}/harbor/hub` | Hooks run as the user, so run-time state can't be root-owned. Write-denied to the agent by managed `Edit` deny and sandbox `denyWrite`, which name this one folder |
 
@@ -156,6 +155,8 @@ Harbor's BigQuery logs key a laptop by a **random id**, never a login: `<managed
 
 ## Remote support
 
+**Support by message is the default** (operator, 2026-12-09). With no `support` key, or one with no relay of the hub's own, `bin/member-support.sh` starts nothing: it tells the person to ask Claude for `harbor support`, a hub pack skill (`packs/support`) that writes a message for the admin, shows it, and after the person's yes sends it as a direct message through the claude.ai connector the skill names. The recipient, the channel and the format live in the hub pack, never in core. The remote session below runs only once a relay of the hub's own exists.
+
 Consented, visible help for a colleague: `bin/member-support.sh` on the laptop, `harbor hub support` (`bin/hub-support.sh`) for the admin, `docs/how-to/member-support.md` for both. Nothing listens until a person starts it, and nothing persists after it.
 
 **The `support` key.** Closed keys.
@@ -248,7 +249,7 @@ Closed keys: `schema`, `id` (kebab), `version`, `harbor_version` (the `[op]N[.M]
 | PreToolUse, every tool | `member-dispatch.sh` | One entry, `onFailure: block`. Runs the guards at once and reads their records in table order, applies tiers, consults an approval once, runs hub hooks last. Stdout from a guard or hub hook that opens with `{` and isn't one JSON value is a deny |
 | PostToolUse, PostToolUseFailure, Stop | `member-post.sh` | Closes ask records, consumes an approval |
 | SessionStart, SessionEnd | `member-session.sh` | Installs a missing prerequisite through `member-prereqs.sh`, fetches and verifies policy, checks floor integrity, sends the batched events. SessionEnd has its own `timeout`, because the default is a shared 1.5 seconds |
-| UserPromptSubmit | `hub-approval.sh note` | Tells the person an approval arrived. No network call while no request is open |
+| UserPromptSubmit | `hub-approval.sh note`, `member-session.sh remind` | Tells the person an approval arrived. No network call while no request is open. `remind`: at most once in 2 hours of use (a stamp in the hub state folder), fetches the policy, bounded, and says when a company update is ready (operator, 2026-12-09) |
 
 Every managed hook starts as `/usr/bin/env -i` with a pinned PATH and `MEMBER_HOOK_ENV` in `bin/member-managed.sh` alone, each passed only when set, then an absolute `/bin/sh`: a settings `env` reaches every hook, so a bare `sh` resolves from a PATH the floor doesn't control, and macOS `/bin/sh` is bash 3.2, which defines an exported function from its environment before the floor's first line. What the floor needs beyond those names it reads from root-owned files: `member.conf`, and the managed settings' `env` (Network env, below). Every entry above runs `hub_env_clean` before anything else.
 
