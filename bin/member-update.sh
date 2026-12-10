@@ -185,9 +185,6 @@ set -- --hub "$(conf hub)" --login "$(conf login)" --user "$_who" --root "$ROOT"
 _relay="$(jq -r '.support.relay // empty' "$W/policy.json")"; _relay="${_relay#*://}"; _relay="${_relay%%:*}"
 [ -z "$_relay" ] || set -- "$@" --deny-host "$_relay"
 [ "$(jq -c ".connectors // []" "$W/policy.json" 2>/dev/null)" = "[]" ] || set -- "$@" --allow-claudeai-mcps   # beside managed-mcp.json, so claude.ai connectors keep loading
-# The GitHub connector's read tools stop asking (S3). Only a composer that knows the flag gets it, so a pin moved back to an older core still composes.
-if jq -e '(.connectors // []) | any(.[]; .name == "github" and .ref == "github")' "$W/policy.json" >/dev/null 2>&1 \
-   && grep -q -e '--github-reads)' "$W/core/bin/member-managed.sh"; then set -- "$@" --github-reads; fi
 _hosts="$(jq -r '(.hosts // [])[] | strings' "$W/policy.json")"
 set -f   # a `*.` row must stay a word, not a glob
 for _h in $_hosts; do set -- "$@" --allow-host "$_h"; done

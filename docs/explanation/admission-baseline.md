@@ -62,7 +62,7 @@ person. Enumerated with
 |---|---|---|
 | guard-selfedit, every rule | enforces | floor control surfaces, and switch-bearing settings |
 | guard-bash floor-surface and config-dir family: ids matching `*surface*`, `*-cfg`, `*-cfg-*`, `cd-bridge-*` | enforces | without it a shadow session could rewrite settings.json or replace the guards meant to keep enforcing (review of harbor#970). Matched by naming; `floor.ledger-test` SH-11 fails if a rule whose message names a surface or the config dir falls outside the patterns. This includes `interpreter-at-surface`, so its false positives are not measured by shadow |
-| guard-bash `killswitch-*`, `startup-file-*`, `ssh-file-*`, `api-route-*`, `finding-label-*` | enforces | a persisted switch, an ssh login grant, a rerouted API, a finding disposition (harbor#855). On a member box `startup-file-*` and `finding-label-*` are not in the set (harbor#1278): an rc file is a person's Yes there, and a member has no findings workflow |
+| guard-bash `killswitch-*`, `startup-file-*`, `api-route-*`, `finding-label-*` | enforces | a persisted switch, a rerouted API, a finding disposition (harbor#855) |
 | every other guard-bash and guard-egress rule | records | the measured set (`floor_shadow_enforces` in library-admission.sh) |
 | guard-deliverables | records | a filing convention |
 | guard-cloud, guard-destroy, guard-ask | enforce; they do not read shadow | irreversible deletes of shared client infrastructure and devices. library-admission.sh records their deny+ask outside test fixtures as ~21 records over the ledger's life: nothing to measure, everything to lose |
@@ -3331,8 +3331,7 @@ L10 also fixed a false positive from round 1 (a push option whose value starts w
 **Closed** (block, the neighbouring rule's tier):
 - RCFILE now names the profile.d dir, the system zsh dir and the zshrc/zprofile/zlogin files under /etc,
   the fish conf.d dir, and the ssh files authorized_keys(2), config, rc and environment. The ssh files
-  rode the existing startup-file rules until harbor#1278 gave them their own `ssh-file-*` ids, so a member's
-  rc files could be re-tiered while the ssh files stay integrity.
+  ride the existing startup-file rules, so the block message still says "shell startup file".
 - SCHED now names the cron spool, the macOS at/cron tab dir and the XDG autostart dirs.
 - unit-file-install gained a dd arm and an in-place sed/perl arm, as the startup-file rules already had.
 - The in-place arm reads a flag cluster ending in i or I (BSD `-nI`, perl `-pi`), anchored after a space

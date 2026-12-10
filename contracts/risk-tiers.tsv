@@ -8,8 +8,6 @@
 #   label  the plain words a request shows, at most 60 characters
 # A control with no row takes its default from its mode: block is very-high, warn is high. integrity is also derived from
 # floor_shadow_enforces, so a row here only names its label.
-# The startup-file rows are integrity on the operator's box and a person's Yes on a member (harbor#1278, I2): hooks start from env -i
-# and the floor's switches are pinned in managed env, so what an rc file still reaches is the person's own terminal.
 key	tier	set	label
 admission.provider-secret-egress	very-high	fixed	Credentials leaving the machine
 admission.key-material-egress	very-high	fixed	Credentials leaving the machine
@@ -33,8 +31,3 @@ admission.gh-publish-unread	very-high	fixed	Publishing files too large to check 
 admission.secret-to-disk	very-high	fixed	Writing a secret to a file
 admission.git-push-snapshots	very-high	fixed	Publishing local copies that can hold secrets
 admission.cd-cred-then-read	very-high	fixed	Reading key material
-admission.startup-file-dd	high	default	Changing a shell startup file
-admission.startup-file-inplace	high	default	Changing a shell startup file
-admission.startup-file-overwrite	high	default	Changing a shell startup file
-admission.startup-file-rewrite	high	default	Changing a shell startup file
-admission.startup-file-write	high	default	Changing a shell startup file

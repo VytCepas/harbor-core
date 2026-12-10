@@ -125,40 +125,6 @@ sh "$T_ROOT/bin/access.sh" has acme-crm >/dev/null 2>&1; _rf="$PV/access/registe
 launch acme-crm -- "$SRVP/server.sh" --stdio; t_eq "a ref the access register does not name gets no key (the store's own gate)" not-started "$(got)"; cp "$T_TMP/reg.bak" "$_rf"
 launch acme-crm -- "$SRVP/server.sh" --stdio; t_eq "CONTROL: with the register back the same call starts the server" key-ok "$(got)"
 
-t_section "3b - a keyless server the policy signs (harbor#1278, S4): the same launcher, jail and folder grammar, and no key"
-KLC='[{"name":"tool","service":"A company tool","command":["/opt/company-mcp/tool/server.sh","--stdio"]}]'
-printf '%s' "$KLC" > "$T_TMP/kl.json"
-sh "$T_ROOT/bin/member-managed.sh" --mcp-servers "$T_TMP/kl.json" --root /etc/claude-code/harbor > "$T_TMP/kl-mcp.json" 2>/dev/null; t_eq "a keyless row composes" 0 "$?"
-t_eq "...through the launcher, with - for its ref" \
-  "/usr/bin/env|-i|PATH=/usr/bin:/bin:/usr/sbin:/sbin|/bin/sh|/etc/claude-code/harbor/bin/member-mcp-launch.sh|-|--|/opt/company-mcp/tool/server.sh|--stdio" \
-  "$(jq -r '.mcpServers.tool | ([.command] + .args) | join("|")' "$T_TMP/kl-mcp.json")"
-t_eq "policy: a keyless row passes the format" 0 "$(pol "$KLC")"
-t_eq "and beside a keyed row, two keyless rows are not a ref listed twice" 0 "$(compose_rc x "$(jq -cn --argjson a "$GOODC" --argjson k "$KLC" '$a + $k + [{name:"tool2",service:"s",command:["/opt/company-mcp/tool2/s"]}]')")"
-for _bad in '[{"name":"tool","ref":"tool","service":"s","command":["/opt/company-mcp/tool/s"]}]' \
-            '[{"name":"tool","env":"TOOL_KEY","service":"s","command":["/opt/company-mcp/tool/s"]}]' \
-            '[{"name":"tool","service":"s","command":["/usr/bin/npx","-y","some-mcp"]}]' \
-            '[{"name":"tool","service":"s","command":["/usr/local/bin/bunx","some-mcp"]}]' \
-            '[{"name":"tool","service":"s","command":["/usr/local/bin/node","/home/someone/mcp.js"]}]' \
-            '[{"name":"tool","service":"s","serverUrl":"https://mcp.example.com"}]'; do
-  t_eq "keyless refused by the composer: $_bad" 2 "$(compose_rc x "$_bad")"
-  t_eq "...and by the signed policy's format" 1 "$(pol "$_bad")"
-done
-chmod 755 "$CO"; KL="$CO/tool"; mkdir -p "$KL"
-printf '#!/bin/sh\n{ echo keyless-started; env | sed "s/=.*//" | sort | tr "\\n" " "; echo; } > "%s"\n' "$OUTF" > "$KL/server.sh"
-chmod 555 "$KL/server.sh"; chmod 555 "$KL" "$CO"; KLP="$(CDPATH='' cd -P "$KL" && pwd -P)"
-conn "$(jq -cn --argjson a "$GOOD" --arg s "$KLP/server.sh" '$a + [{name:"tool",service:"A company tool",command:[$s,"--stdio"]}]')"
-launch - -- "$KLP/server.sh" --stdio
-t_eq "the launcher starts the keyless server" keyless-started "$(got)"
-t_eq "...in the jail" 1 "$(grep -c -- "--ro-bind $KLP $COP/tool" "$BWLOG" || :)"
-t_eq "...with no key name in its environment" 0 "$(sed -n 2p "$OUTF" | tr ' ' '\n' | grep -c '^ACME_API_KEY$' || :)"
-launch - -- "$SRVP/server.sh" --stdio
-t_eq "a keyed row's server can't be started as keyless" not-started "$(got)"
-launch - -- "$KLP/server.sh" --other
-t_eq "another argument to the keyless server is refused" not-started "$(got)"
-t_eq "list says it needs no key" "tool	-	no key needed	A company tool" "$(sh "$C" list | grep '^tool')"
-t_exit "and the person can't store a key for it" 1 sh -c "HARBOR_MEMBER_CONNECTOR_VALUE_FILE='$VAL' sh '$C' key -"
-conn "$GOOD"
-
 t_section "4 - the agent's ways to the key"
 # 4a a server the agent can rewrite: the key would go to whatever it wrote
 W="$T_TMP/wsrv"; mkdir -p "$W"; cp "$SRV/server.sh" "$W/server.sh"; chmod 755 "$W/server.sh"

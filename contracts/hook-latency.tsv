@@ -1,0 +1,92 @@
+# hook-latency.tsv (harbor#1706) — the latency budget of every hook the installers wire, held by
+# tests/eval/hook-latency/budget.test.sh on the CI runner [check:eval.hook-latency, docs/reference/checks.md].
+#
+# WHY. A hook past its timeout is skipped by Claude Code (fail-open), or blocks the call where the floor wires
+# onFailure: block, so latency is a failure path of every guard; nothing held it but one guard's benchmark.
+#
+# THE UNIT IS THE CALIBRATION, not the millisecond. Each `hooks` run is one sample set (one machine, one load): it samples
+# `sh` starting one `jq` on the same payload before every hook run, and each hook sample is divided by the p50 of that
+# set's calibration. A runner that is busier (CI runs 3 x CPUs suites at once) or slower (a throttled Mac) moves both
+# sides. Measured 2026-12-09 on a throttled Mac, three sets of --runs 3: calibration p50 19.4, 25.8 and 30.1 ms; a hook's
+# p50 moved between sets by a median 1.65x in ms and 1.34x in calibration units, at most 3.0x (admission-destroy, Monitor).
+# On the Linux CI runner (harbor-core run 48413175255, calibration about 4.2 ms) a hook's x ran up to 1.89x the Mac's.
+#
+# A BUDGET is ceil(3 x p95), p95 in calibration units over every set the derive was given, at least 2, capped at half of
+# the hook's timeout. A hook no Linux set sampled gets its p95 x 1.9 first (LINUX_FACTOR in bin/eval-hook-latency.sh),
+# because the suite runs on Linux. budget_ms, p50_ms and p95_ms are the x figures at the reference calibration (the
+# slowest set's p50), to read beside timeout_s; the suite refuses a row whose budget_ms is over half of its timeout
+# (600 s is the harness default, code.claude.com/docs/en/hooks). Against these rows: the 37 hooks the CI run printed use
+# at most 0.33 of their budget, except session-state at Stop (0.40), which sits at the half-timeout cap (p95 1015 ms at the reference
+# calibration, against 5 s); the Mac sets use at most 0.39 (session-state again) and an older set not pooled here 0.35.
+#
+# WHAT A ROW DOES NOT COVER. admission-bash is the sh guard: the tool installs with HARBOR_ADMISSION_BINARY=0, because the
+# Go twin is wired only where a go matching go.mod is on PATH; the Go twin (88 ms p50 on the Mac) has no budget.
+# access-confinement exits at its first check wherever the confinement marker (a system path) is absent, so on CI its row
+# times an early exit and guards nothing. prod-guard-ambient runs a stub prod_guard.py, not project-init's. Every Bash
+# guard is timed on one command, `git status`, on a clean one-commit project: a long command, a dirty tree or a big repo
+# is slower than its row says. Async hooks are not timed: nothing waits on them.
+#
+# KEY: event, hook (the wired command, paths cut to basenames), tool (the one tool the payload names, picked from the
+# matcher, Bash first; - for an event with no tool).
+#
+# RE-DERIVE. A derive MUST include a Linux set from the CI runner, since that is where the rows are held; without one,
+# every row gets LINUX_FACTOR. The rows below pool three Mac sets with the Linux set rebuilt from the CI run's printed
+# p50/p95 lines (one cal line at p50/x, samples p50, p50, p95): only 37 of 52 lines were printed, so 15 rows carry the factor.
+#   for i in 1 2 3; do sh bin/eval-hook-latency.sh hooks --runs 3 --derive --samples "$PWD/s-mac$i" >/dev/null; done
+#   (on a Linux runner) sh bin/eval-hook-latency.sh hooks --runs 3 --derive --samples "$PWD/s-linux1" >/dev/null
+#   cat s-mac* s-linux* | sh bin/eval-hook-latency.sh hook-stats --derive     # --samples overwrites: one file per run
+# A new hook's row alone: derive, then copy its line. Raise a budget only in a PR that says why the hook got slower.
+# derived 2026-12-10 from 4 sample set(s); ms columns at the reference calibration p50 30.1 ms (the slowest set)
+event	hook	tool	timeout_s	p50_ms	p95_ms	budget_x	budget_ms
+PreToolUse	admission-hook.sh admission-bash.sh	Bash	600	2303	2973	563	16946
+PreToolUse	admission-cloud.sh	Bash	600	979	1370	260	7826
+PreToolUse	admission-destroy.sh	Bash	600	348	509	97	2920
+PreToolUse	admission-ask.sh	Bash	600	203	267	51	1535
+PreToolUse	govern-hook.sh --box	Bash	600	40	66	13	391
+PreToolUse	prod-guard-ambient.sh prod_guard.py	Bash	600	430	729	139	4184
+PreToolUse	admission-hook.sh admission-egress.sh	Bash	600	747	2218	420	12642
+PreToolUse	admission-deliverables.sh	Bash	600	288	834	158	4756
+PreToolUse	admission-hook.sh admission-egress.sh	Task	600	557	858	163	4906
+PreToolUse	admission-hook.sh admission-self-edit.sh	Write	600	343	928	176	5298
+PreToolUse	admission-ask.sh	mcp__harbor__probe	600	216	370	71	2137
+PreToolUse	admission-ask.sh	Write	600	147	228	44	1324
+PreToolUse	admission-hook.sh admission-bash.sh	Monitor	600	2639	3668	695	20920
+PreToolUse	admission-hook.sh admission-egress.sh	Monitor	600	1088	1370	260	7826
+PreToolUse	admission-cloud.sh	Monitor	600	936	2928	555	16706
+PreToolUse	admission-destroy.sh	Monitor	600	722	1309	131	3943
+PreToolUse	admission-ask.sh	Monitor	600	322	510	51	1535
+PreToolUse	admission-deliverables.sh	Monitor	600	438	676	68	2047
+PreToolUse	govern-hook.sh --box	Monitor	600	43	83	9	271
+PreToolUse	admission-hook.sh admission-egress.sh	Grep	600	363	432	44	1324
+PreToolUse	access-confinement.sh	Bash	30	143	279	28	843
+PreToolUse	injection-rule.sh	Bash	10	809	1124	113	3401
+PostToolUse	admission-api-route.sh	Bash	600	136	183	19	572
+PostToolUse	admission-hook.sh --advisory annotate-web.sh	WebFetch	600	320	420	42	1264
+PostToolUse	context-resolve.sh	Write	600	465	629	63	1896
+PostToolUse	event-hook.sh	Bash	600	71	96	10	301
+PostToolUse	injection-rule.sh	Bash	10	722	869	87	2619
+SessionStart	admission-api-route.sh	-	600	124	157	16	482
+SessionStart	context-resolve.sh	-	600	515	766	77	2318
+SessionStart	admission-observe.sh	-	600	515	663	67	2017
+SessionStart	event-hook.sh	-	600	236	462	47	1415
+SessionStart	admission-integrity.sh	-	600	2132	3603	360	10836
+SessionStart	govern-token.sh --announce	-	10	59	98	10	301
+SessionStart	memory-harvest.sh	-	600	304	390	39	1174
+SessionStart	session-title.sh	-	5	136	291	29	873
+SessionStart	session-verdicts.sh	-	600	2439	3796	379	11408
+SessionStart	injection-rule.sh	-	10	343	416	42	1264
+SessionEnd	event-hook.sh	-	600	226	272	28	843
+SubagentStart	event-hook.sh	-	600	253	351	35	1054
+SubagentStart	injection-rule.sh	-	10	305	450	45	1354
+SubagentStop	event-hook.sh	-	600	249	286	29	873
+SubagentStop	session-subagent-check.sh	-	600	195	286	29	873
+Stop	admission-stop.sh	-	600	204	322	33	993
+Stop	box-tests.sh	-	10	186	207	21	632
+Stop	reply-shape.sh	-	600	169	229	23	692
+Stop	session-state.sh	-	5	840	1015	83	2498
+Stop	ticket-note.sh	-	600	187	250	25	752
+UserPromptSubmit	box-tests.sh	-	10	205	257	26	783
+UserPromptSubmit	session-title.sh	-	5	137	179	18	542
+PostToolUseFailure	failure-observe.sh	Bash	600	176	257	26	783
+PostToolUseFailure	injection-rule.sh	Bash	10	378	415	42	1264
+PreCompact	injection-rule.sh	-	10	250	275	28	843

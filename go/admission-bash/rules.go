@@ -24,9 +24,7 @@ const (
 	// operator decision 2026-12-07: both sink rules need a network source earlier in the same pipeline
 	ptsNet = `((^|[^[:alnum:]_.-])(curl|wget|wget2|aria2c|ftp|tftp|sftp|scp|ssh|nc|ncat|netcat|socat|telnet|http|https|xh|lynx|w3m|elinks|gh|aws|gsutil|gcloud|az|s3cmd|rclone|rsync)([^[:alnum:]_.-]([^;&]|[<>]&)*)?|([A-Za-z][A-Za-z0-9+.-]*://|/dev/+(tcp|udp)/)([^;&]|[<>]&)*)`
 
-	rcfile = `(\.zshrc|\.zshenv|\.zprofile|\.zlogin|\.bashrc|\.bash_profile|\.bash_login|\.profile|/etc/profile|/etc/profile\.d|/etc/paths|/etc/zsh(env|rc|profile|login)?|\.config/fish/(config\.fish|conf\.d)|\.cshrc|\.kshrc)([^.a-zA-Z0-9_-]|$)`
-	// harbor#1278 (I2): ssh's login grant and client config are their own rules, so a member's shell rc files can take a person's Yes
-	sshfile = `\.ssh/(authorized_keys2?|config|rc|environment)([^.a-zA-Z0-9_-]|$)`
+	rcfile = `(\.zshrc|\.zshenv|\.zprofile|\.zlogin|\.bashrc|\.bash_profile|\.bash_login|\.profile|/etc/profile|/etc/profile\.d|/etc/paths|/etc/zsh(env|rc|profile|login)?|\.config/fish/(config\.fish|conf\.d)|\.cshrc|\.kshrc|\.ssh/(authorized_keys2?|config|rc|environment))([^.a-zA-Z0-9_-]|$)`
 
 	arP   = `([^[:space:];&|]*/)?`
 	arArg = `([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|-[^[:space:]]*[[:space:]]+([^-[:space:];&|][^[:space:];&|]*[[:space:]]+)?)`
@@ -102,8 +100,7 @@ func (g *guard) rulesCatastrophic() {
 	if g.hit(`(^|[^[:alnum:]_])(cp|mv|install|rsync|ditto)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-][^[:space:];&|]*[[:space:]][^;&|]*` + rcfile) {
 		g.block("a shell startup file is being overwritten (deferred code execution)", "startup-file-overwrite.flat")
 	}
-	// A `-` before the verb is a flag cluster (`ls -ln`), not tee or ln (harbor#1278, K1).
-	if g.hit(`(^|[^[:alnum:]_-])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*` + rcfile) {
+	if g.hit(`(^|[^[:alnum:]_])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*` + rcfile) {
 		g.block("a shell startup file is being rewritten (deferred code execution)", "startup-file-rewrite.flat")
 	}
 	if g.hit(`(^|[^[:alnum:]_])dd[^;&|]*of=[^[:space:];&|]*` + rcfile) {
@@ -111,21 +108,6 @@ func (g *guard) rulesCatastrophic() {
 	}
 	if g.hit(`(^|[^[:alnum:]_])(sed|perl|python[0-9.]*)[^;&|]*([[:space:]]-[a-z]*i|--in-place)[^;&|]*` + rcfile) {
 		g.block("in-place edit of a shell startup file (deferred code execution)", "startup-file-inplace.flat")
-	}
-	if g.hit(`(>[|!&]?|>>!?)[[:space:]]*[^[:space:];&|]*` + sshfile) {
-		g.block("an ssh login-grant or client-config file is read by every later ssh session — writing one grants a login or runs a command", "ssh-file-write.flat")
-	}
-	if g.hit(`(^|[^[:alnum:]_])(cp|mv|install|rsync|ditto)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-][^[:space:];&|]*[[:space:]][^;&|]*` + sshfile) {
-		g.block("an ssh login-grant or client-config file is being overwritten", "ssh-file-overwrite.flat")
-	}
-	if g.hit(`(^|[^[:alnum:]_-])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*` + sshfile) {
-		g.block("an ssh login-grant or client-config file is being rewritten", "ssh-file-rewrite.flat")
-	}
-	if g.hit(`(^|[^[:alnum:]_])dd[^;&|]*of=[^[:space:];&|]*` + sshfile) {
-		g.block("dd writing an ssh login-grant or client-config file", "ssh-file-dd.flat")
-	}
-	if g.hit(`(^|[^[:alnum:]_])(sed|perl|python[0-9.]*)[^;&|]*([[:space:]]-[a-z]*i|--in-place)[^;&|]*` + sshfile) {
-		g.block("in-place edit of an ssh login-grant or client-config file", "ssh-file-inplace.flat")
 	}
 	if g.hit(arCmd + arP + `ccr([[:space:]]|$)`) {
 		g.block("running claude-code-router (ccr): its first run rewrites Claude Code's API route, and the last time every session on this box was locked out", "api-route-ccr.flat")
