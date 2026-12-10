@@ -8,7 +8,7 @@ status: unreviewed
 
 For IT. One setup per laptop, for one named person who is **not** an administrator. Afterwards the agent on that laptop works inside limits it can't change. Format: `contracts/hub.md`.
 
-**This holds only if the member is not an administrator.** An administrator can edit the managed source itself, so the install refuses a member in `sudo`, `admin`, `wheel` or `root`, in a group that is root by another name (`docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`: `MEMBER_ROOT_GROUPS` in `bin/member-install.sh`), and a member with any sudoers grant of their own. The one line it allows is its own prerequisites rule, from an earlier run. **WSL is the exception** (harbor#1581, [WSL is the sandbox](#wsl-is-the-sandbox)): there the member administers the distro. **So is macOS** (harbor#1278, decided 2026-12-02): a member who installs on their own Mac needs `sudo`, which a Standard account lacks, so an admin member is noted and let through. On both, an admin member can remove the floor; that is accepted.
+**This holds only if the member is not an administrator.** An administrator can edit the managed source itself. The install refuses root with no password: a member in `root` or in a group that is root by another name (`docker`, `lxd`, `incus`, `incus-admin`, `libvirt`, `libvirtd`, `microk8s`, `disk`: `MEMBER_ROOT_GROUPS` in `bin/member-install.sh`), a sudoers grant marked `NOPASSWD`, and sudo set to `!authenticate`. The one passwordless line it allows is its own prerequisites rule, from an earlier run. An admin whose `sudo` asks for a password (`sudo`, `admin`, `wheel`, or a password grant) is noted and let through: on **macOS** (harbor#1278, decided 2026-12-02), because a member who installs on their own Mac needs `sudo`, and on **Linux** too (harbor#1278, decided 2026-12-09). **WSL** goes further (harbor#1581, [WSL is the sandbox](#wsl-is-the-sandbox)): there the member administers the distro with passwordless sudo. Everywhere, an admin member can remove the floor; that is accepted.
 
 **On macOS and Linux, sandboxed commands reach a list of hosts and nothing else; on WSL the network is open (harbor#1581).** Data can still leave to a listed host, and there the text guards are all that's left. See [The network](#the-network) before a laptop holds anything that matters.
 
@@ -89,7 +89,8 @@ Decided 2026-11-19 (harbor#1581): on WSL the distro is the boundary, not a sandb
 
 Decided 2026-12-07 (harbor#1727): on a Mac, too, a command may run outside Claude's sandbox after the person's Yes (`MEMBER_DARWIN_RETRY` in `bin/member-managed.sh`). Git with the stored token, npm's cache and a local dev server can't work inside it.
 
-- **What stays:** the sandbox is on for every other command, the network inside it is the host list, and it can't write the home folder or open a local port.
+- **What stays:** the sandbox is on for every other command, the network inside it is the host list, and it can't open a local port or write the home folder, except the package tools' own folders below.
+- **The package tools' folders** (harbor#1278, decided 2026-12-09): a sandboxed command may write `~/.npm`, `~/.bun/install/cache`, `~/.cargo/registry`, `~/.cargo/git`, `~/go/pkg/mod` and `~/Library/Caches/pip` (`MEMBER_DARWIN_HOME_WRITE` in `bin/member-managed.sh`), so an install that only fills its cache stays inside. Never `~` itself, `~/.local/bin` (on many a `PATH`, so a program written there could later run outside the sandbox), `~/Library/LaunchAgents`, `~/Library/Preferences`, a shell rc file or a credential file. **Residual:** a cache a later unsandboxed install reads can be poisoned from inside.
 - **What a Yes means:** that command runs as the person, with their files and their network. On a Mac where the person is an administrator, `sudo` still asks for their password, which the agent doesn't have.
 - **Linux** keeps the strict sandbox: no command leaves it.
 
@@ -98,10 +99,10 @@ Decided 2026-12-07 (harbor#1727): on a Mac, too, a command may run outside Claud
 A member's sandboxed commands reach a list of hosts and nothing else: `MEMBER_NETWORK=allowlist` in `bin/member-managed.sh`, the default by the operator's decision on #1278 (2026-11-07). The list is three parts, composed at install into `sandbox.network.allowedDomains`:
 
 1. `contracts/confinement-hosts.txt`, core's: GitHub, PyPI, the Anthropic API.
-2. `contracts/member-hosts.txt`: what normal work needs beyond that, each host under a comment naming its purpose. npm and Yarn, Node.js, Ubuntu's mirrors, GitHub's release and archive downloads. Hosts anyone can publish arbitrary content to, such as `raw.githubusercontent.com`, are left out.
+2. `contracts/member-hosts.txt`: what normal work needs beyond that, each host under a comment naming its purpose. npm and Yarn, Node.js, Ubuntu's mirrors, GitHub's release and archive downloads, and the other common package registries: Rust's crate registry, the Go module proxy and checksum database, RubyGems, Maven Central, the Gradle plugin portal, Packagist and NuGet. Hosts anyone can publish arbitrary content to, such as `raw.githubusercontent.com`, are left out.
 3. Signed policy `hosts`: the hosts this company adds (contracts/hub.md).
 
-`allowManagedDomainsOnly` stays on, so no lower settings file adds a host. The WebFetch tool isn't sandboxed: it follows its permission rules, which hold no allow rule here, so a site is asked about or refused rather than fetched silently, and the managed hook still runs first.
+`allowManagedDomainsOnly` stays on, so no lower settings file adds a host. The WebFetch tool isn't sandboxed: it follows its permission rules. Each signed policy `hosts` row is also a managed `WebFetch(domain:<host>)` allow row (harbor#1278), so a site the admin signed for is fetched without asking each time: `allowManagedPermissionRulesOnly` keeps no person's "always allow". Any other site is asked about or refused rather than fetched silently, and the managed hook still runs first. Core's and the member list's rows get no WebFetch row: they serve package tools, not reading.
 
 **Why not an open network.** `open`, the other value, composes a managed `WebFetch(domain:*)` that lets sandboxed commands reach any host. It was the default until 2026-11-07 and was reversed because it made the sandbox no wall: `deniedDomains` matches host names only, so with everything else open an agent reaches any host by its IP address, or opens a tunnel, and anything it can read can leave. Setting `open` again is a one-line core commit, and that is the trade it buys back.
 
@@ -203,8 +204,9 @@ The install also makes the account's random logs id, once: `<managed dir>/harbor
 |---|---|
 | a higher policy source | Remove it, or carry this policy in it. Writing the file would leave the floor silently absent |
 | a file this install did not write | A managed file already exists. Merge by hand or remove it: this install doesn't share one |
-| is in the group `sudo` | Take the member out of it. An admin can undo all of this |
-| has a sudoers grant | Remove it. `sudo -l -U <member>` lists it |
+| is in the group `docker` (or another root-by-another-name group) | Take the member out of it. It is root with no password, and root can undo all of this |
+| has a sudoers grant with no password | Remove it, or make it ask for a password. `sudo -l -U <member>` lists it |
+| sudo is set not to ask for a password | Remove the `!authenticate` Defaults entry |
 | not the pinned commit | The pin must be the commit you run from: use the bootstrap |
 | below the … already applied | The member's policy is an older signed file than the laptop last applied. Have them fetch (`hub-sync.sh fetch`), then run it again |
 
@@ -257,10 +259,10 @@ When the admin declares the GitHub connector (docs/how-to/hub-admin.md, "The Git
 1. **Make a fine-grained token** on github.com: your picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
    - **Resource owner:** the company organisation, not your own account.
    - **Repository access:** only the company repositories you work on ("Only select repositories"), or all of the organisation's.
-   - **Permissions:** Contents **Read and write**, Pull requests **Read and write**. Nothing else (GitHub adds Metadata read by itself).
+   - **Permissions:** Contents **Read and write**, Pull requests **Read and write**, Issues **Read-only**, Actions **Read-only**. Nothing else (GitHub adds Metadata read by itself).
    - **Expiration:** 90 days or less. If the organisation approves tokens, wait for the approval.
 2. **Store it**, in a terminal of your own, outside Claude Code: `sh "<managed folder>/bin/member-connectors.sh" key github`, and paste the token when asked (it is not shown). The managed folder is `/etc/claude-code/harbor` on Linux, `/Library/Application Support/ClaudeCode/harbor` on macOS, and `/mnt/c/Program Files/ClaudeCode/harbor` on WSL.
-3. **Restart Claude Code.** The agent now has GitHub tools: it lists and reads repositories, branches, commits and files, and opens pull requests. It cannot merge one or delete a file through them.
+3. **Restart Claude Code.** The agent now has GitHub tools: it lists and reads repositories, branches, commits and files, issues, and Actions runs and their logs, and opens pull requests. It cannot merge one, delete a file, open, edit or comment on an issue, or start, re-run or cancel a workflow run through them.
 4. **git on the command line** uses the same token, through a helper root set in the system gitconfig, for `https://github.com` only. Use HTTPS addresses (`https://github.com/<org>/<repo>.git`, not `git@github.com:`), and the system git (`/usr/bin/git`; Homebrew's git reads another system config).
    - In a terminal of your own, `git clone`, `pull` and `push` just work, on every laptop.
    - **On WSL and macOS**, the agent's own `git push` or `pull` works only as a command outside the sandbox, which Claude Code asks you to approve first. Inside the sandbox git stops with "the GitHub token could not be read from the company store. Inside Claude Code's sandbox it never can be": that is the design, not a fault.

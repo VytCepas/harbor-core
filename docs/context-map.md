@@ -85,7 +85,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | Family | Subsystem | Scripts | Tests | Docs | Other files | Checks | Controls |
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 19 | 50 | 3 | 6 | 0 | 13 |
-| admission | control-plane | 28 | 103 | 0 | 7 | 0 | 179 |
+| admission | control-plane | 28 | 103 | 0 | 7 | 0 | 185 |
 | agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 27 | 1 | 2 |

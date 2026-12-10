@@ -118,6 +118,11 @@ admission.startup-file-inplace	judged	its target can sit in the write zone, or i
 admission.startup-file-overwrite	judged	its target can sit in the write zone, or it is not a file write
 admission.startup-file-rewrite	judged	its target can sit in the write zone, or it is not a file write
 admission.startup-file-write	judged	its target can sit in the write zone, or it is not a file write
+admission.ssh-file-dd	judged	its target can sit in the write zone, or it is not a file write
+admission.ssh-file-inplace	judged	its target can sit in the write zone, or it is not a file write
+admission.ssh-file-overwrite	judged	its target can sit in the write zone, or it is not a file write
+admission.ssh-file-rewrite	judged	its target can sit in the write zone, or it is not a file write
+admission.ssh-file-write	judged	its target can sit in the write zone, or it is not a file write
 admission.systemctl-mutate	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution
 admission.systemd-run-timer	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution
 admission.tar-archive-at-surface	covered	its whole target is the config dir or a floor surface in it
@@ -158,6 +163,7 @@ admission.provider-secret-egress	judged	a remote action: the host list does not 
 admission.secret-to-disk	judged	a remote action: the host list does not decide what a permitted host receives
 admission.baseline-surface	judged	a file tool: the sandbox wraps Bash alone
 admission.switch-in-settings	judged	a file tool: the sandbox wraps Bash alone
+admission.tool-hooks-key	judged	a file tool: the sandbox wraps Bash alone
 admission.class-cloud-destroy	judged	a remote action or a command class: the sandbox does not see its effect
 admission.cloud-kubectl-delete	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution
 admission.cloud-terraform-destroy	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution

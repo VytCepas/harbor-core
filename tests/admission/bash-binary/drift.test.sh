@@ -17,7 +17,9 @@ t_section "a rule changed in one implementation only is seen"
 RULE="$(cat "$D"/*.sh.err 2>/dev/null | sed -n 's/^HELM FLOOR \[bash:\([a-z0-9-]*\)\]: BLOCKED.*/\1/p' | sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')"
 t_eq "a firing rule was learned ($RULE)" yes "$([ -n "$RULE" ] && echo yes || echo no)"
 M="$T_TMP/mutant"; mkdir -p "$M/bin" "$M/standards"; cp "$R"/bin/* "$M/bin/"; cp -R "$R/standards/naming" "$M/standards/"
-awk -v r="$RULE" '!done && index($0, "floor_block bash \"") && index($0, " " r ".") { sub(/floor_block bash "/, "floor_block bash \"MUTANT "); done = 1 } { print }' \
+# The message that fired most for that rule picks the site: a rule's first site may be a variant no payload reaches.
+MSG="$(cat "$D"/*.sh.err 2>/dev/null | sed -n "s/^HELM FLOOR \[bash:$RULE\]: BLOCKED — //p" | sort | uniq -c | sort -rn | awk 'NR == 1 { sub(/^ *[0-9]+ /, ""); print }')"
+awk -v r="$RULE" -v m="floor_block bash \"$MSG\"" '!done && index($0, m) && index($0, " " r ".") { sub(/floor_block bash "/, "floor_block bash \"MUTANT "); done = 1 } { print }' \
   "$R/bin/admission-bash.sh" > "$M/bin/admission-bash.sh"
 t_eq "the mutant differs from the guard in one line" 1 "$(diff "$R/bin/admission-bash.sh" "$M/bin/admission-bash.sh" | grep -c '^>' || :)"
 MD="$T_TMP/md"; mkdir -p "$MD"; hit=0; seen=0; moved=0
