@@ -52,10 +52,17 @@ RUN() {
   # shellcheck disable=SC2086 # A and XF are flag lists
   sh "$_bin/access.sh" "$_verb" "$_id" $A ${_vn:+--vendor-name "$_vn"} --value-oauth --oauth-authorize "https://vendor.example/authorize?client_id=$CID&scope=read" \
     --oauth-token "http://127.0.0.1:$TP/token" --oauth-client-id "$CID" --oauth-client-ref harbor-github-tools-oauthapp \
-    --oauth-redirect "http://127.0.0.1:$LP/callback" --oauth-timeout 90 $XF \
+    --oauth-redirect "http://127.0.0.1:$LP/callback" --oauth-timeout "${OAUTH_TMO:-90}" $XF \
     > "$T_TMP/out" 2> "$T_TMP/err" < /dev/null &
   _p=$!
   _i=0; while ! grep -q '^authorize: ' "$T_TMP/out" 2>/dev/null && [ "$_i" -lt 240 ]; do sleep 0.25; _i=$((_i + 1)); done
+  # STALL=<s>: stop the run and its children for <s> seconds, as the CI governor does to a slot under load, then let the listener
+  # look at its deadline before the browser arrives. A deadline on the wall clock is spent by the stop; one on idle ticks is not.
+  if [ -n "${STALL:-}" ]; then
+    _kids="$(ps -A -o pid= -o ppid= | awk -v p="$_p" '$2 == p { print $1 }')"
+    # shellcheck disable=SC2086 # a pid list
+    kill -STOP $_p $_kids; sleep "$STALL"; kill -CONT $_kids $_p; sleep 1.5
+  fi
   _st="$(sed -n 's/^authorize: .*[?&]state=\([0-9a-f]*\).*/\1/p' "$T_TMP/out")"
   curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$LP/done" > "$T_TMP/early" 2>/dev/null || :
   [ "$_br" != forged ] || curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$LP/callback?code=FORGED-CODE&state=0000" > "$T_TMP/forged" 2>/dev/null || :
@@ -127,6 +134,13 @@ t_eq "control: the old value is stored" fake-refresh-token-0000 "$(readv harbor-
 A=''; XF='--oauth-auth basic'; RUN rotate github-oauth-rot ok
 t_eq "it passes" 0 "$(cat "$T_TMP/rc")"
 t_eq "the store holds the new token" "$RT" "$(readv harbor-github-tools-oauthrot)"
+t_eq "nothing secret is shown" 0 "$(noleak)"
+
+t_section "rotate --value-oauth: a run stopped for longer than --oauth-timeout keeps its window"
+# The CI governor SIGSTOPs a local run for up to 300 s under load; a listener whose deadline is on the wall clock found it spent on
+# resume and left before the consent. Red on a time.time() deadline: "no consent arrived" / "the loopback listener did not start".
+A=''; XF='--oauth-auth basic'; OAUTH_TMO=5; STALL=6; RUN rotate github-oauth-rot ok; unset OAUTH_TMO STALL  # not a prefix: a function's would persist
+t_eq "it passes" 0 "$(cat "$T_TMP/rc")"
 t_eq "nothing secret is shown" 0 "$(noleak)"
 
 t_section "usage"
