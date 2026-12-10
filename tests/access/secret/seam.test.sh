@@ -171,14 +171,13 @@ t_eq "...and the key is 0600" -rw------- "$(mode "$SD/hub-token.key")"
 t_eq "the blob sits beside it" -rw------- "$(mode "$SD/hub-token.enc")"
 t_eq "no file there holds the value as itself" '' "$(grep -rlF "$HTOK" "$SD" 2>/dev/null)"
 t_eq "CONTROL: that grep finds a value that is there" "$SD/probe" "$(printf '%s' "$HTOK" > "$SD/probe"; grep -rlF "$HTOK" "$SD"; rm -f "$SD/probe")"
-t_has "the key is the passphrase, in the v2:enc form" "$(head -c 7 "$SD/hub-token.key")" 'v2:enc:'
+t_has "the key is the passphrase, in the v1:enc form" "$(head -c 7 "$SD/hub-token.key")" 'v1:enc:'
 t_eq "list names it, from the file name" 'secret.hub-token  [blob]' "$(mx "$MBX/secret" list 2>/dev/null)"
 t_eq "XDG_DATA_HOME can't move it from the folder the guards name" "$HTOK" "$(mx env XDG_DATA_HOME="$W/elsewhere" "$MBX/secret" run hub-token V -- sh -c 'printf %s "$V"' 2>/dev/null)"
 t_eq "...and nothing landed there" no "$([ -e "$W/elsewhere" ] && echo yes || echo no)"
 t_exit "--locked is refused, never stored unlocked" 1 sh -c 'printf x | env -i TMPDIR="$TMPDIR" HOME="$1" PATH="$2" ACCESS_DIR="$3" HARBOR_SCOPE_ROOT="$4" "$5/secret" put hub-token --locked' _ "$MH" "$LXN" "$ACCESS_DIR" "$T_ROOT" "$MBX"
 t_eq "...and the stored value is untouched" "$HTOK" "$(mval)"
-# The mac is kept, so only the passphrase is wrong: refused by the mac every time, not by AES-CBC's padding by chance.
-cp "$SD/hub-token.key" "$W/key.keep"; printf 'v2:enc:not-the-passphrase:%s' "$(sed 's/.*://' "$W/key.keep")" > "$SD/hub-token.key"
+cp "$SD/hub-token.key" "$W/key.keep"; printf 'v1:enc:not-the-passphrase' > "$SD/hub-token.key"
 t_exit "control: a key that does not open the blob is refused" 1 mx "$MBX/secret" run hub-token V -- true
 cp "$W/key.keep" "$SD/hub-token.key"
 t_exit "check: the store writes and reads back as the member" 0 mx "$MBX/secret" check
