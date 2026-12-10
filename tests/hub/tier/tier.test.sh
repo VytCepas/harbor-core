@@ -34,10 +34,14 @@ t_eq "a surface rule" "very-high integrity" "$(lk admission.redirect-baseline-su
 t_eq "a kill-switch rule" "very-high integrity" "$(lk admission.killswitch-assign)"
 t_eq "every selfedit row" "very-high integrity" "$(lk admission.switch-in-settings)"
 t_eq "not a neighbour" "very-high default" "$(lk admission.force-push)"
+t_eq "a shell rc file is a person's Yes on a member (harbor#1278, I2)" "high default" "$(lk admission.startup-file-write)"
+t_eq "an ssh file stays integrity there (I2)" "very-high integrity" "$(lk admission.ssh-file-write)"
+t_eq "a finding label is a default row there (I6)" "very-high default" "$(lk admission.finding-label-issue)"
 _miss=""
 for _r in $(awk -F'\t' '/^#/ { next } $3 == "admission" && $12 ~ /:/ { print $1 "\t" $12 }' "$MB/controls.tsv" | tr '\t' '|'); do
   _id="${_r%|*}"; _em="${_r#*|}"
-  _want="$(cd "$MB" && (. ./library-admission.sh; floor_shadow_enforces "${_em%%:*}" "${_em#*:}" && echo integrity || echo other))"
+  # As the managed root reads it: from a script beside the member marker, so the member-only stand-downs apply (harbor#1278).
+  _want="$(cd "$MB" && sh -c '. ./library-admission.sh; floor_shadow_enforces "$1" "$2" && echo integrity || echo other' "$MB/hub-tier.sh" "${_em%%:*}" "${_em#*:}")"
   case "$_want:$(lk "$_id")" in integrity:*integrity|other:*fixed|other:*default) ;; *) _miss="$_miss $_id" ;; esac
 done
 t_eq "the whole register agrees with the function" "" "$_miss"

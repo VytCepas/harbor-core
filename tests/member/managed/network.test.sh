@@ -30,13 +30,15 @@ t_eq "CONTROL: so is a bare * host" '*' "$(jq '.sandbox.network.allowedDomains +
 t_section "2 - the member list lands, after core's"
 _core="$(HARBOR_DEPLOY_CONFINEMENT_OS=Linux sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member | jq -c .network.allowedDomains)"
 t_eq "core's rows come first and unchanged" "$_core" "$(jq -c --argjson c "$_core" '.sandbox.network.allowedDomains[0:($c | length)]' "$T_TMP/m.json")"
-for _h in registry.npmjs.org nodejs.org archive.ubuntu.com security.ubuntu.com release-assets.githubusercontent.com; do
+for _h in registry.npmjs.org nodejs.org archive.ubuntu.com security.ubuntu.com release-assets.githubusercontent.com \
+          index.crates.io static.crates.io proxy.golang.org sum.golang.org rubygems.org repo.maven.apache.org plugins.gradle.org repo.packagist.org api.nuget.org; do
   t_has "member host $_h" "$(jq -r '.sandbox.network.allowedDomains[]' "$T_TMP/m.json")" "$_h"
 done
 t_eq "no host twice" "$(jq '.sandbox.network.allowedDomains | length' "$T_TMP/m.json")" "$(jq '.sandbox.network.allowedDomains | unique | length' "$T_TMP/m.json")"
 compose --allow-host pkg.example.com > "$T_TMP/p.json"
 t_has "a policy host lands" "$(jq -r '.sandbox.network.allowedDomains[]' "$T_TMP/p.json")" pkg.example.com
-t_eq "and nothing but the allowlist changes" "$(jq -S 'del(.sandbox.network.allowedDomains)' "$T_TMP/m.json")" "$(jq -S 'del(.sandbox.network.allowedDomains)' "$T_TMP/p.json")"
+t_eq "and with it a fetch of that host, off WSL (harbor#1278, S11)" '["WebFetch(domain:pkg.example.com)"]' "$(jq -c .permissions.allow "$T_TMP/p.json")"
+t_eq "and nothing else changes" "$(jq -S 'del(.sandbox.network.allowedDomains, .permissions.allow)' "$T_TMP/m.json")" "$(jq -S 'del(.sandbox.network.allowedDomains, .permissions.allow)' "$T_TMP/p.json")"
 
 t_section "3 - a policy host is one host, never wider than one *. prefix"
 for _h in '*' '*.*.example.com' '*.com' 'example' 'Example.com' 'a b.com' 'a.com/x' '' "$(printf 'a.com\n*')" 'https://a.com'; do
