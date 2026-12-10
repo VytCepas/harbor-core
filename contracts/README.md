@@ -87,6 +87,7 @@ hand-kept account of direction and status; this table is what exists.
 | [fleet-controller-json.md](./fleet-controller-json.md) | md | --json` output seam (L2 Fleet → L0 Helm) — FREEZE before Helm consumes it |
 | [fresh-checks.tsv](./fresh-checks.tsv) | tsv | fresh-checks.tsv (harbor#1287) — the generated files bin/doc-fresh-verify.sh proves current, each in seconds. |
 | [gates.md](./gates.md) | md | Gates — where a checker lives, and who runs it |
+| [hook-latency.tsv](./hook-latency.tsv) | tsv | hook-latency.tsv (harbor#1706) — the latency budget of every hook the installers wire, held by |
 | [hooks-external.tsv](./hooks-external.tsv) | tsv | hooks-external.tsv — hooks the live box runs that NO installer in bin/ wires. harbor#813. |
 | [hooks.md](./hooks.md) | md | Hooks — which moment, which mechanism, and which channel is actually proven |
 | [host-profile.md](./host-profile.md) | md | Box-profile seam (L0 Helm → L3 Yard) — FROZEN v1 (the plan's ONLY up-pointing read) |
