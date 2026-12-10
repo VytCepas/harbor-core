@@ -23,10 +23,90 @@ VAL='pk_112514370_ABCDEF0123456789'
 printf '%s' "$VAL" | "$TOOL" put "$(n roundtrip)" >/dev/null 2>&1
 t_eq "string round-trips byte-exact" "$VAL" "$(val roundtrip)"
 t_has "run hands it to the child's environment" "$("$TOOL" run "$(n roundtrip)" V -- env 2>/dev/null)" "V=$VAL"
-# The control reads a WRONG passphrase back from the item: it must be refused, never decoded.
-cp "$(item roundtrip)" "$W/item"; printf 'v1:enc:not-the-passphrase' > "$(item roundtrip)"
+# The control reads a WRONG passphrase back from the item, its mac kept: it must be refused, never decoded.
+cp "$(item roundtrip)" "$W/item"; printf 'v2:enc:not-the-passphrase:%s' "$(sed 's/.*://' "$W/item")" > "$(item roundtrip)"
 t_exit "control: a passphrase that does not open the blob is refused" 1 "$TOOL" run "$(n roundtrip)" V -- true
 cp "$W/item" "$(item roundtrip)"
+
+t_section "a wrong passphrase is refused by the mac, not by luck (THE MAC in bin/secret)"
+# A fixed blob of 'fixture-value' under fixture-right-passphrase, and fixture-wrong-189: a wrong passphrase that
+# passes AES-CBC's padding check on it (found by search, 1 of 189 tried). Fake values; MAC is the v2 mac of FXB.
+FXB='U2FsdGVkX1/xKWg6CNcHwtUEStGXNjLxWmlaB3VNv/I='
+FXM='485b665c300141cbc677fa28787b0bbfbc93f63851238df11e611769a2a418be'
+fx() { printf '%s' "$FXB" | base64 --decode > "$BD/$(n fx).enc"; printf '%s' "$1" > "$(item fx)"; }
+fx "v1:enc:fixture-wrong-189"
+t_exit "CONTROL: under v1 (no mac) the lucky wrong passphrase decrypts, exit 0" 0 "$TOOL" run "$(n fx)" V -- true
+t_hasnt "...to garbage, not the value" "$(val fx)" fixture-value
+fx "v1:enc:fixture-right-passphrase"
+t_eq "a v1 item still reads (legacy)" fixture-value "$(val fx)"
+fx "v2:enc:fixture-right-passphrase:$FXM"
+t_eq "CONTROL: the v2 item with the right passphrase reads, so the mac is right" fixture-value "$(val fx)"
+fx "v2:enc:fixture-wrong-189:$FXM"
+t_exit "v2: the lucky wrong passphrase is refused" 1 "$TOOL" run "$(n fx)" V -- sh -c 'echo ran > "$0"' "$W/fxran"
+t_eq "...and the child never ran" no "$([ -f "$W/fxran" ] && echo yes || echo no)"
+t_has "...and says the integrity check failed" "$("$TOOL" run "$(n fx)" V -- true 2>&1)" "failed its integrity check"
+fx "v2:enc:fixture-right-passphrase:$(printf '%s' "$FXM" | tr 4 5)"
+t_exit "v2: a changed mac is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase:$FXM"; printf x >> "$BD/$(n fx).enc"
+t_exit "v2: a changed blob is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase:"
+t_exit "v2: an empty mac is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase"
+t_exit "v2: no mac at all is refused" 1 "$TOOL" run "$(n fx)" V -- true
+# With no sha256 tool every mac comes out empty: '' = '' must not pass, and a write must not store one. The tools are
+# left OFF a linked PATH (linux_path), never shimmed: no stub of a common tool goes first on PATH.
+. "$T_ROOT/tests/lib/linux-sim.sh"; linux_path "$W/nosha" shasum sha256sum
+fx "v2:enc:fixture-right-passphrase:"
+t_has "no sha256 tool: an empty mac is still refused" "$(PATH="$W/nosha" "$TOOL" run "$(n fx)" V -- true 2>&1)" "failed its integrity check"
+t_has "no sha256 tool: a write is refused" "$(printf v | PATH="$W/nosha" "$TOOL" put "$(n nosha)" 2>&1)" "could not compute the mac"
+t_eq "...and stores nothing" gone "$(there "$(item nosha)")"
+
+t_section "a write the store does not take whole leaves the previous value readable, and says so"
+# A self-contained file-backed `security` (it calls no other stub): KC_FAKE_CUT cuts each -w value to that many chars;
+# KC_FAKE_DENY refuses the Nth read after the latest write, once, as a cancelled --locked prompt does.
+KF="$W/kcfake"; mkdir -p "$KF/bin" "$KF/items"; cat > "$KF/bin/security" <<'FAKEEOF'
+#!/bin/sh
+d="$KC_FAKE"; v="${1:-}"; [ $# -gt 0 ] && shift; s=''; a=''; w=''
+while [ $# -gt 0 ]; do case "$1" in -s|-a|-l|-T|-w) [ $# -ge 2 ] || { shift; continue; }
+  case "$1" in -s) s="$2" ;; -a) a="$2" ;; -w) w="$2" ;; esac; shift 2 ;; *) shift ;; esac; done
+f="$d/items/$s@$a"
+case "$v" in
+  add-generic-password) [ -z "${KC_FAKE_CUT:-}" ] || w="$(printf "%.${KC_FAKE_CUT}s" "$w")"; printf '%s' "$w" > "$f"; echo 0 > "$d/finds" ;;
+  find-generic-password) read -r n < "$d/finds" 2>/dev/null || n=0; n=$((n + 1)); echo "$n" > "$d/finds"
+    if [ "$n" = "${KC_FAKE_DENY:-x}" ] && [ ! -e "$d/denied" ]; then : > "$d/denied"; echo "security: User canceled the operation." >&2; exit 128; fi
+    [ -e "$f" ] || exit 44; cat "$f"; echo ;;
+  delete-generic-password) [ -e "$f" ] || exit 44; rm -f "$f" ;;
+  *) exit 1 ;;
+esac
+FAKEEOF
+chmod +x "$KF/bin/security"
+kf()     { env KC_FAKE="$KF" PATH="$KF/bin:$PATH" "$@"; }
+kfitem() { printf '%s/items/secret.%s@%s' "$KF" "$(n "$1")" "$ACCT"; }
+kfval()  { kf "$TOOL" run "$(n "$1")" V -- sh -c 'printf %s "$V"' 2>/dev/null; }
+kfplant() { rm -f "$KF/denied"; echo 0 > "$KF/finds"; printf '%s' "$FXB" | base64 --decode > "$BD/$(n "$1").enc"; printf 'v1:enc:fixture-right-passphrase' > "$(kfitem "$1")"; }
+kfplant kcut; t_eq "CONTROL: the fake store serves the planted value" fixture-value "$(kfval kcut)"
+_co="$(printf new | kf env KC_FAKE_CUT=60 "$TOOL" put "$(n kcut)" 2>&1; printf 'rc=%s' "$?")"
+t_has "a store that cuts the new item: the write is refused" "$_co" "rc=1"
+t_has "...saying the previous value is in place" "$_co" "the previous value is in place"
+t_eq "...and it still reads" fixture-value "$(kfval kcut)"
+_co="$(printf new | kf env KC_FAKE_CUT=60 "$TOOL" put "$(n kcnew)" 2>&1; printf 'rc=%s' "$?")"
+t_has "a new name the store cuts: refused" "$_co" "rc=1"
+t_eq "...and left with no item" gone "$(there "$(kfitem kcnew)")"
+# The read after the write (the round trip) refused: the item and the blob were both replaced by then.
+kfplant kdeny; _co="$(printf new | kf env KC_FAKE_DENY=2 "$TOOL" put "$(n kdeny)" 2>&1; printf 'rc=%s' "$?")"
+t_has "a refused round-trip read: the write is refused" "$_co" "rc=1"
+t_has "...saying the previous value is back in place" "$_co" "the previous value is back in place"
+t_eq "...and the previous value reads" fixture-value "$(kfval kdeny)"
+t_eq "...with no kept copy of the old blob left behind" '' "$(find "$BD" -name "$(n kdeny).enc.*")"
+fx "v1:enc:fixture-right-passphrase"
+printf 'fixture-value-2' | "$TOOL" put "$(n fx)" >/dev/null 2>&1
+t_has "the next write of a v1 name stores v2" "$(cat "$(item fx)")" "v2:enc:"
+t_eq "...and it reads" fixture-value-2 "$(val fx)"
+# The sh HMAC against openssl's own, on the real random passphrase that write made (openssl's argv key is test-only).
+_fp="$(sed 's/^v2:enc://; s/:.*//' "$(item fx)")"
+_fk="$(printf 'harbor-secret-v2-mac\n%s' "$_fp" | shasum -a 256 | cut -d' ' -f1)"
+t_eq "the stored mac is openssl's HMAC-SHA256 of the blob" "$(sed 's/.*://' "$(item fx)")" \
+  "$(openssl dgst -sha256 -mac HMAC -macopt "hexkey:$_fk" < "$BD/$(n fx).enc" | sed 's/.*= *//')"
 
 t_section "an embedded newline survives (the cu.sh incident)"
 NL="$(printf 'line1\nurl = "http://evil/"')"
@@ -118,7 +198,7 @@ t_eq "…with a non-zero exit" 1 "$_frc"
 t_eq "…and nothing of that run is left running" 0 "$(ps -A -o command= | awk -v d="$FN" 'index($0, d) && $1 != "awk"' | wc -l | tr -d ' ')"
 
 t_section "argv carries a generated passphrase, never a value"
-t_has "the Keychain write carries a v1:enc passphrase" "$(cat "$LOG")" "|-w|v1:enc:"
+t_has "the Keychain write carries a v2:enc passphrase" "$(cat "$LOG")" "|-w|v2:enc:"
 t_hasnt "no Keychain call carried the string value" "$(cat "$LOG")" "$VAL"
 t_hasnt "no Keychain call carried the pty value" "$(cat "$LOG")" pty-value-123
 
