@@ -176,6 +176,15 @@ gate_ledger() { # <action> <args> <outcome>
     >>"$GATE_STATE/ledger.tsv" || log_warn "could not append to $GATE_STATE/ledger.tsv"
 }
 
+# Before anything merges or deploys: no record, no action (streams.tsv, approvals -> block). The sandbox closes both
+# files, and a merge made inside it once landed on GitHub with no row here (2026-12-08).
+gate_records_ready() { # <the exact command to run again>
+  for _grf in "$GATE_STATE/ledger.tsv" "$GATE_QDIR/queue.jsonl"; do
+    ( mkdir -p "${_grf%/*}" && chmod 700 "${_grf%/*}" && : >>"$_grf" ) 2>/dev/null \
+      || die "$_grf cannot be written, so this would leave no record: nothing is done" "$1   # the same command, alone, with the Bash sandbox off (dangerouslyDisableSandbox)"
+  done
+}
+
 # ── the queue (contract §4): approvals waiting for the operator, never asked unattended ──
 # queue.jsonl: {id, ts, kind, repo, pr?, sha, reason, command} opens a row, {id, ts, closed, outcome} closes it.
 # Each open is an approval.open (subject = id) on the event bus, kind approval in the ledger, so it shows as ⧗N.
@@ -278,6 +287,22 @@ gate_pr_head() { # <n> → the head sha of an OPEN PR into the default branch, o
   [ "${2:-}" = OPEN ] || die "$R#$1 is ${2:-unknown}, not open" "gh pr view $1 -R $R"
   [ "${3:-}" = "$GATE_MAIN" ] || die "$R#$1 is based on ${3:-?}, not $GATE_MAIN: the gate merges into the default branch only" "gh pr edit $1 -R $R --base $GATE_MAIN"
   case "${4:-}" in [0-9abcdef]*) printf '%s' "$4" ;; *) die "$R#$1: no head sha" "gh pr view $1 -R $R" ;; esac
+}
+# gate_gh_approved <n> <sha>: 0 when the person ship.config's `approver` names approved exactly <sha> on GitHub (D-99).
+# Their latest decision counts (a comment is none); a bot, another login, an older head or an unreadable answer is a no.
+gate_gh_approved() {
+  _gal="$(gate_conf "$GATE_ROOT" approver | head -1)"; [ -n "$_gal" ] || return 1
+  _gaj="$(gh api --paginate "repos/$R/pulls/$1/reviews?per_page=100" 2>/dev/null)" || return 1
+  printf '%s' "$_gaj" | jq -es --arg l "$_gal" --arg h "$2" 'add
+    | [.[] | select(.user.login == $l and .user.type == "User")
+           | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+    | last | .state == "APPROVED" and .commit_id == $h' >/dev/null 2>&1
+}
+# gate_agent_reviewed <sha>: 0 when the newest `agent-review` commit status on exactly <sha> is success: the review
+# fan-out ran before the push and left nothing confirmed unfixed (bin/gate-review.sh posts it, D-99). Else, or unreadable, no.
+gate_agent_reviewed() {
+  _gar="$(gh api "repos/$R/commits/$1/statuses?per_page=100" 2>/dev/null)" || return 1
+  printf '%s' "$_gar" | jq -e '[.[] | select(.context == "agent-review")] | first | .state == "success"' >/dev/null 2>&1
 }
 gate_pr_paths() { # <sha> → every path the change at <sha> touches against its merge-base: renames give both
   _gj="$(gh api "repos/$R/compare/$GATE_MAIN...$1" 2>/dev/null)" || die "could not compare $GATE_MAIN...$1" "gh api repos/$R/compare/$GATE_MAIN...$1"

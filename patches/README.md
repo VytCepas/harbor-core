@@ -1,10 +1,20 @@
-# Operator patches — edits an agent is not allowed to make
+# Operator patches — CI edits a human applies by hand
 
-`permissions.deny` covers `.github/workflows/**`, deliberately: that deny exists
-so an agent cannot rewrite the gate that judges it. It is not only `Edit` —
-copying a workflow file to a scratch path to generate a unified diff is refused
-too. So a change to CI arrives here, as prose plus exact replacement blocks, for
-a human to apply by hand.
+**Since D-98 (2026-12-08) this is the second route, not the only one.** An agent
+may edit a file under `.github/workflows/` after the operator's Yes: in auto mode
+it asks with AskUserQuestion, the file's full path in backticks, and a "Yes"
+opens that one file to the Edit and Write tools for 30 minutes
+(`docs/decisions/0098-workflow-edits-ask.md`). Outside auto mode Claude Code's
+own dialog asks.
+
+A patch here is for what that does not cover: a change the operator wants to
+apply later or elsewhere, or one written where nobody can answer. Shell commands
+still may not write a workflow file, and GitHub refuses an agent's push of a
+commit that touches one, so that push is the operator's.
+
+The files below were written when `permissions.deny` covered
+`.github/workflows/**`, so that an agent could not rewrite the gate that judges
+it. They say so, and they stay as they are: prose plus exact replacement blocks.
 
 ## Why this directory exists rather than `build/`
 
@@ -22,7 +32,7 @@ since it was written; it is tracked here now.
 ## The rule these follow
 
 A patch is not a `patch(1)` hunk. Hunks carry line numbers, which a hand cannot
-get right and which an agent here is not permitted to generate mechanically —
+get right and which an agent here was not permitted to generate mechanically —
 the one time that was tried, the hand-written hunk header was wrong on both the
 start line and the counts. Each file states what to replace and what to replace
 it with, in full, plus what to check afterwards and **what failure to watch

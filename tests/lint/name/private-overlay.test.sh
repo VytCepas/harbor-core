@@ -55,8 +55,9 @@ t_has "…and say so" "$(chk env ACME_LINT_X)" "CRLF line endings; they were str
 t_has "…and the BOM" "$(chk env ACME_LINT_X)" "byte-order mark"
 PS="$TMP/priv space"; mkdir -p "$PS"; { printf '%s\n' "$_hdr"; _row acme system; } > "$PS/terms.tsv"
 t_has "a private root with a space in it is read, not unchecked" "$(HARBOR_SCOPE_PRIVATE="$PS" sh "$OV/bin/lint-name.sh" --root "$OV" --check env ACME_LINT_X 2>&1)" "no finding"
-{ printf '%s\n' "$_hdr"; _row sneaky family; } > "$PV/terms.tsv"
-_hst="$(HARBOR_SCOPE_PRIVATE="$PV" sh "$LN" --self-test 2>&1)"; _hstrc=$?
+# a core term, so a child that read it turns the registry pass fixtures red on name.registry-duplicate: --rule judges just those
+{ printf '%s\n' "$_hdr"; _row family client; } > "$PV/terms.tsv"
+_hst="$(HARBOR_SCOPE_PRIVATE="$PV" sh "$LN" --root "$OV" --self-test --rule name.registry-duplicate 2>&1)"; _hstrc=$?
 t_eq "--self-test never reads the box's overlay, even a bad one" "exit 0" "exit $_hstrc"
 rm -f "$PV/terms.tsv"
 t_eq "restored, no overlay means no overlay finding" "" "$(ovf)"

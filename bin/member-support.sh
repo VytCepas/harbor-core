@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 # member-support.sh (harbor#1278) — a person on a member laptop asks an admin for help, and watches them work. Format: contracts/hub.md, "Remote support".
 #   sh member-support.sh     run by a person, from a terminal or the Harbor Support shortcut. It asks everything it needs on screen
-# Exit 0 finished, 1 refused or not started, 2 usage, 3 the board could not be reached.
+# With no relay of the hub's own (the default), support is a message: this tells the person to ask Claude for `harbor support`, a hub skill that
+# writes a message for the admin and sends it as a direct message through a connector the skill names, after the person says yes (contracts/hub.md).
+# Exit 0 finished (or the message route was shown), 1 refused or not started, 2 usage, 3 the board could not be reached.
 #
 # Consent runs through every step: the person types `allow` after being told what the admin can do, the admin accepts on the board, the
 # person sees who and answers upterm's own question. Nothing here starts on its own, and nothing outlives this run: no autostart, no
@@ -24,6 +26,14 @@ SETTINGS="${HERE%/*}/../managed-settings.json"
 
 say() { printf '%s\n' "$@"; }
 stop_here() { say '' "$1"; [ -z "${2:-}" ] || say "$2"; exit "${3:-1}"; }
+# by_message: support with no relay of the hub's own. The window stays open until Enter, because the shortcut's window closes when this exits.
+by_message() {
+  say '' 'To ask your admin for help, open Claude and type:' '' '    harbor support' '' \
+    'Claude writes a short message for your admin: what you were doing, what went wrong and what you need.' \
+    'It shows you the message first, and sends it to your admin only after you say yes.' ''
+  printf 'Press Enter to close this window. '; read -r _enter || :
+  exit 0
+}
 
 case "${1:-}" in
   --help|-h) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -97,15 +107,16 @@ policy_read || stop_here 'The company settings on this computer could not be rea
 sh "$HERE/hub-sync.sh" fetch </dev/null >/dev/null 2>&1 || :
 policy_read || stop_here 'The company settings on this computer could not be read.' 'Ask IT.'
 [ "$(sh "$HERE/hub-sync.sh" state 2>/dev/null)" != revoked ] || stop_here 'This computer has left the company hub.' 'Ask IT.'
-jq -e '.support | type == "object"' "$POL" >/dev/null 2>&1 || stop_here 'Remote support is not turned on for your company.'
-[ -x "$UPTERM" ] || stop_here 'The support program is not installed on this computer.' 'Ask IT to run the install again.'
 # Only the company's own relay: a public one could read the session and claim any key joined (contracts/hub.md, "What the relay sees").
-_rc=0; support_relay "$POL" || _rc=$?
+# No support key, or keys with no relay of the hub's own, means support is a message (by_message), never the public relay.
+_rc=1
+if jq -e '.support | type == "object"' "$POL" >/dev/null 2>&1; then _rc=0; support_relay "$POL" || _rc=$?; fi
 case "$_rc" in
   0) ;;
   2) stop_here 'The company settings name the public support service, which is never used: it could read the session.' 'Tell your admin.' ;;
-  *) stop_here 'Remote support is off until your company runs its own support service.' 'Tell your admin.' ;;
+  *) by_message ;;
 esac
+[ -x "$UPTERM" ] || stop_here 'The support program is not installed on this computer.' 'Ask IT to run the install again.'
 # The relay must already be closed to the agent. A move in policy needs the install run again, and until then this refuses (contracts/hub.md).
 jq -e --arg h "$RHOST" '(.sandbox.network.deniedDomains // []) | index($h) != null' "$SETTINGS" >/dev/null 2>&1 \
   || stop_here 'Remote support moved to a new service, and this computer has not caught up.' 'Ask IT to run the install again.'

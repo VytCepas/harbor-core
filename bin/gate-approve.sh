@@ -29,6 +29,7 @@ esac
 gate_init gate-approve.sh
 gate_ancestry "$GATE_BIN/gate-approve.sh $*"
 gate_trust
+gate_records_ready "$GATE_BIN/gate-approve.sh $*"
 ACT="$1"; R="$2"
 gate_fetch_conf "$R"
 if [ "$ACT" = merge ]; then

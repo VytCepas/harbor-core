@@ -134,7 +134,7 @@ e_token() {
 # e_hook <event> <payload json> [out]: the command the managed settings name for this event, run as Claude Code runs it. E_PATH, when set, is the PATH it gets.
 e_hook() {
   printf '%s' "$2" > "$T_TMP/hook.in"; printf '%s\n' "$2" >> "$T_TMP/hook.all"
-  _cmd="$(jq -r --arg e "$1" '.hooks[$e][0].hooks[0].command' "$MFILE")"
+  _cmd="$(jq -r --arg e "$1" --argjson n "${3:-0}" '.hooks[$e][0].hooks[$n].command' "$MFILE")"
   E_RC=0; (cd "${E_CWD:-$W}" && PATH="${E_PATH:-$PATH}" /bin/sh -c "$_cmd" < "$T_TMP/hook.in" > "$T_TMP/hook.out" 2> "$T_TMP/hook.err") || E_RC=$?
   E_OUT="$(cat "$T_TMP/hook.out")"; E_ERR="$(cat "$T_TMP/hook.err")"
   printf '%s %s rc=%s %s\n' "$1" "$(printf '%s' "$2" | cut -c1-100)" "$E_RC" "$E_OUT" >> "$E_LOG"
@@ -146,6 +146,8 @@ e_session() { # <start|end>
   esac
 }
 e_prompt() { e_hook UserPromptSubmit "$(jq -cn --arg p "$1" '{session_id:"s-1",hook_event_name:"UserPromptSubmit",prompt:$p}')"; }
+# e_remind <prompt>: the same prompt, through the composed settings' third UserPromptSubmit hook (member-session.sh remind).
+e_remind() { e_hook UserPromptSubmit "$(jq -cn --arg p "$1" '{session_id:"s-1",hook_event_name:"UserPromptSubmit",prompt:$p}')" 2; }
 
 # e_pre <tool> <tool_input json>: one real PreToolUse. Each call gets its own tool_use_id, as a retry does. E_DEC: deny, ask, allow or silent. E_WHY: the words shown.
 e_pre() {

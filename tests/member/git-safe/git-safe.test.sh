@@ -146,4 +146,16 @@ for A in clean process include fsmonitor; do
   stop_hook "$SB" "$R"
   t_eq "$A: red, session-state on plain git runs the planted program" yes "$(seen "$A")"
 done
+
+t_section "6 - what gs_open takes from the repo: two booleans, the ignore patterns, HEAD and the index, nothing else (harbor#1706)"
+R="$T_TMP/open"; repo "$R"; O="$T_TMP/open-w"; opened() { sh -c '. "$1"; gs_open "$2" "$3" && gs_git status --porcelain -uall' sh "$LIB" "$R" "$O"; }
+printf '# only a comment\n\n' > "$R/.git/info/exclude"; printf '* filter=x\n' > "$R/.git/info/attributes"
+printf '[core]\n\tignorecase = true\n\tprecomposeunicode = /bin/x\n[core]\n\tIgnoreCase = false\n[filter "x"]\n\tclean = false\n' > "$R/.git/config"
+opened > /dev/null
+t_eq "the private config holds the last ignorecase and no value that is not a boolean" "[core] repositoryformatversion = 0 ignorecase = false" "$(tr -s '\n\t' '  ' < "$O/gd/config" | sed 's/ $//')"
+t_eq "info/attributes stays behind" no "$([ -e "$O/gd/info/attributes" ] && echo yes || echo no)"
+t_eq "the index is a copy with the repo's own bytes" "$(cksum < "$R/.git/index")" "$(cksum < "$O/gd/index")"
+printf '# a comment\nhidden.txt' > "$R/.git/info/exclude"; : > "$R/hidden.txt"; : > "$R/shown.txt"
+t_eq "a pattern after a comment, with no newline at the end, still ignores its file" "?? shown.txt" "$(opened)"
+t_eq "a second open of the same work dir starts clean" "?? shown.txt" "$(opened)"
 t_done

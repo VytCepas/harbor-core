@@ -247,6 +247,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | session.reply-shape | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.subagent-stop | inherits: the SubagentStop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.approve | inherits: the operator's click | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| push.review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.repo-drift | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run gate.repo-drift`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.gate.repo-drift` and `rm ~/Library/LaunchAgents/com.harbor.gate.repo-drift.plist` |
 | drift.renew-check | inherits: `status.fleet-snapshot` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | lint.port-paths | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
