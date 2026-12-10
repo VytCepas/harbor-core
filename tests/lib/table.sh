@@ -12,12 +12,10 @@ T_TODO=0
 _t_run_rows() { # <guard-path> <rows.jsonl> [twin binary] — fills $_tw/in and $_tw/out
   _tw="$T_TMP/rows.$(basename "$2" .jsonl).$$"; rm -rf "$_tw"; mkdir -p "$_tw/in" "$_tw/out"
   _gd="$(dirname "$1")"
-  for _fx in nonorm copy member; do
+  for _fx in nonorm copy; do
     mkdir -p "$T_TMP/fx-$_fx"; cp "$1" "$_gd/library-admission.sh" "$T_TMP/fx-$_fx/" 2>/dev/null
   done
   cp "$_gd/admission-normalize.awk" "$T_TMP/fx-copy/" 2>/dev/null
-  cp "$_gd/admission-normalize.awk" "$T_TMP/fx-member/" 2>/dev/null
-  : > "$T_TMP/fx-member/harbor-member-mode"   # "fixture":"member": the guard as a member laptop runs it (harbor#1278)
   jq -c -s 'if env.T_SMOKE == "1" then reduce .[] as $r ({seen: {}, out: []};  # smoke: first row per rule and verdict
       ([$r.rule, $r.want] | tojson) as $k | if $r.rule != null and .seen[$k] then . else .seen[$k] = true | .out += [$r] end) | .out
     else . end | .[]' "$2" | awk -v d="$_tw/in" '{ f = sprintf("%s/%04d", d, NR); print > f; close(f) }'

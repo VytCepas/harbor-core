@@ -13,8 +13,6 @@
 # Left out on purpose, because anyone can publish arbitrary content there and no package tool needs them: raw.githubusercontent.com,
 # gist.githubusercontent.com, a `*.githubusercontent.com` wildcard, Launchpad PPAs, and any cloud-storage wildcard.
 # Never a support relay: bin/member-managed.sh refuses a row that admits one, because the agent must not reach a session.
-# Not here, though the review listed them: Homebrew, Docker Hub and toolchain installers (rustup, Gradle's own downloads). Each writes outside
-# the sandbox's write zone or runs in a daemon the sandbox doesn't wrap, so it runs outside the sandbox on a Yes, where this list doesn't apply.
 
 # GitHub release downloads: `gh release download`, `uv python install` and installers fetching a release asset are redirected here
 # from github.com (checked 2026-11-08 against an upterm release)
@@ -37,24 +35,3 @@ archive.ubuntu.com
 security.ubuntu.com
 # arm64 distros, such as WSL on a Windows on ARM laptop, read ports rather than archive
 ports.ubuntu.com
-
-# The other common package registries (harbor#1278, X6: #1278's 2026-11-07 decision starts the list "wide (package registries ...)").
-# Each is the tool's own default registry host, from its documentation; none was fetched through a member sandbox here.
-# Rust's cargo: the crates.io API, its sparse index (the default since cargo 1.70) and the crate files the index points at
-crates.io
-index.crates.io
-static.crates.io
-# Go modules: the default GOPROXY and the GOSUMDB checksum database every `go get` consults
-proxy.golang.org
-sum.golang.org
-# Ruby's gem and bundler: the gem host and its compact index
-rubygems.org
-index.rubygems.org
-# Java: Maven Central, as Maven (repo.maven.apache.org) and older Gradle builds (repo1.maven.org) name it, and the Gradle plugin portal
-repo.maven.apache.org
-repo1.maven.org
-plugins.gradle.org
-# PHP's Composer: Packagist's metadata
-repo.packagist.org
-# .NET's NuGet: the v3 service index and its package content
-api.nuget.org

@@ -8,80 +8,12 @@
 # asset, and read the release notes for a renamed `stdio` subcommand, `--toolsets` value or token variable (GITHUB_PERSONAL_ACCESS_TOKEN): any of those
 # changes the policy's connector row (docs/how-to/hub-admin.md, the GitHub connector).
 #
-# READ TOOLS (harbor#1278, S3). A member's managed settings allow `mcp__github__<tool>` for each `read-*` row, so a read never asks twice; every other tool of the
-# server keeps asking. The rows are the tools of the toolsets context, repos, pull_requests, issues and actions whose snapshot in that release marks them read-only
-# (pkg/github/__toolsnaps__/<tool>.snap, annotations.readOnlyHint true; the toolset from the tool's ToolsetMetadata in pkg/github/*.go). Moving the version means
-# reading them again: a tool that became a writer, or a new reader, changes these rows.
-#
-# ISSUE WRITERS (harbor#1278, X1). The hub repository's Issues are the approval board (contracts/hub.md), and a token may cover that repository. A member's
-# managed settings deny `mcp__github__<tool>` for each `deny-*` row, whatever the policy's flags or the token: every tool of that release whose snapshot is
-# not read-only and that opens, edits, closes, comments on, labels, links or reacts to an issue, or edits the labels issues carry. Read them again with the version.
-#
 # COLUMNS  key <TAB> value
 #   version              the release, no leading v
 #   sha256-<os>-<arch>   digest of github-mcp-server_<Linux|Darwin>_<x86_64|arm64>.tar.gz from that release (WSL is linux)
-#   read-<tool>          one read-only tool of that release: the key spells it in kebab case, the value is its exact name
-#   deny-<tool>          one issue writer of that release, spelled the same way
 key	value
 version	2.3.0
 sha256-linux-amd64	c420926e6a59bf29b18eb80c36f0f48fafb733c3c008bb1d487c294f4d3c6fd7
 sha256-linux-arm64	6f79d97406ab6ac5a19f418f25ad5eca2a739f8d651d3b59595cbb90c0b8b648
 sha256-darwin-amd64	38acb7d9794fde8e0bfe808ac2e6e3c99cd5d8191b7704758da7f9e6a476edf4
 sha256-darwin-arm64	dbe8322b27ab50af8e378e0ceebabb98512ac481e498bd5d239d95a8c2a8a93e
-read-actions-get	actions_get
-read-actions-list	actions_list
-read-get-commit	get_commit
-read-get-file-blame	get_file_blame
-read-get-file-contents	get_file_contents
-read-get-job-logs	get_job_logs
-read-get-label	get_label
-read-get-latest-release	get_latest_release
-read-get-me	get_me
-read-get-release-by-tag	get_release_by_tag
-read-get-tag	get_tag
-read-get-team-members	get_team_members
-read-get-teams	get_teams
-read-issue-read	issue_read
-read-list-branches	list_branches
-read-list-commits	list_commits
-read-list-issue-fields	list_issue_fields
-read-list-issue-types	list_issue_types
-read-list-issues	list_issues
-read-list-pull-requests	list_pull_requests
-read-list-releases	list_releases
-read-list-repository-collaborators	list_repository_collaborators
-read-list-tags	list_tags
-read-pull-request-read	pull_request_read
-read-search-code	search_code
-read-search-commits	search_commits
-read-search-issues	search_issues
-read-search-pull-requests	search_pull_requests
-read-search-repositories	search_repositories
-read-ui-get	ui_get
-deny-add-issue-comment	add_issue_comment
-deny-add-issue-comment-reaction	add_issue_comment_reaction
-deny-add-issue-reaction	add_issue_reaction
-deny-add-sub-issue	add_sub_issue
-deny-assign-copilot-to-issue	assign_copilot_to_issue
-deny-assign-copilot-to-issue-with-intent	assign_copilot_to_issue_with_intent
-deny-create-issue	create_issue
-deny-hide-issue-comment	hide_issue_comment
-deny-issue-artifact-write	issue_artifact_write
-deny-issue-dependency-write	issue_dependency_write
-deny-issue-write	issue_write
-deny-label-write	label_write
-deny-remove-issue-comment-reaction	remove_issue_comment_reaction
-deny-remove-issue-reaction	remove_issue_reaction
-deny-remove-sub-issue	remove_sub_issue
-deny-reprioritize-sub-issue	reprioritize_sub_issue
-deny-set-issue-fields	set_issue_fields
-deny-sub-issue-write	sub_issue_write
-deny-unhide-issue-comment	unhide_issue_comment
-deny-update-issue-assignees	update_issue_assignees
-deny-update-issue-body	update_issue_body
-deny-update-issue-comment	update_issue_comment
-deny-update-issue-labels	update_issue_labels
-deny-update-issue-milestone	update_issue_milestone
-deny-update-issue-state	update_issue_state
-deny-update-issue-title	update_issue_title
-deny-update-issue-type	update_issue_type

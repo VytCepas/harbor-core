@@ -24,9 +24,7 @@ case "$VERB" in
   list)
     [ $# -eq 0 ] || no "usage: member-connectors.sh list" 2
     _have="$(sh "$HERE/secret" list 2>/dev/null || :)"
-    jq -r '.[] | [.name, (.ref // "-"), .service] | @tsv' "$CONF" | while IFS="$(printf '\t')" read -r _n _r _s; do
-      # A keyless row (harbor#1278, S4) has nothing to store.
-      if [ "$_r" = - ]; then printf '%s\t-\tno key needed\t%s\n' "$_n" "$_s"; continue; fi
+    jq -r '.[] | [.name, .ref, .service] | @tsv' "$CONF" | while IFS="$(printf '\t')" read -r _n _r _s; do
       case "
 $_have
 " in *"
@@ -43,7 +41,7 @@ secret.$_r
     case "$REF" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*|[!abcdefghijklmnopqrstuvwxyz0123456789]*) no "'$REF' is not a name of a key" ;; esac
     case "$REF" in hub-*) no "'$REF' is a name the company keeps for itself" ;; esac
     _row="$(jq -c --arg r "$REF" '[.[] | select(.ref == $r)][0] // empty' "$CONF")" || _row=''
-    [ -n "$_row" ] || no "no connector of this laptop's policy names '$REF'. Known: $(jq -r '[.[].ref // empty] | join(" ")' "$CONF")"
+    [ -n "$_row" ] || no "no connector of this laptop's policy names '$REF'. Known: $(jq -r '[.[].ref] | join(" ")' "$CONF")"
     SVC="$(printf '%s' "$_row" | jq -r '.service')"; NAME="$(printf '%s' "$_row" | jq -r '.name')"
     [ -n "$SVC" ] && [ "${#SVC}" -le 120 ] && [ -z "$(printf '%s' "$SVC" | LC_ALL=C tr -d '[:print:]')" ] || no "the policy's words for '$REF' are not one printable line, so nothing is asked"
     if [ "$MARKER" = 0 ] && [ -n "${HARBOR_MEMBER_CONNECTOR_VALUE_FILE:-}" ]; then
