@@ -247,6 +247,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | session.reply-shape | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.subagent-stop | inherits: the SubagentStop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.approve | inherits: the operator's click | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| push.review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.repo-drift | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run gate.repo-drift`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.gate.repo-drift` and `rm ~/Library/LaunchAgents/com.harbor.gate.repo-drift.plist` |
 | drift.renew-check | inherits: `status.fleet-snapshot` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | lint.port-paths | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -301,6 +302,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | lint.leaks | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | lint.name-ratchet | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | name.rename-closing | inherits: a terminal in the harbor checkout | no schedule of its own: it runs in every `lint-name` run (the lint-conventions run, PR CI), and by hand | the register row's own |
+| eval.hook-latency | inherits: the CI runner, and a terminal in the harbor checkout | no schedule of its own: it runs in its suite on PR CI, and by hand | the register row's own |
 | lint.credential-reads | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | lint.pr-body-shape | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | lint.pr-issue-link | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |

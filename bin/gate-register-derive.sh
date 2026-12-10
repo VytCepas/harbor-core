@@ -63,11 +63,11 @@ for _m in "$ROOT"/hooks/*/manifest.tsv; do
   _e="${_m%/manifest.tsv}"; _e="${_e##*/}"; printf 'hooks/%s/%s.sh\twired by hooks/%s/manifest.tsv\tinstalled\n' "$_e" "$_e" "$_e"
 done >> "$T/seed"
 # a bare name that left bin/ for its engine folder is shipped from there
-awk -F'\t' -v OFS='\t' 'NR == FNR { e["bin/" $1] = $2; next } ($1 in e) { $1 = e[$1] } { print }' "$T/engines" "$T/seed" > "$T/seed2" && mv "$T/seed2" "$T/seed"
+awk -F'\t' -v OFS='\t' 'FILENAME == ARGV[1] { e["bin/" $1] = $2; next } ($1 in e) { $1 = e[$1] } { print }' "$T/engines" "$T/seed" > "$T/seed2" && mv "$T/seed2" "$T/seed"
 # 3 · what the box runs from this repo OUTSIDE a session, as the operator (review finding 1): every shim whose root
 #     (contracts/roots.tsv) is this repo or under it, and both registers, which decide what ~/.local/bin points at
 _me="$(conf repo | head -1)"; _me="${_me##*/}"
-awk -F'\t' -v me="${_me:-harbor}" 'NR == FNR { if ($1 !~ /^#/ && NF >= 3) rel[$1] = $3; next }
+awk -F'\t' -v me="${_me:-harbor}" 'FILENAME == ARGV[1] { if ($1 !~ /^#/ && NF >= 3) rel[$1] = $3; next }
   $1 ~ /^#/ || $1 == "name" || NF < 3 { next }
   { r = rel[$2]; if (r == me) p = $3; else if (index(r, me "/") == 1) p = substr(r, length(me) + 2) "/" $3; else next
     print p "\tlinked into ~/.local/bin as " $1 " by contracts/shims.tsv\toperator-run" }' \

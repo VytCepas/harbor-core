@@ -87,6 +87,7 @@ hand-kept account of direction and status; this table is what exists.
 | [fleet-controller-json.md](./fleet-controller-json.md) | md | --json` output seam (L2 Fleet → L0 Helm) — FREEZE before Helm consumes it |
 | [fresh-checks.tsv](./fresh-checks.tsv) | tsv | fresh-checks.tsv (harbor#1287) — the generated files bin/doc-fresh-verify.sh proves current, each in seconds. |
 | [gates.md](./gates.md) | md | Gates — where a checker lives, and who runs it |
+| [hook-latency.tsv](./hook-latency.tsv) | tsv | hook-latency.tsv (harbor#1706) — the latency budget of every hook the installers wire, held by |
 | [hooks-external.tsv](./hooks-external.tsv) | tsv | hooks-external.tsv — hooks the live box runs that NO installer in bin/ wires. harbor#813. |
 | [hooks.md](./hooks.md) | md | Hooks — which moment, which mechanism, and which channel is actually proven |
 | [host-profile.md](./host-profile.md) | md | Box-profile seam (L0 Helm → L3 Yard) — FROZEN v1 (the plan's ONLY up-pointing read) |
@@ -126,6 +127,7 @@ hand-kept account of direction and status; this table is what exists.
 | [merge-stack-union.txt](./merge-stack-union.txt) | txt | merge-stack-union.txt (harbor#1060) — the line lists whose pure additions `harbor merge-stack` keeps from both sides. |
 | [name-create.tsv](./name-create.tsv) | tsv | name-create.tsv (harbor#978) — core's own create commands whose new name context-rules/user/name-note-create.sh judges at birth. |
 | [obligation-kinds.tsv](./obligation-kinds.tsv) | tsv | obligation-kinds.tsv (harbor#1050) — every kind of unfinished work the obligations ledger tracks. |
+| [operator-only.tsv](./operator-only.tsv) | tsv | operator-only.tsv (harbor#1278) — the shims and agents a member laptop is NOT given: they work only on the operator's box. |
 | [pack-frontmatter-keys.txt](./pack-frontmatter-keys.txt) | txt | Allowed top-level front-matter keys in an .md a pack installs (bin/pack.sh; harbor#1149). Derived 2026-10-11: union of the top-level keys of |
 | [pack.md](./pack.md) | md | The pack loader - `harbor pack` |
 | [platforms.md](./platforms.md) | md | Platforms — where every solution runs |

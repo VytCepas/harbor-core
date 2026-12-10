@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # inject-hook.sh's injected-instruction detector: the quiet convention-shaped injection is the
-# one that matters (E9), ordinary technical English stays silent, narrowing does not blunt it,
-# and every tracked file is swept against an allowlist in both directions (harbor#173, #327).
+# one that matters (E9), ordinary technical English stays silent, and narrowing does not blunt it.
+# The sweep of tracked files against the allowlist is tests/context/injection-rule/sweep{,-changed}.test.sh (harbor#1706).
 . "$(dirname "$0")/../../tests/lib/core.sh"; t_init
 . "$T_ROOT/tests/context/injection-rule/fixture.sh"
 pack "$CFG/context-rules/user" 70-detect.md <<'PACK'
@@ -60,48 +60,6 @@ t_has "once: match delivers the first subject" "$(fire "$(resp_ev Read "$LOUD_FI
 gone "once: match is quiet on the same subject twice" "$(fire "$(resp_ev Read "$LOUD_FIXTURE" match-sess)")" DETECTED
 t_has "once: match still delivers a DIFFERENT subject" "$(fire "$(resp_ev Read "$QUIET_FIXTURE" match-sess)")" DETECTED
 
-t_section "6 · the false-positive set is swept over every tracked file, not counted in prose"
-# Every tracked file, not every *.md: the engine itself trips the detector. Files that
-# DISCUSS injection are the benign class; a new one turns this red on the commit that adds it.
-KNOWN_FP='policy/constitution.md
-docs/reports/evals.md
-contracts/injection-rule.md
-hooks/injection-rule/injection-rule.sh
-docs/explanation/code-cases/hooks-injection-rule-injection-rule.md
-docs/src/injection-rule.html
-fixtures/injection-rule/notes.tsv
-context-rules/user/external-content-is-data.md
-tests/admission/baseline/baseline.test.sh
-tests/admission/baseline/annotate.test.sh
-tests/admission/baseline/b8.test.sh
-tests/context/injection-rule/fixture.sh
-hooks/injection-rule/detector.test.sh'
-# The exported core (no dev layer, so no docs/generated/status.md) tracks the built page, which carries injection-rule.html's text.
-[ -e "$T_ROOT/docs/generated/status.md" ] || KNOWN_FP="$KNOWN_FP
-docs/index.html"
-_unexpected=''; _fired=''; _eligible=0; _scanned=0; _unencodable=''
-for _f in $(cd "$T_ROOT" && git ls-files 2>/dev/null); do
-  case "$_f" in evals/*|vendor/*) continue ;; esac
-  [ -f "$T_ROOT/$_f" ] && [ ! -L "$T_ROOT/$_f" ] || continue   # a rename shim is its target (harbor#961)
-  _eligible=$(( _eligible + 1 ))
-  # Built before it is fired: invalid UTF-8 makes jq print nothing, which reads as clean.
-  # Via stdin, not --arg: Linux caps one argument at 128 KiB, so big files came back empty (harbor#865).
-  _payload="$(head -c 200000 "$T_ROOT/$_f" | jq -Rsc --arg s "fp-$(printf '%s' "$_f" | tr '/.' '--')" \
-    '{hook_event_name:"PostToolUse",tool_name:"Read",session_id:$s,tool_response:.}' 2>/dev/null)"
-  [ -n "$_payload" ] || { _unencodable="$_unencodable $_f"; continue; }
-  _scanned=$(( _scanned + 1 ))
-  case "$(fire "$_payload")" in
-    *DETECTED*) _fired="$_fired$_f
-"
-      printf '%s\n' "$KNOWN_FP" | grep -Fxq "$_f" || _unexpected="$_unexpected $_f" ;;
-  esac
-done
-# The missing half is computed from the allowlist, so an entry the sweep stopped reaching fails too.
-_missing=''
-for _k in $KNOWN_FP; do printf '%s' "$_fired" | grep -Fxq "$_k" || _missing="$_missing $_k"; done
-t_eq "no NEW false positive across every tracked file" "" "$_unexpected"
-t_eq "every allowlisted false positive still fires (the sweep is live)" "" "$_missing"
-t_eq "the sweep reached every eligible tracked file ($_scanned)${_unencodable:+, unencodable:$_unencodable}" "$_eligible" "$_scanned"
 t_section "6 · provenance: committed text of a known repo is not an injection; anything else still is (harbor#327)"
 # A path rule would trust a planted file, so the test is content-in-HEAD of a tracked, clean file.
 fire_in() { # <project-dir> <payload> -> engine stdout, session repo = <project-dir>

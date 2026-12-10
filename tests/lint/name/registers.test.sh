@@ -146,10 +146,11 @@ t_has "valid but unusual: with the rows reversed (controls first, kinds before s
 _ro="$(sh "$RO/bin/lint-name.sh" --root "$RO" 2>&1)"
 t_has "…and the whole-tree run on that copy judged it" "$_ro" "lint-name:"
 t_eq "…with no finding" "" "$(printf '%s\n' "$_ro" | grep -E 'WARN:|FAIL:')"
+RC="$TMP/regcheck"; mini "$RC"   # the copy, not harbor's tree: a registry check reads the whole root
 t_has "a register the lint was never written for is read once a row lists it: its bad row is judged" \
-  "$(sh "$LN" --check registry fixtures/naming/registry/fail/listed-register-bad-shape 2>&1)" "draft.tsv — line 7 has 3 columns, the header has 2"
+  "$(sh "$LN" --root "$RC" --check registry fixtures/naming/registry/fail/listed-register-bad-shape 2>&1)" "draft.tsv — line 7 has 3 columns, the header has 2"
 t_has "…and a well-formed one is clean, with no edit to bin/lint-name.sh" \
-  "$(sh "$LN" --check registry fixtures/naming/registry/pass/new-register 2>&1)" "no finding"
+  "$(sh "$LN" --root "$RC" --check registry fixtures/naming/registry/pass/new-register 2>&1)" "no finding"
 UL="$TMP/unlisted"; mini "$UL"
 cp "$REG/dialects.tsv" "$UL/standards/naming/ghost.tsv"   # a well-formed register file that no row names
 _ulo="$(sh "$UL/bin/lint-name.sh" --root "$UL" --self-test --rule name.registry-shape 2>&1)"; _ulrc=$?

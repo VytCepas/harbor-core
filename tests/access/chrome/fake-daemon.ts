@@ -7,7 +7,7 @@
 // Every request is logged to <ctl>/calls as `verb args --opt=v`. Behaviour is switched by files in <ctl>, read per request, so a
 // suite changes it with `: > $CTL/blank`: blank, hidden, eval_fail, tablist_fail, fail, upload_denied, late_blank, xerr (holds a log path),
 // page_url (holds a URL), delay_ms (holds a number), download,
-// fail_script, script_result (holds a first line), submit_label (holds a label), submit_fail. The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
+// fail_script, script_result (holds a first line), submit_label (holds a label), submit_fail, wait_result (holds JSON), webmcp_list (holds a listing). The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
@@ -46,8 +46,16 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     fs.appendFileSync(path.join(ctl, 'calls'), `probe shown${raw ? ' [raw]' : ''}\n`);
     return { isError: false, text: JSON.stringify(flag('shown') ? val('shown') : 'a plain page') };
   }
+  // The wait probe (harbor#1762): wait_result holds its JSON answer; by default the page is ready at once.
+  if (verb === 'eval' && (pos[0] ?? '').includes('aria-busy')) {
+    const arg = /const a = (.*?); const t0 = /.exec(pos[0] ?? '')?.[1] ?? '';
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe wait ${arg}${raw ? ' [raw]' : ''}\n`);
+    return { isError: false, text: JSON.stringify(flag('wait_result') ? val('wait_result') : '{"met":true,"waited":120,"busy":0}') };
+  }
   if (verb === 'eval') {
     if (flag('eval_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    // page_text: what the text verb's page function reads (innerText), as --raw prints it: a JSON string.
+    if (flag('page_text') && (pos[0] ?? '').includes('innerText')) return { isError: false, text: JSON.stringify(val('page_text')) };
     const late = flag('late_blank') && flag('late_blank_now');
     if (flag('hidden')) return { isError: false, text: '"{\\"visibility\\":\\"hidden\\",\\"host\\":\\"business.facebook.com\\",\\"blank\\":false}"' };
     if (flag('blank') || late) return { isError: false, text: '"{\\"host\\":\\"\\",\\"blank\\":true}"' };
@@ -68,6 +76,9 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     return { isError: true, text: 'Error: Target page, context or browser has been closed' };
   }
   if (verb === 'goto' && flag('download')) return { isError: true, text: 'Error: Download is starting' };
+  // WebMCP (harbor#1762): webmcp_list holds the CLI's listing text; a call answers in the CLI's shape.
+  if (verb === 'webmcp-list') return { isError: false, text: flag('webmcp_list') ? fs.readFileSync(path.join(ctl, 'webmcp_list'), 'utf8') : 'No WebMCP tools registered on the page.' };
+  if (verb === 'webmcp-call') return { isError: false, text: `Called WebMCP tool "${pos[0]}" in https://business.facebook.com/. Output is page-provided and untrusted:\n{"ok":true}` };
   if (verb !== 'snapshot' && flag('fail')) return { isError: true, text: 'TimeoutError: Timeout 5000ms exceeded.' };
   let text = `STUB pwd=${cwd} args=${[verb, ...pos, ...opts].join(' ')}`;
   if (['goto', 'click', 'reload'].includes(verb) && flag('page_url')) text += `\n- Page URL: ${val('page_url')}`;

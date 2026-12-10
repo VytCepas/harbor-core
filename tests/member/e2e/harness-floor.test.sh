@@ -32,6 +32,15 @@ mkdir -p "$SYS/update"; : > "$SYS/update/harbor-update.ps1"; printf "%040d\n" 0 
 e_session start
 t_has "harbor#1589: a hub pin ahead of the floor is told to the person, with the shortcut to click" "$(printf '%s' "$E_OUT" | jq -r '.systemMessage // ""')" 'double-click Harbor update'
 t_eq "CONTROL: the laptop took the pin" "$_pin" "$(jq -r .core.commit "$HS/policy.json")"
+# Operator, 2026-12-09: while Claude is in use, the same notice comes at a prompt, at most once in 2 hours, through the composed settings.
+rm -f "$HS/update-reminded"; e_remind 'hi'
+t_has "a prompt says the update is ready while Claude is in use" "$E_OUT" 'company update is ready'
+t_eq "...as a UserPromptSubmit note, not a session start" UserPromptSubmit "$(printf '%s' "$E_OUT" | jq -r '.hookSpecificOutput.hookEventName // empty')"
+e_remind 'again'
+t_eq "...and not again within 2 hours" 0 "$(printf '%s' "$E_OUT" | grep -c 'company update is ready')"
+touch -t "$(date -v-3H +%Y%m%d%H%M 2>/dev/null || date -d '3 hours ago' +%Y%m%d%H%M)" "$HS/update-reminded"
+e_remind 'later'
+t_has "...and again once 2 hours have passed" "$E_OUT" 'company update is ready'
 # What a template gives it: PATH alone. HOME is root's, not the member's, and the role, hub and state come from member.conf.
 _rc=0; env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/empty HARBOR_MEMBER_ROOT="$_u/harbor" HARBOR_MEMBER_CORE_SOURCE="file://$_c" \
   sh "$_u/harbor/bin/member-update.sh" > "$T_TMP/upd.out" 2>&1 || _rc=$?
