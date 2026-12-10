@@ -83,14 +83,14 @@ check_policy() {
     # connectors (harbor#1278, lane I): the MCP servers a colleague key may reach. bin/member-managed.sh composes them and re-checks every row.
     + (if $p | has("connectors") then
         ck(($p.connectors | type == "array" and length <= 20
-            and all(.[]; type == "object" and ((keys - ["name","ref","env","service","command"]) | length == 0) and ((["name","ref","env","service","command"] - keys) | length == 0)
+            and all(.[]; type == "object" and ((keys | sort) == ["command","env","name","ref","service"] or (keys | sort) == ["command","name","service"])
               and (.name | type == "string" and test("^[A-Za-z0-9_-]{1,48}$"))
-              and (.ref | type == "string" and test("^[a-z0-9][a-z0-9._-]{0,63}$") and (test("^hub-") | not))
-              and (.env | type == "string" and test("^[A-Z][A-Z0-9_]{0,63}$"))
+              and ((has("ref") | not) or (.ref | type == "string" and test("^[a-z0-9][a-z0-9._-]{0,63}$") and (test("^hub-") | not)))
+              and ((has("env") | not) or (.env | type == "string" and test("^[A-Z][A-Z0-9_]{0,63}$")))
               and (.service | oneline and length >= 1 and length <= 120)
               and okcmd(.command; .name)));
-           "connectors: up to 20 rows of exactly name, ref (never hub-*), env, service and command (an absolute path first)")
-        + ck(($p.connectors | type != "array") or ([$p.connectors[]? | .ref?] | length == (unique | length)); "connectors: a ref listed twice")
+           "connectors: up to 20 rows of exactly name, ref (never hub-*), env, service and command (an absolute path first), or name, service and command for a server with no key (harbor#1278)")
+        + ck(($p.connectors | type != "array") or ([$p.connectors[]? | .ref? // empty] | length == (unique | length)); "connectors: a ref listed twice")
       else [] end)
     # logs (harbor#1278): the age key of the loader. Without it a laptop seals nothing and the logs get nothing from it.
     + (if $p | has("logs") then

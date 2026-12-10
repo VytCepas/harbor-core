@@ -38,24 +38,38 @@ root_group() { if [ "$OS" = Darwin ]; then printf wheel; else printf root; fi; }
 
 # A member who is an admin can edit the managed source, so "the agent can't change it" would be false on that laptop (plan, Known limits).
 # MEMBER_ROOT_GROUPS are root by another name: docker, lxd, incus, libvirt and microk8s start a privileged container or VM that mounts the
-# managed root, and disk writes the raw block device it sits on.
-MEMBER_ROOT_GROUPS='sudo admin wheel root docker lxd incus incus-admin libvirt libvirtd microk8s disk'
+# managed root, and disk writes the raw block device it sits on. None asks for a password, so they stay refused on Linux.
+MEMBER_ROOT_GROUPS='root docker lxd incus incus-admin libvirt libvirtd microk8s disk'
+# harbor#1278 (L4, operator 2026-12-09): on Linux an admin whose sudo asks for a password may stay, as on macOS (2026-12-02) and WSL (#1581).
+# What still refuses is root with no password: a NOPASSWD grant other than this install's own rule, or sudo told not to authenticate.
+MEMBER_ADMIN_GROUPS='sudo admin wheel'
 member_refuse_admin() {
   # harbor#1581: on WSL the member is the distro's admin by decision. The floor sits in C:\Program Files, which root here can't write.
   [ "$OS" != WSL ] || { log_note "WSL: $MEMBER may be an admin here (harbor#1581); the floor is on the Windows side"; return 0; }
   # harbor#1278 (operator, 2026-12-02): on macOS the member may stay an admin, as on Windows. A self-install needs sudo, which a
   # Standard account lacks (VM test, 2026-12-02). Accepted by the operator: an admin can remove this floor.
   [ "$OS" != Darwin ] || { log_note "macOS: $MEMBER may be an admin here (harbor#1278, decided 2026-12-02); an admin can remove this floor"; return 0; }
+  _adm=''
   for _g in $(id -Gn "$MEMBER"); do
-    case " $MEMBER_ROOT_GROUPS " in *" $_g "*) die "$MEMBER is in the group $_g: an admin can remove all of this, so this laptop can't be a member box" "remove $MEMBER from $_g, then run this again" ;; esac
+    case " $MEMBER_ADMIN_GROUPS " in *" $_g "*) _adm="$_g"; continue ;; esac
+    case " $MEMBER_ROOT_GROUPS " in *" $_g "*) die "$MEMBER is in the group $_g: it is root with no password, so this laptop can't be a member box" "remove $MEMBER from $_g, then run this again" ;; esac
   done
-  # A sudoers grant needs no group, so sudo itself is asked. The one line that may stand is this install's own helper rule, from an earlier run.
+  # A sudoers grant needs no group, so sudo itself is asked. A grant that asks for a password is an admin, as above; one that doesn't is root by another
+  # name. The one passwordless line that may stand is this install's own helper rule, from an earlier run.
   command -v sudo >/dev/null 2>&1 || return 0
   _own="(root) NOPASSWD: /bin/sh $MROOT/bin/member-prereqs.sh"
-  sudo -n -l -U "$MEMBER" 2>/dev/null | sed -n '/may run the following commands/,$p' | sed 1d | sed -e 's/^[[:space:]]*//' -e 's/\\//g' -e '/^$/d' > "$_SUDOL"
+  # F1: a listing that failed or that sudo did not word as one is unknown, never "no grants". C locale: the words below are sudo's English.
+  _sr=0; LC_ALL=C sudo -n -l -U "$MEMBER" > "$_SUDOL.all" 2>&1 || _sr=$?
+  grep -q 'may run the following commands' "$_SUDOL.all" || grep -q 'is not allowed to run sudo' "$_SUDOL.all" \
+    || die "sudo could not list $MEMBER's grants (exit $_sr: $(head -n 1 "$_SUDOL.all")), so whether this laptop gives root with no password is unknown" "sudo -n -l -U $MEMBER"
+  grep -q '!authenticate' "$_SUDOL.all" && die "$MEMBER's sudo is set not to ask for a password (!authenticate): that is root with no password, so this laptop can't be a member box" "remove the Defaults entry, then run this again: sudo -l -U $MEMBER"
+  sed -n '/may run the following commands/,$p' "$_SUDOL.all" | sed 1d | sed -e 's/^[[:space:]]*//' -e 's/\\//g' -e '/^$/d' > "$_SUDOL"
   while IFS= read -r _l; do
-    [ "$_l" = "$_own" ] || die "$MEMBER has a sudoers grant ($_l): an admin can remove all of this, so this laptop can't be a member box" "remove the grant, then run this again: sudo -l -U $MEMBER"
+    [ "$_l" != "$_own" ] || continue
+    case "$_l" in *NOPASSWD*) die "$MEMBER has a sudoers grant with no password ($_l): that is root by another name, so this laptop can't be a member box" "remove the grant, then run this again: sudo -l -U $MEMBER" ;; esac
+    _adm="${_adm:-a sudoers grant}"
   done < "$_SUDOL"
+  [ -z "$_adm" ] || log_note "Linux: $MEMBER may be an admin here ($_adm; harbor#1278, decided 2026-12-09): sudo asks for a password, and an admin can remove this floor"
 }
 # member_pkg_list <manager> -> the packages, from the one list the install and the session helper share.
 member_pkg_list() {
@@ -168,6 +182,7 @@ member_settings_compose() {
     _relay="$(member_policy_relay)"
     [ -z "$_relay" ] || set -- "$@" --deny-host "$_relay"
     [ "$(jq -c ".connectors // []" "$WORK/policy.json" 2>/dev/null)" = "[]" ] || set -- "$@" --allow-claudeai-mcps   # exclusive MCP control would otherwise drop claude.ai connectors
+    ! jq -e '(.connectors // []) | any(.[]; .name == "github" and .ref == "github")' "$WORK/policy.json" >/dev/null 2>&1 || set -- "$@" --github-reads   # its read tools stop asking (S3)
     _hosts="$(member_policy_hosts)"
     set -f   # a `*.` row must stay a word, not a glob
     for _h in $_hosts; do set -- "$@" --allow-host "$_h"; done
