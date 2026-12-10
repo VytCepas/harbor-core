@@ -32,6 +32,19 @@ if [ -n "$_gob" ]; then
     "$([ -s "$CFG/bin/admission-bash.sh" ] && [ ! -e "$CFG/bin/admission-bash" ] && echo yes || echo no)"
   t_eq "B9 a missing binary guard denies, never falls back to its sh twin" 2 "$(wrap "$CFG/bin/admission-bash" "$(bash_j 'git status')")"
   t_has "B9 ...as a missing guard" "$(wrap_err "$CFG/bin/admission-bash" "$(bash_j 'git status')")" 'guard missing or empty'
+  # The installer's self-check runs both guards with SIGPIPE at its default, BSD env included (harbor#1677). The sh twin in this
+  # copy reports an ignored SIGPIPE on stderr, which the binary never does, so an inherited ignore fails the self-check.
+  SG="$TMP/sigroot"; mkdir -p "$SG/bin" "$SG/go" "$SG/fixtures" "$SG/standards/naming" "$SG/cfg/bin"
+  cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$SG/bin/"; cp -R "$T_ROOT/go/admission-bash" "$SG/go/"
+  cp "$T_ROOT/fixtures/admission-corpus.jsonl" "$SG/fixtures/"; cp "$T_ROOT/standards/naming/controls.tsv" "$SG/standards/naming/"
+  { sed -n 1p "$SG/bin/admission-bash.sh"; printf '%s\n' "perl -e 'print STDERR \"SIGPIPE ignored\\n\" if ((\$SIG{PIPE} // \"\") eq \"IGNORE\")'"; sed 1d "$SG/bin/admission-bash.sh"; } > "$SG/ab.sh"
+  cp "$SG/ab.sh" "$SG/bin/admission-bash.sh"; printf '{}\n' > "$SG/cfg/settings.json"
+  _sgo="$(env -u CLAUDE_CONFIG_DIR HARBOR_ADMISSION_BINARY=1 perl -e '$SIG{PIPE} = "IGNORE"; exec @ARGV; exit 127' sh "$SG/bin/admission-install.sh" --dir "$SG/cfg" --apply 2>&1 || true)"
+  case "$_sgo" in
+    *'and go.mod pins'*) echo "  SKIP: B9 SIGPIPE self-check — this host's Go is not the toolchain go.mod pins, so the installer builds no binary" ;;
+    *) t_has "B9 the install self-check resets an ignored SIGPIPE, so the binary is built and wired" "$_sgo" 'Go binary built'
+       t_hasnt "B9 ...and the self-check finds no difference from the sh guard" "$_sgo" 'self-check found a difference' ;;
+  esac
 else
   echo "  SKIP: B9 binary-guard arm — no Go toolchain on this host to build one"
 fi

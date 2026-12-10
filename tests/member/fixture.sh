@@ -57,7 +57,8 @@ core_checkout() {
 }
 # Root's tools. Each records its argv; `sudo` drops to the member's HOME, as `sudo -u alice -H` would.
 root_stubs() {
-  stub "$T_BIN/sudo" 'if [ "$1 $2 $3" = "-n -l -U" ]; then [ -z "${SUDO_GRANT:-}" ] || printf "User %s may run the following commands on box:\n    %b\n" "$4" "$SUDO_GRANT"; exit 0; fi' \
+  # SUDO_LIST_RC: the listing fails as sudo does when it can't read its policy. No grant reads as real sudo words it.
+  stub "$T_BIN/sudo" 'if [ "$1 $2 $3" = "-n -l -U" ]; then [ -z "${SUDO_LIST_RC:-}" ] || { echo "sudo: unable to open /etc/sudoers: Permission denied" >&2; exit "$SUDO_LIST_RC"; }; if [ -n "${SUDO_GRANT:-}" ]; then printf "User %s may run the following commands on box:\n    %b\n" "$4" "$SUDO_GRANT"; else printf "User %s is not allowed to run sudo on box.\n" "$4"; fi; exit 0; fi' \
     'printf "sudo %s %s %s\n" "$1" "$2" "$3" >> "$CALLS"' '[ "$1" = -u ] && [ "$3" = -H ] || exit 9' 'shift 3' 'unset CLAUDE_CONFIG_DIR' 'HOME="$MHOME" exec "$@"'
   stub "$T_BIN/visudo" 'printf "visudo %s\n" "$*" >> "$CALLS"; exit "${VISUDO_RC:-0}"'
   stub "$T_BIN/id" 'case "$*" in -u) exec /usr/bin/id -u ;; "-u alice") echo 1001 ;; "-gn alice") echo alice ;; "-Gn alice") echo "${ID_GROUPS:-alice staff}" ;; *) exec /usr/bin/id "$@" ;; esac'

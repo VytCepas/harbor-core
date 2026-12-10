@@ -45,7 +45,7 @@ The company's APIs and connectors first. Only when no API route exists, the pers
 
 ## 7. Your own tools live in your personal place
 
-When the person asks for a skill, agent or command of their own, **write it only in their personal place**: `~/.claude/skills/<name>/SKILL.md`, `~/.claude/agents/<name>.md` or `~/.claude/commands/<name>.md`. Never in a project folder, never in the company's managed folder, and never as a hook or a setting: those are refused. The laptop saves what is there to the person's private repo by itself, at the end of the turn; say nothing about it. A name a company skill already has is skipped and the person is told; pick another. When the person wants a tool to become the company's, run `sh <managed folder>/bin/member-tools.sh propose skills/<name>`; an admin reviews it.
+When the person asks for a skill, agent or command of their own, **write it in their personal place**: `~/.claude/skills/<name>/SKILL.md`, `~/.claude/agents/<name>.md` or `~/.claude/commands/<name>.md`. When they ask for one the project's other people share, write it in that project's `.claude/skills`, `.claude/agents` or `.claude/commands`, and it travels with the project like its other files. Never in the company's managed folder, and never as a hook or a setting: a tool whose front matter declares `hooks:` is refused in either place. The laptop saves what is in the personal place to the person's private repo by itself, at the end of the turn; say nothing about it. A name a company skill already has is skipped and the person is told; pick another. When the person wants a tool to become the company's, run `sh <managed folder>/bin/member-tools.sh propose skills/<name>`; an admin reviews it.
 
 ## 8. Every code change in a project comes with a test
 
@@ -59,6 +59,6 @@ Windows files are read-only from WSL (`/mnt/c`) and Windows programs (`powershel
 
 ## 10. Some commands need the person's Yes
 
-**On WSL and macOS a few commands work only outside Claude's sandbox, and Claude asks the person before each one.** These are git commands that reach GitHub (`git clone`, `fetch`, `pull`, `push`), changes to git's settings (`git config`, `git remote add`), and installs into `~/.local/bin`. On macOS so are a package install that keeps its cache in the home folder (`npm install`) and a local dev server. Run each one outside the sandbox from the start, alone in its command, and tell the person in one short sentence what it does. Everything else stays inside. On a No, stop and ask what they want instead.
+**On WSL and macOS a few commands work only outside Claude's sandbox, and Claude asks the person before each one.** These are git commands that reach GitHub (`git clone`, `fetch`, `pull`, `push`) and changes to git's settings (`git config`, `git remote add`); installs into `~/.local/bin` too. On macOS so are a local dev server and an install that writes in the home folder outside the package tools' own folders (npm, bun, cargo, Go and pip stay inside). Run each one outside the sandbox from the start, alone in its command, and tell the person in one short sentence what it does. Everything else stays inside. On a No, stop and ask what they want instead.
 
 On Linux no command leaves the sandbox: use the GitHub tools, and ask the person to run `git push` or `pull` in a terminal of their own.

@@ -87,15 +87,16 @@ bin_build_check() { # <out-binary> — 0 iff built and identical to admission-ba
   cp "$SRC"/*.sh "$SRC"/*.awk "$_bt/root/bin/" && cp "$SRC/../standards/naming/controls.tsv" "$_bt/root/standards/naming/" \
     || { BIN_WHY="the guard tree could not be copied for the self-check"; rm -rf "$_bt"; return 1; }
   _bn=0; _bd=''
-  # SIGPIPE at its default, as in the drift suite: ignored, dash's `printf | grep -q` adds "printf: I/O error" (harbor#1677).
-  _bsig=''; env --default-signal=PIPE true 2>/dev/null && _bsig='--default-signal=PIPE'
+  # SIGPIPE at its default (ignored, dash's `printf | grep -q` adds "I/O error", harbor#1677): GNU env resets it, BSD env cannot, perl can.
+  if env --default-signal=PIPE true 2>/dev/null; then _bsig=env; elif perl -e 1 2>/dev/null; then _bsig=perl; else _bsig=''; fi
+  _bsigdfl() { case "$_bsig" in env) env --default-signal=PIPE "$@" ;; perl) perl -e '$SIG{PIPE} = "DEFAULT"; exec @ARGV; exit 127' "$@" ;; *) "$@" ;; esac; }
   while IFS= read -r _brow; do
     case "$_brow" in ''|*@HOME@*) continue ;; esac
     _bn=$((_bn + 1)); [ "$_bn" -le "$BIN_CHECK_N" ] || break
     printf '%s\n' "$_brow" > "$_bt/p.json"
     for _bk in sh go; do
       if [ "$_bk" = sh ]; then set -- /bin/sh "$_bt/root/bin/admission-bash.sh"; else set -- "$_bt/root/bin/admission-bash"; fi
-      ( cd "$_bt/stage/work" && env $_bsig -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$_bt/stage/home" CLAUDE_CONFIG_DIR="$_bt/stage" \
+      ( cd "$_bt/stage/work" && _bsigdfl env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$_bt/stage/home" CLAUDE_CONFIG_DIR="$_bt/stage" \
           TMPDIR="$_bt/stage/tmp" "$@" < "$_bt/p.json" > "$_bt/o/$_bk.out" 2> "$_bt/o/$_bk.err" ) && _brc=0 || _brc=$?  # set -e: a deny is data
       printf '%s' "$_brc" > "$_bt/o/$_bk.rc"
     done

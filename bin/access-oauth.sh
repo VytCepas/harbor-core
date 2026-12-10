@@ -143,7 +143,7 @@ STATE="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 
 # The listener: one consent, then /done, then it exits. The code goes to a 0600 file, never to stdout.
 "$PY" -I - "$LPORT" "$RPATH" "$STATE" "$T/code" "$TMO" > "$T/listener.log" 2>&1 <<'PYEOF' &
-import http.server, os, sys, time, urllib.parse
+import http.server, os, sys, urllib.parse
 port, rpath, state, out, tmo = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 def put(path, text):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -176,12 +176,15 @@ class H(http.server.BaseHTTPRequestHandler):
         self.server.got = True
         self.reply(303, loc='/done')
 srv = http.server.HTTPServer(('127.0.0.1', port), H)
-srv.got = srv.done = srv.ok = False; srv.timeout = 1
-end = time.time() + tmo; grace = None
-while time.time() < end and not srv.done:
+srv.got = srv.done = srv.ok = False; srv.timeout = 1; srv.idle = 0
+# Idle ticks, not the wall clock: the shell side counts its own `sleep 1` rounds, and a process that was stopped (the CI
+# governor SIGSTOPs a run for minutes) must come back with its window intact, or it exits before it serves /ready or the consent.
+srv.handle_timeout = lambda: setattr(srv, 'idle', srv.idle + 1)
+grace = None
+while srv.idle < tmo and not srv.done:
     srv.handle_request()
-    if srv.got and grace is None: grace = time.time() + 15
-    if grace and time.time() > grace: break
+    if srv.got and grace is None: grace = srv.idle + 15
+    if grace is not None and srv.idle >= grace: break
 PYEOF
 LPID=$!
 # Bound, not just alive: the URL is printed only once /ready answers, so a consent can never race the bind.

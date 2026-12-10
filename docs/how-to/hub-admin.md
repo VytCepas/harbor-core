@@ -176,11 +176,11 @@ GitHub is a connector like any other, with two things the install does for it: i
 
    ```json
    {"name": "github", "ref": "github", "env": "GITHUB_PERSONAL_ACCESS_TOKEN", "service": "GitHub, a fine-grained token for the company repositories",
-    "command": ["/opt/company-mcp/github/github-mcp-server", "stdio", "--toolsets=context,repos,pull_requests",
-                "--exclude-tools=merge_pull_request,delete_file,create_repository,fork_repository"]}
+    "command": ["/opt/company-mcp/github/github-mcp-server", "stdio", "--toolsets=context,repos,pull_requests,issues,actions",
+                "--exclude-tools=merge_pull_request,delete_file,create_repository,fork_repository,actions_run_trigger"]}
    ```
 
-   The agent then lists and reads repositories, branches, commits and files, and opens pull requests; it cannot merge one, delete a file, or make or fork a repository through the tools. Drop the `--exclude-tools` word only if you want it to. A flag that names a path (`--log-file=/tmp/x`) is refused by the grammar above.
+   The agent then lists and reads repositories, branches, commits and files, issues, and Actions runs and their logs, and opens pull requests; it cannot merge a pull request, delete a file, make or fork a repository, or start, re-run, cancel or delete the logs of a workflow run through the tools (`actions_run_trigger` is the Actions toolset's one writer in the pinned release). It cannot open, edit, label or comment on an issue either, whatever the token covers: the hub's Issues are the board, the approval channel, so the managed settings deny every issue writer of the pinned server (the `deny-*` rows of `contracts/member-github-mcp.tsv`), and this row cannot undo that. Its read tools run without asking; every other tool asks (contracts/hub.md, "The GitHub connector"). Drop the `--exclude-tools` word only if you want the agent to do what it names. A flag that names a path (`--log-file=/tmp/x`) is refused by the grammar above.
 3. **Run the install again on each laptop** (`sudo sh bin/member-install.sh` with the same arguments as the first time). The updater lands the row, but it does not download programs, so only the install puts the server and git's helper in place. The install, when the verified policy carries the row:
    - downloads the GitHub MCP server pinned in `contracts/member-github-mcp.tsv` (version and a digest per OS and machine), refuses any other bytes, and installs it root's in `/opt/company-mcp/github/`;
    - sets git's credential helper for `https://github.com` in the system gitconfig (`/etc/gitconfig`, root's): the helper list is cleared, then `<managed root>/bin/member-git-credential.sh` alone, which serves the stored token to git's own HTTPS transport and nothing else (contracts/hub.md, "The GitHub connector").
