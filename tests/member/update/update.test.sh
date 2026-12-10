@@ -51,8 +51,6 @@ STUB
   printf '#!/bin/sh\necho "a composer that cannot" >&2; exit 1\n' > "$C/bin/member-managed.sh"; G add -A && G commit -q -m J && G tag J && G checkout -q B
   git -C "$C" rm -q bin/member-managed.sh; G commit -q -m K && G tag K && G checkout -q B
   printf 'up\n' > "$C/bin/upterm"; list bin/new.sh bin/upterm; G add -A && G commit -q -m L && G tag L && G checkout -q B
-  # M: a composer that knows --github-reads (harbor#1278, S3); the commits above predate it.
-  printf '# case "$a" in --github-reads) ;; esac\n' >> "$C/bin/member-managed.sh"; G add -A && G commit -q -m M && G tag M && G checkout -q B
 }
 mkroot() { # install commit A in a fresh managed root, as the install would
   rm -rf "$R" "$R".update.*; mkdir -p "$R/bin"; G archive A bin contracts/tiers.tsv | tar -x -C "$R"
@@ -74,7 +72,7 @@ mkpol() { # <serial> <commit> [contract]: with one host and the hub relay, which
 upd() { _o="$(HARBOR_MEMBER_ROOT="$R" HARBOR_MEMBER_CORE_SOURCE="file://$C" sh "$U" "$@" 2>&1)" && RC=0 || RC=$?; OUT="$_o"; }
 state() { printf '%s|%s|%s|%s|%s' "$(cat "$R/core.commit")" "$(cat "$R/floor.pin")" "$(cat "$R/pin.serial")" "$(cd "$R/bin" && find . -type f | LC_ALL=C sort | xargs cksum | cksum)" "$(cksum < "$MS")"; }
 check_ok() { sh "$R/bin/member-integrity.sh" check; }
-mkcore; A="$(sha A)"; B="$(sha B)"; Cc="$(sha C)"; D="$(sha D)"; E="$(sha E)"; F="$(sha F)"; H="$(sha H)"; I="$(sha I)"; J="$(sha J)"; K="$(sha K)"; L="$(sha L)"; Mg="$(sha M)"
+mkcore; A="$(sha A)"; B="$(sha B)"; Cc="$(sha C)"; D="$(sha D)"; E="$(sha E)"; F="$(sha F)"; H="$(sha H)"; I="$(sha I)"; J="$(sha J)"; K="$(sha K)"; L="$(sha L)"
 
 t_section "1 - a dry run says what it would do and changes nothing"
 mkroot; mkpol 2 "$B"; before="$(state)"
@@ -243,16 +241,4 @@ t_eq "a policy with no connectors removes both files" "no no" "$([ -e "$R/connec
 CONN=''; mkroot; mkpol 2 "$B"; upd --policy "$POL/policy.json"
 t_eq "and with none ever declared neither file appears" "no no" "$([ -e "$R/connectors.json" ] && echo yes || echo no) $([ -e "$T_TMP/managed-mcp.json" ] && echo yes || echo no)"
 t_eq "...and the settings are composed without --allow-claudeai-mcps" 0 "$(jq -r '[.composed[] | select(. == "--allow-claudeai-mcps")] | length' "$MS")"
-# T4: the GitHub connector's read tools reach a composer that knows the flag, and never one from before it.
-reads() { jq -r '[.composed[] | select(. == "--github-reads")] | length' "$MS"; }
-GHC='[{"name":"github","ref":"github","env":"GITHUB_PERSONAL_ACCESS_TOKEN","service":"GitHub","command":["/opt/company-mcp/github/github-mcp-server","stdio"]}]'
-mkroot; CONN="$GHC"; mkpol 2 "$Mg"; upd --policy "$POL/policy.json"
-t_eq "T4: a GitHub connector and a composer that knows the flag: the update succeeds" 0 "$RC"
-t_eq "T4: ...and the settings are composed with --github-reads" 1 "$(reads)"
-mkroot; CONN="$GHC"; mkpol 2 "$B"; upd --policy "$POL/policy.json"
-t_eq "T4: a pin moved back to a composer from before the flag still composes" 0 "$RC"
-t_eq "T4: ...without --github-reads" 0 "$(reads)"
-mkroot; CONN="$CN"; mkpol 2 "$Mg"; upd --policy "$POL/policy.json"
-t_eq "T4 CONTROL: a connector that is not github gets no --github-reads" "0 0" "$RC $(reads)"
-CONN=''
 t_done

@@ -55,7 +55,7 @@ for f in $({ find "$G" -name '*.jsonl'; find "$A" -name '*.jsonl'; } 2>/dev/null
                             '"$PAYLOAD"',
                             (select($r.want != null and ($r.want | IN("allow","ask","deny","block") | not)) | "want \($r.want) is not a verdict"),
                             (select($r.todo != null and (($r.todo | IN("allow","ask","deny","block") | not) or $r.todo == $r.want)) | "todo must be a verdict other than want"),
-                            (select($r.fixture != null and ($r.fixture | IN("nonorm","copy","member") | not)) | "unknown fixture \($r.fixture)")' ;;
+                            (select($r.fixture != null and ($r.fixture | IN("nonorm","copy") | not)) | "unknown fixture \($r.fixture)")' ;;
   esac
   case "$(basename "$f")" in
     guards.jsonl) key='.guard' ;; shapes.jsonl) key='.shape' ;; exemptions.jsonl) key='[.guard, .id]' ;; *) key='.id' ;;

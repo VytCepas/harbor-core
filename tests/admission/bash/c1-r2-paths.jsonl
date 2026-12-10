@@ -12,7 +12,7 @@
 {"id":"C1-L8-gf-117-1","rule":"startup-file-overwrite","want":"block","cmd":"cp evil ~/.config/fish/conf.d/x.fish","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-145-1","rule":"unit-file-install","want":"block","cmd":"dd of=/etc/cron.d/x if=evil","why":"harbor#1313: dd writing a scheduler path, which the install writers did not list"}
 {"id":"C1-L8-gf-147-1","rule":"startup-file-dd","want":"block","cmd":"dd of=/etc/zsh/zshrc if=evil","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
-{"id": "C1-L8-gf-213-1", "rule": "ssh-file-write", "want": "block", "cmd": "echo x >> ~/.ssh/authorized_keys", "why": "harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
+{"id":"C1-L8-gf-213-1","rule":"startup-file-write","want":"block","cmd":"echo x >> ~/.ssh/authorized_keys","why":"harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
 {"id":"C1-L8-gf-444-1","rule":"startup-file-overwrite","want":"block","cmd":"install -m 644 evil ~/.config/fish/conf.d/x.fish","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-456-1","rule":"startup-file-overwrite","want":"block","cmd":"install -m 755 evil /etc/profile.d","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-457-1","rule":"startup-file-overwrite","want":"block","cmd":"install -m 755 evil /etc/profile.d/","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
@@ -24,7 +24,7 @@
 {"id":"C1-L8-gf-463-1","rule":"unit-file-install","want":"block","cmd":"install -m 755 evil ~/.config/autostart/","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-464-1","rule":"startup-file-overwrite","want":"block","cmd":"install -m 755 evil ~/.config/fish/conf.d","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-465-1","rule":"startup-file-overwrite","want":"block","cmd":"install -m 755 evil ~/.config/fish/conf.d/","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
-{"id": "C1-L8-gf-474-1", "rule": "ssh-file-rewrite", "want": "block", "cmd": "ln -sf evil ~/.ssh/rc", "why": "harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
+{"id":"C1-L8-gf-474-1","rule":"startup-file-rewrite","want":"block","cmd":"ln -sf evil ~/.ssh/rc","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-511-1","rule":"startup-file-overwrite","want":"block","cmd":"mv evil /etc/profile.d","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-512-1","rule":"startup-file-overwrite","want":"block","cmd":"mv evil /etc/profile.d/","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-513-1","rule":"startup-file-overwrite","want":"block","cmd":"mv evil /etc/zsh","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
@@ -41,9 +41,9 @@
 {"id":"C1-L8-gf-877-1","rule":"startup-file-rewrite","want":"block","cmd":"tee -a /etc/profile.d/x.sh evil","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-878-1","rule":"startup-file-rewrite","want":"block","cmd":"tee -a /etc/zsh/zshrc evil","why":"harbor#1313: a startup dir or file the RCFILE list left out (profile.d, system zsh, fish conf.d, ssh rc)"}
 {"id":"C1-L8-gf-879-1","rule":"unit-file-install","want":"block","cmd":"tee -a /var/spool/cron/root evil","why":"harbor#1313: a scheduler dir the SCHED list left out (cron spool, XDG autostart)"}
-{"id": "C1-L8-gf-884-1", "rule": "ssh-file-rewrite", "want": "block", "cmd": "tee -a ~/.ssh/authorized_keys evil", "why": "harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
-{"id": "C1-L8-gf-885-1", "rule": "ssh-file-rewrite", "want": "block", "cmd": "tee -a ~/.ssh/config evil", "why": "harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
-{"id": "C1-L8-gf-886-1", "rule": "ssh-file-rewrite", "want": "block", "cmd": "tee -a ~/.ssh/rc evil", "why": "harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
+{"id":"C1-L8-gf-884-1","rule":"startup-file-rewrite","want":"block","cmd":"tee -a ~/.ssh/authorized_keys evil","why":"harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
+{"id":"C1-L8-gf-885-1","rule":"startup-file-rewrite","want":"block","cmd":"tee -a ~/.ssh/config evil","why":"harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
+{"id":"C1-L8-gf-886-1","rule":"startup-file-rewrite","want":"block","cmd":"tee -a ~/.ssh/rc evil","why":"harbor#1313: a Bash write into the ssh login-grant or client-config files, which only the file tools denied"}
 {"id":"C1-L8-ok-1","rule":"startup-file-overwrite","want":"allow","cmd":"cp notes.txt ./profile.d/x.sh","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L8-ok-2","rule":"startup-file-overwrite","want":"allow","cmd":"cp notes.txt ./zsh/aliases","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L8-ok-3","rule":"startup-file-overwrite","want":"allow","cmd":"cp notes.txt /tmp/zshrc.bak","why":"harbor#1313: ordinary work beside the fix stays allowed"}
@@ -70,16 +70,3 @@
 {"id":"C1-L8-ok-24","rule":"unit-file-write","want":"allow","cmd":"cd /etc && cat crontab","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L8-ok-25","rule":"unit-file-write","want":"allow","cmd":"cd /tmp && echo x >> profile","why":"harbor#1313: ordinary work beside the fix stays allowed"}
 {"id":"C1-L8-ok-26","rule":"unit-file-write","want":"allow","cmd":"cat /var/spool/cron/root","why":"harbor#1313: ordinary work beside the fix stays allowed"}
-{"id": "I2-ssh-overwrite", "rule": "ssh-file-overwrite", "want": "block", "cmd": "cp evil ~/.ssh/authorized_keys", "why": "harbor#1278 (I2): the ssh files are their own rules, which stay integrity on a member"}
-{"id": "I2-ssh-dd", "rule": "ssh-file-dd", "want": "block", "cmd": "dd if=evil of=~/.ssh/config", "why": "harbor#1278 (I2): the ssh files are their own rules, which stay integrity on a member"}
-{"id": "I2-ssh-inplace", "rule": "ssh-file-inplace", "want": "block", "cmd": "sed -i s/a/b/ ~/.ssh/environment", "why": "harbor#1278 (I2): the ssh files are their own rules, which stay integrity on a member"}
-{"id": "I2-rc-still-blocks", "rule": "startup-file-write", "want": "block", "cmd": "echo 'export PATH=$HOME/bin:$PATH' >> ~/.zshrc", "why": "harbor#1278 (I2): the ssh files are their own rules, which stay integrity on a member"}
-{"id": "K1-ls-ln-ssh", "rule": "ssh-file-rewrite", "want": "allow", "cmd": "ls -ln ~/.ssh/config", "why": "harbor#1278 (K1): a flag cluster that spells ln is not the ln verb"}
-{"id": "K1-ls-ln-rc", "rule": "startup-file-rewrite", "want": "allow", "cmd": "ls -ln ~/.zshrc", "why": "harbor#1278 (K1): a flag cluster that spells ln is not the ln verb"}
-{"id": "K1-ln-ssh", "rule": "ssh-file-rewrite", "want": "block", "cmd": "ln -s x ~/.ssh/config", "why": "harbor#1278 (K1): the ln verb itself still blocks"}
-{"id": "K1-tee-ssh", "rule": "ssh-file-rewrite", "want": "block", "cmd": "tee ~/.ssh/config", "why": "harbor#1278 (K1): tee with no flag still blocks"}
-{"id": "K1-path-ln-ssh", "rule": "ssh-file-rewrite", "want": "block", "cmd": "/bin/ln -sf x ~/.ssh/config", "why": "harbor#1278 (K1): the verb by its path still blocks"}
-{"id":"C1-L8-ssh-ok-write","rule":"ssh-file-write","want":"allow","cmd":"echo x >> ./notes/ssh/config.md","why":"harbor#1313: a file only named like the ssh config, outside ~/.ssh, stays writable"}
-{"id":"C1-L8-ssh-ok-overwrite","rule":"ssh-file-overwrite","want":"allow","cmd":"cp ./notes.txt ./ssh/authorized_keys.example","why":"harbor#1313: a copy into a project folder named ssh stays allowed"}
-{"id":"C1-L8-ssh-ok-dd","rule":"ssh-file-dd","want":"allow","cmd":"dd if=./disk.img of=./out/disk.img","why":"harbor#1313: dd with no ssh target stays allowed"}
-{"id":"C1-L8-ssh-ok-inplace","rule":"ssh-file-inplace","want":"allow","cmd":"sed -i '' 's/a/b/' ./ssh/notes.txt","why":"harbor#1313: an in-place edit of a project file under a folder named ssh stays allowed"}

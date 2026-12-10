@@ -200,8 +200,6 @@ _rd_hit() { # <lowercased absolute path>. A folder row (`x/**`) covers the folde
         done ;;
       '//*/.env.*')   # harbor#1727: a template is no credential, as cred_all_excused has it. A link is judged by its target too, and what sits in an `.env.*` folder stays a hit.
         case "$1" in */.env.*/*) return 0 ;; */.env.example|*/.env.sample|*/.env.template|*/.env.dist) ;; */.env.*) return 0 ;; esac ;;
-      '//*/*.pem')   # harbor#1278 (F2): a certificate or CA bundle is no key, judged by content alone (rd_pem_cert), never by its name. A `.pem` folder stays a hit.
-        case "$1" in */*.pem/*) return 0 ;; */*.pem) [ "${_rd_pem_cert:-0}" = 1 ] || return 0 ;; esac ;;
       '//*/'*) _rh_x="${_rh_r#//}"; _rh_y="${_rh_x%/\*}"
         # shellcheck disable=SC2254 # as above
         case "$1" in $_rh_x|$_rh_x/*|$_rh_y) return 0 ;; esac ;;
@@ -241,21 +239,9 @@ $_rd_raw
 ROWS
   return 1
 }
-# rd_pem_cert <resolved path>: 0 iff a regular `.pem` file of at most 1 MiB whose every PEM block is a certificate, a CRL or a public key, with no
-# PRIVATE KEY anywhere in it (harbor#1278, F2). An EC2 key pair is downloaded as a .pem, so the name alone never decides; no block at all is not exempt.
-rd_pem_cert() {
-  case "$(_rd_lc "$1")" in *.pem) ;; *) return 1 ;; esac
-  { [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ]; } || return 1
-  [ -z "$(find "$1" -prune -size +1024k 2>/dev/null)" ] || return 1
-  LC_ALL=C awk '/PRIVATE KEY/ { bad = 1 }
-    /^-----BEGIN / { l = $0; sub(/^-----BEGIN /, "", l); sub(/-----[[:space:]]*$/, "", l)
-      if (l ~ /^(CERTIFICATE|TRUSTED CERTIFICATE|X509 CRL|PUBLIC KEY)$/) ok = 1; else bad = 1 }
-    END { exit !(ok && !bad) }' "$1" 2>/dev/null
-}
 # rd_target <absolute path>: 0 iff a row covers it, physically, as written, or as another name of a protected file.
 rd_target() {
   _rt_real="$(floor_norm_path "$1")"
-  _rd_pem_cert=0; ! rd_pem_cert "$_rt_real" || _rd_pem_cert=1
   [ -L "$_rt_real" ] || _rd_hit "$(_rd_lc "$_rt_real")" || _rd_hit "$(_rd_lc "$(floor_collapse_dots "$1")")" || rd_same "$_rt_real"
 }
 # rd_reaches <absolute folder>: 0 iff a search from it walks into a home- or root-anchored row, whose fixed head then lies under it.

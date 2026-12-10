@@ -53,7 +53,7 @@ func (g *guard) block(msg, rs string) {
 	verdict, stamp, ok := g.decide(guardName, rule, false)
 	if ok {
 		fbv = verdict
-	} else if g.getenv("HARBOR_ADMISSION_SHADOW") == "1" && !g.shadowEnforces(guardName, rule) {
+	} else if g.getenv("HARBOR_ADMISSION_SHADOW") == "1" && !shadowEnforces(guardName, rule) {
 		fbv = "shadow"
 	}
 	if fbv == "shadow" {
@@ -141,21 +141,17 @@ func (g *guard) memberReport(guardName, rs string) bool {
 }
 
 // floor_shadow_enforces <guard> <rule>
-func (g *guard) shadowEnforces(guardName, rule string) bool {
+func shadowEnforces(guardName, rule string) bool {
 	if guardName == "selfedit" {
 		return true
 	}
 	if strings.Contains(rule, "surface") || strings.HasSuffix(rule, "-cfg") || strings.Contains(rule, "-cfg-") || strings.HasPrefix(rule, "cd-bridge-") {
 		return true
 	}
-	for _, p := range []string{"killswitch-", "ssh-file-", "api-route-"} {
+	for _, p := range []string{"killswitch-", "startup-file-", "api-route-", "finding-label-"} {
 		if strings.HasPrefix(rule, p) {
 			return true
 		}
-	}
-	// harbor#1278 (I2, I6): on a member a shell rc file and a finding label are not integrity
-	if strings.HasPrefix(rule, "startup-file-") || strings.HasPrefix(rule, "finding-label-") {
-		return !g.memberMode()
 	}
 	return false
 }
@@ -170,7 +166,7 @@ func (g *guard) decide(guardName, rule string, ask bool) (verdict, stamp string,
 		return "", "", false
 	}
 	shadow := g.getenv("HARBOR_ADMISSION_SHADOW") == "1"
-	enf := g.shadowEnforces(guardName, rule)
+	enf := shadowEnforces(guardName, rule)
 	// HERE: the decider's own directory, logical
 	d := "."
 	if k := strings.LastIndexByte(fdd, '/'); k >= 0 {
