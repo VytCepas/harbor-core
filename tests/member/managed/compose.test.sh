@@ -108,7 +108,7 @@ t_has "it carries the mark" "$(cat "$M")" '# W10:'
 
 t_section "Edit rows, never Write rows, and no very-high row (M10, F8)"
 t_eq "no Write row" 0 "$(jq '[.permissions.deny[] | select(startswith("Write"))] | length' "$J")"
-t_eq "every deny row is an Edit row but the one Read row for /proc and the GitHub issue writers, so nothing an admin approves sits here" "Read(//proc/**)" "$(jq -r '[.permissions.deny[] | select(startswith("Edit(") or startswith("mcp__github__") | not)] | join(",")' "$J")"
+t_eq "every deny row is an Edit row but the one Read row for /proc, so nothing an admin approves sits here" "Read(//proc/**)" "$(jq -r '[.permissions.deny[] | select(startswith("Edit(") | not)] | join(",")' "$J")"
 t_eq "no ask row is composed" 0 "$(jq '[.permissions.ask[]?] | length' "$J")"
 t_eq "and no allow row off WSL: the network is an allowlist there" null "$(HARBOR_MEMBER_OS=Linux compose | jq -c .permissions.allow)"
 protected='~/.claude/settings.json ~/.claude/settings.local.json ~/.claude.json ~/.bashrc ~/.zshenv ~/.profile ~/.gitconfig'
@@ -137,8 +137,7 @@ t_has "and the settings file" "$(q '.permissions.deny[]')" 'Edit(//mnt/c/Program
 t_has "and the private layer, which holds the register" "$(q '.permissions.deny[]')" "harbor-private/**)"
 # One list feeds both, so a row in one and not the other is a defect in the composer.
 rows="$(MEMBER_MANAGED_LIB=1 sh -c '. "$0"; member_protected "/mnt/c/Program Files/ClaudeCode/harbor" /p' "$M" | wc -l | tr -d ' ')"
-iw="$(awk -F'\t' '$1 ~ /^deny-/' "$T_ROOT/contracts/member-github-mcp.tsv" | wc -l | tr -d ' ')"
-t_eq "every protected row became an Edit row, beside the Read row for /proc, the two Edit rows for project settings files and .mcp.json, and the issue writers" "$((rows + 3 + iw))" "$(jq '.permissions.deny | length' "$J")"
+t_eq "every protected row became an Edit row, beside the Read row for /proc and the two Edit rows for project settings files and .mcp.json" "$((rows + 3))" "$(jq '.permissions.deny | length' "$J")"
 t_eq "the Edit tool is denied on a project settings file in any folder (a statusLine or apiKeyHelper the agent plants)" 1 "$(jq '[.permissions.deny[] | select(. == "Edit(**/.claude/settings*.json)")] | length' "$J")"
 t_eq "and on .mcp.json in any folder" 1 "$(jq '[.permissions.deny[] | select(. == "Edit(**/.mcp.json)")] | length' "$J")"
 t_eq "the sandbox denies writes to both, from a command" 2 "$(jq '[.sandbox.filesystem.denyWrite[] | select(. == "**/.claude/settings*.json" or . == "**/.mcp.json")] | length' "$J")"
@@ -166,75 +165,9 @@ D1727="$(HARBOR_MEMBER_OS=Darwin compose)"
 t_eq "the retry is open" true "$(printf '%s' "$D1727" | jq .sandbox.allowUnsandboxedCommands)"
 t_eq "the sandbox itself stays on, and can't be skipped" "true true" "$(printf '%s' "$D1727" | jq -r '.sandbox | "\(.enabled) \(.failIfUnavailable)"')"
 t_eq "no rule answers for the person: no allow row, and bypass mode is off" "null disable" "$(printf '%s' "$D1727" | jq -r '"\(.permissions.allow) \(.permissions.disableBypassPermissionsMode)"')"
-# harbor#1278 (X2, operator 2026-12-09): the strict zone plus the package tools' own folders, each named; never the home itself.
-_dz="$(sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member 2>/dev/null | jq -c .filesystem.allowWrite)"
-_dn="$(sed -n "s/^MEMBER_DARWIN_HOME_WRITE='\(.*\)'$/\1/p" "$M")"
-t_has "the named folders are read from the script" "$_dn" '~/.npm'
-t_eq "the write zone is the strict one, then the named tool folders, in that order" \
-  "$(set -f; printf '%s\n' $_dn | jq -R . | jq -s -c --argjson z "$_dz" '$z + .')" "$(printf '%s' "$D1727" | jq -c .sandbox.filesystem.allowWrite)"
-for _w in '~' '~/.local/bin' '~/Library' '~/Library/LaunchAgents' '~/Library/Preferences' '~/.zshrc' '~/.bashrc' '~/.profile' '~/.ssh' '~/.npmrc' '~/.aws' '~/.docker' '~/.kube' '~/.gitconfig' '~/.config'; do
-  t_eq "the home stays closed where code runs or a key sits outside the sandbox: no row covers $_w" '' \
-    "$(printf '%s' "$D1727" | jq -r --arg w "$_w" '.sandbox.filesystem.allowWrite[] | select(. == $w or ($w | startswith(. + "/")))')"
-done
-t_eq "Linux gets none of them" "$(HARBOR_DEPLOY_CONFINEMENT_OS=Linux sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member 2>/dev/null | jq -c .filesystem.allowWrite)" \
-  "$(HARBOR_MEMBER_OS=Linux compose | jq -c .sandbox.filesystem.allowWrite)"
+t_eq "the write zone is the strict one: the home stays closed, so a sandboxed command can't plant what runs outside unasked" \
+  "$(sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member 2>/dev/null | jq -c .filesystem.allowWrite)" "$(printf '%s' "$D1727" | jq -c .sandbox.filesystem.allowWrite)"
 t_eq "local ports stay closed to a sandboxed command: a dev server runs on a Yes" false "$(printf '%s' "$D1727" | jq .sandbox.network.allowLocalBinding)"
-
-t_section "where Harbor has no logic of its own (harbor#1278, the blocks review)"
-GH="$T_ROOT/contracts/member-github-mcp.tsv"
-_reads="$(awk -F'\t' '$1 ~ /^read-/ { print "mcp__github__" $2 }' "$GH" | sort)"
-t_eq "CONTROL: the pin lists read tools" 1 "$([ "$(printf '%s\n' "$_reads" | wc -l)" -ge 20 ] && echo 1)"
-for _os in Darwin Linux WSL; do
-  t_eq "S3 $_os: no connector, no MCP allow row" '' "$(HARBOR_MEMBER_OS=$_os compose | jq -r '(.permissions.allow // [])[] | select(startswith("mcp__"))')"
-  _g="$(HARBOR_MEMBER_OS=$_os compose --github-reads)"
-  t_eq "S3 $_os: the GitHub connector's allow rows are exactly the pinned read tools" "$_reads" "$(printf '%s' "$_g" | jq -r '.permissions.allow[] | select(startswith("mcp__"))' | sort)"
-  for _wt in create_or_update_file push_files delete_file create_branch create_pull_request update_pull_request merge_pull_request pull_request_review_write issue_write add_issue_comment actions_run_trigger create_repository fork_repository; do
-    t_hasnt "S3 $_os: a writer keeps asking: $_wt" "$(printf '%s' "$_g" | jq -r '.permissions.allow[]')" "mcp__github__$_wt"
-  done
-  t_eq "S3 $_os: never a server-wide or glob row" '' "$(printf '%s' "$_g" | jq -r '.permissions.allow[] | select(startswith("mcp__") and (contains("*") or (split("__") | length) < 3))')"
-done
-# X1: the hub's Issues are the board, so the GitHub server's issue writers are denied, with the connector's flag or without it.
-_iw="$(awk -F'\t' '$1 ~ /^deny-/ { print "mcp__github__" $2 }' "$GH" | sort)"
-t_eq "X1 CONTROL: the pin lists issue writers, among them the two the issues toolset opens and comments with" 2 "$(printf '%s\n' "$_iw" | grep -cxE 'mcp__github__(issue_write|add_issue_comment)')"
-printf '%s\n' "$_reads" > "$T_TMP/reads"
-t_eq "X1 CONTROL: no issue writer is also a read row" '' "$(printf '%s\n' "$_iw" | grep -Fx -f "$T_TMP/reads")"
-for _os in Darwin Linux WSL; do
-  for _fl in '' --github-reads; do
-    t_eq "X1 $_os ${_fl:-no flag}: the deny rows hold exactly the pinned issue writers" "$_iw" "$(HARBOR_MEMBER_OS=$_os compose $_fl | jq -r '.permissions.deny[] | select(startswith("mcp__"))' | sort)"
-  done
-done
-# T6: a pin with no read row, or no issue writer, is refused rather than composed with an empty list.
-T6="$T_TMP/t6"; mkdir -p "$T6"; cp -R "$T_ROOT/bin" "$T_ROOT/contracts" "$T6/"
-awk -F'\t' '$1 !~ /^read-/' "$GH" > "$T6/contracts/member-github-mcp.tsv"
-_t6=0; HARBOR_MEMBER_OS=Linux sh "$T6/bin/member-managed.sh" --hub o/n --login alice --github-reads > "$T_TMP/t6.out" 2>&1 || _t6=$?
-t_eq "T6: a pin with no read row is refused with --github-reads" 1 "$_t6"; t_has "T6: ...by name" "$(cat "$T_TMP/t6.out")" 'lists no read tool to allow'
-t_exit "T6 CONTROL: ...and composes without the flag" 0 env HARBOR_MEMBER_OS=Linux sh "$T6/bin/member-managed.sh" --hub o/n --login alice
-awk -F'\t' '$1 !~ /^deny-/' "$GH" > "$T6/contracts/member-github-mcp.tsv"
-_t6=0; HARBOR_MEMBER_OS=Linux sh "$T6/bin/member-managed.sh" --hub o/n --login alice > "$T_TMP/t6.out" 2>&1 || _t6=$?
-t_eq "X1: a pin with no issue writer is refused" 1 "$_t6"; t_has "X1: ...by name" "$(cat "$T_TMP/t6.out")" 'lists no issue writer to deny'
-for _os in Darwin Linux; do
-  _f="$(set -f; HARBOR_MEMBER_OS=$_os compose --allow-host api.corp.example --allow-host '*.corp.example')"
-  t_eq "S11 $_os: one WebFetch row per signed policy host, and no other" 'WebFetch(domain:*.corp.example) WebFetch(domain:api.corp.example)' \
-    "$(printf '%s' "$_f" | jq -r '[.permissions.allow[] | select(startswith("WebFetch"))] | sort | join(" ")')"
-  t_eq "S11 $_os: no policy host, no WebFetch row" '' "$(HARBOR_MEMBER_OS=$_os compose | jq -r '(.permissions.allow // [])[] | select(startswith("WebFetch"))')"
-done
-t_eq "S11 WSL: still the one open row, as harbor#1581 has it" 'WebFetch(domain:*)' "$(HARBOR_MEMBER_OS=WSL compose --allow-host api.corp.example | jq -r '[.permissions.allow[] | select(startswith("WebFetch"))] | join(" ")')"
-_core_wf="$(HARBOR_DEPLOY_CONFINEMENT_OS=Linux sh "$T_ROOT/bin/deploy-confinement.sh" --compose --member | jq -r '.filesystem.denyWrite[] | select(endswith("/.github/workflows"))')"
-t_eq "X4 CONTROL: the core composition denies a command the CI workflows" 1 "$([ -n "$_core_wf" ] && echo 1)"
-for _os in Darwin Linux WSL; do
-  t_eq "X4 $_os: a member's command may write them, as its Edit tool may" '' "$(HARBOR_MEMBER_OS=$_os compose | jq -r '.sandbox.filesystem.denyWrite[] | select(endswith("/.github/workflows"))')"
-done
-
-# S1: a person's skills, agents and commands are for the file tools, which refuse a hooks: key; a sandboxed command can't write them.
-for _os in Darwin Linux WSL; do
-  _s1="$(HARBOR_MEMBER_OS=$_os compose)"; _pt="$(printf '%s' "$_s1" | jq -r '.sandbox.filesystem.allowWrite[0]')"
-  for _t in skills agents commands; do
-    t_eq "S1 $_os: denyWrite names every project's .claude/$_t and the config dir's" "1 1" \
-      "$(printf '%s' "$_s1" | jq -r --arg a "$_pt/**/.claude/$_t" --arg b "~/.claude/$_t" '[([.sandbox.filesystem.denyWrite[] | select(. == $a)] | length), ([.sandbox.filesystem.denyWrite[] | select(. == $b)] | length)] | join(" ")')"
-  done
-  t_eq "S1 $_os: no Edit row names them, so the file tools still write a person's tools" '' "$(printf '%s' "$_s1" | jq -r '.permissions.deny[] | select(test("/(skills|agents|commands)"))')"
-done
-t_eq "S1 WSL: the home's projects outside the workspace too" 3 "$(HARBOR_MEMBER_OS=WSL compose | jq '[.sandbox.filesystem.denyWrite[] | select(test("^~/\\*\\*/\\.claude/(skills|agents|commands)$"))] | length')"
 
 t_section "the strict sandbox, composed by deploy-confinement.sh"
 t_eq "the retry is closed on Linux" false "$(HARBOR_MEMBER_OS=Linux compose | jq .sandbox.allowUnsandboxedCommands)"

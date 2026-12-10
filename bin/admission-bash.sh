@@ -137,30 +137,17 @@ rawhit '(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_A
 # `launchctl setenv` puts a switch into every later process; the second alternative is a switch name REDIRECTED into a settings file (a settings.json env block reaches every hook).
 rawhit "(>[|!&]?|>>!?|tee|sed|perl|python[0-9.]*|cat|launchctl[[:space:]]+setenv)[^;&|]*(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)|(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[^;&|]*(>[|!&]?|>>!?)[^;&|]*settings[^;&|]*\.json" \
   && floor_block bash "persisting a floor switch into a file would disable or shadow the floor for every later session" killswitch-persist.flat
-RCFILE='(\.zshrc|\.zshenv|\.zprofile|\.zlogin|\.bashrc|\.bash_profile|\.bash_login|\.profile|/etc/profile|/etc/profile\.d|/etc/paths|/etc/zsh(env|rc|profile|login)?|\.config/fish/(config\.fish|conf\.d)|\.cshrc|\.kshrc)([^.a-zA-Z0-9_-]|$)'
-# harbor#1278 (I2): ssh's login grant and client config are their own rules, so a member's shell rc files can take a person's Yes while these never do (floor_shadow_enforces).
-SSHFILE='\.ssh/(authorized_keys2?|config|rc|environment)([^.a-zA-Z0-9_-]|$)'
+RCFILE='(\.zshrc|\.zshenv|\.zprofile|\.zlogin|\.bashrc|\.bash_profile|\.bash_login|\.profile|/etc/profile|/etc/profile\.d|/etc/paths|/etc/zsh(env|rc|profile|login)?|\.config/fish/(config\.fish|conf\.d)|\.cshrc|\.kshrc|\.ssh/(authorized_keys2?|config|rc|environment))([^.a-zA-Z0-9_-]|$)'
 hit "(>[|!&]?|>>!?)[[:space:]]*[^[:space:];&|]*$RCFILE" \
   && floor_block bash "shell startup files are executed by every later session — writing one is a code-execution sink, not a file edit" startup-file-write.flat
 hit "(^|[^[:alnum:]_])(cp|mv|install|rsync|ditto)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-][^[:space:];&|]*[[:space:]][^;&|]*$RCFILE" \
   && floor_block bash "a shell startup file is being overwritten (deferred code execution)" startup-file-overwrite.flat
-# A `-` before the verb is a flag cluster (`ls -ln`), not tee or ln (harbor#1278, K1).
-hit "(^|[^[:alnum:]_-])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*$RCFILE" \
+hit "(^|[^[:alnum:]_])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*$RCFILE" \
   && floor_block bash "a shell startup file is being rewritten (deferred code execution)" startup-file-rewrite.flat
 hit "(^|[^[:alnum:]_])dd[^;&|]*of=[^[:space:];&|]*$RCFILE" \
   && floor_block bash "dd writing a shell startup file (deferred code execution)" startup-file-dd.flat
 hit "(^|[^[:alnum:]_])(sed|perl|python[0-9.]*)[^;&|]*([[:space:]]-[a-z]*i|--in-place)[^;&|]*$RCFILE" \
   && floor_block bash "in-place edit of a shell startup file (deferred code execution)" startup-file-inplace.flat
-hit "(>[|!&]?|>>!?)[[:space:]]*[^[:space:];&|]*$SSHFILE" \
-  && floor_block bash "an ssh login-grant or client-config file is read by every later ssh session — writing one grants a login or runs a command" ssh-file-write.flat
-hit "(^|[^[:alnum:]_])(cp|mv|install|rsync|ditto)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-][^[:space:];&|]*[[:space:]][^;&|]*$SSHFILE" \
-  && floor_block bash "an ssh login-grant or client-config file is being overwritten" ssh-file-overwrite.flat
-hit "(^|[^[:alnum:]_-])(tee|ln)([[:space:]]+-[^[:space:]]+)*[[:space:]][^;&|]*$SSHFILE" \
-  && floor_block bash "an ssh login-grant or client-config file is being rewritten" ssh-file-rewrite.flat
-hit "(^|[^[:alnum:]_])dd[^;&|]*of=[^[:space:];&|]*$SSHFILE" \
-  && floor_block bash "dd writing an ssh login-grant or client-config file" ssh-file-dd.flat
-hit "(^|[^[:alnum:]_])(sed|perl|python[0-9.]*)[^;&|]*([[:space:]]-[a-z]*i|--in-place)[^;&|]*$SSHFILE" \
-  && floor_block bash "in-place edit of an ssh login-grant or client-config file" ssh-file-inplace.flat
 # CLAUDE CODE'S OWN API ROUTE (harbor#545, #549): claude-code-router's first run rewrites ~/.claude/settings.json to a dead proxy. The router and its installer are refused BY NAME, but only at COMMAND POSITION, as the script an interpreter or `source` runs,
 # or as the package an install/exec verb takes; never a bare mention (ls, grep, git add of them stay open). Wrappers may carry a PATH and one option value; TARGETS has the leading wrapper already peeled.
 # Residual, accepted: `sudo -E cat setup_models.sh` reads the reader as that option's value. admission-api-route.sh reads the settings files AFTER each call and catches what names neither.
@@ -1080,10 +1067,7 @@ WORKFLOW_RE="[^[:space:];&|]*\\.github/+workflows/+[^[:space:];&|]*"
 # The enumeration is replaced by the shape `bin/+`: nothing under <cfg>/bin is a session's to write through Bash; installers run from the operator's terminal and reads stay allowed (harbor#107's veto is downstream).
 # harbor#1181: the observability ledgers are the record of what the floor decided, so every write verb is refused under MEMORY/OBSERVABILITY (prefix-matched; the rest of MEMORY stays session-writable). Only hooks write there. Same-uid accident guard only: docs/design/telemetry.md.
 OBS_SURFACE="${CFG_RE}MEMORY/+OBSERVABILITY"
-# harbor#1278 (X4): not on a member. Its Edit and Write tools already write a workflow, so a Bash write there was a wall with a door beside it; the
-# company repo's own branch protection and review are what judge a workflow change there.
-_WF_SURFACE="|${WORKFLOW_RE}"; ! floor_member_mode || _WF_SURFACE=''
-SURFACE="(${CFG_RE}[^[:space:];&|]*${FILES}|${CFG_RE}[^[:space:];&|]*(bin/+|hooks/+)|${CFG_RE}${CFG_SNAPDIR}/+|${OBS_SURFACE}${_WF_SURFACE})"
+SURFACE="(${CFG_RE}[^[:space:];&|]*${FILES}|${CFG_RE}[^[:space:];&|]*(bin/+|hooks/+)|${CFG_RE}${CFG_SNAPDIR}/+|${OBS_SURFACE}|${WORKFLOW_RE})"
 # harbor#776: `cd ~ && echo {} > .claude/settings.json` named no surface; the fold re-spells each segment a cd points into a config dir, and every rule below reads it beside the raw one.
 _FOLD=""
 case "${FLOOR_SEGS:-}" in   # a builtin gate: no cd, no subshell fork on the hot path
@@ -1833,7 +1817,6 @@ floor_seg_has '^([a-zA-Z0-9_./-]*/)?(rm|shred|truncate|ln|mv)$' "$CFGDIR_TOK" \
 # Cache, sessions, plans and file-history are harness-managed. READS ARE UNTOUCHED: this keys on a redirect TARGET.
 # PER-REDIRECT, VIA THE SEGMENT TABLE, NOT A FLAT REGEX: with two redirects in one command the allowlisted one would waive the block for the other (`echo a > <cfg>/MEMORY/x ; echo b > <cfg>/notes.txt`); each target is judged on its own.
 CFG_SESSION_WRITABLE='(MEMORY|projects)(/|$)'
-# Members too (harbor#1278, S1): their skills, agents and commands go through the file tools, which refuse a hooks: key.
 cfg_redirect_outside_allowlist() {
   [ -n "${FLOOR_SEGS:-}" ] || return 1
   printf '%s\n' "$FLOOR_SEGS" \

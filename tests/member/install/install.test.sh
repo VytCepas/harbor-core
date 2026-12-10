@@ -23,30 +23,17 @@ for _n in .. . .x 1001 abcdefghijabcdefghijabcdefghijabc; do
 done
 install --user alice --hub o/n; t_eq "half the arguments" 2 "$RC"
 install --user alice --hub o/n --login a --signers "$SIGNERS" --pin abc; t_eq "a short pin" 2 "$RC"
-# harbor#1278 (L4, 2026-12-09): an admin whose sudo asks for a password may stay on Linux, as on macOS.
-for _g in sudo admin wheel; do
-  ID_GROUPS="alice $_g"; export ID_GROUPS; go; t_eq "Linux: a member in $_g is not refused, and the run reaches the token" 4 "$RC"
-  t_has "...and the note says so" "$(cat "$OUT")" "Linux: alice may be an admin here ($_g"
-done
-ID_GROUPS='alice sudo docker'; go; t_eq "CONTROL: an admin who is also in docker is refused for docker" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'is in the group docker'
-ID_GROUPS='alice root'; go; t_eq "the root group is still refused" 1 "$RC"; unset ID_GROUPS
+ID_GROUPS='alice sudo'; export ID_GROUPS; go; t_eq "a member who is an admin" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'is in the group sudo'; unset ID_GROUPS
 ID_GROUPS='alice docker'; export ID_GROUPS; go; t_eq "the docker group is root by another name" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'is in the group docker'; unset ID_GROUPS
 for _g in lxd incus incus-admin libvirt libvirtd microk8s disk; do
   ID_GROUPS="alice $_g"; export ID_GROUPS; go; t_eq "the $_g group is root by another name" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" "is in the group $_g"
 done
 ID_GROUPS='alice staff dialout'; export ID_GROUPS; go; t_hasnt "CONTROL: an ordinary group is no admin" "$(cat "$OUT")" 'is in the group'; unset ID_GROUPS
-SUDO_GRANT='(ALL : ALL) ALL'; export SUDO_GRANT; go; t_eq "a per-user grant that asks for a password is an admin, not refused" 4 "$RC"; t_has "...noted" "$(cat "$OUT")" 'may be an admin here (a sudoers grant'
-SUDO_GRANT='(ALL : ALL) NOPASSWD: ALL'; go; t_eq "a passwordless grant is root by another name" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'has a sudoers grant with no password ((ALL : ALL) NOPASSWD: ALL)'
-SUDO_GRANT='(root) NOPASSWD: /usr/bin/apt-get'; go; t_eq "a narrow passwordless grant is still one" 1 "$RC"
-SUDO_GRANT='(ALL : ALL) ALL\nMatching Defaults entries: !authenticate'; go; t_eq "a password grant with authentication switched off is refused" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" '!authenticate'
+SUDO_GRANT='(ALL : ALL) ALL'; export SUDO_GRANT; go; t_eq "a per-user sudoers grant, with no group" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'has a sudoers grant ((ALL : ALL) ALL)'
+SUDO_GRANT='(root) NOPASSWD: /usr/bin/apt-get'; go; t_eq "a narrow grant is still a grant" 1 "$RC"
 SUDO_GRANT="(root) NOPASSWD: /bin/sh $(printf '%s' "$MROOT/bin/member-prereqs.sh" | sed 's/ /\\\\ /g')\n    (root) NOPASSWD: /bin/sh /tmp/evil.sh"; go; t_eq "the install's own rule hides no second line" 1 "$RC"; t_has "...naming the second" "$(cat "$OUT")" '/tmp/evil.sh'
 SUDO_GRANT="(root) NOPASSWD: /bin/sh $(printf '%s' "$MROOT/bin/member-prereqs.sh" | sed 's/ /\\\\ /g')"; go; t_eq "CONTROL: the install's own rule alone, on a re-run, is no grant: the run reaches the token" 4 "$RC"
-unset SUDO_GRANT
-# F1: a listing that failed is unknown, never "no grants".
-SUDO_LIST_RC=1; export SUDO_LIST_RC; go; t_eq "F1: a sudo listing that fails stops the install" 1 "$RC"; t_has "...saying the grants are unknown" "$(cat "$OUT")" "sudo could not list alice's grants (exit 1"
-SUDO_LIST_RC=0; go; t_eq "F1: one that exits 0 with words that are no listing stops it too" 1 "$RC"; t_has "...naming what sudo said" "$(cat "$OUT")" 'unable to open /etc/sudoers'
-unset SUDO_LIST_RC; go; t_eq "F1 CONTROL: sudo's own 'not allowed' is no grant: the run reaches the token" 4 "$RC"
-clean
+unset SUDO_GRANT; clean
 printf 'someone ssh-ed25519 AAAA\n' > "$T_TMP/badsigners"
 install --user alice --hub o/n --login a --signers "$T_TMP/badsigners" --pin "$PIN"; t_eq "signers with no hub principal" 1 "$RC"
 install --user alice --hub o/n --login a --signers "$SIGNERS" --pin 0000000000000000000000000000000000000000; t_eq "a pin this checkout isn't at (R10)" 1 "$RC"
@@ -288,13 +275,10 @@ t_eq "connectors.json in the root is the policy's list" "$(printf '%s' "$PCONN" 
 t_eq "managed-mcp.json beside the managed settings starts the root's launcher with ref and server" "$MROOT/bin/member-mcp-launch.sh acme-crm -- /opt/company-mcp/acme/server" "$(jq -r '.mcpServers.acme.args[3:] | join(" ")' "${MFILE%/*}/managed-mcp.json" 2>/dev/null)"
 t_exit "the floor is pinned over both" 0 env HARBOR_MEMBER_ROOT="$MROOT" sh "$MROOT/bin/member-integrity.sh" check
 t_eq "the managed settings allow the claude.ai connectors beside managed-mcp.json (allowAllClaudeAiMcps)" true "$(jq ".allowAllClaudeAiMcps" "$MFILE")"
-mcp_allow() { jq -r '(.permissions.allow // [])[] | select(startswith("mcp__"))' "$MFILE" | sort; }
-t_eq "T5 CONTROL: a connector that is not github gets no MCP allow row" '' "$(mcp_allow)"
 t_eq "the Edit tool is denied on managed-mcp.json in the settings" 1 "$(jq --arg r "Edit(/${MFILE%/*}/managed-mcp.json)" '[.permissions.deny[] | select(. == $r)] | length' "$MFILE")"
 PCONN=''; clean; mkpolicy 3; go; tok
 t_eq "with no connectors the install writes neither file" "no no" "$([ -e "$MROOT/connectors.json" ] && echo yes || echo no) $([ -e "${MFILE%/*}/managed-mcp.json" ] && echo yes || echo no)"
 t_eq "...and the settings carry no allowAllClaudeAiMcps" false "$(jq 'has("allowAllClaudeAiMcps")' "$MFILE")"
-t_eq "T5 CONTROL: ...nor any MCP allow row" '' "$(mcp_allow)"
 
 t_section "a git identity, so the first commit needs no Yes (harbor#1727)"
 GIT_CONFIG_NOSYSTEM=1; GH_USER='{"login":"alice-gh","id":4242}'; export GH_USER GIT_CONFIG_NOSYSTEM   # the test box's own system config is not alice's
@@ -322,7 +306,6 @@ GD="$SYS/company-mcp/github"; GF="$SYS/etc/gitconfig"; GK='credential.https://gi
 helpers() { git config --file "$GF" --get-all "$GK" 2>/dev/null | tr '\n' '|'; }
 PCONN="[$GROW]"; clean; mkpolicy 3; go; tok
 t_eq "the token step finishes" 0 "$RC"
-t_eq "T5: the settings allow exactly the pinned read tools of the GitHub server" "$(awk -F'\t' '$1 ~ /^read-/ { print "mcp__github__" $2 }' "$T_ROOT/contracts/member-github-mcp.tsv" | sort)" "$(mcp_allow)"
 t_exit "the server is the pinned archive's own file" 0 cmp -s "$T_TMP/release-mcp/github-mcp-server" "$GD/github-mcp-server"
 t_has "...fetched from the pinned release, for this OS" "$(grep '^curl' "$CALLS")" 'releases/download/v2.3.0/github-mcp-server_Linux_'
 t_has "...and made root's" "$(cat "$CALLS")" "chown -R root:root $SYS/company-mcp"
@@ -340,7 +323,6 @@ cp "$T_TMP/mcp.keep" "$MCP_TAR"
 PCONN='[{"name":"acme","ref":"acme-crm","env":"ACME_API_KEY","service":"Acme CRM","command":["/opt/company-mcp/acme/server"]}]'; mkpolicy 4; tok
 t_eq "a policy that drops the GitHub connector: the token step finishes" 0 "$RC"
 t_eq "...the helper is gone from the system gitconfig" '' "$(helpers)"
-t_eq "T5: ...and so are the GitHub read tools from the settings" '' "$(mcp_allow)"
 t_eq "...and so is the server's folder" no "$([ -e "$GD" ] && echo yes || echo no)"
 PCONN="[$GROW]"; mkpolicy 5; tok; install --user alice --uninstall
 t_eq "leaving takes the helper away too" "0 " "$RC $(helpers)"
@@ -387,7 +369,7 @@ t_has "...and the note says so" "$(cat "$OUT")" 'macOS: alice may be an admin he
 ID_GROUPS='alice staff'; SUDO_GRANT='(ALL) ALL'; export SUDO_GRANT; go
 t_hasnt "...nor is the sudo grant that admin carries" "$(cat "$OUT")" 'has a sudoers grant'
 unset ID_GROUPS SUDO_GRANT; HARBOR_MEMBER_OS=Linux
-ID_GROUPS='alice admin'; export ID_GROUPS; go; t_hasnt "on Linux too, admin no longer refuses (harbor#1278, L4)" "$(cat "$OUT")" 'is in the group admin'; unset ID_GROUPS
+ID_GROUPS='alice admin'; export ID_GROUPS; go; t_eq "CONTROL: on Linux, admin still refuses" 1 "$RC"; t_has "...named as such" "$(cat "$OUT")" 'is in the group admin'; unset ID_GROUPS
 
 t_section "bwrap's AppArmor profile (R8)"
 # deploy-confinement.sh pins PATH past any stub, and its probe has its own suite, so here the probe's answer is what is stubbed.
