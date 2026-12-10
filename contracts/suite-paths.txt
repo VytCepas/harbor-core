@@ -96,7 +96,7 @@ tests/doc/lithuanian-rewrite/lithuanian-rewrite.test.sh bin/doc-lithuanian-rewri
 tests/skill/collision-verify/collision-verify.test.sh bin/skill-collision-verify.sh tests/skill/collision-verify/collision-verify.test.sh tests/lib/core.sh
 tests/status/generate/generate.test.sh bin/status-generate.sh bin/library-log.sh tests/status/generate/generate.test.sh tests/lib/core.sh
 tests/deploy/doctor/doctor.test.sh bin/deploy-doctor.sh bin/library-log.sh tests/deploy/doctor/doctor.test.sh bin/library-admission.sh tests/lib/core.sh
-tests/skill/install/install.test.sh bin/skill-install.sh tests/skill/install/install.test.sh bin/skill-collision-verify.sh commands/* bin/library-log.sh bin/deploy-install-lib.sh bin/library-fs.sh tests/lib/core.sh
+tests/skill/install/install.test.sh bin/skill-install.sh tests/skill/install/install.test.sh bin/skill-collision-verify.sh commands/* bin/library-log.sh bin/deploy-install-lib.sh bin/library-fs.sh tests/lib/core.sh contracts/operator-only.tsv agents/*
 tests/audit/triage/triage.test.sh bin/admission-* bin/library-* bin/audit-triage* hooks/* tests/audit/triage/* tests/lib/core.sh standards/naming/controls.tsv
 tests/audit/triage/fc5.test.sh bin/admission-* bin/library-* bin/audit-triage* hooks/* tests/audit/triage/* tests/lib/core.sh tests/admission/baseline/fixture.sh tests/admission/baseline/baseline.test.sh tests/admission/baseline/* standards/naming/controls.tsv
 tests/audit/triage/ledger.test.sh bin/admission-* bin/library-* bin/audit-triage* hooks/* tests/audit/triage/* tests/lib/core.sh standards/naming/controls.tsv
@@ -109,7 +109,7 @@ tests/admission/normalize/normalize.test.sh bin/admission-normalize.awk tests/ad
 tests/scope/marker/marker.test.sh bin/access.sh bin/admission-decide.sh bin/admission-normalize.awk bin/event-bus.sh bin/library-admission.sh bin/library-fs.sh bin/library-hub.sh bin/library-log.sh bin/memory.sh bin/scope-roots.sh bin/secret bin/status-suggest.sh hooks/* fixtures/* contracts/* tests/scope/marker/marker.test.sh tests/lib/core.sh
 tests/scope/roots/roots.test.sh bin/scope-roots.sh tests/scope/roots/roots.test.sh bin/lint-conventions.sh contracts/roots.tsv tests/lib/core.sh
 tests/deploy/launchd-render/launchd-render.test.sh bin/deploy-launchd-render.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv launchd/* tests/deploy/launchd-render/launchd-render.test.sh tests/lib/core.sh
-tests/deploy/shim-install/shim-install.test.sh bin/deploy-shim-install.sh tests/deploy/shim-install/shim-install.test.sh bin/scope-roots.sh contracts/shims.tsv contracts/roots.tsv bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh
+tests/deploy/shim-install/shim-install.test.sh bin/deploy-shim-install.sh tests/deploy/shim-install/shim-install.test.sh bin/scope-roots.sh contracts/shims.tsv contracts/roots.tsv bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh contracts/operator-only.tsv
 tests/admission/prod/prod.test.sh bin/* hooks/* tests/admission/prod/prod.test.sh tests/lib/core.sh
 tests/deploy/restore/recover.test.sh bin/* tests/deploy/restore/recover.test.sh tests/lib/core.sh
 tests/eval/replay/replay.test.sh bin/admission-* bin/library-* bin/eval-replay* tests/eval/replay/replay.test.sh tests/lib/core.sh standards/naming/controls.tsv
@@ -565,7 +565,7 @@ tests/member/install/install.test.sh bin/member-install.sh bin/member-managed.sh
 tests/member/install/files.test.sh contracts/member-files.txt bin/admission-install.sh tests/member/install/files.test.sh tests/lib/core.sh
 tests/member/bootstrap/bootstrap.test.sh bin/member-bootstrap.sh bin/library-log.sh tests/member/fixture.sh tests/member/bootstrap/bootstrap.test.sh tests/lib/core.sh
 tests/member/confinement/named-user.test.sh bin/deploy-confinement.sh bin/library-log.sh bin/scope-roots.sh contracts/confinement-hosts.txt contracts/confinement-paths.txt tests/member/confinement/named-user.test.sh tests/lib/core.sh
-tests/member/deploy/member-set.test.sh bin/deploy.sh bin/deploy-install-lib.sh bin/library-log.sh tests/install/deploy-fixture.sh tests/member/deploy/member-set.test.sh tests/lib/core.sh
+tests/member/deploy/member-set.test.sh bin/deploy.sh bin/deploy-install-lib.sh bin/library-log.sh tests/install/deploy-fixture.sh tests/member/deploy/member-set.test.sh tests/lib/core.sh bin/deploy-shim-install.sh bin/skill-install.sh contracts/operator-only.tsv
 tests/member/dispatch/tiers.test.sh bin/member-dispatch.sh bin/hub-tier.sh bin/library-hub.sh bin/library-log.sh bin/library-admission.sh bin/admission-*.sh bin/govern-hook.sh contracts/risk-tiers.tsv standards/naming/controls.tsv tests/hub/fixtures/* tests/lib/core.sh tests/member/dispatch/*
 tests/member/dispatch/guards.test.sh bin/member-dispatch.sh bin/hub-tier.sh bin/library-hub.sh bin/library-log.sh bin/library-admission.sh bin/admission-*.sh bin/govern-hook.sh contracts/risk-tiers.tsv standards/naming/controls.tsv tests/hub/fixtures/* tests/lib/core.sh tests/member/dispatch/*
 tests/member/dispatch/env.test.sh bin/member-dispatch.sh bin/hub-tier.sh bin/library-hub.sh bin/library-log.sh bin/library-admission.sh bin/admission-*.sh bin/govern-hook.sh contracts/risk-tiers.tsv standards/naming/controls.tsv tests/hub/fixtures/* tests/lib/core.sh tests/member/dispatch/*

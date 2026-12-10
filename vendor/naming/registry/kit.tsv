@@ -108,6 +108,7 @@ register.kit	register	standards/naming/kit.tsv	*	core	yes	the standard's own reg
 register.contracts-systems	register	contracts/systems.tsv	control-plane	core	no	the systems harbor dispatches; installed beside the harbor command
 register.contracts-support-upterm-tsv	register	contracts/support-upterm.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-member-github-mcp-tsv	register	contracts/member-github-mcp.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+register.contracts-operator-only-tsv	register	contracts/operator-only.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-hub-vocabulary-tsv	register	contracts/hub-vocabulary.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-member-context-rules-tsv	register	contracts/member-context-rules.tsv	control-plane	hub	no	the context rules that ship to a member laptop; a contract of the control plane's tools, not inherited by a workload
 register.contracts-member-guards-tsv	register	contracts/member-guards.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
