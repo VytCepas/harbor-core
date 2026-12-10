@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # member-mcp-launch.sh (harbor#1278, lane I; control member.connectors) — starts one MCP server with a colleague's key in ITS environment and nowhere else.
 #   /bin/sh <managed root>/bin/member-mcp-launch.sh <ref> -- <server command...>
+#   /bin/sh <managed root>/bin/member-mcp-launch.sh - -- <server command...>     a keyless row of the policy (harbor#1278, S4): checks 1-3 and the jail, no key
 # Only Claude Code starts this, from <managed dir>/managed-mcp.json (root-written, composed from the verified policy by member-managed.sh --mcp-servers).
 # An MCP server runs outside the Bash sandbox as a child of Claude Code, so the key never enters a process the agent starts; the agent calls the server's tools.
 # It refuses unless ALL hold, each re-checked here and none read from a file the member can write:
@@ -24,19 +25,31 @@ command -v jq >/dev/null 2>&1 || refuse "jq is missing, and without it nothing c
 [ -z "${CLAUDECODE:-}${CLAUDE_CODE_ENTRYPOINT:-}" ] || refuse "this is started by Claude Code from the managed MCP file, never by hand inside a Claude Code session"
 [ $# -ge 3 ] && [ "$2" = "--" ] || refuse "usage: member-mcp-launch.sh <ref> -- <server command...>"
 REF="$1"; shift 2
-case "$REF" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*|[!abcdefghijklmnopqrstuvwxyz0123456789]*) refuse "'$REF' is not a name of a key" ;; esac
-case "$REF" in hub-*) refuse "'$REF' is a name the company keeps for itself" ;; esac
+KEYLESS=0; [ "$REF" != - ] || KEYLESS=1
+if [ "$KEYLESS" = 0 ]; then
+  case "$REF" in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789._-]*|[!abcdefghijklmnopqrstuvwxyz0123456789]*) refuse "'$REF' is not a name of a key" ;; esac
+  case "$REF" in hub-*) refuse "'$REF' is a name the company keeps for itself" ;; esac
+fi
 
 CONF="$ROOT/connectors.json"
 [ -f "$CONF" ] && [ ! -L "$CONF" ] || refuse "$CONF is missing: no connector is declared on this laptop"
 CMDJ='[]'
 for _a in "$@"; do CMDJ="$(printf '%s' "$CMDJ" | jq -c --arg a "$_a" '. + [$a]')" || refuse "cannot read the command"; done   # --args would read a leading - as an option
-VAR="$(jq -r --arg r "$REF" --argjson c "$CMDJ" '[.[] | select(.ref == $r and .command == $c)][0].env // empty' "$CONF" 2>/dev/null)" || VAR=''
-[ -n "$VAR" ] || refuse "no connector of this laptop's policy names '$REF' with this server command"
-NAME="$(jq -r --arg r "$REF" --argjson c "$CMDJ" '[.[] | select(.ref == $r and .command == $c)][0].name // empty' "$CONF" 2>/dev/null)" || NAME=''
+if [ "$KEYLESS" = 1 ]; then
+  # A keyless row has no ref and no env at all, so no keyed row's server can be started here without its key's checks.
+  VAR=''
+  NAME="$(jq -r --argjson c "$CMDJ" '[.[] | select((has("ref") | not) and (has("env") | not) and .command == $c)][0].name // empty' "$CONF" 2>/dev/null)" || NAME=''
+  [ -n "$NAME" ] || refuse "no keyless connector of this laptop's policy names this server command"
+else
+  VAR="$(jq -r --arg r "$REF" --argjson c "$CMDJ" '[.[] | select(.ref == $r and .command == $c)][0].env // empty' "$CONF" 2>/dev/null)" || VAR=''
+  [ -n "$VAR" ] || refuse "no connector of this laptop's policy names '$REF' with this server command"
+  NAME="$(jq -r --arg r "$REF" --argjson c "$CMDJ" '[.[] | select(.ref == $r and .command == $c)][0].name // empty' "$CONF" 2>/dev/null)" || NAME=''
+fi
 case "$NAME" in ''|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) refuse "the connector name '$NAME' is not [A-Za-z0-9_-]" ;; esac
-case "$VAR" in [ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ;; *) refuse "the variable '$VAR' is not NAME in capitals" ;; esac
-case "$VAR" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*|PATH|HOME|SHELL|IFS|USER|LOGNAME|PWD|TMPDIR|LANG|ENV|BASH_ENV|CDPATH|LD_*|DYLD_*|PYTHON*|NODE_*|PERL*|RUBY*|GIT_*|HARBOR_*|CLAUDE*|SSL_*|CURL_*|*PROXY*) refuse "the variable '$VAR' steers a program, so a key cannot go in it" ;; esac
+if [ "$KEYLESS" = 0 ]; then
+  case "$VAR" in [ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ;; *) refuse "the variable '$VAR' is not NAME in capitals" ;; esac
+  case "$VAR" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_]*|PATH|HOME|SHELL|IFS|USER|LOGNAME|PWD|TMPDIR|LANG|ENV|BASH_ENV|CDPATH|LD_*|DYLD_*|PYTHON*|NODE_*|PERL*|RUBY*|GIT_*|HARBOR_*|CLAUDE*|SSL_*|CURL_*|*PROXY*) refuse "the variable '$VAR' steers a program, so a key cannot go in it" ;; esac
+fi
 
 # 3: no part of the server's path may be one this user can change. Symlinks are followed first, so a link cannot hide a writable target.
 resolve() { # <abs path> -> its target with no link in it, or nothing
@@ -220,4 +233,6 @@ case "$JK" in
     set -- "$SBX" -p "$_prof" /usr/bin/env HOME=/ XDG_CONFIG_HOME=/ XDG_CACHE_HOME=/ XDG_DATA_HOME=/ XDG_STATE_HOME=/ "$@" ;;
   *) refuse "no jail is known for this system ($(uname -s)): a connector server does not start without one" ;;
 esac
+# A keyless server starts in the same jail with no store in between: there is nothing to hand over (S4).
+[ "$KEYLESS" = 0 ] || exec "$@"
 exec sh "$HERE/secret" run "$REF" "$VAR" -- "$@"

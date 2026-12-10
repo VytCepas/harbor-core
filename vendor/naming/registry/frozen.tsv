@@ -159,6 +159,11 @@ rule:bash:rsync-delete-cfg	rule	bash:rsync-delete-cfg	2026-10-17	core
 rule:bash:rsync-delete-dest	rule	bash:rsync-delete-dest	2026-10-17	core
 rule:bash:ruby-perl-e-exec	rule	bash:ruby-perl-e-exec	2026-10-17	core
 rule:bash:shell-c-fetched	rule	bash:shell-c-fetched	2026-10-17	core
+rule:bash:ssh-file-dd	rule	bash:ssh-file-dd	2026-12-09	core
+rule:bash:ssh-file-inplace	rule	bash:ssh-file-inplace	2026-12-09	core
+rule:bash:ssh-file-overwrite	rule	bash:ssh-file-overwrite	2026-12-09	core
+rule:bash:ssh-file-rewrite	rule	bash:ssh-file-rewrite	2026-12-09	core
+rule:bash:ssh-file-write	rule	bash:ssh-file-write	2026-12-09	core
 rule:bash:startup-file-dd	rule	bash:startup-file-dd	2026-10-17	core
 rule:bash:startup-file-inplace	rule	bash:startup-file-inplace	2026-10-17	core
 rule:bash:startup-file-overwrite	rule	bash:startup-file-overwrite	2026-10-17	core
@@ -212,6 +217,7 @@ rule:egress:provider-secret-egress	rule	egress:provider-secret-egress	2026-10-17
 rule:egress:secret-to-disk	rule	egress:secret-to-disk	2026-10-17	core
 rule:selfedit:floor-surface	rule	selfedit:floor-surface	2026-10-17	core
 rule:selfedit:switch-in-settings	rule	selfedit:switch-in-settings	2026-10-17	core
+rule:selfedit:tool-hooks-key	rule	selfedit:tool-hooks-key	2026-12-09	core
 skill:access-browser	skill	access-browser	2026-10-27	core
 skill:access-ledger	skill	access-ledger	2026-10-17	core
 skill:agent-routing	skill	agent-routing	2026-10-17	core

@@ -95,5 +95,19 @@ case "$(lower "$ABS")" in
         ;;
     esac ;;
 esac
+# A SKILL, AGENT OR COMMAND THAT CARRIES A HOOK (harbor#1278, L3): on a member, law §7 lets a person's tool live in a project as well as their personal place,
+# and allowManagedHooksOnly is not documented to reach a hook in a tool's front matter. So the file tools never write a `hooks:` key into one, in either place.
+# This sees the file tools only. A command is kept out of those folders by the sandbox's denyWrite and admission-bash.sh (bin/member-managed.sh, S1).
+# Any line of the written text, as member-tools.sh reads the front matter: an edit's text has no position to judge, so a body line of that shape is refused too.
+if floor_member_mode; then
+  case "$(lower "$ABS")" in
+    # A project's .claude, and the config dir by any name (CLAUDE_CONFIG_DIR need not end in .claude).
+    */.claude/skills/*|*/.claude/agents/*|*/.claude/commands/*|"$LCFG"/skills/*|"$LCFG"/agents/*|"$LCFG"/commands/*|"$LCFGR"/skills/*|"$LCFGR"/agents/*|"$LCFGR"/commands/*)
+      _th="$(floor_field '[.tool_input.content, .tool_input.new_string, (.tool_input.edits[]?.new_string)] | map(select(type == "string")) | join("\n")')"
+      if printf '%s\n' "$_th" | tr -d '\r' | "$FLOOR_GREP" -Eq '^[[:space:]]*hooks[[:space:]]*:'; then
+        floor_block selfedit "a skill, agent or command that declares hooks would run a command outside the company's managed hooks" tool-hooks-key.content
+      fi ;;
+  esac
+fi
 floor_log_decision selfedit allow selfedit-clean.meta
 exit 0

@@ -671,15 +671,18 @@ floor_member_stop() {
 FLOOR_SHADOWED=
 
 # floor_shadow_enforces <guard> <rule> - 0 iff this rule keeps blocking in a shadow session: the set that would let a shadow session unguard or unrecord itself or a later one, or take an act reserved to a person.
-#   selfedit; *surface*, *-cfg*, cd-bridge-* (surfaces and the config dir from a command); killswitch-*; startup-file-* (where a persisted switch would live); api-route-*; finding-label-* (a finding disposition is the operator's act, #855).
+#   selfedit; *surface*, *-cfg*, cd-bridge-* (surfaces and the config dir from a command); killswitch-*; startup-file-* (where a persisted switch would live); ssh-file-*; api-route-*; finding-label-* (a finding disposition is the operator's act, #855).
 # Matched by the rule ids' naming; floor.ledger-test SH-11 derives every guard-bash rule naming a floor surface or the config dir and fails if one falls outside. Everything else is measured, not enforced. guard-cloud and guard-destroy decide through permissionDecision and do not read shadow (admission-baseline.md).
+# On a member (harbor#1278, I2 and I6) two stand down, and hub-tier.sh reads this same function as the integrity set: startup-file-*, because hooks start from env -i and the
+# kill switches are pinned in managed env, so an rc file is a person's Yes (contracts/risk-tiers.tsv); finding-label-*, because a member has no findings workflow. ssh-file-* stays.
 floor_shadow_enforces() { # <guard> <rule>
   case "$1" in selfedit) return 0 ;; esac
   case "$2" in
     *surface*|*-cfg|*-cfg-*|cd-bridge-*) return 0 ;;
-    killswitch-*|startup-file-*|api-route-*|finding-label-*) return 0 ;;
+    killswitch-*|ssh-file-*|api-route-*) return 0 ;;
+    startup-file-*|finding-label-*) ! floor_member_mode ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 # floor_confinement_covers <guard> <rule> - 0 iff this block is skipped because the confinement already denies its target (harbor#1300, #555 P3): the rule is in the covered set, the call runs confined, the operator turned the skip on, and the config dir is outside everything the sandbox lets a command write. Any doubt is 1, and the rule blocks.

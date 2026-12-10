@@ -29,7 +29,12 @@ func (g *guard) buildSurfaces() {
 	g.cfgRE = alts + `/+`
 	g.cfgdirRE = alts + `(/+(bin|hooks|` + cfgSnapdir + `)/*)?`
 	obs := g.cfgRE + `MEMORY/+OBSERVABILITY`
-	g.surface = `(` + g.cfgRE + `[^[:space:];&|]*` + filesRE + `|` + g.cfgRE + `[^[:space:];&|]*(bin/+|hooks/+)|` + g.cfgRE + cfgSnapdir + `/+|` + obs + `|` + workflowRE + `)`
+	// harbor#1278 (X4): not on a member, whose Edit and Write tools already write a workflow
+	wfSurface := `|` + workflowRE
+	if g.memberMode() {
+		wfSurface = ``
+	}
+	g.surface = `(` + g.cfgRE + `[^[:space:];&|]*` + filesRE + `|` + g.cfgRE + `[^[:space:];&|]*(bin/+|hooks/+)|` + g.cfgRE + cfgSnapdir + `/+|` + obs + wfSurface + `)`
 	g.cfgTok = alts + `(/|$)`
 }
 
