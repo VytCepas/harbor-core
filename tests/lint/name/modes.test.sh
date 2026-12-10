@@ -180,7 +180,9 @@ t_has "a core term goes red" "$(ovf)" "name.registry-duplicate"
 printf 'id\tclass\nwidgetsys\tsystem\n' > "$PK/widget.tsv"
 t_has "a header that differs from core's goes red" "$(ovf)" "name.registry-shape"
 t_exit "…and fails the run" 1 sh -c 'HARBOR_SCOPE_PRIVATE="$1" sh "$2" --root "$3" --check env HARBOR_SCOPE_X >/dev/null 2>&1' _ "$PV" "$OV/bin/lint-name.sh" "$OV"
-_hst="$(sh "$LN" --self-test 2>&1)"; _hstrc=$?
+# a core term, so a child that read it turns the registry pass fixtures red on name.registry-duplicate: --rule judges just those
+{ printf '%s\n' "$_hdr"; _row family system; } > "$PK/widget.tsv"
+_hst="$(sh "$LN" --root "$OV" --self-test --rule name.registry-duplicate 2>&1)"; _hstrc=$?
 t_eq "--self-test never reads a pack overlay, even a bad one" "exit 0" "exit $_hstrc"
 CS="$TMP/cfg space"; mkdir -p "$CS/terms.d"; { printf '%s\n' "$_hdr"; _row widgetsys system; } > "$CS/terms.d/widget.tsv"
 t_exit "a pack overlay path with whitespace is unchecked, never read short" 3 env CLAUDE_CONFIG_DIR="$CS" sh "$OV/bin/lint-name.sh" --root "$OV" --check env WIDGETSYS_LINT_X
