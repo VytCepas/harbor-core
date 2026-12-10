@@ -5,10 +5,12 @@
 #   sh member-managed.sh --higher-source         each policy source that would silently beat the file; exit 1 when there is one
 #   sh member-managed.sh --mcp-servers <file> [--root <dir>]   managed-mcp.json for the connectors of a verified policy (member.connectors); exit 2 on a row that does not compose
 #   --allow-claudeai-mcps sets allowAllClaudeAiMcps in the settings: the install passes it when the policy declares connectors, so claude.ai connectors keep loading beside managed-mcp.json
+#   --github-reads allows the GitHub connector's read tools (contracts/member-github-mcp.tsv, `read-*` rows): the install passes it when the policy declares that connector
 # --mcp-allow names a JSON array of allowedMcpServers entries; with none, no MCP server a person adds may load.
 # The `sandbox` block is deploy-confinement.sh's composition, strict; this adds only what a member needs on top of it.
 # --deny-host names the hub's support relay; upterm's public relay is always denied too, so the agent's shell can't reach a session (contracts/hub.md).
-# --allow-host adds a host from signed policy `hosts` to the sandbox's allowlist, beside contracts/confinement-hosts.txt and contracts/member-hosts.txt.
+# --allow-host adds a host from signed policy `hosts` to the sandbox's allowlist, beside contracts/confinement-hosts.txt and contracts/member-hosts.txt, and, off WSL,
+# a managed WebFetch(domain:<host>) allow row, so a fetch the admin signed for doesn't ask each time: allowManagedPermissionRulesOnly keeps no person's "always" (S11).
 # A managed file is the lowest admin source and Claude Code warns about nothing it skips, so --higher-source runs before any write (F10).
 # Server-managed policy can't be seen from the laptop before sign-in: docs/how-to/member-install.md has IT read `Setting sources` in /status for it.
 # HARBOR_MEMBER_OS (Darwin, Linux, WSL) and HARBOR_MEMBER_PREFS_DIR are test seams, refused under root with HARBOR_SCOPE_MANAGED_SETTINGS.
@@ -33,9 +35,13 @@ MEMBER_WSL_OPEN=true
 # harbor#1727 (operator, 2026-12-07): on macOS too a command may leave the sandbox after the person's Yes: git with the stored token, npm's cache and a dev
 # server can't work inside it. Nothing else opens: the network stays a list, and the home stays unwritable, so there is nothing to plant that runs outside unasked.
 MEMBER_DARWIN_RETRY=true
+# harbor#1278 (X2, operator 2026-12-09): on macOS the package tools' own folders are writable too, named one by one, so an install that only fills its cache
+# stays inside the sandbox. Never `~` itself, LaunchAgents, Preferences, an rc file or a credential file: those run or are read outside the sandbox unasked.
+# Never ~/.local/bin either: it is on many a PATH, so a program a confined command writes there can later run outside it (as on WSL).
+MEMBER_DARWIN_HOME_WRITE='~/.npm ~/.bun/install/cache ~/.cargo/registry ~/.cargo/git ~/go/pkg/mod ~/Library/Caches/pip'
 # What stays unwritable in a WSL home: anything Claude Code or a login shell runs outside the sandbox with no prompt (PATH, rc files,
 # git config and hooks, which Claude Code's own git reads, and its install), so a sandboxed command can't plant its way out and on to sudo.
-MEMBER_WSL_HOME_DENY='~/.local/bin ~/bin ~/.local/share/claude ~/.claude.json ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login ~/.bash_logout ~/.zshrc ~/.zprofile ~/.zshenv ~/.gitconfig ~/.config/git ~/.config/systemd ~/.ssh ~/**/.git/hooks ~/**/.git/config'
+MEMBER_WSL_HOME_DENY='~/.local/bin ~/bin ~/.local/share/claude ~/.claude.json ~/.profile ~/.bashrc ~/.bash_profile ~/.bash_login ~/.bash_logout ~/.zshrc ~/.zprofile ~/.zshenv ~/.gitconfig ~/.config/git ~/.config/systemd ~/.ssh ~/**/.git/hooks ~/**/.git/config ~/**/.claude/skills ~/**/.claude/agents ~/**/.claude/commands'
 # N2 (harbor#1278): every hook starts from `env -i` and these names alone, each passed only when set. macOS /bin/sh is bash 3.2, which defines an exported
 # function from the environment before any line of ours runs. Data only: the floor reads the role from member.conf and the proxy and CA from the managed file.
 # No bus names: the hub token on Linux and WSL is bin/secret's file store under HOME, which needs no Secret Service (W7).
@@ -152,12 +158,29 @@ member_compose() {
   set -f   # the rows are patterns, never globbed here
   # shellcheck disable=SC2086 # a space-separated word list by design
   _mc_hdeny="$(printf '%s\n' $MEMBER_WSL_HOME_DENY | jq -R . | jq -s -c .)"
+  _mc_dwrite='[]'
+  # shellcheck disable=SC2086 # a space-separated word list by design
+  [ "$1" != Darwin ] || _mc_dwrite="$(printf '%s\n' $MEMBER_DARWIN_HOME_WRITE | jq -R . | jq -s -c .)"
   set +f
+  # S11: one WebFetch row per signed policy host, never the core or member rows (those serve package tools), and never `domain:*`.
+  _mc_fetch="$(printf '%s\n' "${8:-}" | sed '/^[[:space:]]*$/d' | jq -R '"WebFetch(domain:" + . + ")"' | jq -s -c .)"
+  # S3: the GitHub connector's read tools, from the pinned release's own list. Its writers keep asking.
+  _mc_reads='[]'
+  if [ "${GITHUB_READS:-false}" = true ]; then
+    _mc_reads="$(awk -F'\t' '$1 ~ /^read-/ && $2 ~ /^[a-z][a-z0-9_]*$/ { print "mcp__github__" $2 }' "$HERE/../contracts/member-github-mcp.tsv" | jq -R . | jq -s -c .)"
+    [ "$_mc_reads" != '[]' ] || { log_fail "contracts/member-github-mcp.tsv lists no read tool to allow"; log_nofix "contracts/member-github-mcp.tsv"; return 1; }
+  fi
+  # X1: the issue writers are denied whatever the policy's flags or the token reach, so no agent writes on the board (the hub's Issues).
+  _mc_iw="$(awk -F'\t' '$1 ~ /^deny-/ && $2 ~ /^[a-z][a-z0-9_]*$/ { print "mcp__github__" $2 }' "$HERE/../contracts/member-github-mcp.tsv" | jq -R . | jq -s -c .)"
+  [ "$_mc_iw" != '[]' ] || { log_fail "contracts/member-github-mcp.tsv lists no issue writer to deny"; log_nofix "contracts/member-github-mcp.tsv"; return 1; }
   _mc_port="$(printf '%s' "$_mc_block" | jq -r '.filesystem.allowWrite[0]')"   # the first write row is @PORT_ROOT@ (contracts/confinement-paths.txt)
   case "$_mc_port" in /*) ;; *) log_fail "the composed sandbox names no workspace: $_mc_port"; log_nofix "contracts/confinement-paths.txt"; return 1 ;; esac
   _mc_rows="$(member_protected "$2" "$_mc_port")"
   _mc_edit="$(printf '%s\n' "$_mc_rows" | member_edit_rows | jq -R . | jq -s -c .)"
   _mc_deny="$(printf '%s\n' "$_mc_rows" | member_sandbox_rows "$_mc_port" | jq -R . | jq -s -c .)"
+  # S1: a person's skills, agents and commands are written by the file tools, which refuse a hooks: key; a command never writes them.
+  # Sandbox rows only: as Edit rows they would stop the file tools too.
+  _mc_tools="$(for _t in skills agents commands; do printf '%s\n' "**/.claude/$_t/" "~/.claude/$_t/"; done | member_sandbox_rows "$_mc_port" | jq -R . | jq -s -c .)"
   _mc_kill="$(member_kill_switches "$HERE/../contracts/env.tsv" | jq -R . | jq -s -c .)"
   # No allowed row may admit a relay: deniedDomains wins by name, but an allowed wildcard over a relay is a list that says two things.
   _mc_clash="$(jq -n -r --argjson a "$_mc_hosts" --argjson d "$_mc_relays" '[$a[] as $r | $d[] as $h | select($r == $h or (($r | startswith("*.")) and ($h | endswith($r[1:])))) | $r] | unique | .[]')"
@@ -170,7 +193,9 @@ member_compose() {
   jq -n --argjson block "$_mc_block" --argjson edit "$_mc_edit" --argjson deny "$_mc_deny" --argjson kill "$_mc_kill" --argjson mcp "$6" --argjson relays "$_mc_relays" \
      --argjson hosts "$_mc_hosts" --argjson rules "$_mc_rules" \
      --arg q "'" --arg root "$2" --arg hub "$3" --arg login "$4" --arg min "$MEMBER_MIN_VERSION" --argjson local "$MEMBER_DISABLE_LOCAL" --argjson claudeai "${CLAUDEAI_MCPS:-false}" \
-     --argjson open "$_mc_open" --arg port "$_mc_port" --arg keep "$MEMBER_HOOK_ENV" --argjson wsl "$_mc_wsl" --argjson retry "$_mc_retry" --argjson hdeny "$_mc_hdeny" '
+     --argjson open "$_mc_open" --arg port "$_mc_port" --arg keep "$MEMBER_HOOK_ENV" --argjson wsl "$_mc_wsl" --argjson retry "$_mc_retry" --argjson hdeny "$_mc_hdeny" \
+     --argjson dwrite "$_mc_dwrite" --argjson fetch "$_mc_fetch" --argjson reads "$_mc_reads" \
+     --argjson iw "$_mc_iw" --argjson tooldirs "$_mc_tools" '
     # Absolute: a settings env reaches every hook, and a bare `sh` resolved from its PATH could exit 0 for a hook that never ran (#1278).
     # From an empty environment: an inherited exported function would run before the floor does (N2).
     ("/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin "
@@ -202,8 +227,8 @@ member_compose() {
      disableSideloadFlags: true,
      sshHostAllowlist: [],
      # W10: a WSL session opens in the home folder and no setting moves it (docs/how-to/member-install.md), so the workspace is a working directory from anywhere.
-     permissions: ({disableBypassPermissionsMode: "disable", deny: ($edit + ["Read(//proc/**)", "Edit(**/.claude/settings*.json)", "Edit(**/.mcp.json)"]), additionalDirectories: [$port]}
-                   + (if $open then {allow: ["WebFetch(domain:*)"]} else {} end)),
+     permissions: ({disableBypassPermissionsMode: "disable", deny: ($edit + ["Read(//proc/**)", "Edit(**/.claude/settings*.json)", "Edit(**/.mcp.json)"] + $iw), additionalDirectories: [$port]}
+                   + ((if $open then ["WebFetch(domain:*)"] else $fetch end) + $reads | if length > 0 then {allow: .} else {} end)),
      env: ({HARBOR_MEMBER_ROLE: "member", HARBOR_HUB_REPO: $hub, HARBOR_MEMBER_LOGIN: $login, HARBOR_MEMBER_ROOT: $root}
            + ($kill | map(split("\t") | {key: .[0], value: .[1]}) | from_entries)),
      hooks: (({
@@ -218,7 +243,9 @@ member_compose() {
        | with_entries(.value += ($ctx[.key] // []))) as $merged | $ctx + $merged),
      sandbox: ($block
        # A project settings file or .mcp.json written by the agent in any folder is how a statusLine, an apiKeyHelper or an MCP server would start unsandboxed with its own command.
-       | .filesystem.denyWrite = ((.filesystem.denyWrite + $deny + ["**/.claude/settings*.json", "**/.mcp.json"]) | unique)
+       | .filesystem.denyWrite = ((.filesystem.denyWrite + $deny + $tooldirs + ["**/.claude/settings*.json", "**/.mcp.json"]) | unique)
+       # harbor#1278 (X4): the Edit and Write tools of a member write a CI workflow, so a sandboxed command may as well; the core row is for the operator box.
+       | .filesystem.denyWrite |= map(select(endswith("/.github/workflows") | not))
        | .network.allowedDomains = (.network.allowedDomains + ($hosts - .network.allowedDomains))
        | .network.deniedDomains = (((.network.deniedDomains // []) + $relays) | unique)
        | .credentials.files = (.credentials.files + [{path: "~/.local/share/secret", mode: "deny"}])
@@ -228,6 +255,7 @@ member_compose() {
        | if $wsl then .filesystem.allowWrite = ((.filesystem.allowWrite + ["~"]) | unique)
                       | .filesystem.denyWrite = ((.filesystem.denyWrite + $hdeny) | unique)
          else . end
+       | .filesystem.allowWrite += ($dwrite - .filesystem.allowWrite)
        # On a Yes a command may leave the sandbox: WSL (harbor#1581) and macOS (harbor#1727), never Linux.
        | if $retry then .allowUnsandboxedCommands = true else . end)}
     + (if $local then {disableDesktopLocalSessions: true} else {} end)
@@ -238,6 +266,8 @@ member_compose() {
 # CONNECTORS (harbor#1278, lane I, control member.connectors). A colleague's API key reaches only an MCP server that Claude Code itself starts, through
 # bin/member-mcp-launch.sh, which reads the key from the store. The list is the verified policy's `connectors`: name, ref (the store name), env (the
 # variable the server reads), service (words for the person), command (the server, an absolute path first). Nothing here reads a file the agent can write.
+# A KEYLESS row (harbor#1278, S4) is name, service and command alone: a server that needs no key, under the same launcher, jail and /opt/company-mcp/<name>/
+# grammar. It is signed by the admin like any row; nothing a person adds, and no npx- or bunx-fetched server, can be one.
 # member_connectors_bad <json> -> one line per problem, none when the list composes. The launcher and the person's put re-check the same rules.
 member_connectors_bad() {
   printf '%s' "$1" | jq -r '
@@ -267,21 +297,21 @@ member_connectors_bad() {
     elif length > 20 then "connectors: more than 20"
     else
       (to_entries[] | .key as $i | .value | if type != "object" then "connectors[\($i)]: not an object"
-        elif ((keys - ["name","ref","env","service","command"]) | length) > 0 or ((["name","ref","env","service","command"] - keys) | length) > 0 then "connectors[\($i)]: the keys are exactly name, ref, env, service, command"
+        elif (keys | sort) != ["command","env","name","ref","service"] and (keys | sort) != ["command","name","service"] then "connectors[\($i)]: the keys are exactly name, ref, env, service, command, or name, service, command for a server with no key"
         else (if (.name | okname) then empty else "connectors[\($i)].name: [A-Za-z0-9_-], 1 to 48" end),
-             (if (.ref | okref) then empty else "connectors[\($i)].ref: lower case [a-z0-9._-], never hub-*" end),
-             (if (.env | okenv) then empty else "connectors[\($i)].env: NAME in capitals, not a variable that steers a program" end),
+             (if has("ref") | not then empty elif (.ref | okref) then empty else "connectors[\($i)].ref: lower case [a-z0-9._-], never hub-*" end),
+             (if has("env") | not then empty elif (.env | okenv) then empty else "connectors[\($i)].env: NAME in capitals, not a variable that steers a program" end),
              (if (.service | word) and (.service | length) <= 120 then empty else "connectors[\($i)].service: one line of words, up to 120 characters" end),
              (if okcmd(.command; .name) then empty else "connectors[\($i)].command: command[0] is a file in /opt/company-mcp/<name>/, or bun (then --no-install), node or python3 followed by an entry file there; every later word is an absolute path in that folder, a plain token (no slash, not starting with . or -), or a --name or --name=value flag with no slash or leading dot in the value; no shell, bunx or deno, no interpreter flag (-e -m -c -r -p --require --import --preload --eval --print), no bun x/run/install/add/pm/create, no .. and no ${" end) end),
       (if (map(.name?) | length) != (map(.name?) | unique | length) then "connectors: a name is listed twice" else empty end),
-      (if (map(.ref?) | length) != (map(.ref?) | unique | length) then "connectors: a ref is listed twice" else empty end)
+      (if (map(.ref? // empty) | length) != (map(.ref? // empty) | unique | length) then "connectors: a ref is listed twice" else empty end)
     end' 2>/dev/null || printf 'connectors: not JSON\n'
 }
 # member_mcp_json <managed root> <connectors json> -> managed-mcp.json. Each server starts from env -i with a pinned PATH and no ${VAR}, so the file stays
-# outside the allowlist check and no inherited name steers the launcher, which checks ref and server against <root>/connectors.json.
+# outside the allowlist check and no inherited name steers the launcher, which checks ref and server against <root>/connectors.json. A keyless row's ref is `-`.
 member_mcp_json() {
   jq -n --argjson c "$2" --arg root "$1" '{mcpServers: ($c | map({key: .name, value: {type: "stdio", command: "/usr/bin/env",
-    args: (["-i", "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "/bin/sh", ($root + "/bin/member-mcp-launch.sh"), .ref, "--"] + .command)}}) | from_entries)}'
+    args: (["-i", "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "/bin/sh", ($root + "/bin/member-mcp-launch.sh"), (.ref // "-"), "--"] + .command)}}) | from_entries)}'
 }
 
 # member_higher_source <os> -> one line per source that beats, or merges over, the file this install writes. Reads only (F10).
@@ -311,12 +341,13 @@ member_higher_source() {
 
 [ "${MEMBER_MANAGED_LIB:-0}" = 1 ] && return 0
 member_refuse_override "$(id -u)" || exit 1
-MODE=compose; CLAUDEAI_MCPS=false; CONN_FILE=''; HUB=''; LOGIN=''; USERNAME=''; ROOT_ARG=''; MCP_FILE=''; DENY_HOST=''; ALLOW_HOSTS=''
+MODE=compose; CLAUDEAI_MCPS=false; GITHUB_READS=false; CONN_FILE=''; HUB=''; LOGIN=''; USERNAME=''; ROOT_ARG=''; MCP_FILE=''; DENY_HOST=''; ALLOW_HOSTS=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --where) MODE=where ;;
     --higher-source) MODE=higher ;;
     --allow-claudeai-mcps) CLAUDEAI_MCPS=true ;;
+    --github-reads) GITHUB_READS=true ;;
     --hub|--login|--user|--root|--mcp-allow|--deny-host|--allow-host|--mcp-servers)
       [ $# -ge 2 ] || { log_fail "$1 needs a value"; log_nofix "sh $0 --help"; exit 2; }
       case "$1" in --hub) HUB="$2" ;; --login) LOGIN="$2" ;; --user) USERNAME="$2" ;; --root) ROOT_ARG="$2" ;; --mcp-allow) MCP_FILE="$2" ;; --deny-host) DENY_HOST="$2" ;; --mcp-servers) MODE=mcp; CONN_FILE="$2" ;;

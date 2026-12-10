@@ -227,6 +227,75 @@ t_eq "a row whose runner died is a fault, not a pass" deny "$M_DEC"
 t_has "...in those words" "$M_WHY" "could not finish"
 cp "$T_TMP/g2" "$MB/admission-cloud.sh"
 
+t_section "7c - where Harbor has no logic of its own, a member is not blocked (harbor#1278, blocks review)"
+# I2: a shell rc file is a person's Yes on a member; the ssh files beside it stay integrity.
+RC="$(m_bash "echo 'export PATH=\$HOME/bin:\$PATH' >> ~/.zshrc")"
+m_reset; m_enforce; m_call "$RC"
+t_eq "I2: an rc-file append asks under enforce" ask "$M_DEC"
+m_reset; m_policy '.'; m_call "$RC"
+t_eq "I2: ...and is recorded in shadow, as every default row" silent "$M_DEC"
+t_has "I2: ...under its own control" "$(m_events)" "rule=admission.startup-file-write"
+for _c in 'echo k >> ~/.ssh/authorized_keys' 'tee -a ~/.ssh/config evil' 'sed -i s/a/b/ ~/.ssh/environment'; do
+  m_reset; m_enforce '.tiers = {"admission.ssh-file-write":"low","admission.ssh-file-rewrite":"low","admission.ssh-file-inplace":"low"}'
+  m_call "$(m_bash "$_c")"
+  t_eq "I2: an ssh file stays integrity, whatever the hub says: $_c" deny "$M_DEC"
+  t_has "I2: ...with no route" "$M_WHY" "no approval can change it"
+done
+# I6: a finding label is not integrity on a member: a hub may lower it.
+m_reset; m_enforce '.tiers = {"admission.finding-label-issue":"low"}'
+m_call "$(m_bash 'gh issue edit 917 --add-label finding:accepted')"
+t_eq "I6: a finding-label edit, lowered by the hub, runs" silent "$M_DEC"
+# S1: a person's tools are written by the file tools (L3 below), which check for a hooks: key; Bash never writes them in the config dir.
+for _c in "printf hi > $CLAUDE_CONFIG_DIR/skills/x/SKILL.md" "printf hi > $CLAUDE_CONFIG_DIR/agents/a.md" "printf hi > $CLAUDE_CONFIG_DIR/commands/c.md"; do
+  m_reset; m_enforce; m_call "$(m_bash "$_c")"
+  t_eq "S1: a personal tool written by Bash is denied: ${_c#*cfg/}" deny "$M_DEC"
+done
+m_reset; m_enforce; m_call "$(m_bash "printf hi > $CLAUDE_CONFIG_DIR/notes.txt")"
+t_eq "S1: anywhere else in the config dir is denied too" deny "$M_DEC"
+m_reset; m_enforce; m_call "$(m_bash "printf hi > $CLAUDE_CONFIG_DIR/MEMORY/note.md")"
+t_eq "S1 CONTROL: MEMORY stays session-writable" silent "$M_DEC"
+# X4: a workflow is written by Bash as the Edit tool writes it.
+m_reset; m_enforce; m_call "$(m_bash 'printf "on: push\n" > .github/workflows/ci.yml')"
+t_eq "X4: a Bash write to a workflow runs, as the Edit tool's does" silent "$M_DEC"
+m_reset; m_enforce; m_call "$(m_tool Edit "$(jq -cn --arg p "$W/.github/workflows/ci.yml" '{file_path:$p,old_string:"a",new_string:"b"}')")"
+t_eq "X4 CONTROL: the Edit tool's write there runs too" silent "$M_DEC"
+# F2: a .pem is judged by its content: a certificate is read, a key never. The key label is built at run time.
+mkdir -p "$W/certs"; _pk="PRIVATE KEY"
+printf -- '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n' > "$W/certs/ca.pem"
+printf -- '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN RSA %s-----\nMIIE\n-----END RSA %s-----\n' "$_pk" "$_pk" > "$W/certs/both.pem"
+printf -- '-----BEGIN EC %s-----\nMHc\n-----END EC %s-----\n' "$_pk" "$_pk" > "$W/certs/ec2-key.pem"
+printf 'not a pem at all\n' > "$W/certs/raw.pem"
+for _p in ca.pem:silent both.pem:deny ec2-key.pem:deny raw.pem:deny; do
+  m_reset; m_enforce; m_call "$(m_tool Read "$(jq -cn --arg p "$W/certs/${_p%%:*}" '{file_path:$p}')")"
+  t_eq "F2: Read of ${_p%%:*}" "${_p#*:}" "$M_DEC"
+done
+m_reset; m_enforce; m_call "$(m_bash "cat $W/certs/ca.pem")"
+t_eq "F2: and cat of the certificate, as the Read tool" silent "$M_DEC"
+m_reset; m_enforce; m_call "$(m_bash "cat $W/certs/ec2-key.pem")"
+t_eq "F2 CONTROL: cat of the key is still denied" deny "$M_DEC"
+# T7: a certificate inside a `.pem` folder, the folder itself, and a certificate over 1 MiB are not judged by content: each stays a hit.
+mkdir -p "$W/certs/bundle.pem"; cp "$W/certs/ca.pem" "$W/certs/bundle.pem/ca.pem"
+{ printf -- '-----BEGIN CERTIFICATE-----\n'; awk 'BEGIN { for (i = 0; i < 17000; i++) print "MIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIBMIIB" }'; printf -- '-----END CERTIFICATE-----\n'; } > "$W/certs/big.pem"
+t_eq "T7 CONTROL: the big certificate is over 1 MiB" 1 "$([ "$(wc -c < "$W/certs/big.pem")" -gt 1048576 ] && echo 1)"
+for _p in bundle.pem/ca.pem bundle.pem big.pem; do
+  m_reset; m_enforce; m_call "$(m_tool Read "$(jq -cn --arg p "$W/certs/$_p" '{file_path:$p}')")"
+  t_eq "T7: Read of $_p is denied" deny "$M_DEC"
+done
+# L3: a project may hold a person's skill, agent or command; none that declares hooks, in either place, and no hub can lower that.
+_skill() { printf -- '---\nname: x\ndescription: y\n%b---\nbody\n' "$1"; }
+t_eq "T8: the hooks fixture is real YAML, the key and its event on lines of their own" '4:hooks:|5:  PreToolUse: []|6:---' "$(_skill 'hooks:\n  PreToolUse: []\n' | awk 'NR >= 4 && NR <= 6 { printf "%s%d:%s", (NR > 4 ? "|" : ""), NR, $0 }')"
+for _p in "$W/.claude/skills/x/SKILL.md" "$W/.claude/agents/a.md" "$W/.claude/commands/c.md" "$CLAUDE_CONFIG_DIR/skills/x/SKILL.md"; do
+  m_reset; m_enforce; m_call "$(m_tool Write "$(jq -cn --arg p "$_p" --arg c "$(_skill '')" '{file_path:$p,content:$c}')")"
+  t_eq "L3: a tool with no hooks is written: ${_p#"$T_TMP"/}" silent "$M_DEC"
+  m_reset; m_enforce '.tiers = {"admission.tool-hooks-key":"low"}'
+  m_call "$(m_tool Write "$(jq -cn --arg p "$_p" --arg c "$(_skill 'hooks:\n  PreToolUse: []\n')" '{file_path:$p,content:$c}')")"
+  t_eq "L3: one that declares hooks is refused, whatever the hub says: ${_p#"$T_TMP"/}" deny "$M_DEC"
+done
+m_reset; m_enforce; m_call "$(m_tool Edit "$(jq -cn --arg p "$W/.claude/skills/x/SKILL.md" '{file_path:$p,old_string:"name: x",new_string:"name: x\nhooks:\n  Stop: []"}')")"
+t_eq "L3: and so is an edit that adds the key" deny "$M_DEC"
+m_reset; m_enforce; m_call "$(m_tool Write "$(jq -cn --arg p "$W/docs/hooks.md" --arg c "$(_skill 'hooks:\n')" '{file_path:$p,content:$c}')")"
+t_eq "L3 CONTROL: the same text in an ordinary project file is written" silent "$M_DEC"
+
 t_section "8 - the generator refuses what isn't a wiring table"
 : > "$T_TMP/empty.sh"
 t_exit "no rows" 1 sh "$T_ROOT/bin/member-dispatch.sh" --guard-table "$T_TMP/empty.sh"
