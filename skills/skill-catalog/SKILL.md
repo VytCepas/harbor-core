@@ -153,6 +153,7 @@ checkout (`~/port/harbor`) or your worktree of it.
 | `gate-pr-plan.sh` | you must hand a PR over and need the steps to land it, derived from the live repo | `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>` |
 | `gate-merge-check.sh` | you are about to merge a PR and want to know whether it may be merged | `sh ~/port/harbor/bin/gate-merge-check.sh <pr>` |
 | `gate-push.sh` | you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load) | `sh ~/port/harbor/bin/gate-push.sh -u origin <branch>` |
+| `gate-review.sh` | gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked | `sh ~/port/harbor/bin/gate-review.sh record <unfixed> <summary>; sh ~/port/harbor/bin/gate-review.sh check [<rev>]` |
 | `test-suite-run.sh` | you run suites: this carries the idle and hard timeouts and the CPU governor, a suite run by hand has neither | `sh ~/port/harbor/bin/test-suite-run.sh --select [<suite-or-path>...]` |
 | `test-suite-select.sh` | you want to know which suites your changeset must run, and why | `sh ~/port/harbor/bin/test-suite-select.sh --list` |
 | `doc-fresh-verify.sh` | you want to know in seconds whether every generated file is current, and the fix for a stale one | `sh ~/port/harbor/bin/doc-fresh-verify.sh` |
@@ -244,6 +245,7 @@ does not carry the path sends you back to the top.
 - `gate-pr-plan.sh` — you must hand a PR over and need the steps to land it, derived from the live repo — `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>`
 - `gate-merge-check.sh` — you are about to merge a PR and want to know whether it may be merged — `sh ~/port/harbor/bin/gate-merge-check.sh <pr>`
 - `gate-push.sh` — you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load) — `sh ~/port/harbor/bin/gate-push.sh -u origin <branch>`
+- `gate-review.sh` — gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked — `sh ~/port/harbor/bin/gate-review.sh record <unfixed> <summary>; sh ~/port/harbor/bin/gate-review.sh check [<rev>]`
 - `test-suite-run.sh` — you run suites: this carries the idle and hard timeouts and the CPU governor, a suite run by hand has neither — `sh ~/port/harbor/bin/test-suite-run.sh --select [<suite-or-path>...]`
 - `test-suite-select.sh` — you want to know which suites your changeset must run, and why — `sh ~/port/harbor/bin/test-suite-select.sh --list`
 - `doc-fresh-verify.sh` — you want to know in seconds whether every generated file is current, and the fix for a stale one — `sh ~/port/harbor/bin/doc-fresh-verify.sh`
