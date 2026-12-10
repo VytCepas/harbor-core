@@ -151,6 +151,7 @@ tests/access/chrome/live-change.test.sh
 tests/access/chrome/benchmark.test.sh
 tests/access/chrome/browser-runner.test.sh
 tests/access/chrome/redact.test.sh
+tests/access/chrome/webmcp.test.sh
 tests/context/injection-rule/notes.test.sh
 tests/context/injection-rule/agent-brief.test.sh
 tests/context/injection-rule/decision-question.test.sh

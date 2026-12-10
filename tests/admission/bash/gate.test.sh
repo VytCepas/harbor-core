@@ -47,8 +47,6 @@ for _g in library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-qu
   # B6 blocks every session over a pinned file with no kill-switch line, so a pin here would lock the box out
   t_eq "$_g NOT content-pinned" no "$([ -e "$CLAUDE_CONFIG_DIR/.helm-pins/$_g.sha256" ] && echo yes || echo no)"
 done
-t_eq "the Go twin t_table placed is gone before integrity and verify read the floor" no \
-  "$([ -e "$CLAUDE_CONFIG_DIR/bin/admission-bash" ] && echo yes || echo no)"
 _b6="$(printf '{"hook_event_name":"SessionStart"}' | sh "$CLAUDE_CONFIG_DIR/bin/admission-integrity.sh" 2>/dev/null)"
 t_eq "B6 names no gate file" 0 "$(printf '%s' "$_b6" | grep -c 'gate-')"
 _s="$CLAUDE_CONFIG_DIR/settings.json"

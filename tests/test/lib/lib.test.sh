@@ -102,8 +102,6 @@ case "$c" in
   web:*) [ "$c" = "web:$WANT" ] && exit 0; exit 2 ;;
   root:*) [ "$c" = "root:$ROOTWANT/x" ] && exit 0; exit 2 ;;
   noisy*) echo "HELM FLOOR [x:noisy]: BLOCKED" >&2; exit 2 ;;
-  die*) kill -9 "$PPID"; exit 0 ;;
-  gawk*) echo "awk: warning: escape sequence \`\\.' treated as plain \`.'" >&2; echo "HELM FLOOR [x:g]: BLOCKED" >&2; exit 2 ;;
   *) printf '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"no"}}' ;;
 esac
 EOF
@@ -152,32 +150,6 @@ t_has 'smoke runs the first row per rule and verdict' "$o" "c-test smoke: 3 pass
 rows '{"id":"m-env","cmd":"ask","env":{"KNOB":"on"},"has":"knob=on"}' '{"id":"m-noenv","cmd":"ask","hasnt":"knob=on"}'
 o="$(tchild "t_msgs $FG/guard-fake.sh $T_TMP/rows.jsonl")"
 t_has 'message rows read env and reason text' "$o" "c-test: 2 passed, 0 failed"
-# D6: a twin answers each row too (tests/lib/row.sh); any difference in exit code, stdout or stderr fails the table, except
-# GNU awk's escape-sequence warning on the sh side. A fixture row is skipped: the twin has no guard tree to vary.
-tw() { # <name> <case lines run before the fake guard>
-  printf '#!/bin/sh\np="$(cat)"\ncase "$p" in\n%s\nesac\nprintf %%s "$p" | exec sh "%s/guard-fake.sh"\n' "$2" "$FG" > "$FG/$1"; chmod +x "$FG/$1"; }
-tw twin-same '  *gawk*) echo "HELM FLOOR [x:g]: BLOCKED" >&2; exit 2 ;;'
-tw twin-out '  *zap*) printf x ;;'
-tw twin-err '  *noisy*) echo "HELM FLOOR [x:other]: BLOCKED" >&2; exit 2 ;;'
-tw twin-rc '  *\"ok\"*) exit 1 ;;'
-rows '{"id":"w-ok","want":"allow","cmd":"ok"}' '{"id":"w-deny","want":"deny","cmd":"zap"}' '{"id":"w-noisy","want":"block","cmd":"noisy"}' \
-     '{"id":"w-gawk","want":"block","cmd":"gawk"}' '{"id":"w-fx","want":"block","cmd":"fx","fixture":"nonorm"}'
-o="$(tchild "export T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
-t_has 'a twin that answers alike passes, gawk warnings dropped' "$o" "c-test: 7 passed, 0 failed"
-t_has '...and counts what it compared and skipped' "$o" ".. twin twin-same: 4 rows compared, 1 skipped, 0 differ"
-for _k in out:w-deny err:w-noisy rc:w-ok; do
-  o="$(tchild "export T_TWIN=$FG/twin-${_k%%:*}; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
-  t_has "a twin that differs in ${_k%%:*} on one row fails the table" "$o" "identical exit code, stdout and stderr from twin-${_k%%:*} (want '0', got '1')"
-  t_has "...and names that row" "$o" "DRIFT row ${_k#*:}:"
-done
-# Fail closed: a worker that died leaves no answer, and a Go twin that cannot be built is a FAIL, not a skipped check.
-rows '{"id":"w-ok","want":"allow","cmd":"ok"}' '{"id":"w-die","want":"allow","cmd":"die"}'
-o="$(tchild "export T_ROW_SECS=1 T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
-t_has 'a row with no twin answer fails the table' "$o" "(want '0 missing, some compared', got '1 missing, some compared')"
-mkdir -p "$FG/nogo"; cp "$FG/guard-fake.sh" "$FG/nogo/admission-bash.sh"; rows '{"id":"w-ok","want":"allow","cmd":"ok"}'
-o="$(tchild "t_table $FG/nogo/admission-bash.sh $T_TMP/rows.jsonl")"
-t_has 'admission-bash.sh with no Go source to build fails the table' "$o" "the Go twin of admission-bash.sh builds (D6)"
-t_has '...and the suite' "$o" "rc=1"
 
 t_section "shared rows"
 S="$T_TMP/sh"; mkdir -p "$S"

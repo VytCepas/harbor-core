@@ -4933,6 +4933,7 @@ weaker	-
 weakness	-
 wearing	-
 web	-
+webmcp	the browser API through which a page registers tools for agents (navigator.modelContext); the pinned playwright-cli's own verb names
 wedge	-
 wedged	-
 week	-

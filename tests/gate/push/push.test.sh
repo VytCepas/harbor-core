@@ -15,7 +15,9 @@ git init -q --bare "$REM" >/dev/null 2>&1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
-cp "$GP" "$T_ROOT/bin/library-log.sh" "$R/bin/"
+cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$R/bin/"
+# The sections before the last test the pass record, not the review gate: push.review is off until then (D-99).
+mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"
 printf '# none\n' > "$R/contracts/suites.txt"
 cat > "$R/bin/lint-conventions.sh" <<EOF
@@ -139,5 +141,50 @@ fchk() { ( cd "$F" && printf '%s\n' "$_fl" | gate-push check origin "$FREM" >/de
 t_eq "control: the recorded foreign push skips" 0 "$(fchk)"
 printf 'lint\n' > "$F/recipe.txt"
 t_eq "the declared cmd's output changed (a recipe edit)" 1 "$(fchk)"
+
+t_section "the review comes first: no covering gate-review record, no push (D-99, check push.review)"
+rm -f "$HOME/.local/state/harbor/push-review.off"
+# post names the GitHub repo the pushed remote is configured as; git rewrites that URL to the local bare remote
+git -C "$R" remote set-url origin https://github.com/acme/widgets.git
+git -C "$R" config "url.$REM.insteadOf" https://github.com/acme/widgets.git
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"
+gp() { _o="$(cd "$R" && sh bin/gate-push.sh origin 2>&1)"; _rc=$?; }
+remote() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
+gcf() { seq 1 "$2" > "$R/$1"; ( cd "$R" && git add -A ) && gc "$1"; }
+_was="$(remote)"; gcf a.txt 5; S5="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
+gp; t_eq "an unreviewed head is refused" 1 "$_rc"
+t_has "...by push.review, naming the fan-out" "$_o" "[check:push.review] no review covers"
+t_eq "...before any check ran, and nothing pushed" "$_n $_was" "$(runs) $(remote)"
+t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left'"
+gp; t_eq "...and covers nothing" 1 "$_rc"
+t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed'"
+gp; t_eq "the reviewed head pushes" "0 $S5" "$_rc $(remote)"
+t_has "...and gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/widgets/statuses/$S5 -f state=success -f context=agent-review -f description=reviewed at $(printf %s "$S5" | cut -c1-12), +0 line(s) since, 0 unfixed"
+gcf b.txt 40; gp; t_eq "a 40-line fix after the review is covered" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
+S40="$(git -C "$R" rev-parse HEAD)"
+seq 1 2 > "$R/a.txt"; seq 1 157 > "$R/c.txt"; ( cd "$R" && git add -A ) && gc edge
+t_exit "exactly 200 changed lines since the review, 3 of them deletions, are covered" 0 sh -c "cd '$R' && sh bin/gate-review.sh check"
+seq 1 158 > "$R/c.txt"; ( cd "$R" && git add -A ) && gc over
+t_exit "201 are not" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
+: > "$T_TMP/gh.log"
+t_exit "post on a head no record covers refuses" 1 sh -c "cd '$R' && sh bin/gate-review.sh post HEAD origin"
+t_eq "...and posts nothing" "" "$(cat "$T_TMP/gh.log")"
+t_exit "a revision that does not exist is a usage error" 2 sh -c "cd '$R' && sh bin/gate-review.sh check no-such-rev"
+git -C "$R" reset -q --hard "$S40"
+printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
+gcf e.txt 2; gp; t_eq "a failed post does not undo the push" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
+t_has "...it says so, with the command to post again" "$_o" "agent-review not set on"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"
+git -C "$R" update-ref refs/remotes/origin/main "$S5"
+t_exit "a review of a commit already on the default branch covers no new change" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
+git -C "$R" update-ref -d refs/remotes/origin/main
+printf 'x\n' >> "$R/a.txt"
+t_exit "a record of an uncommitted tree is refused" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 0 dirty"
+git -C "$R" checkout -q -- a.txt
+gcf d.txt 3; sed 's/if \[ ! -e "\${HARBOR_STATUS_DIR/if false \&\& [ ! -e "${HARBOR_STATUS_DIR/' "$GP" > "$R/bin/gate-push.sh"
+t_exit "M-PR1: the mutation applies" 1 cmp -s "$GP" "$R/bin/gate-push.sh"
+( cd "$R" && git update-index --assume-unchanged bin/gate-push.sh )
+gp; t_eq "M-PR1: with the gate cut, an unreviewed head pushes" 0 "$_rc"
+cp "$GP" "$R/bin/gate-push.sh"
 
 t_done
