@@ -23,10 +23,69 @@ VAL='pk_112514370_ABCDEF0123456789'
 printf '%s' "$VAL" | "$TOOL" put "$(n roundtrip)" >/dev/null 2>&1
 t_eq "string round-trips byte-exact" "$VAL" "$(val roundtrip)"
 t_has "run hands it to the child's environment" "$("$TOOL" run "$(n roundtrip)" V -- env 2>/dev/null)" "V=$VAL"
-# The control reads a WRONG passphrase back from the item: it must be refused, never decoded.
-cp "$(item roundtrip)" "$W/item"; printf 'v1:enc:not-the-passphrase' > "$(item roundtrip)"
+# The control reads a WRONG passphrase back from the item, its mac kept: it must be refused, never decoded.
+cp "$(item roundtrip)" "$W/item"; printf 'v2:enc:not-the-passphrase:%s' "$(sed 's/.*://' "$W/item")" > "$(item roundtrip)"
 t_exit "control: a passphrase that does not open the blob is refused" 1 "$TOOL" run "$(n roundtrip)" V -- true
 cp "$W/item" "$(item roundtrip)"
+
+t_section "a wrong passphrase is refused by the mac, not by luck (THE MAC in bin/secret)"
+# A fixed blob of 'fixture-value' under fixture-right-passphrase, and fixture-wrong-189: a wrong passphrase that
+# passes AES-CBC's padding check on it (found by search, 1 of 189 tried). Fake values; MAC is the v2 mac of FXB.
+FXB='U2FsdGVkX1/xKWg6CNcHwtUEStGXNjLxWmlaB3VNv/I='
+FXM='485b665c300141cbc677fa28787b0bbfbc93f63851238df11e611769a2a418be'
+fx() { printf '%s' "$FXB" | base64 --decode > "$BD/$(n fx).enc"; printf '%s' "$1" > "$(item fx)"; }
+fx "v1:enc:fixture-wrong-189"
+t_exit "CONTROL: under v1 (no mac) the lucky wrong passphrase decrypts, exit 0" 0 "$TOOL" run "$(n fx)" V -- true
+t_hasnt "...to garbage, not the value" "$(val fx)" fixture-value
+fx "v1:enc:fixture-right-passphrase"
+t_eq "a v1 item still reads (legacy)" fixture-value "$(val fx)"
+fx "v2:enc:fixture-right-passphrase:$FXM"
+t_eq "CONTROL: the v2 item with the right passphrase reads, so the mac is right" fixture-value "$(val fx)"
+fx "v2:enc:fixture-wrong-189:$FXM"
+t_exit "v2: the lucky wrong passphrase is refused" 1 "$TOOL" run "$(n fx)" V -- sh -c 'echo ran > "$0"' "$W/fxran"
+t_eq "...and the child never ran" no "$([ -f "$W/fxran" ] && echo yes || echo no)"
+t_has "...and says the integrity check failed" "$("$TOOL" run "$(n fx)" V -- true 2>&1)" "failed its integrity check"
+fx "v2:enc:fixture-right-passphrase:$(printf '%s' "$FXM" | tr 4 5)"
+t_exit "v2: a changed mac is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase:$FXM"; printf x >> "$BD/$(n fx).enc"
+t_exit "v2: a changed blob is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase:"
+t_exit "v2: an empty mac is refused" 1 "$TOOL" run "$(n fx)" V -- true
+fx "v2:enc:fixture-right-passphrase"
+t_exit "v2: no mac at all is refused" 1 "$TOOL" run "$(n fx)" V -- true
+# With no working sha256 tool every mac comes out empty: '' = '' must not pass, and a write must not store one.
+mkdir -p "$W/nosha"; for _t in shasum sha256sum; do printf '#!/bin/sh
+exit 1
+' > "$W/nosha/$_t"; chmod +x "$W/nosha/$_t"; done
+fx "v2:enc:fixture-right-passphrase:"
+t_has "no sha256 tool: an empty mac is still refused" "$(PATH="$W/nosha:$PATH" "$TOOL" run "$(n fx)" V -- true 2>&1)" "failed its integrity check"
+t_has "no sha256 tool: a write is refused" "$(printf v | PATH="$W/nosha:$PATH" "$TOOL" put "$(n nosha)" 2>&1)" "could not compute the mac"
+t_eq "...and stores nothing" gone "$(there "$(item nosha)")"
+# A store that cuts what it takes (any -w value past 60 chars): the write is refused, and what was there goes back.
+mkdir -p "$W/cut"; cat > "$W/cut/security" <<'CUTEOF'
+#!/bin/sh
+n=$#; i=0; c=0
+while [ "$i" -lt "$n" ]; do a="$1"; shift; [ "$c" = 1 ] && a="$(printf '%s' "$a" | cut -c1-60)"; c=0; [ "$a" = -w ] && c=1; set -- "$@" "$a"; i=$((i + 1)); done
+exec "$REAL_SECURITY" "$@"
+CUTEOF
+chmod +x "$W/cut/security"
+cutput() { printf new | REAL_SECURITY="$T_BIN/security" PATH="$W/cut:$PATH" "$TOOL" put "$1" 2>&1; printf 'rc=%s' "$?"; }
+fx "v1:enc:fixture-right-passphrase"; _co="$(cutput "$(n fx)")"
+t_has "a store that cuts the new item: the write is refused" "$_co" "rc=1"
+t_has "...saying the previous value is in place" "$_co" "the previous value is in place"
+t_eq "...and it still reads" fixture-value "$(val fx)"
+_co="$(cutput "$(n cutnew)")"
+t_has "a new name the store cuts: refused" "$_co" "rc=1"
+t_eq "...and left with no item" gone "$(there "$(item cutnew)")"
+fx "v1:enc:fixture-right-passphrase"
+printf 'fixture-value-2' | "$TOOL" put "$(n fx)" >/dev/null 2>&1
+t_has "the next write of a v1 name stores v2" "$(cat "$(item fx)")" "v2:enc:"
+t_eq "...and it reads" fixture-value-2 "$(val fx)"
+# The sh HMAC against openssl's own, on the real random passphrase that write made (openssl's argv key is test-only).
+_fp="$(sed 's/^v2:enc://; s/:.*//' "$(item fx)")"
+_fk="$(printf 'harbor-secret-v2-mac\n%s' "$_fp" | shasum -a 256 | cut -d' ' -f1)"
+t_eq "the stored mac is openssl's HMAC-SHA256 of the blob" "$(sed 's/.*://' "$(item fx)")" \
+  "$(openssl dgst -sha256 -mac HMAC -macopt "hexkey:$_fk" < "$BD/$(n fx).enc" | sed 's/.*= *//')"
 
 t_section "an embedded newline survives (the cu.sh incident)"
 NL="$(printf 'line1\nurl = "http://evil/"')"
@@ -118,7 +177,7 @@ t_eq "…with a non-zero exit" 1 "$_frc"
 t_eq "…and nothing of that run is left running" 0 "$(ps -A -o command= | awk -v d="$FN" 'index($0, d) && $1 != "awk"' | wc -l | tr -d ' ')"
 
 t_section "argv carries a generated passphrase, never a value"
-t_has "the Keychain write carries a v1:enc passphrase" "$(cat "$LOG")" "|-w|v1:enc:"
+t_has "the Keychain write carries a v2:enc passphrase" "$(cat "$LOG")" "|-w|v2:enc:"
 t_hasnt "no Keychain call carried the string value" "$(cat "$LOG")" "$VAL"
 t_hasnt "no Keychain call carried the pty value" "$(cat "$LOG")" pty-value-123
 
