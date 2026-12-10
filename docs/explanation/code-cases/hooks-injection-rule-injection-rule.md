@@ -493,9 +493,10 @@ document ABOUT injection and then said nothing about a genuinely hostile
 file read afterwards. `match` keys the ledger on what matched, so a benign
 hit costs one sentence and consumes nothing.
 
-The exact set is NOT written down here. hooks/injection-rule/detector.test.sh sweeps every
-tracked markdown file and compares against an allowlist, so a new false
-positive turns the suite red on the commit that introduces it. A count in a
+The exact set is NOT written down here. tests/context/injection-rule/sweep.sh holds the
+allowlist; sweep.test.sh sweeps every tracked file when the detector can change and
+sweep-changed.test.sh sweeps each change's files, so a new false positive turns a
+suite red on the commit that introduces it. A count in a
 comment is a copy, and this one was already wrong when it was written.
 ```
 

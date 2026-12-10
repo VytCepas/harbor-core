@@ -102,6 +102,10 @@ case "$c" in
   web:*) [ "$c" = "web:$WANT" ] && exit 0; exit 2 ;;
   root:*) [ "$c" = "root:$ROOTWANT/x" ] && exit 0; exit 2 ;;
   noisy*) echo "HELM FLOOR [x:noisy]: BLOCKED" >&2; exit 2 ;;
+  die*) kill -9 "$PPID"; exit 0 ;;
+  sigpipe*) perl -e 'exit((($SIG{PIPE} // "") eq "IGNORE") ? 3 : 0)' ;;
+  eintr*) m="$(dirname "$0")/eintr.done"; [ -e "$m" ] || { : > "$m"; echo "x: printf: write error: Interrupted system call" >&2; exit 1; }; exit 2 ;;
+  gawk*) echo "awk: warning: escape sequence \`\\.' treated as plain \`.'" >&2; echo "HELM FLOOR [x:g]: BLOCKED" >&2; exit 2 ;;
   *) printf '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"no"}}' ;;
 esac
 EOF
@@ -150,6 +154,61 @@ t_has 'smoke runs the first row per rule and verdict' "$o" "c-test smoke: 3 pass
 rows '{"id":"m-env","cmd":"ask","env":{"KNOB":"on"},"has":"knob=on"}' '{"id":"m-noenv","cmd":"ask","hasnt":"knob=on"}'
 o="$(tchild "t_msgs $FG/guard-fake.sh $T_TMP/rows.jsonl")"
 t_has 'message rows read env and reason text' "$o" "c-test: 2 passed, 0 failed"
+# D6: a twin answers each row too (tests/lib/row.sh); any difference in exit code, stdout or stderr fails the table, except
+# GNU awk's escape-sequence warning on the sh side. A fixture row is skipped: the twin has no guard tree to vary.
+tw() { # <name> <case lines run before the fake guard>
+  printf '#!/bin/sh\np="$(cat)"\ncase "$p" in\n%s\nesac\nprintf %%s "$p" | exec sh "%s/guard-fake.sh"\n' "$2" "$FG" > "$FG/$1"; chmod +x "$FG/$1"; }
+tw twin-same '  *gawk*) echo "HELM FLOOR [x:g]: BLOCKED" >&2; exit 2 ;;'
+tw twin-out '  *zap*) printf x ;;'
+tw twin-err '  *noisy*) echo "HELM FLOOR [x:other]: BLOCKED" >&2; exit 2 ;;'
+tw twin-rc '  *\"ok\"*) exit 1 ;;'
+tw twin-gawkdiff '  *gawk*) echo "HELM FLOOR [x:other]: BLOCKED" >&2; exit 2 ;;'
+rows '{"id":"w-ok","want":"allow","cmd":"ok"}' '{"id":"w-deny","want":"deny","cmd":"zap"}' '{"id":"w-noisy","want":"block","cmd":"noisy"}' \
+     '{"id":"w-gawk","want":"block","cmd":"gawk"}' '{"id":"w-fx","want":"block","cmd":"fx","fixture":"nonorm"}'
+o="$(tchild "export T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
+t_has 'a twin that answers alike passes, gawk warnings dropped' "$o" "c-test: 7 passed, 0 failed"
+t_has '...and counts what it compared and skipped' "$o" ".. twin twin-same: 4 rows compared, 1 skipped, 0 differ"
+for _k in out:w-deny err:w-noisy rc:w-ok gawkdiff:w-gawk; do
+  o="$(tchild "export T_TWIN=$FG/twin-${_k%%:*}; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
+  t_has "a twin that differs in ${_k%%:*} on one row fails the table" "$o" "identical exit code, stdout and stderr from twin-${_k%%:*} (want '0', got '1')"
+  t_has "...and names that row" "$o" "DRIFT row ${_k#*:}:"
+done
+# Fail closed: a worker that died leaves no answer, and a Go twin that cannot be built is a FAIL, not a skipped check.
+rows '{"id":"w-ok","want":"allow","cmd":"ok"}' '{"id":"w-die","want":"allow","cmd":"die"}'
+o="$(tchild "export T_ROW_SECS=1 T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
+t_has 'a row with no twin answer fails the table' "$o" "(want '0 missing, some compared', got '1 missing, some compared')"
+mkdir -p "$FG/nogo"; cp "$FG/guard-fake.sh" "$FG/nogo/admission-bash.sh"; rows '{"id":"w-ok","want":"allow","cmd":"ok"}'
+o="$(tchild "t_table $FG/nogo/admission-bash.sh $T_TMP/rows.jsonl")"
+t_has 'admission-bash.sh with no Go source to build fails the table' "$o" "the Go twin of admission-bash.sh builds (D6)"
+t_has '...and the suite' "$o" "rc=1"
+# A git hook starts the suite with SIGPIPE ignored, which sh cannot undo: under a twin, row.sh resets it for both sides.
+ignored() { tchild "$1" > /dev/null; _o="$(perl -e '$SIG{PIPE} = "IGNORE"; exec @ARGV; exit 127' sh "$R/tests/x/c-test.sh" 2>&1)"
+  printf 'rc=%s\n%s\n' "$?" "$_o"; }
+rows '{"id":"w-sig","want":"allow","cmd":"sigpipe"}'
+t_has 'SIGPIPE ignored on entry reaches a guard with no twin (the probe can see it)' \
+  "$(ignored "t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")" "w-sig (want 'allow', got 'exit-3')"
+t_has '...and a twin run resets it to its default for the guard' \
+  "$(ignored "export T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")" "c-test: 3 passed, 0 failed"
+# bash 3.2's printf interrupted by a signal exits 1 with no verdict: the sh side is fired again before a difference counts.
+rm -f "$FG/eintr.done"; rows '{"id":"w-eintr","want":"exit-1","cmd":"eintr"}'
+t_has 'an interrupted sh side is retried, not read as drift' \
+  "$(tchild "export T_TWIN=$FG/twin-same; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")" "c-test: 3 passed, 0 failed"
+# The Go twin for admission-bash.sh: a binary the floor already holds is compared and kept; a built one is placed beside
+# the guard for the rows only, through a hardened (0500) dir, which stays 0500; one that cannot be removed fails.
+rows '{"id":"w-ok","want":"allow","cmd":"ok"}'
+mkdir -p "$FG/have" "$FG/hard"; cp "$FG/guard-fake.sh" "$FG/have/admission-bash.sh"; cp "$FG/twin-same" "$FG/have/admission-bash"
+cp "$FG/guard-fake.sh" "$FG/hard/admission-bash.sh"
+o="$(tchild "t_table $FG/have/admission-bash.sh $T_TMP/rows.jsonl")"
+t_has 'the floor own binary is the twin' "$o" ".. twin admission-bash: 1 rows compared, 0 skipped, 0 differ"
+t_eq '...and is kept' yes "$([ -x "$FG/have/admission-bash" ] && echo yes || echo no)"
+built="mkdir -p \"\$T_TMP/twin\"; cp $FG/twin-same \"\$T_TMP/twin/admission-bash\"; chmod 500 $FG/hard"
+o="$(tchild "$built; t_table $FG/hard/admission-bash.sh $T_TMP/rows.jsonl; [ ! -e $FG/hard/admission-bash ] || echo LEFT; [ ! -w $FG/hard ] || echo OPEN")"
+t_has 'a built twin is placed in a 0500 dir and compared' "$o" ".. twin admission-bash: 1 rows compared, 0 skipped, 0 differ"
+t_hasnt '...then removed' "$o" "LEFT"
+t_hasnt '...and the dir is 0500 again' "$o" "OPEN"
+o="$(tchild "$built; rm() { case \"\$*\" in *admission-bash) return 0 ;; esac; command rm \"\$@\"; }; t_table $FG/hard/admission-bash.sh $T_TMP/rows.jsonl")"
+t_has 'a placed twin that cannot be removed fails the table' "$o" "could not be removed"
+chmod u+w "$FG/hard"; rm -f "$FG/hard/admission-bash"
 
 t_section "shared rows"
 S="$T_TMP/sh"; mkdir -p "$S"
