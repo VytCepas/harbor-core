@@ -56,6 +56,13 @@ for u in https://ads.reddit.com.evil.example/ https://ads.reddit.com@evil.exampl
   'https://evil.example\.ads.reddit.com/' 'https://evil%2eexample.ads.reddit.com/' 'https://ads.reddit.com/ x' https://ads.reddit.com:8443/ 'https://.ads.reddit.com/'; do
   t_eq "refused: $u" "exit 1" "$(mcp goto "$u")"
 done
+t_eq "a url with a space is refused" "exit 1" "$(mcp goto 'https://ads.reddit.com/x?a=b c')"
+t_has "...saying to percent-encode it" "$(txt)" "percent-encode it (a space is %20)"
+t_hasnt "...not that its host is off the list" "$(txt)" "host refused"
+t_eq "a url with a tab is refused" "exit 1" "$(mcp goto "$(printf 'https://ads.reddit.com/x?a=b\tc')")"
+t_has "...with the same hint" "$(txt)" "percent-encode it (a space is %20)"
+t_eq "a url with a line break is refused" "exit 1" "$(mcp goto "$(printf 'https://ads.reddit.com/x\ny')")"
+t_has "...with the same hint" "$(txt)" "percent-encode it (a space is %20)"
 t_eq "goto with no url is refused" "exit 1" "$(mcp goto)"
 t_eq "goto takes exactly one url" "exit 1" "$(mcp goto https://ads.reddit.com/ https://evil.example/)"
 t_eq "--session cannot smuggle an off-list URL" "exit 1" "$(mcp goto --session https://ads.reddit.com https://evil.example/)"
@@ -378,6 +385,12 @@ clean; sess 5; : > "$CALLS"
 t_eq "text reads the page" "exit 0" "$(mcp text)"
 t_eq "...through the fixed page function, raw" 1 "$(n 'eval () => document.body ? document.body.innerText : "" \[raw\]')"
 t_eq "text <ref> reads one element" "exit 0" "$(mcp text e3)"
+# A credential straddling the cut is redacted whole, never cut first (review of the cut note, 2026-12-10). A fixture, no real key.
+printf '%39990s' '' | tr ' ' a > "$CTL/page_text"; printf 'ghp_%s tail' "$(printf '%36s' '' | tr ' ' A)" >> "$CTL/page_text"
+mcp text >/dev/null
+t_hasnt "a credential at the cut leaves no head in the output" "$(txt)" "ghp_AAAA"
+t_has "...it is redacted whole" "$(txt)" "[REDACTED]"
+rm -f "$CTL/page_text"
 t_eq "...through the fixed element function on that ref" 1 "$(n 'eval (el) => el.innerText ?? el.textContent ?? "" e3')"
 : > "$CALLS"
 t_eq "text with a script is refused" "exit 1" "$(mcp text 'document.cookie')"

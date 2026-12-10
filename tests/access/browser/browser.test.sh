@@ -172,6 +172,17 @@ t_eq "goto takes exactly one url" "exit 1" "$(ag goto https://ads.reddit.com/ ht
 t_eq "tab-new takes at most one url" "exit 1" "$(ag tab-new https://ads.reddit.com/ https://evil.example/)"
 t_eq "a backslash host is refused" "exit 1" "$(ag goto 'https://evil.example\.ads.reddit.com/')"
 t_eq "a percent-encoded host is refused" "exit 1" "$(ag goto 'https://evil%2eexample.ads.reddit.com/')"
+t_eq "a url with a space is refused" "exit 1" "$(ag goto 'https://ads.reddit.com/x?a=b c')"
+t_has "...saying to percent-encode it" "$(out)" "percent-encode it (a space is %20)"
+t_hasnt "...not that its host is off the list" "$(out)" "host refused"
+ag goto 'https://evil.example/' >/dev/null
+t_has "...while an off-list host is still refused as a host (the control for that absence)" "$(out)" "host refused"
+t_eq "tab-new with a space is refused the same way" "exit 1" "$(ag tab-new 'https://ads.reddit.com/x?a=b c')"
+t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
+t_eq "a url with a tab is refused" "exit 1" "$(ag goto "$(printf 'https://ads.reddit.com/x?a=b\tc')")"
+t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
+t_eq "a url with a line break is refused" "exit 1" "$(ag goto "$(printf 'https://ads.reddit.com/x\ny')")"
+t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
 t_eq "an idle timeout of 0 is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN HARBOR_ACCESS_BROWSER_IDLE_MS=0 HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$AGENT" attach)"
 t_eq "an init script in the env is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN PLAYWRIGHT_MCP_INIT_SCRIPT=x HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$AGENT" attach)"
 t_eq "a CLI config env is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN PLAYWRIGHT_MCP_CONFIG=/tmp/x HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$AGENT" tab-list)"
@@ -414,6 +425,22 @@ t_eq "...and drops the mark" no "$([ -e "$HL/.headless" ] && echo yes || echo no
 t_eq "text reads the page" "exit 0" "$(ag text)"
 t_has "...through the fixed page function" "$(cat "$CALLS")" 'eval () => document.body ? document.body.innerText : ""'
 t_eq "text <ref> reads one element" "exit 0" "$(ag text e3)"
+_long="$(printf '%39999s' '' | tr ' ' a)é tail"   # 40006 bytes; jq -r adds the newline that makes 40007
+STUB_TEXT="$_long"; export STUB_TEXT; ag text >/dev/null; _cut="$(out)"
+t_has "a text over the cap says it was cut, and from what size" "$_cut" "[text cut at 40000 of 40007 bytes: read one element with text <ref>]"
+t_eq "...and never splits a character" yes "$(printf '%s' "$_cut" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && echo yes || echo no)"
+t_eq "...keeping the 39999 whole bytes before it" 39999 "$(printf '%s' "$_cut" | head -1 | LC_ALL=C tr -d '\n' | LC_ALL=C wc -c | tr -d ' ')"
+STUB_TEXT="short page"; ag text >/dev/null; unset STUB_TEXT
+t_eq "a text under the cap is printed whole, with no note" "short page" "$(out)"
+STUB_TEXT="$(printf '%39999s' '' | tr ' ' a)"; export STUB_TEXT; ag text >/dev/null   # 40000 bytes with jq's newline
+t_hasnt "a text of exactly 40000 bytes is printed whole" "$(out)" "[text cut"
+STUB_TEXT="$(printf '%40000s' '' | tr ' ' a)"; ag text >/dev/null; unset STUB_TEXT
+t_has "...and one byte more is cut" "$(out)" "[text cut at 40000 of 40001 bytes"
+# A credential straddling the cut is redacted whole, never cut first (review of the cut note, 2026-12-10). A fixture, no real key.
+STUB_TEXT="$(printf '%39990s' '' | tr ' ' a)ghp_$(printf '%36s' '' | tr ' ' A) tail"; export STUB_TEXT; ag text >/dev/null; unset STUB_TEXT
+t_hasnt "a credential at the cut leaves no head in the output" "$(out)" "ghp_AAAA"
+t_has "...it is redacted whole" "$(out)" "[REDACTED]"
+: > "$CALLS"; ag text >/dev/null; ag text e3 >/dev/null
 t_eq "text with a script is refused" "exit 1" "$(ag text 'document.cookie')"
 t_eq "...and it never reached the CLI" 2 "$(grep -c . "$CALLS")"
 t_done
