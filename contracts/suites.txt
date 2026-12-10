@@ -630,3 +630,4 @@ tests/lint/name/private-overlay.test.sh
 tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
+tests/eval/hook-latency/budget.test.sh

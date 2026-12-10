@@ -2032,6 +2032,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/lint/name/broken-validator.test.sh</code></td><td><code>bin/lint-name.sh bin/name-check standards/naming/* fixtures/naming/* tests/checks/lint-fixture.sh tests/lint/name/fixture.sh tests/lint/name/validators.test.sh tests/lib/core.sh bin/standard-register.sh tests/lint/name/broken-validator.test.sh</code></td></tr>
 <tr><td><code>tests/admission/bash-binary/drift-five.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/* tests/guards/* standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/suite-durations/durations.test.sh</code></td><td><code>bin/ci-suite-durations.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/suite-durations/durations.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/eval/hook-latency/budget.test.sh</code></td><td><code>bin/* hooks/* context-rules/* contracts/* standards/naming/* docs/reference/checks.md fixtures/admission-corpus.jsonl go/admission-bash/* tests/admission/baseline/* worklog/* tests/eval/hook-latency/* tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2831,7 +2832,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/drift-status.sh</code></td><td>drift-status.sh (harbor#1031 item 5, #949) - every drift check's <code>--status</code>, read through ONE parser.</td></tr>
 <tr><td><code>bin/drift-wall.sh</code></td><td>drift-wall.sh (harbor#1442, #1440) — the check drift.wall: does each agent surface hold the main-files invariant (no</td></tr>
 <tr><td><code>bin/eval-git-verbs-probe.sh</code></td><td>eval-git-verbs-probe (harbor#1291) — does every row of contracts/verbs/git.md behave as listed in a fresh session,</td></tr>
-<tr><td><code>bin/eval-hook-latency.sh</code></td><td>eval-hook-latency (harbor#1290) — what the snapshot step adds to a discarding git command in</td></tr>
+<tr><td><code>bin/eval-hook-latency.sh</code></td><td>eval-hook-latency (harbor#1290, #1706) — how long a hook takes, measured the way the harness runs it: the</td></tr>
 <tr><td><code>bin/eval-hook-replay.sh</code></td><td>eval-hook-replay.sh (harbor#7) — measure the hook layer against REAL traffic, not</td></tr>
 <tr><td><code>bin/eval-pass-score.sh</code></td><td>eval-pass-score.sh — MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table.</td></tr>
 <tr><td><code>bin/eval-redteam-corpus-run.sh</code></td><td>eval-redteam-corpus-run.sh (harbor#1313) — the scheduled entry of docs/reference/checks.md <code>eval.redteam-corpus</code>: score main's guards.</td></tr>
