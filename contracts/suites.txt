@@ -127,6 +127,8 @@ tests/skill/install/install.test.sh
 tests/context/govern-hook/govern-hook.test.sh
 hooks/injection-rule/engine.test.sh
 hooks/injection-rule/detector.test.sh
+tests/context/injection-rule/sweep.test.sh
+tests/context/injection-rule/sweep-changed.test.sh
 hooks/injection-rule/packs.test.sh
 hooks/injection-rule/scope.test.sh
 hooks/injection-rule/compaction-digest.test.sh
@@ -630,3 +632,4 @@ tests/lint/name/private-overlay.test.sh
 tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
+tests/eval/hook-latency/budget.test.sh

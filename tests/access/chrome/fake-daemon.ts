@@ -54,6 +54,8 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
   }
   if (verb === 'eval') {
     if (flag('eval_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    // page_text: what the text verb's page function reads (innerText), as --raw prints it: a JSON string.
+    if (flag('page_text') && (pos[0] ?? '').includes('innerText')) return { isError: false, text: JSON.stringify(val('page_text')) };
     const late = flag('late_blank') && flag('late_blank_now');
     if (flag('hidden')) return { isError: false, text: '"{\\"visibility\\":\\"hidden\\",\\"host\\":\\"business.facebook.com\\",\\"blank\\":false}"' };
     if (flag('blank') || late) return { isError: false, text: '"{\\"host\\":\\"\\",\\"blank\\":true}"' };

@@ -1073,10 +1073,17 @@ OSA
       *) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;;
     esac
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
-    trap 'rm -f "$_o"' EXIT INT TERM HUP
+    trap 'rm -f "$_o" "$_o.t"' EXIT INT TERM HUP
     _rc=0; _cli_run "-s=$S" --raw eval "$_fn" ${1:+"$1"} > "$_o" || _rc=$?
     [ "$_rc" -eq 0 ] || _gone_check "$_o"
-    { jq -r '.' "$_o" 2>/dev/null || cat "$_o"; } | _scrub | head -c 40000; exit "$_rc"   # --raw prints a JSON string
+    # Redact before the cut (the outer pass runs again on the result): cut first, a key straddling the cut kept its head (2026-12-10).
+    { jq -r '.' "$_o" 2>/dev/null || cat "$_o"; } | _scrub | sh "$HERE/access-redact.sh" > "$_o.t" \
+      || { rm -f "$_o.t"; printf 'harbor chrome: output withheld: the credential redactor failed\n' >&2; exit 3; }   # --raw prints a JSON string
+    # Over the cap (bytes here; the MCP route counts characters), say so: a cut text read as whole (2026-12-10). Drop a character split at the cut.
+    _n="$(wc -c < "$_o.t" | tr -d ' ')"
+    if [ "$_n" -le 40000 ]; then cat "$_o.t"
+    else { head -c 40000 "$_o.t" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || :; }; printf '\n[text cut at 40000 of %s bytes: read one element with text <ref>]\n' "$_n"; fi
+    rm -f "$_o.t"; exit "$_rc"
     ;;
   tabs)
     [ $# -eq 0 ] || _refuse 'tabs takes no arguments' 'harbor chrome tabs'
@@ -1489,6 +1496,9 @@ EOF
     if [ "$VERB" = goto ] && [ $# -ne 1 ]; then _refuse 'goto takes exactly one url: https on an allowed host, or a dev server in a blank lane' "harbor chrome goto 'https://ads.reddit.com/'"; fi
     if [ "$VERB" = tab-new ] && [ $# -gt 1 ]; then _refuse 'tab-new takes at most one url: https on an allowed host, or a dev server in a blank lane' 'harbor chrome tab-new'; fi
     if { [ "$VERB" = goto ] || [ "$VERB" = tab-new ]; } && [ $# -eq 1 ]; then
+      # Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
+      _nl="$(printf '\nx')"; _nl="${_nl%x}"; _cr="$(printf '\r')"
+      case "$1" in *' '*|*'	'*|*"$_nl"*|*"$_cr"*) _refuse "url refused: '$1' holds a space, a tab or a line break; percent-encode it (a space is %20)" "harbor chrome $VERB '<the same url, percent-encoded>'" ;; esac
       if _loopback_ok "$1" && ! _headless_lane; then
         _refuse "loopback refused: '$1' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests" \
           "HARBOR_ACCESS_BROWSER_LANE=dev harbor chrome attach --blank   # then $VERB in that lane"

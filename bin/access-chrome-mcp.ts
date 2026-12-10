@@ -634,6 +634,8 @@ function uploadGuards(args: string[]) {
 }
 function hostGuard(verb: string, args: string[], headless: boolean) {
   if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://ads.reddit.com/'");
+  // Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
+  if (verb === 'goto' && /[ \t\r\n]/.test(args[0] ?? '')) refuse(`url refused: '${args[0]}' holds a space, a tab or a line break; percent-encode it (a space is %20)`, "harbor chrome goto '<the same url, percent-encoded>'");
   if (verb !== 'goto' || hostOk(args[0], headless)) return;
   if (loopbackOk(args[0])) refuse(`loopback refused: '${args[0]}' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests`,
     'mcp__harbor_chrome__attach with lane set and args ["--blank"], then goto in that lane');
@@ -896,6 +898,9 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
     if (r.isError) goneCheck(S, r.text);
     let out = scrub(r.text ?? '');
     try { const j = JSON.parse(out); if (typeof j === 'string') out = j; } catch { /* already plain */ }
+    // Redact before the cut, as PRE_MAX does for the other verbs: cut first, a key straddling the cut kept its head (2026-12-10).
+    out = redacted(out);
+    if (out.startsWith(WITHHELD)) return { text: out, isError: true };
     if (out.length > TEXT_MAX) out = out.slice(0, TEXT_MAX) + `\n[text cut at ${TEXT_MAX} of ${out.length} characters: read one element with text <ref>]`;
     return { text: out, isError: !!r.isError };
   }

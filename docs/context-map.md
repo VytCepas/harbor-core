@@ -35,8 +35,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | skills/ | component | source | living | 66 |
 | fixture | fixtures/ | element | source | living | 453 |
 | template | templates/ | component | source | living | 16 |
-| registry | registries/ | component | source | versioned | 87 |
-| test | tests/ | component | source | living | 747 |
+| registry | registries/ | component | source | versioned | 89 |
+| test | tests/ | component | source | living | 751 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -44,7 +44,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | script | bin/ | component | source | living | 320 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 100 |
+| reference | docs/reference/ | component | generated | generated | 101 |
 | explanation | docs/explanation/ | component | source | living | 107 |
 | (no kind) | - | - | - | - | 320 |
 
@@ -59,8 +59,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `bin/` | 324 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 76 | 8 | 1 |
-| `contracts/` | 135 | 15 | 2 |
-| `docs/` | 342 | 26 | 9 |
+| `contracts/` | 137 | 15 | 2 |
+| `docs/` | 343 | 26 | 9 |
 | `fixtures/` | 453 | 12 | 1 |
 | `go/` | 22 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 747 | 30 | 1 |
+| `tests/` | 751 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -90,13 +90,13 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 27 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 3 | 6 | 0 | 1 | 68 | 0 |
+| check | observability | 3 | 6 | 0 | 1 | 69 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 19 | 1 | 4 | 1 | 56 |
+| context | control-plane | 6 | 22 | 1 | 4 | 1 | 56 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 48 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 11 | 4 | 14 |
-| eval | control-plane | 11 | 8 | 0 | 1 | 0 | 0 |
+| eval | control-plane | 11 | 9 | 0 | 2 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 13 | 0 | 2 |
 | gate | control-plane | 20 | 14 | 0 | 6 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
@@ -391,6 +391,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-replay.sh`
 - `bin/eval-suggest-replay.sh`
 - `bin/eval-tally.sh`
+- `docs/reference/check-rows/eval-hook-latency.txt`
 - `docs/reference/check-rows/eval-redteam-corpus.txt`
 
 ### event
@@ -892,7 +893,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 56 |
-| `contracts/` | 100 |
+| `contracts/` | 102 |
 | `docs/` | 136 |
 | `fixtures/` | 271 |
 | `go/` | 21 |
