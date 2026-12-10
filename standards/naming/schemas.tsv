@@ -77,7 +77,6 @@ contracts/manual-jobs.tsv	none	id cadence command why	id		check	bin/check-manual
 contracts/standard-coverage.tsv	row	id kind path header note	id		standard	bin/standard-inventory.sh	the data each installed context rule reads and the package managers whose PATH tools are not ours, for the coverage check (harbor#978)
 contracts/fresh-checks.tsv	none	file check fix needs?	file+check		doc	bin/doc-fresh-verify.sh	a generated file and the command that proves it current
 contracts/hooks-external.tsv	none	script event why	script		lint	bin/lint-conventions.sh	a hook the box runs that no installer wires
-contracts/hook-latency.tsv	row	event hook tool timeout_s p50_ms p95_ms budget_x budget_ms	event+hook+tool		eval	bin/eval-hook-latency.sh	the latency budget of every hook the installers wire, in calibration units, derived from a measurement; held on CI by tests/eval/hook-latency/budget.test.sh (harbor#1706)
 contracts/issue-taxonomy.tsv	none	kind label glob meaning	kind+label		standard	bin/standard-issue-label.sh	the issue type and theme sets, generated from label-axes.tsv
 contracts/launchd-wall-exempt.tsv	none	label path reason	label+path		admission	bin/drift-launchd-wall.sh	a launchd job allowed to run code from inside the confinement write list, with the reason (harbor#1442)
 contracts/layers.tsv	row	path layer note	path		deploy	bin/lint-layout-map.sh	the layer of every path

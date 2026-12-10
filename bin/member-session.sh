@@ -3,6 +3,7 @@
 #   start  install a missing prerequisite (member-prereqs.sh), sync the policy and hub packs (bin/hub.sh sync), check the floor (member-integrity.sh check), say what an approval brings
 #          (hub-approval.sh note), count a session start and send events (hub-events.sh send builds the heartbeat itself)
 #   end    count a session end, send events
+#   remind on UserPromptSubmit: at most once in 2 hours of use, fetch the policy and say when a company update is ready (operator, 2026-12-09)
 # The event comes from the first argument (start | end), else the hook's JSON on stdin. It never blocks a session: every step is
 # bounded and best effort, the exit is always 0, and a failed integrity check is recorded as a `check` event and said in the
 # session's context. On a box that is not a member it does nothing.
@@ -136,6 +137,16 @@ update_note() {
     note "Harbor: a company update is ready. Ask your admin to install it."
   fi
 }
+# remind: the reminder while Claude is in use. The stamp sits in the hub state folder, which the agent can't write, so it can't hold the reminder off.
+remind() {
+  _rst="$(hub_state_dir 2>/dev/null)" || return 0
+  [ -n "$_rst" ] && [ -d "$_rst" ] || return 0
+  _stamp="$_rst/update-reminded"
+  if [ -f "$_stamp" ] && [ -z "$(find "$_stamp" -mmin +119 2>/dev/null)" ]; then return 0; fi
+  (umask 077; : > "$_stamp") 2>/dev/null || return 0
+  bounded "$TIMEOUT" sh "$HERE/hub-sync.sh" fetch > /dev/null 2>&1 || :
+  update_note
+}
 tools_pull() {
   [ -f "$HERE/member-tools.sh" ] || return 0
   _tn="$(bounded "$((TIMEOUT * 2))" sh "$HERE/member-tools.sh" pull 2>/dev/null)" || _tn=''
@@ -183,17 +194,19 @@ start() {
 
 main() {
   # First, and on an unreadable event too: with jq itself missing, the event can't be read and every step below needs it.
-  [ "$EVENT" = end ] || prereqs
+  case "$EVENT" in end|remind) ;; *) prereqs ;; esac
   # D9: a count of session starts and ends per day (D4), never which session. A resume or compact is a SessionStart too, and counts.
   case "$EVENT" in
     start|startup|resume|clear|compact) ev session outcome=started count=1; home_note; start ;;
     end) ev session outcome=ended count=1; send ;;
+    remind) remind ;;
     *) log_note "no session event given: nothing to do" ;;
   esac
   [ "$EVENT" != end ] && [ -n "$NOTES$AGENT_NOTE" ] || return 0
+  _hen=SessionStart; [ "$EVENT" != remind ] || _hen=UserPromptSubmit
   if command -v jq > /dev/null 2>&1; then
-    jq -n --arg n "$NOTES" --arg c "${NOTES:+$NOTES }$AGENT_NOTE" \
-      '(if $n != "" then {systemMessage: $n} else {} end) + {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $c}}' 2>/dev/null || :
+    jq -n --arg n "$NOTES" --arg c "${NOTES:+$NOTES }$AGENT_NOTE" --arg e "$_hen" \
+      '(if $n != "" then {systemMessage: $n} else {} end) + {hookSpecificOutput: {hookEventName: $e, additionalContext: $c}}' 2>/dev/null || :
   else
     printf '{"systemMessage":"%s"}\n' "$(printf '%s' "$NOTES" | sed 's/[\\"]/\\&/g')"
   fi

@@ -40,7 +40,7 @@ t_eq "the floor's own switch is 0" 0 "$(q .env.HARBOR_ADMISSION_DISABLE)"
 t_eq "a mode has no 0, so it holds its default" warn "$(q .env.HARBOR_ADMISSION_SG3)"
 
 t_section "the managed hooks"
-t_eq "nine commands (dispatch, post, session, upgrade, the approval note, the context engine, the test check as snapshot and as Stop, the tools push), whatever the event count" 9 "$(jq -r '[.hooks[][].hooks[].command] | unique | length' "$J")"
+t_eq "ten commands (dispatch, post, session, the session reminder, upgrade, the approval note, the context engine, the test check as snapshot and as Stop, the tools push), whatever the event count" 10 "$(jq -r '[.hooks[][].hooks[].command] | unique | length' "$J")"
 t_has "PreToolUse is the dispatcher" "$(q '.hooks.PreToolUse[0].hooks[0].command')" " /bin/sh '/mnt/c/Program Files/ClaudeCode/harbor/bin/member-dispatch.sh'"
 t_eq "...for every tool" '*' "$(q '.hooks.PreToolUse[0].matcher')"
 t_eq "...and blocks when it fails" block "$(q '.hooks.PreToolUse[0].hooks[0].onFailure')"
@@ -51,6 +51,8 @@ t_has "...and on WSL so is its in-distro copy at /etc/claude-code" "$(jq -r '.pe
 t_has "Stop also runs the company-law check, after member-post" "$(q '.hooks.Stop[0].hooks[1].command')" member-upgrade.sh
 t_has "Stop also runs the test check, last" "$(q '.hooks.Stop[0].hooks[2].command')" member-tests.sh
 t_has "UserPromptSubmit takes the project snapshot it compares against, after the note" "$(q '.hooks.UserPromptSubmit[0].hooks[1].command')" "member-tests.sh' snap"
+t_has "UserPromptSubmit says a ready company update, at most once in 2 hours, after the snapshot" "$(q '.hooks.UserPromptSubmit[0].hooks[2].command')" "member-session.sh' remind"
+t_eq "...bounded, so a slow hub can't hold a prompt" 15 "$(q '.hooks.UserPromptSubmit[0].hooks[2].timeout')"
 for e in SessionStart SessionEnd; do t_has "$e runs member-session" "$(q ".hooks.$e[0].hooks[0].command")" member-session.sh; done
 t_section "the context rules (harbor#1278): the engine on its own events, from the managed root"
 ENG="$(jq -r '[.hooks[][].hooks[].command | select(contains("injection-rule.sh"))] | unique | .[]' "$J")"
@@ -80,7 +82,7 @@ t_exit "a root with a quote can't reach a hook command" 1 sh "$M" --hub o/n --lo
 
 t_eq "every hook starts from an empty environment at an absolute /bin/sh: a bare sh resolves from a PATH the settings env can set, and bash imports functions from env (N2)" 0 "$(jq -r '.hooks[][].hooks[].command' "$J" | grep -cv "^/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin [^']* /bin/sh '")"
 t_eq "SessionEnd has its own timeout, past member-session.sh's 8-second bound and within the 60 the docs allow" 15 "$(q '.hooks.SessionEnd[0].hooks[0].timeout')"
-t_eq "only the tools sync at Stop takes one besides it (20 seconds); every other hook keeps its own default" 2 "$(jq '[.hooks[][].hooks[] | select(.timeout)] | length' "$J")"
+t_eq "only the tools sync at Stop (20 seconds) and the update reminder (15) take one besides it; every other hook keeps its own default" 3 "$(jq '[.hooks[][].hooks[] | select(.timeout)] | length' "$J")"
 t_eq "the Stop hook for member.tools-sync runs member-tools.sh push, bounded" 1 "$(jq '[.hooks.Stop[0].hooks[] | select((.command | test("member-tools.sh\u0027 push$")) and .timeout == 20)] | length' "$J")"
 
 t_section "the network: one setting, both ways (W6)"

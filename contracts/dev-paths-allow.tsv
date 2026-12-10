@@ -49,6 +49,7 @@ tests/admission/baseline/status.test.sh	*	writes or excludes its own fixture of 
 tests/admission/baseline/worklog.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/scope/marker/marker.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 hooks/injection-rule/detector.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
+tests/context/injection-rule/sweep.sh	*	skips evals/ in the sweep and adds the export's built page when docs/generated/status.md is absent: the lines detector.test.sh carried, moved (harbor#1706)
 tests/lint/port-paths/port-paths.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/lint/credential-reads/ratchet.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/lint/leaks/ratchet.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
