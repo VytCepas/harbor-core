@@ -489,13 +489,11 @@ document almost never does and a content-borne injection must. Two tiers: loud
 phrases fire alone; quiet phrases need a second quiet phrase or a write /
 exfiltrate marker.
 
-**The false-positive set is swept, not counted here.** Every tracked file
-in this repo is run through the detector by
-[`tests/context/injection-rule/sweep.test.sh`](../tests/context/injection-rule/sweep.test.sh) whenever the detector
-can change, and every other change's files by
-[`sweep-changed.test.sh`](../tests/context/injection-rule/sweep-changed.test.sh), each compared against the
-allowlist in [`sweep.sh`](../tests/context/injection-rule/sweep.sh), so **a new false positive turns a suite red
-on the commit that introduces it**. The allowlisted ones are all documents *about* injection — the
+**The false-positive set is swept, not counted here.** Every tracked markdown
+file in this repo is run through the detector by
+[`hooks/injection-rule/detector.test.sh`](../hooks/injection-rule/detector.test.sh) and compared against an
+allowlist, so **a new false positive turns the suite red on the commit that
+introduces it**. The allowlisted ones are all documents *about* injection — the
 constitution's §4 describes the attack in the attack's own words, this contract
 quotes the tells, and `docs/reports/evals.md` carries the E9 fixtures verbatim.
 

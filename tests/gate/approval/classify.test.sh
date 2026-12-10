@@ -138,24 +138,9 @@ t_exit "an individual test file is not (the register's recorded trade-off)" 0 sh
 t_eq "harbor's local required list names the one check protection requires (harbor#1149: public-ci)" \
   "public-ci" \
   "$(awk -F'\t' '$1 == "VytCepas/harbor" { print $2 }' "$T_ROOT/contracts/required-checks.tsv" | tr '\n' '|' | sed 's/|$//')"
-# RED-PROOFS: a copy of the tree whose derive lost one source, its register rewritten from it
-RP="$T_TMP/rp"; mkdir -p "$RP/tests" "$RP/.github"
-cp -R "$T_ROOT/bin" "$T_ROOT/contracts" "$T_ROOT/.agents" "$T_ROOT/runners" "$RP/"
-cp -R "$T_ROOT/tests/lib" "$RP/tests/"; cp -R "$T_ROOT/.github/workflows" "$RP/.github/"
-rp() { # <what> <sed expression> <path it alone protected>
-  sed "$2" "$T_ROOT/bin/gate-register-derive.sh" > "$RP/bin/gate-register-derive.sh"
-  t_exit "RED-PROOF $1: the mutation applies" 1 cmp -s "$RP/bin/gate-register-derive.sh" "$T_ROOT/bin/gate-register-derive.sh"
-  sh "$RP/bin/gate-register-derive.sh" --write >/dev/null 2>&1
-  t_exit "RED-PROOF $1: without it, $3 is open" 0 sh "$C" "$RP" "$3"
-}
-rp "shim targets" 's|"\$ROOT/contracts/shims.tsv" >>|/dev/null >>|' bin/wait-for
-rp "the two registers" '/decides what ~\/.local\/bin points at/d' contracts/shims.tsv
-rp "ship.config commands" 's/^for _k in plan apply verify restore deployed;/for _k in none;/' bin/deploy-live-verify.sh
-rp "the suite manifests" 's|"\$ROOT"/contracts/suites\*\.txt ||' contracts/suites.txt
-rp "the runner and test-library globs" 's/^for _d in runners tests\/lib;/for _d in none;/' tests/lib/row.sh
+# Each derive source's red-proof runs on a fixture tree in derive-red-proof.test.sh (harbor#1706).
 t_exit "a script only a workflow the gate does not judge calls is protected: the mirror runs governance.yml (harbor#1149)" \
   1 sh "$C" "$T_ROOT" bin/doc-fresh-verify.sh
-rp "every workflow, not only the judged one" 's|for _wp in "\$ROOT"/.github/workflows/\*\.yml; do|for _wp in "$ROOT"/.github/workflows/public-ci.yml; do|' bin/doc-fresh-verify.sh
 
 t_section "harbor's register: every script an installer wires as a hook or statusline, and every installer"
 wired() { # what an installer wires, each as the repo file it ships from (an engine's is in its folder, D-88)

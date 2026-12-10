@@ -64,7 +64,8 @@ direction (rule 1 of the header).
 - `tests/scope/marker/marker.test.sh` — scope-roots.sh, library-admission.sh set, access.sh, secret, library-hub.sh; 54 / 54
 - `tests/memory/memory/memory.test.sh` — memory.sh, memory-lint.sh, library-admission.sh set, scope-roots.sh, access.sh, secret; 86 / 86
 - `tests/audit/telemetry/e2e.test.sh` — admission-observe.sh, audit-collector(-check).sh, audit-otlp-receiver.py, audit-stream-export.py, audit-stream-lib.sh, library-admission.sh set; 28 / 28
-- `tests/context/injection-rule/sweep.test.sh` — the engine's own bin/ set: library-git-safe.sh, govern-token.sh, library-admission.sh, admission-normalize.awk, admission-decide.sh; 3 / 3, ledger empty (harbor#1706)
+- `tests/gate/approval/derive-red-proof.test.sh` — gate-register-derive.sh, library-log.sh, gate-classify.sh, library-gate.sh, library-fs.sh;
+  runs on a fixture tree the deriver derives in full, so the rule-2 reader reads only the fixture (harbor#1706); 38 / 38
 
 ### harbor#1685 (2026-12-09)
 
@@ -120,6 +121,31 @@ scope-roots.sh. Three points on it:
 - `tests/audit/triage/triage.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 72 / 72
 - `tests/eval/replay/replay.test.sh` — `admission-*`, `library-*`, `eval-replay*`; 68 / 68
 
+### harbor#1706 (2026-12-09): tests/lint/name parts, `always` to their inputs
+
+`lint-name.sh` is a stopper in rule 2 only where it judges a whole root. These parts run it on the `mini` copy
+(`tests/lint/name/fixture.sh`), or with non-registry `--check`, `--list`, `--render`, `--parse`, and a
+`--self-test --rule` that the usage check stops before any child runs, on harbor's tree, which read the registry and
+fixtures alone. A `--rule` on a registry surface (`name.registry-*`) launches `--check registry` children that list
+and census the whole root: a line adding one on harbor's tree to these five suites puts them back on `bin/*`. Three `--check registry` calls on harbor's tree (which list and
+census the whole root) now judge a mini copy; `name.test.sh`'s real-tree self-test still runs those fixtures there.
+The set: lint-name.sh and what it sources or runs (library-log, standard-register, standard-inventory), the files
+mini copies (`admission-*`, library-admission, lint-conventions, access-desktop-helper.swift and -mcp.ts,
+`docs/reference/checks.md`, `contracts/seams.tsv`, `contracts/required-checks.tsv`, `context-rules/*`, three hooks),
+`standards/naming*`, `fixtures/naming/*` and the test helpers. The sabotage copy also deleted every other tracked
+non-bin file; every ledger was empty. Stubbing library-log, standard-register, standard-inventory or lint-conventions
+turned registers or findings red.
+
+- `tests/lint/name/repo-verb.test.sh` — the set above; 18 / 18
+- `tests/lint/name/controls.test.sh` — the set above; 60 / 60
+- `tests/lint/name/findings.test.sh` — the set above; 45 / 45
+- `tests/lint/name/self-test.test.sh` — the set above; 30 / 30
+- `tests/lint/name/registers.test.sh` — the set above; 76 / 76
+
+`tests/lint/name/modes.test.sh` and `private-overlay.test.sh` stay `always` here: on this branch each runs a full
+`--self-test` on harbor's tree, whose registry fixtures list and census the whole root. Once their overlay checks run
+on a mini copy (harbor#1749), they can be traced and narrowed by this same method.
+
 ## Not narrowed, and why
 
 52 suites still select on any bin/ change (`grep -cE ' bin/\*( |$)' contracts/suite-paths.txt`).
@@ -137,10 +163,9 @@ The expensive ones, checked again for harbor#1685:
 
 - `tests/admission/baseline/*` (16 parts, one line by rule 5): `status.test.sh` copies all of bin/, and `install.test.sh`
   runs `test-sandbox-make.sh`.
-- `hooks/injection-rule/detector.test.sh` fed every tracked file to the detector. That sweep is now
-  `tests/context/injection-rule/sweep.test.sh`, declared on the engine and the bin/ files it runs (harbor#1706);
-  `sweep-changed.test.sh` runs always and sweeps only the changeset and the allowlist.
-- `tests/gate/approval/classify.test.sh` copies all of bin/ and runs `gate-register-derive.sh`.
+- `hooks/injection-rule/detector.test.sh` feeds every tracked file to the detector.
+- `tests/gate/approval/classify.test.sh` runs `gate-register-derive.sh --check`. Its red-proofs, which copied all of bin/,
+  are `derive-red-proof.test.sh` (harbor#1706), rebuilt on a fixture tree and narrowed below.
 - `tests/alert/notify/notify.test.sh` and `tests/alert/probe/probe.test.sh` run `status-generate.sh`, which hashes every
   bin/ script; notify reaches it through `status-dashboard-generate.sh`, which also runs `lint-conventions.sh --list`.
 - `tests/deploy/push/self-contained.test.sh` stages the whole core export.
