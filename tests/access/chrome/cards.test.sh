@@ -21,7 +21,7 @@ card() { # <name> <ui-hosts> <account> <session line or ''> <check url> <role ur
 t_section "attach --blank is the profile-less Chrome; --headless is its old name and says so (harbor#1617)"
 : > "$CALLS"
 t_eq "attach --blank passes" "exit 0" "$(HARBOR_ACCESS_BROWSER_LANE=web aag attach --blank)"
-t_eq "...starting a Chrome with no profile" 1 "$(called 'open --browser=chrome --idle-timeout=')"
+t_eq "...starting a Chrome with no profile" 1 "$(called 'open --browser=chrome --config=')"
 t_eq "...marked as the blank lane" yes "$([ -e "$W-web/.headless" ] && echo yes)"
 t_hasnt "...with no deprecation line" "$(out)" "renamed"
 HARBOR_ACCESS_BROWSER_LANE=web aag detach >/dev/null

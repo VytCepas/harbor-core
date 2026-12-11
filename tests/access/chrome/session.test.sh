@@ -40,7 +40,7 @@ t_has "the verb runs from the session workdir, so --filename lands there" "$(txt
 sess 2; : > "$CTL/conns"; mcp tab_list >/dev/null; mcp tab_list >/dev/null
 t_eq "a daemon the shell agent restarted (a new session file) is reconnected to" 2 "$(grep -c . "$CTL/conns")"
 t_eq "the timings of a call are kept for the operator: session, verb, total, guards, daemon, settle (ms), ok" yes \
-  "$(awk -F '\t' '$3 == "tab-list" && $4 + 0 >= 0 && $8 == "ok" && NF == 8 { f = 1 } END { print f ? "yes" : "no" }' "$T_TMP/timings.tsv")"
+  "$(awk -F '\t' '$3 == "tab-list" && $4 + 0 >= 0 && $8 == "ok" && $9 == "-" && NF == 9 { f = 1 } END { print f ? "yes" : "no" }' "$T_TMP/timings.tsv")"
 
 t_section "the host allowlist (goto)"
 : > "$CALLS"
@@ -52,6 +52,7 @@ t_eq "a client live site is refused" "exit 1" "$(mcp goto https://www.autogidas.
 t_has "the refusal names the live-walk repo" "$(txt)" "client live sites go through the live-walk repo"
 t_eq "and the daemon never ran" 0 "$(grep -c . "$CALLS")"
 t_has "as a hand-off the failure ledger does not count (FC-10)" "$(txt)" "FAIL: hand-off: host refused"
+t_eq "the ledger names the class of the error, not its text (harbor#1768)" "error host-refused" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 for u in https://ads.reddit.com.evil.example/ https://ads.reddit.com@evil.example/ http://ads.reddit.com/ 'javascript:alert(1)' \
   'https://evil.example\.ads.reddit.com/' 'https://evil%2eexample.ads.reddit.com/' 'https://ads.reddit.com/ x' https://ads.reddit.com:8443/ 'https://.ads.reddit.com/'; do
   t_eq "refused: $u" "exit 1" "$(mcp goto "$u")"
@@ -123,9 +124,16 @@ t_eq "--force on another verb is refused" "exit 1" "$(mcp fill e9 x --force)"
 t_eq "--force with --modifiers is refused" "exit 1" "$(mcp click e9 --force --modifiers=Shift)"
 t_eq "dblclick --force is refused" "exit 1" "$(mcp dblclick e9 --force)"
 t_eq "a malformed negative number is refused" "exit 1" "$(mcp mousewheel 0 -3x)"
+for _a in 'find x --depth=3' 'snapshot --depth=0' 'snapshot --depth=100' 'snapshot --depth=x' 'snapshot --regex'; do
+  t_eq "$_a is refused (depth on snapshot only, 1..99; regex on find only)" "exit 1" "$(mcp $_a)"; done
+t_eq "an option refusal is classed as one in the ledger (harbor#1768)" "error option-refused" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 t_eq "...and none of them reached the daemon" 0 "$(grep -c . "$CALLS")"
 t_eq "a bare --filename passes" "exit 0" "$(mcp snapshot --filename=page.yml)"
 t_has "...as an option of the daemon's run" "$(cat "$CALLS")" "snapshot --filename=page.yml"
+t_eq "snapshot --depth=4 passes (harbor#1768)" "exit 0" "$(mcp snapshot --depth=4)"
+t_eq "a scoped snapshot passes" "exit 0" "$(mcp snapshot e34)"
+t_eq "find --regex passes" "exit 0" "$(mcp find --regex 'Sign (in|up)')"
+t_eq "...and --depth and --regex both reach the daemon" 2 "$(grep -cE 'snapshot --depth=4|find --regex' "$CALLS")"
 t_eq "a negative number passes as an argument" "exit 0" "$(mcp mousewheel 0 -300)"
 t_has "...in order" "$(cat "$CALLS")" "mousewheel 0 -300"
 t_eq "fill --submit passes: Enter in the same call" "exit 0" "$(mcp fill e9 hello --submit)"
