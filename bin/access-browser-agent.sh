@@ -256,6 +256,15 @@ _loopback_ok() {
 # Loopback is the blank lane's only (operator, 2026-11-15): in the logged-in profile an agent-written page could send
 # credentialed cross-site requests and read localhost cookies. Harbor's marker is a $TMPDIR file anyone can write, so the
 # daemon's own record must agree: the CLI writes attached: true for the operator's Chrome. No record, or no jq: not a blank lane.
+# The Chrome harbor launches (agent profile, blank lane) starts with WebMCP on (harbor#1768, operator 2026-12-10):
+# without it a page's navigator.modelContext tools do not exist and webmcp-list sees none. Written by harbor, never the
+# caller: a config also takes launch args and proxies. Chromium keeps the LAST --enable-features, and Playwright passes
+# its own first, so the list repeats the pinned CLI's two (CDPScreenshotNewSurface, SkipListAccountsWithoutGaiaCookies,
+# read from @playwright/cli@0.1.24's playwright-core) and adds WebMCP; a new pin re-reads them.
+_cli_config() {
+  mkdir -p "$WORKDIR"
+  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]}}}\n' > "$WORKDIR/cli.config.json"
+}
 _headless_lane() {
   [ -e "$WORKDIR/.headless" ] && command -v jq >/dev/null 2>&1 || return 1
   _sfs="$(for _c in "${XDG_CACHE_HOME:-$HOME/.cache}" "$HOME/Library/Caches"; do
@@ -781,7 +790,8 @@ case "$VERB" in
       rm -f "$_pd"/Singleton*
       rm -f "$WORKDIR/.headless" "$WORKDIR/.shown"; : > "$WORKDIR/.agent"; [ -z "$_show" ] || : > "$WORKDIR/.shown"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG   # never the caller's: pw:protocol logs every request's headers
-      _rc=0; _cli_run "-s=$S" open --browser=chrome "--profile=$_pd" "--idle-timeout=$IDLE_MS" ${_show:+"$_show"} || { _rc=$?; rm -f "$WORKDIR/.agent" "$WORKDIR/.shown"; rm -rf "$_pd"; }
+      _cli_config
+      _rc=0; _cli_run "-s=$S" open --browser=chrome "--config=$WORKDIR/cli.config.json" "--profile=$_pd" "--idle-timeout=$IDLE_MS" ${_show:+"$_show"} || { _rc=$?; rm -f "$WORKDIR/.agent" "$WORKDIR/.shown"; rm -rf "$_pd"; }
       [ "$_rc" -ne 0 ] || log_ok "attach: session $S runs the agent Chrome (its own profile copy${_show:+, in a window}); the operator's Chrome is untouched"
       exit "$_rc"
     fi
@@ -793,7 +803,8 @@ case "$VERB" in
       [ ! -s "$WORKDIR/$OWNED_NAME" ] || _refuse "session $S holds tabs in the operator's Chrome; a blank browser takes its own lane" "harbor_chrome attach with lane set and args [\"--blank\"]"
       mkdir -p "$WORKDIR"; : > "$WORKDIR/.headless"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG   # never the caller's: pw:protocol logs every request's headers
-      _rc=0; _cli_run "-s=$S" open --browser=chrome "--idle-timeout=$IDLE_MS" || { _rc=$?; rm -f "$WORKDIR/.headless"; }
+      _cli_config
+      _rc=0; _cli_run "-s=$S" open --browser=chrome "--config=$WORKDIR/cli.config.json" "--idle-timeout=$IDLE_MS" || { _rc=$?; rm -f "$WORKDIR/.headless"; }
       exit "$_rc"
     fi
     rm -f "$WORKDIR/.headless"
@@ -1383,7 +1394,13 @@ EOF
           case "$VERB" in fill|type) ;; *) _refuse "option refused: --submit is for fill and type" ;; esac ;;
         --real)
           case "$VERB" in click|dblclick|hover|check|uncheck|select) ;; *) _refuse "option refused: --real is for click, dblclick, hover, check, uncheck and select" ;; esac ;;
-        -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, and --real on the scripted verbs" ;;
+        --depth=*)
+          # harbor#1768: a whole dashboard snapshot ran 1.9 MB a read; depth and a scoping ref are read-only cuts.
+          [ "$VERB" = snapshot ] || _refuse "option refused: $_a — --depth= is for snapshot"
+          case "${_a#--depth=}" in [1-9]|[1-9][0-9]) ;; *) _refuse "option refused: $_a — --depth= takes 1..99" ;; esac ;;
+        --regex)
+          [ "$VERB" = find ] || _refuse "option refused: --regex is for find" ;;
+        -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs" ;;
       esac
     done
     case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac
