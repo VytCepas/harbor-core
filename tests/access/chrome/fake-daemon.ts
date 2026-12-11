@@ -103,7 +103,9 @@ net.createServer((s) => {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
       const out = () => s.write(JSON.stringify({ id: m.id, result: reply(m.params.args, m.params.cwd, !!m.params.raw) }) + '\n');
       const delay = Number(val('delay_ms') || 0);
-      if (delay && !['tab-list', 'eval', 'snapshot'].includes(m.params.args._[0])) setTimeout(out, delay); else out();   // an action is slow, a probe is not
+      const after = m.params.args.filename === 'harbor-after.yml' ? Number(val('after_delay_ms') || 0) : 0;   // after_delay_ms: the snapshot after a click is slow (harbor#1777)
+      if (after) setTimeout(out, after);
+      else if (delay && !['tab-list', 'eval', 'snapshot'].includes(m.params.args._[0])) setTimeout(out, delay); else out();   // an action is slow, a probe is not
     }
   });
   s.on('error', () => {});

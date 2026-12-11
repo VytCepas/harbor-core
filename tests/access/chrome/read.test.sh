@@ -106,7 +106,13 @@ printf 'https://business.facebook.com/next' > "$CTL/page_url"; : > "$CTL/script_
 : > "$CTL/snap_after"
 t_eq "an empty second snapshot leaves the click's own answer, not an error" "exit 0" "$(mcp click e3)"
 t_has "...and says the page could not be read" "$(txt)" "could not be read, so look before the next step"
-rm -f "$CTL/snap_after"; : > "$CTL/fail_script"
+rm -f "$CTL/snap_after"; printf 3000 > "$CTL/after_delay_ms"; sed 's/"settleMs":0/"settleMs":0,"afterMs":300/' "$X/bin/access-chrome-mcp.seams.json" > "$T_TMP/s.json" && mv "$T_TMP/s.json" "$X/bin/access-chrome-mcp.seams.json"
+_t0="$(date +%s)"; R="$(mcp click e3)"; _t1="$(date +%s)"
+t_eq "a second look that hangs does not hold the click (harbor#1777)" "exit 0" "$R"
+t_has "...the reply says the page could not be read" "$(txt)" "could not be read, so look before the next step"
+t_eq "...sooner than the snapshot's own 3 s: the limit (300 ms here) cut it" yes "$([ $((_t1 - _t0)) -lt 3 ] && echo yes || echo no)"
+rm -f "$CTL/after_delay_ms"; seams 0
+: > "$CTL/fail_script"
 mcp click e3 >/dev/null; t_hasnt "a failed click reports no change" "$(txt)" "changed on the page"
 clean
 
