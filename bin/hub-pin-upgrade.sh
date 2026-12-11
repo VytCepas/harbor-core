@@ -2,7 +2,8 @@
 # hub-pin-upgrade.sh (harbor#1278) — raises the hub policy's core pin on a branch of the hub checkout, and stops before signing.
 #   sh hub-pin-upgrade.sh --pin <40-hex harbor-core commit> --hub <hub checkout> --core <harbor-core checkout> [--key <signing key>]
 #   HARBOR_HUB_DIR and HARBOR_HUB_CORE_DIR stand in for --hub and --core.
-# It edits policy.json only: serial + 1, issued = now (UTC), core.commit = the pin, on a new branch pin/<12 hex>. Then it checks the file
+# It edits policy.json only: serial + 1, issued = now (UTC), core.commit = the pin, on a new branch pin/<12 hex> (-<serial> added when
+# that name is taken, as in a rollback). Then it checks the file
 # with the pin's own hub-format.sh and prints the signing and push lines. Signing is the hub admin's alone: this script never signs.
 # Refused (exit 1, nothing changed): a pin not on the core checkout's origin/main, a dirty hub checkout, a pin the policy already holds,
 # a CONTRACT_VERSION change (edit core.contract by hand, check every pack's harbor_version), an edited policy that fails the hub format.
@@ -51,6 +52,8 @@ OLD="$(jq -r .core.commit "$HUB/policy.json")"; SERIAL="$(jq -r .serial "$HUB/po
   || refuse "contract changes (policy $(jq -r .core.contract "$HUB/policy.json"), core $CV)" "edit core.contract by hand and check every pack's harbor_version"
 
 B="pin/$(printf %.12s "$PIN")"
+# A rollback finds the branch this pin was first raised on, here or on origin: it takes one of its own, named by the serial.
+if git -C "$HUB" show-ref -q --verify "refs/heads/$B" || git -C "$HUB" show-ref -q --verify "refs/remotes/origin/$B"; then B="$B-$((SERIAL + 1))"; fi
 git -C "$HUB" switch -q -c "$B" || refuse "cannot create branch $B in $HUB" "does it exist already?"
 NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 jq --arg c "$PIN" --arg t "$NOW" '.serial += 1 | .issued = $t | .core.commit = $c' "$HUB/policy.json" > "$HUB/policy.json.new"

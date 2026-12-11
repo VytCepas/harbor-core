@@ -24,6 +24,7 @@ bin/access-browser-cdp.mjs	command	tool	raw Chrome DevTools Protocol against the
 bin/access-browser-flow.sh	command	floor	record a browser flow once and replay it from a file on a disposable signed-out headless browser, never the attended `harbor chrome` channel.	harbor#1445
 bin/access-browser-hosts-add.sh	command	floor	propose a host for `harbor chrome` goto/tab-new, and on --apply write it to contracts/browser-agent-hosts.txt in the file's own	harbor#900
 bin/access-browser.sh	command	floor	the estate's browser capability behind one router (harbor#457). harbor browser route print the router — which backend, and why	harbor#457
+bin/access-browser-tracker.mjs	helper	tool	the tracker block of a blank `harbor chrome` lane: the init page the CLI runs in every tab	harbor#1768
 bin/access-chrome-mcp.py	command	trio	the launcher of the harbor_chrome MCP server (`harbor chrome` as one tool per verb)	harbor#1301
 bin/access-chrome-mcp.ts	command	tool	`harbor chrome` as the MCP server `harbor_chrome`, one process per session	harbor#1421
 bin/access-desktop-build.sh	command	floor	build, bundle and sign the harbor desktop helper app, the one that holds the macOS grants (harbor/D-95)	harbor#1440

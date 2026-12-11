@@ -50,7 +50,7 @@ Every tool call pays ~3 s of hooks and permission checks around a browser action
 - **`text` to read, not `screenshot` or `snapshot`.** `text` is the page's visible text; `text <ref>` one
   element's. A screenshot is for layout and canvas apps.
 - **A page that needs no login: the blank lane.** `attach` with `lane: "web"` and args `["--blank"]` (no profile, never signed in; `--headless` is its old name), then
-  the usual verbs with the same lane; `detach` when done. Same host allow-list, no Connect, no window.
+  the usual verbs with the same lane; `detach` when done. Same host allow-list plus clients' live sites and dev servers, trackers blocked; no Connect, no window.
 - **A dropped relay re-attaches by itself** once, with the registered token, and reopens the last page. After
   an input verb it asks for a fresh snapshot: refs do not survive the reload.
 - **Sheets: write through the Google Sheets connector**, never the grid (pack 67 says so when a sheet opens).
