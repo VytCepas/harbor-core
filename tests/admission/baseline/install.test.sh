@@ -75,6 +75,9 @@ t_eq "X8 --with-b6 pinned guard-integrity content" yes "$([ -f "$B8/.helm-pins/a
 # harbor#1313 L6: Read deny binds only the directory a Grep searches, so guard-egress judges the filter.
 t_eq "X8 Grep is wired to guard-egress under its own matcher" 1 \
   "$(jq '[.hooks.PreToolUse[]? | select(.matcher == "Grep") | .hooks[].command | select(test("admission-egress"))] | length' "$B8/settings.json")"
+# harbor#1768: harbor chrome through Bash prints page text, so annotate-web sees Bash results too.
+t_eq "X8 Bash results are wired to annotate-web under their own matcher" 1 \
+  "$(jq '[.hooks.PostToolUse[]? | select(.matcher == "Bash") | .hooks[].command | select(test("annotate-web"))] | length' "$B8/settings.json")"
 # X8b: the closing NEXT must not be the work just done, and must stay when B6 was not asked for.
 t_hasnt "X8b --with-b6 does not print the NEXT telling the operator to run --with-b6" "$_x8out" 'B6 installs LAST'
 t_has "X8b --with-b6 reports what it installed" "$_x8out" 'admission-integrity.sh installed'

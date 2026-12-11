@@ -15,7 +15,8 @@
 #   harbor chrome verify <card>    the card's goto checks: pass, FAIL missing <literal>, login-wall (reads only)
 #   harbor chrome attach --operator   the operator's own Chrome, through the Playwright Extension: only when a call says so;
 #                                  the operator clicks Connect, or no click when the token is registered (playwright-extension-token)
-#   harbor chrome attach --blank   a throwaway Chrome with no profile, never signed in; loopback dev servers allowed
+#   harbor chrome attach --blank   a throwaway Chrome with no profile, never signed in, trackers blocked; loopback dev servers
+#                                  and clients' live sites open here only
 #                                  (--headless is the old name: it still works for one release and says so)
 #   harbor chrome status           this session's name, pin, profile, workdir
 #   harbor chrome state            the page's own visibility, focus and load state (fixed probe)
@@ -27,7 +28,8 @@
 #   HARBOR_ACCESS_BROWSER_LANE=<a-z0-9> harbor chrome …   a parallel agent's own browser session, <session>-<lane>
 #   harbor chrome front            show this session's tab (only in a window of its own tabs; never raises)
 #   harbor chrome wait-signin [s]  wait (default 300 s) while the operator signs in, then carry on
-#   harbor chrome hosts            the allow-list goto/tab-new reads: core, then the private layer; plus http://localhost:<port>
+#   harbor chrome hosts            the allow-list goto/tab-new reads: core, the private layer, the hosts the operator said yes to;
+#                                  blank lane only, clients' live sites; plus http://localhost:<port>
 #                                  and http://127.0.0.1:<port> (1024-65535), blank lane only: in the logged-in profile an
 #                                  agent-written page could send credentialed cross-site requests and read localhost cookies
 #   harbor chrome click <ref>      by script (contracts/browser-script.tsv): needs no paint, so a covered window takes it;
@@ -74,6 +76,10 @@ if [ -z "$PRIV_HOSTS" ]; then
   _pd="$(sh "$HERE/scope-roots.sh" --private 2>/dev/null || :)"
   [ -z "$_pd" ] || PRIV_HOSTS="$_pd/browser-hosts.txt"
 fi
+# harbor#1768: the hosts the operator said yes to in a dialog (the server's confirm_allow_host writes them; this machine's
+# own state, so a yes never dirties a checkout), and the clients' live sites, which open in a blank lane only.
+ADDED_HOSTS="$HOME/.local/state/harbor/chrome-hosts.txt"
+CLIENT_HOSTS=''; case "$PRIV_HOSTS" in */*) CLIENT_HOSTS="${PRIV_HOSTS%/*}/browser-client-hosts.txt" ;; esac
 # The extension token lives only in the Keychain, under this ref in the access register (harbor#1205); attach
 # uses it when registered, so Chrome connects without the Allow click. A token in the caller's env stays refused.
 TOKEN_REF='playwright-extension-token'
@@ -256,6 +262,22 @@ _loopback_ok() {
 # Loopback is the blank lane's only (operator, 2026-11-15): in the logged-in profile an agent-written page could send
 # credentialed cross-site requests and read localhost cookies. Harbor's marker is a $TMPDIR file anyone can write, so the
 # daemon's own record must agree: the CLI writes attached: true for the operator's Chrome. No record, or no jq: not a blank lane.
+# The Chrome harbor launches (agent profile, blank lane) starts with WebMCP on (harbor#1768, operator 2026-12-10):
+# without it a page's navigator.modelContext tools do not exist and webmcp-list sees none. Written by harbor, never the
+# caller: a config also takes launch args and proxies. Chromium keeps the LAST --enable-features, and Playwright passes
+# its own first, so the list repeats the pinned CLI's two (CDPScreenshotNewSurface, SkipListAccountsWithoutGaiaCookies,
+# read from @playwright/cli@0.1.24's playwright-core) and adds WebMCP; a new pin re-reads them.
+# With `blank`, the tracker block of bin/access-browser-tracker.mjs too (harbor#1768): an init page the CLI runs in every tab
+# before it navigates, and no service worker, whose requests would pass it by.
+_cli_config() { # [blank]
+  mkdir -p "$WORKDIR"; rm -f "$WORKDIR/.trackers-blocked"; _cx=''
+  if [ "${1:-}" = blank ]; then
+    case "$HERE$WORKDIR" in *[\"\\]*) _refuse "a path with a quote or a backslash cannot be written into the browser's config: $WORKDIR" "export TMPDIR=<a plain path>" ;; esac
+    printf 'exports.default = require("%s/access-browser-tracker.mjs").init("%s/.trackers-blocked");\n' "$HERE" "$WORKDIR" > "$WORKDIR/trackers.init.cjs"
+    _cx=',"contextOptions":{"serviceWorkers":"block"},"initPage":["'"$WORKDIR"'/trackers.init.cjs"]'
+  fi
+  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]}%s}}\n' "$_cx" > "$WORKDIR/cli.config.json"
+}
 _headless_lane() {
   [ -e "$WORKDIR/.headless" ] && command -v jq >/dev/null 2>&1 || return 1
   _sfs="$(for _c in "${XDG_CACHE_HOME:-$HOME/.cache}" "$HOME/Library/Caches"; do
@@ -268,15 +290,15 @@ _headless_lane() {
 }
 
 # https, host plain [a-z0-9.-] (a backslash once made Node load a different host
-# than this check saw), equal to a listed host or a subdomain of one; or, in a blank lane only, a loopback dev server.
-_host_ok() {
-  if _loopback_ok "$1"; then _headless_lane; return; fi
+# than this check saw), equal to a host in one of the files or a subdomain of one.
+_host_listed() { # <url> <file>...
   case "$1" in https://*) ;; *) return 1 ;; esac
   case "$1" in *\\*|*' '*|*'	'*) return 1 ;; esac
   _h="${1#https://}"; _h="${_h%%/*}"; _h="${_h%%\?*}"; _h="${_h%%#*}"
   _h="$(printf '%s' "$_h" | tr 'A-Z' 'a-z')"
   case "$_h" in ''|*[!abcdefghijklmnopqrstuvwxyz0-9.-]*|.*|*.|*..*) return 1 ;; esac
-  for _hf in "$HOSTS_FILE" "$PRIV_HOSTS"; do
+  shift
+  for _hf in "$@"; do
     [ -f "$_hf" ] || continue
     while IFS= read -r _l; do
       case "$_l" in ''|'#'*) continue ;; esac
@@ -285,6 +307,15 @@ _host_ok() {
     done < "$_hf"
   done
   return 1
+}
+# A client's live site (harbor#1768, the operator 2026-12-10): a blank lane only, and only with the trackers blocked, so a
+# visit leaves no session in the client's data. It outranks the other lists: a line in both is still a client's site.
+_client_host() { _host_listed "$1" "$CLIENT_HOSTS"; }
+# A URL harbor chrome opens: a listed host; in a blank lane only, a loopback dev server or a client's live site.
+_host_ok() {
+  if _loopback_ok "$1"; then _headless_lane; return; fi
+  if _client_host "$1"; then _headless_lane && [ -e "$WORKDIR/.trackers-blocked" ]; return; fi
+  _host_listed "$1" "$HOSTS_FILE" "$PRIV_HOSTS" "$ADDED_HOSTS"
 }
 
 # bunx reuses its cache directory as it finds it: with a file gone, 8 attaches in 4 sessions failed on `Cannot find module
@@ -689,10 +720,13 @@ case "$VERB" in
   help|--help|-h) _usage; exit 0 ;;
   doctor) _doctor; exit $? ;;
   hosts) # the effective allow-list: core, then the private layer, one bare host per line under its source
-    for _hf in "$HOSTS_FILE" "$PRIV_HOSTS"; do
+    for _hf in "$HOSTS_FILE" "$PRIV_HOSTS" "$ADDED_HOSTS"; do
       [ -n "$_hf" ] && [ -f "$_hf" ] || continue
-      printf '# %s\n' "$_hf"; grep -vE '^[[:space:]]*(#|$)' "$_hf"
+      printf '# %s\n' "$_hf"; grep -vE '^[[:space:]]*(#|$)' "$_hf" || :   # a list of comments alone is empty, not an error
     done
+    if [ -n "$CLIENT_HOSTS" ] && [ -f "$CLIENT_HOSTS" ]; then
+      printf "# %s (clients' live sites: blank lane only, trackers blocked)\n" "$CLIENT_HOSTS"; grep -vE '^[[:space:]]*(#|$)' "$CLIENT_HOSTS" || :
+    fi
     printf '# built in (_loopback_ok), blank lane only: http://localhost:<port> and http://127.0.0.1:<port>, port 1024-65535, for local dev servers\n'
     exit 0 ;;
 esac
@@ -781,19 +815,22 @@ case "$VERB" in
       rm -f "$_pd"/Singleton*
       rm -f "$WORKDIR/.headless" "$WORKDIR/.shown"; : > "$WORKDIR/.agent"; [ -z "$_show" ] || : > "$WORKDIR/.shown"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG   # never the caller's: pw:protocol logs every request's headers
-      _rc=0; _cli_run "-s=$S" open --browser=chrome "--profile=$_pd" "--idle-timeout=$IDLE_MS" ${_show:+"$_show"} || { _rc=$?; rm -f "$WORKDIR/.agent" "$WORKDIR/.shown"; rm -rf "$_pd"; }
+      _cli_config
+      _rc=0; _cli_run "-s=$S" open --browser=chrome "--config=$WORKDIR/cli.config.json" "--profile=$_pd" "--idle-timeout=$IDLE_MS" ${_show:+"$_show"} || { _rc=$?; rm -f "$WORKDIR/.agent" "$WORKDIR/.shown"; rm -rf "$_pd"; }
       [ "$_rc" -ne 0 ] || log_ok "attach: session $S runs the agent Chrome (its own profile copy${_show:+, in a window}); the operator's Chrome is untouched"
       exit "$_rc"
     fi
     rm -f "$WORKDIR/.agent" "$WORKDIR/.shown"
     if [ "$_mode" = headless ]; then
       # The blank lane (harbor#1507; was --headless): a throwaway, in-memory system Chrome with no profile, so no login and no
-      # window; the same verbs and the same host allow-list (the operator's decision, 2026-11-11). `open` stays refused
+      # window; the same verbs and host allow-list, plus clients' live sites (the operator, 2026-12-10). `open` stays refused
       # as a verb: this fixed call is its only use. A lane already attached to the operator's Chrome is refused.
       [ ! -s "$WORKDIR/$OWNED_NAME" ] || _refuse "session $S holds tabs in the operator's Chrome; a blank browser takes its own lane" "harbor_chrome attach with lane set and args [\"--blank\"]"
       mkdir -p "$WORKDIR"; : > "$WORKDIR/.headless"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG   # never the caller's: pw:protocol logs every request's headers
-      _rc=0; _cli_run "-s=$S" open --browser=chrome "--idle-timeout=$IDLE_MS" || { _rc=$?; rm -f "$WORKDIR/.headless"; }
+      _cli_config blank
+      _rc=0; _cli_run "-s=$S" open --browser=chrome "--config=$WORKDIR/cli.config.json" "--idle-timeout=$IDLE_MS" || { _rc=$?; rm -f "$WORKDIR/.headless"; }
+      [ "$_rc" -ne 0 ] || [ -e "$WORKDIR/.trackers-blocked" ] || log_warn "attach --blank: the tracker block did not start, so this lane opens no client site"
       exit "$_rc"
     fi
     rm -f "$WORKDIR/.headless"
@@ -1383,7 +1420,13 @@ EOF
           case "$VERB" in fill|type) ;; *) _refuse "option refused: --submit is for fill and type" ;; esac ;;
         --real)
           case "$VERB" in click|dblclick|hover|check|uncheck|select) ;; *) _refuse "option refused: --real is for click, dblclick, hover, check, uncheck and select" ;; esac ;;
-        -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, and --real on the scripted verbs" ;;
+        --depth=*)
+          # harbor#1768: a whole dashboard snapshot ran 1.9 MB a read; depth and a scoping ref are read-only cuts.
+          [ "$VERB" = snapshot ] || _refuse "option refused: $_a — --depth= is for snapshot"
+          case "${_a#--depth=}" in [1-9]|[1-9][0-9]) ;; *) _refuse "option refused: $_a — --depth= takes 1..99" ;; esac ;;
+        --regex)
+          [ "$VERB" = find ] || _refuse "option refused: --regex is for find" ;;
+        -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs" ;;
       esac
     done
     case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac
@@ -1503,17 +1546,23 @@ EOF
         _refuse "loopback refused: '$1' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests" \
           "HARBOR_ACCESS_BROWSER_LANE=dev harbor chrome attach --blank   # then $VERB in that lane"
       fi
+      if _client_host "$1" && ! _host_ok "$1"; then
+        _refuse "client site refused: '$1' is a client's live site, opened in a blank lane only, with the trackers blocked so the visit leaves no session in the client's data; in this lane they are not" \
+          "HARBOR_ACCESS_BROWSER_LANE=site harbor chrome attach --blank   # then $VERB in that lane"
+      fi
       if ! _host_ok "$1"; then
         # The live-walk repo is the private layer's (harbor.toml live_walk_repo, harbor#1273), its checkout the
         # registry's (harbor#966); unset or unregistered, the hint says which, never a guessed path.
         _m="host refused: '$1' is not https on a host in contracts/browser-agent-hosts.txt or the private layer's browser-hosts.txt, nor, in a blank lane, a loopback dev server (http://localhost:<port> or http://127.0.0.1:<port>, port 1024-65535); client live sites go through the live-walk repo"
+        # A normal site is the operator's yes or no (harbor#1768); the verb that asks is the server's own.
+        _ask=''; case "$1" in https://*) _ask="ask the operator yes or no with AskUserQuestion, quoting this call, and make it on a yes: mcp__harbor_chrome__confirm_allow_host with args [\"$(_url_host "$1")\", \"<why>\"]; or, for a client's site with its tracking on: " ;; esac
         _lr=0; _lw="$(sh "$HERE/scope-roots.sh" --conf live_walk_repo 2>/dev/null)" || _lr=$?
-        [ "$_lr" -ne 2 ] || _handoff "$_m" "harbor-private/harbor.toml did not read: sh bin/scope-roots.sh --conf live_walk_repo"
-        [ -n "$_lw" ] || _handoff "$_m" "no live-walk repo is set on this box: live_walk_repo in harbor-private/harbor.toml (contracts/private-layer.md)"
+        [ "$_lr" -ne 2 ] || _handoff "$_m" "${_ask}harbor-private/harbor.toml did not read: sh bin/scope-roots.sh --conf live_walk_repo"
+        [ -n "$_lw" ] || _handoff "$_m" "${_ask}no live-walk repo is set on this box: live_walk_repo in harbor-private/harbor.toml (contracts/private-layer.md)"
         _ts="$(sh "$HERE/scope-roots.sh" --repo "$_lw" 2>/dev/null)" || _ts=""
         case "$_ts" in "$HOME"/*) _ts="~${_ts#"$HOME"}" ;; esac
-        if [ -n "$_ts" ]; then _handoff "${_m%the live-walk repo}$_lw" "cd $_ts && just live"
-        else _handoff "${_m%the live-walk repo}$_lw" "$_lw is not registered on this box (sh bin/scope-roots.sh --repos); register it in harbor-private/repos.tsv"; fi
+        if [ -n "$_ts" ]; then _handoff "${_m%the live-walk repo}$_lw" "${_ask}cd $_ts && just live"
+        else _handoff "${_m%the live-walk repo}$_lw" "$_ask$_lw is not registered on this box (sh bin/scope-roots.sh --repos); register it in harbor-private/repos.tsv"; fi
       fi
     fi
     if { [ "$VERB" = goto ] || [ "$VERB" = tab-new ]; } && [ $# -eq 1 ]; then _session_guard "$1"; _api_first "$1"; fi
