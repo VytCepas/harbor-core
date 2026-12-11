@@ -26,7 +26,9 @@ case "$1 $2" in
       git clone -q "$(git -C "$d" config --get remote.origin.url)" "$STUB/dv" && git -C "$STUB/dv" commit -q --allow-empty -m theirs && git -C "$STUB/dv" push -q origin main; fi ;;
   "pr review") : ;;
   "run list") if [ -f "$STUB/run.json" ]; then cat "$STUB/run.json"; else echo '[]'; fi ;;
-  "run view") cat "$STUB/run.log" ;;
+  "run view") if [ -f "$STUB/run-$3.log" ]; then cat "$STUB/run-$3.log"; else cat "$STUB/run.log"; fi ;;
+  "api repos/"*/actions/workflows/governance.yml/runs*) if [ -f "$STUB/runs-api.json" ]; then cat "$STUB/runs-api.json"; else echo '{"workflow_runs":[]}'; fi ;;
+  "api repos/"*/compare/*) cat "$STUB/compare" 2>/dev/null || echo diverged ;;
   *) echo "gh stub: unhandled $*" >&2; exit 9 ;;
 esac
 STUBEOF
@@ -326,6 +328,36 @@ sc; echo Linux > "$STUB/uname"; ghrun in_progress '' $SA $SB; rel --run --core-r
 t_eq "a run still going proves nothing: every suite runs here" "$SB $SA " "$(ran)"
 sc; echo Linux > "$STUB/uname"; ghrun completed success $SA $SB; rel --run --core-repo o/core --full-local
 t_eq "--full-local: every suite runs here" "$SB $SA " "$(ran)"; t_eq "and no run is read" 0 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+t_section "run: a finished run that tested the pin's tree is reused, and only the tree decides (harbor#1278)"
+HS="$(printf 'a%.0s' $(seq 40))"; BS="$(printf 'b%.0s' $(seq 40))"
+prrun() { # <id> <event> <tree> <conclusion> <suite the log shows passing>...: one run in the runs API, its log
+  _id="$1"; _ev="$2"; _tr="$3"; _cn="$4"; shift 4
+  _j="$(printf '{"id":%s,"event":"%s","head_sha":"%s","conclusion":"%s","head_commit":{"tree_id":"%s"}}' "$_id" "$_ev" "$HS" "$_cn" "$_tr")"
+  if [ -f "$STUB/runs-api.json" ]; then _j="$(sed 's/^{"workflow_runs":\[//; s/\]}$//' "$STUB/runs-api.json"),$_j"; fi
+  printf '{"workflow_runs":[%s]}\n' "$_j" > "$STUB/runs-api.json"
+  : > "$STUB/run-$_id.log"
+  for _j in 1 2; do printf 'suites %s/2\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z HEAD is now at abc1234 Merge %s into %s\n' "$_j" "$HS" "$BS" >> "$STUB/run-$_id.log"; done
+  for _g in "$@"; do printf 'suites 1/2\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z   ok: 12s %s\n' "$_g" >> "$STUB/run-$_id.log"; done
+}
+ptree() { git -C "$CORIG" rev-parse 'main^{tree}'; }   # the publish stub adds an empty commit: the pin's tree is main's
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a green mirror-PR run on the pin's tree: nothing runs here" '' "$(ran)"; t_eq "...and the release goes on" 0 "$RC"
+t_has "it names the run and the tree" "$(OUT)" "reused governance run 51 (pull_request, head aaaaaaaaaaaa): it tested tree $(ptree)"
+t_eq "...and does not wait for the run at the pin" 0 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(printf 'c%.0s' $(seq 40))" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a green run on ANOTHER tree is not reused: every suite runs here" "$SB $SA " "$(ran)"; t_hasnt "...and none is named" "$(OUT)" "reused governance run"
+sc; echo Linux > "$STUB/uname"; echo diverged > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a PR run whose base its head does not hold tested another tree: every suite runs here" "$SB $SA " "$(ran)"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB; prrun 52 push "$(ptree)" failure
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a red run on the same tree: nothing is reused" "$SB $SA " "$(ran)"; t_has "...and it says so" "$(OUT)" "is not green (52 failure"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA; ghrun completed success $SB
+rel --run --core-repo o/core
+t_eq "a suite the reused run does not show comes from the run at the pin" '' "$(ran)"; t_eq "...which it waited for" 1 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+
 for _u in Darwin Linux; do
   sc; echo $_u > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
   mkdir -p "$S/cw/tests/member"; echo 'sandbox-exec -p x' > "$S/cw/$SA"
@@ -333,4 +365,8 @@ for _u in Darwin Linux; do
   ghrun completed success $SA $SB; rel --run --core-repo o/core
   case $_u in Darwin) t_eq "on a Mac, a suite that branches on macOS runs here too" "$SA " "$(ran)" ;; *) t_eq "elsewhere it does not" '' "$(ran)" ;; esac
 done
+sc; echo Darwin > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
+mkdir -p "$S/cw/tests/member"; echo 'sandbox-exec -p x' > "$S/cw/$SA"; git -C "$S/cw" add -A; git -C "$S/cw" commit -q -m mac; git -C "$S/cw" push -q origin main
+echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB; rel --run --core-repo o/core --ci-wait 0
+t_eq "a reused Linux pass never stands in for the macOS branch: it still runs here" "$SA " "$(ran)"
 t_done

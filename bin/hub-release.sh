@@ -23,7 +23,9 @@
 #   5 bin/ci-mirror.sh --publish, with HARBOR_CI_CORE_MIRROR_TOKEN from the environment (the mirror token is a harbor Actions secret, never in the store: pass it in the environment, e.g. HARBOR_CI_CORE_MIRROR_TOKEN="$(gh auth token)" for an owner's login; never argv or a log)
 #   6 bin/hub-pin-upgrade.sh at core's new tip
 #   7 the member and hub suites at the pin: GitHub's own run of them must be green (waits --ci-wait seconds, default 3600); in a clean clone here,
-#     the ones that branch on macOS and any GitHub's log does not show. --full-local runs them all here and reads no GitHub run
+#     the ones that branch on macOS and any GitHub's log does not show. --full-local runs them all here and reads no GitHub run.
+#     First, a finished green run that TESTED the pin's tree is reused, named by run id and tree; with nothing left, no wait.
+#     Only the tree id decides, never a name; a red run on that tree reuses nothing (harbor#1278)
 #   8 bin/member-setup-generate.sh into <out>/at-<7 hex>
 # SIGNING IS NOT HERE. The run ends by telling the hub admin to sign by hand (hub-pin-upgrade printed the lines). No step reads or
 # touches a key. Every step is re-runnable: a merged PR, a published tip and a hub already on its pin branch are skipped.
@@ -322,9 +324,42 @@ github_suites() {
   gh run view "$_id" -R "$COREREPO" --log </dev/null 2>/dev/null | sed -n 's/^.*Z  *ok: [0-9][0-9]*s \(tests\/[^[:space:]]*\)[[:space:]]*$/\1/p' | sort -u > "$WORK/gh.ok" || :
   log_ok "GitHub's governance run $_id is green at $(printf %.12s "$PIN")"
 }
+# reuse_runs: a finished green run that tested $TREE adds what its log shows passing to $WORK/gh.ok. A pull_request run tested
+# GitHub's merge into its base: the head's tree only when the base is the head's ancestor (its log's one merge line, the compare).
+# A red run on the tree, or an answer that does not parse, reuses nothing.
+reuse_runs() {
+  [ -n "$COREREPO" ] || COREREPO="$(slug_of_url "$(git -C "$CORE" config --get remote.origin.url 2>/dev/null || :)")"
+  slug_valid "$COREREPO" || return 0
+  gh api "repos/$COREREPO/actions/workflows/governance.yml/runs?status=completed&per_page=100" </dev/null 2>/dev/null |
+    jq -r --arg t "$TREE" '.workflow_runs[]? | select(.head_commit.tree_id == $t) | "\(.id) \(.event) \(.head_sha) \(.conclusion // "none")"' > "$WORK/same-tree" 2>/dev/null ||
+    { log_note "the runs on $COREREPO could not be read: nothing reused"; : > "$WORK/same-tree"; return 0; }
+  if awk '$4 != "success" && $4 != "cancelled" && $4 != "skipped"' "$WORK/same-tree" | grep -q .; then
+    log_note "a finished run on the pin's tree $(printf %.12s "$TREE") is not green ($(awk '$4 != "success" && $4 != "cancelled" && $4 != "skipped" { printf "%s %s ", $1, $4 }' "$WORK/same-tree")): nothing is reused"
+    return 0
+  fi
+  : > "$WORK/reused.ok"
+  while read -r _id _ev _hs _cn; do
+    [ "$_cn" = success ] || continue
+    case "$_id$_hs" in *[!0123456789abcdef]*) continue ;; esac
+    gh run view "$_id" -R "$COREREPO" --log </dev/null > "$WORK/run.log" 2>/dev/null || { log_note "run $_id: no log to read, not reused"; continue; }
+    if [ "$_ev" = pull_request ]; then
+      sed -n 's/^.*HEAD is now at [0-9a-f]* Merge \([0-9a-f]\{40\}\) into \([0-9a-f]\{40\}\)[[:space:]]*$/\1 \2/p' "$WORK/run.log" | sort -u > "$WORK/merges"
+      read -r _mh _mb < "$WORK/merges" 2>/dev/null || { _mh=''; _mb=''; }
+      if [ "$(grep -c . "$WORK/merges")" != 1 ] || [ "$_mh" != "$_hs" ]; then log_note "run $_id: its log does not name one merge of its head, not reused"; continue; fi
+      _cs="$(gh api "repos/$COREREPO/compare/$_mb...$_hs" --jq .status </dev/null 2>/dev/null || :)"
+      case "$_cs" in ahead|identical) ;; *) log_note "run $_id tested a merge with a base its head does not hold (${_cs:-unread}), not reused"; continue ;; esac
+    elif [ "$_ev" != push ]; then continue; fi
+    sed -n 's/^.*Z  *ok: [0-9][0-9]*s \(tests\/[^[:space:]]*\)[[:space:]]*$/\1/p' "$WORK/run.log" | sort -u > "$WORK/run.ok"
+    [ -s "$WORK/run.ok" ] || continue
+    cat "$WORK/run.ok" >> "$WORK/reused.ok"
+    log_ok "reused governance run $_id ($_ev, head $(printf %.12s "$_hs")): it tested tree $TREE, the pin's; $(grep -c . "$WORK/run.ok") suite(s) shown passing are not run again"
+  done < "$WORK/same-tree"
+  sort -u "$WORK/reused.ok" "$WORK/gh.ok" > "$WORK/gh.ok.n" && mv "$WORK/gh.ok.n" "$WORK/gh.ok"
+}
 log_head "7 member and hub suites at the pin"
 CLONE="$WORK/core"
 git clone -q "$(git -C "$CORE" config --get remote.origin.url)" "$CLONE" && git -C "$CLONE" checkout -q --detach "$PIN" || stop "cannot clone harbor-core at $PIN" ""
+TREE="$(git -C "$CLONE" rev-parse "$PIN^{tree}")" || stop "cannot read the tree of $PIN" ""
 grep -E '^tests/(member|hub)/' "$CLONE/contracts/suites.txt" | awk '{ print $1 }' | sort -u > "$WORK/suites.txt" || :
 [ -s "$WORK/suites.txt" ] || stop "the pin lists no member or hub suite, so nothing would run" "contracts/suites.txt at $PIN"
 if [ "$FULL" = 1 ]; then run_suites "$WORK/suites.txt" "all of them (--full-local)"
@@ -333,8 +368,12 @@ else
   if [ "$(uname -s)" = Darwin ]; then
     while IFS= read -r _t; do if grep -qE 'Darwin|sandbox-exec|[Ss]eatbelt|osxkeychain|macOS' "$CLONE/$_t" 2>/dev/null; then printf '%s\n' "$_t"; fi; done < "$WORK/suites.txt" > "$WORK/mac.txt"
   fi
-  run_suites "$WORK/mac.txt" "the ones that branch on macOS, while GitHub runs"
-  github_suites
+  : > "$WORK/gh.ok"; reuse_runs
+  sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
+  run_suites "$WORK/mac.txt" "the ones that branch on macOS: GitHub's Linux runs do not test that branch"
+  if [ -n "$(comm -23 "$WORK/suites.txt" "$WORK/seen.txt")" ]; then
+    cp "$WORK/gh.ok" "$WORK/reused.all"; github_suites; sort -u "$WORK/reused.all" "$WORK/gh.ok" > "$WORK/gh.ok.n" && mv "$WORK/gh.ok.n" "$WORK/gh.ok"
+  else log_ok "every suite not run here was shown passing on the pin's tree: no wait for GitHub's run at the pin"; fi
   sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
   comm -23 "$WORK/suites.txt" "$WORK/seen.txt" > "$WORK/rest.txt"
   run_suites "$WORK/rest.txt" "not shown passing on GitHub"
