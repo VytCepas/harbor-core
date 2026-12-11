@@ -4,7 +4,7 @@
 # A vendor stays on exact hosts when other parties live under its domain
 # (portal.azure.com: *.azure.com are customer endpoints), or when only one of its
 # subdomains is a work UI (example.com, amazon.com).
-# NOT here on purpose: client live sites (the registered live-walk repo's fenced walk —
+# NOT here on purpose: client live sites (the private layer's browser-client-hosts.txt, blank lane only, trackers blocked —
 # a logged-in visit pollutes the client's data), banking, payments and password
 # managers. Every line sits under a comment naming its vendor; the suite fails one
 # with none. Hosts stay bare — the Claude-in-Chrome route pack reads field one.
