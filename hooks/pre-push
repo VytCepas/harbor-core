@@ -46,6 +46,23 @@ _quiet() { # <cmd…> — env VAR=val as a prefix when the check needs one
   else hook_scrub_run "$@" >/dev/null 2>&1; fi
 }
 
+# One run per input (harbor#1278): a check whose pass gate-push recorded for this exact input (the working tree, HEAD,
+# the base, the check set) is not run again, and its row says so. Any change runs it; no gate-push or no key runs it.
+_gp="$_hk_here/../bin/gate-push.sh"
+_once() { # <check id> <label> <cmd…>: prints the row; returns the check's status
+  _oid="$1"; _olb="$2"; shift 2; _odg=''
+  if [ -f "$_gp" ]; then
+    if _odg="$(sh "$_gp" reuse "$_oid" 2>"$_ow")"; then printf '          reuse %s  %s\n' "$_olb" "$(cat "$_ow")"; _reused=$(( _reused + 1 )); return 0; fi
+    _odg="$(printf '%s' "$_odg" | sed -n 1p)"
+  fi
+  _ran=$(( _ran + 1 ))
+  printf '          run   %s' "$_olb"
+  if "$@"; then printf '  ok\n'; [ -z "$_odg" ] || sh "$_gp" passed "$_oid" "$_odg" 2>/dev/null || :; return 0; fi
+  printf '  FAILED\n'; return 1
+}
+_ow="$(mktemp "${TMPDIR:-/tmp}/pre-push-why.XXXXXX")" || _ow=/dev/null
+trap 'rm -f "$_ow"' EXIT
+
 # The range comes from stdin (<local ref> <local sha> <remote ref> <remote sha>): the remote sha is what the remote has NOW, fresher than origin/<base>. An all-zero remote sha (new branch) falls through to the selector's default.
 # A push of only deletions has no subject (harbor#575): the decision is over the WHOLE push, since `git push origin :old main` deletes one ref and publishes another.
 _range=''; _refs=0; _deleted=0
@@ -75,16 +92,14 @@ fi
 export HARBOR_CI_BASE="origin/$BASE_BRANCH"
 
 echo ""
-_ran=0; _stood=0; _rc=0
+_ran=0; _reused=0; _stood=0; _rc=0
 
 # A stale generated file fails here in seconds (harbor#1287), BEFORE the linter and suites: bin/doc-fresh-verify.sh runs every generator --check that answers fast (contracts/fresh-checks.tsv).
 # control: git.pre-push-fresh-verify
+_fresh() { _fc="$(hook_scrub_run sh "$ROOT/bin/doc-fresh-verify.sh" 2>&1)"; }
 if [ -f "$ROOT/bin/doc-fresh-verify.sh" ]; then
-  _ran=$(( _ran + 1 ))
-  if _fc="$(hook_scrub_run sh "$ROOT/bin/doc-fresh-verify.sh" 2>&1)"; then
-    printf '          run   doc-fresh-verify.sh  ok\n'
-  else
-    printf '          run   doc-fresh-verify.sh  FAILED\n'
+  _fc=''
+  if ! _once doc-fresh-verify doc-fresh-verify.sh _fresh; then
     printf '%s\n' "$_fc" | sed 's/^/          /'
     echo "" >&2
     echo "pre-push: a generated file is STALE. Run the fix above, commit it, push again — or push deliberately with --no-verify." >&2
@@ -102,9 +117,7 @@ if [ "${HARBOR_GATE_PREPUSH_FULL:-0}" = 1 ]; then
     case "$_s" in */*) _sp="$ROOT/$_s" ;; *) _sp="$ROOT/bin/$_s" ;; esac
     [ -f "$_sp" ] || continue
     if hook_scrub_run sh "$ROOT/bin/test-suite-select.sh" "$_s" >/dev/null 2>&1; then
-      _ran=$(( _ran + 1 ))
-      printf '          run   %s' "$_s"
-      if _quiet sh "$_sp"; then printf '  ok\n'; else printf '  FAILED\n'; _rc=1; fi
+      _once "suite:$_s" "$_s" _quiet sh "$_sp" || _rc=1
     else
       _stood=$(( _stood + 1 ))
     fi
@@ -115,9 +128,7 @@ else
   # The only local run of the linter (it moved out of pre-commit: it is repo-wide, so not filterable by staged path). Guarded for existence: a repo without it must not have pushes rejected.
   # control: git.pre-push-lint
   if [ -f "$ROOT/bin/lint-conventions.sh" ]; then
-    _ran=$(( _ran + 1 ))
-    printf '          run   lint-conventions.sh'
-    if _quiet sh "$ROOT/bin/lint-conventions.sh"; then printf '  ok\n'; else printf '  FAILED\n'; _rc=1; fi
+    _once lint-conventions lint-conventions.sh _quiet sh "$ROOT/bin/lint-conventions.sh" || _rc=1
   fi
 
   # Same trigger as pre-commit, over the whole pushed RANGE. `case` globs, not grep (this box's grep is a ugrep wrapper).
@@ -129,10 +140,8 @@ else
   done
   # control: git.pre-push-admission-smoke
   if [ "$_floor" = 1 ] && [ -f "$ROOT/tests/admission/baseline/baseline.test.sh" ]; then
-    _ran=$(( _ran + 1 ))
     _floor_ran=1
-    printf '          run   floor-test.sh smoke'
-    if _quiet env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh"; then printf '  ok\n'; else printf '  FAILED\n'; _rc=1; fi
+    _once floor-smoke 'floor-test.sh smoke' _quiet env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh" || _rc=1
   fi
   # Count exactly the manifest suites this run did not execute (lint-conventions.sh is not in suites.txt; the floor smoke is).
   # `grep -c` exits 1 on zero matches and `set -eu` would abort the push after every check passed: `|| true` is required.
@@ -142,7 +151,8 @@ else
 fi
 
 # The stood-down count prints on every run, so a pass is never mistaken for full coverage.
-printf 'pre-push: %s check(s) run, %s suite(s) NOT run here — CI runs the selection on the PR.\n' "$_ran" "$_stood"
+_rsay=''; [ "$_reused" = 0 ] || _rsay=" $_reused reused on the same input,"
+printf 'pre-push: %s check(s) run,%s %s suite(s) NOT run here — CI runs the selection on the PR.\n' "$_ran" "$_rsay" "$_stood"
 
 if [ "$_rc" -ne 0 ]; then
   echo ""

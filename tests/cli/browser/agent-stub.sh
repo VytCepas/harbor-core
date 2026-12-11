@@ -25,6 +25,8 @@ case " \$* " in *" snapshot "*) [ -z "\${STUB_SNAPSHOT:-}" ] || { printf '%s\n' 
 # The real CLI drains stdin; STUB_READS_STDIN makes the stub do the same.
 [ -z "\${STUB_READS_STDIN:-}" ] || cat >/dev/null
 # tab-list answers in the real CLI's shape, with STUB_URL as the current page.
+# STUB_URLS: a file of addresses, one a call, the last kept: a sign-in window moving on.
+case " \$* " in *" tab-list "*) [ -z "\${STUB_URLS:-}" ] || { _su="\$(head -1 "\$STUB_URLS")"; [ "\$(wc -l < "\$STUB_URLS")" -le 1 ] || { sed 1d "\$STUB_URLS" > "\$STUB_URLS.n"; mv "\$STUB_URLS.n" "\$STUB_URLS"; }; printf -- '- 0: (current) [Page](%s)\n' "\$_su"; exit 0; } ;; esac
 case " \$* " in *" tab-list "*) [ -z "\${STUB_URL:-}" ] || { printf -- '- 0: (current) [Page](%s)\n' "\$STUB_URL"; exit 0; } ;; esac
 # STUB_LATE_BLANK: the tab goes blank 0.3 s after a fill, as the real detach did.
 case " \$* " in *" fill "*) [ -z "\${STUB_LATE_BLANK:-}" ] || ( sleep 0.3; : > "\$STUB_LATE_BLANK" ) & ;; esac
