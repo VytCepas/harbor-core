@@ -31,6 +31,9 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     return { isError: false, text: JSON.stringify(`${flag('script_result') ? val('script_result') : `${sc} done by script`}\n- Page URL: ${url}`) };
   }
   fs.appendFileSync(path.join(ctl, 'calls'), [verb, ...pos, ...opts].join(' ') + (raw ? ' [raw]' : '') + '\n');
+  // The real daemon reads an option left among the positionals as a selector, or as one argument too many (harbor#1768).
+  const stray = pos.find((p) => /^--(?:depth|regex)\b/.test(p));
+  if (stray) return { isError: true, text: verb === 'find' ? 'error: too many arguments: expected 1, received 2' : `### Error\nUnknown engine "${stray.split('=')[0]}" while parsing selector ${stray}` };
   if (verb === 'snapshot') {
     if (args.filename) { fs.copyFileSync(snap, path.join(cwd, args.filename)); return { isError: false, text: `### Snapshot\n[Snapshot](${args.filename})` }; }
     return { isError: false, text: '### Snapshot' };

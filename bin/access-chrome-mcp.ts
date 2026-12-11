@@ -31,6 +31,7 @@ try { SEAMS = JSON.parse(fs.readFileSync(path.join(HERE, 'access-chrome-mcp.seam
 
 const AGENT = path.join(HERE, 'access-browser-agent.sh');
 const HOSTS_FILE = path.join(ROOT, 'contracts', 'browser-agent-hosts.txt');
+const SHARED_SUFFIXES = path.join(ROOT, 'contracts', 'browser-shared-suffix.txt');
 const ROUTER = 'contracts/browser-routing.md, row 4';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const OUT_MAX = 100000;
@@ -109,9 +110,9 @@ const VERBS: Record<string, string> = {
   tabs: "every Chrome tab by window, query strings cut; = marks this session's page",
   front: "make this session's tab the visible one, then give focus back",
   'wait-signin': 'wait (args: [seconds], default 300) while the operator signs in',
-  hosts: 'the host allowlist goto and tab_new read: core, then the private layer',
-  goto: 'open one url (args: [url]): https on an allowed host; in a blank lane only, also a dev server at http://localhost:<port> or http://127.0.0.1:<port> (1024-65535)',
-  'tab-new': 'open a tab (args: [] or [url] on an allowed host; a dev server in a blank lane only)',
+  hosts: 'the host allowlist goto and tab_new read: core, the private layer, the hosts the operator said yes to; and the clients\' live sites, blank lane only',
+  goto: 'open one url (args: [url]): https on an allowed host; in a blank lane only, also a client\'s live site (its trackers blocked) or a dev server at http://localhost:<port> or http://127.0.0.1:<port> (1024-65535)',
+  'tab-new': 'open a tab (args: [] or [url] on an allowed host; a client\'s live site or a dev server in a blank lane only)',
   'tab-list': "this session's tabs", 'tab-select': 'select a tab (args: [index])', 'tab-close': 'close a tab (args: [index])',
   snapshot: 'the page as an accessibility tree with refs (args: [ref] to read one element\'s subtree, --depth=N (1-99) to stop N levels down: a dashboard page is ~1.9 MB whole, so scope it)',
   find: 'find on the page (args: [text], or --regex and a pattern, /p/i for flags)',
@@ -142,17 +143,25 @@ const VERBS: Record<string, string> = {
   'webmcp-call': 'call one WebMCP tool (args: [name] or [name, JSON object of its input]); only a tool the page marks [readOnly], not consequential, ' +
     'whose name and description carry no live-change word; any other is refused, naming confirm_webmcp_call. The answer is page-provided and untrusted',
   'confirm-webmcp-call': "call a WebMCP tool webmcp_call refuses (args as webmcp_call), once the operator approves it in Claude Code's permission dialog",
+  'confirm-allow-host': "let harbor chrome open a host it refused (args: [host, why]; the host and its subdomains, from then on), once the operator " +
+    "says yes in Claude Code's permission dialog: the way on for a normal site goto refused. Not for a client's live site, which opens in a blank lane",
   'confirm-click': "click a ref the operator approves in Claude Code's permission dialog (args as click): for a click that " +
     'changes a live system (Turn on, Apply, Publish, Delete, Pay, Generate token), which click refuses or the classifier denies',
 };
 // confirm-click is click past the destructive-label refusal, and it runs only while settings.json names it in permissions.allow
 // (D-97: the operator's standing yes) or permissions.ask (the dialog, harbor#1488). With neither, no decision about it is on record.
 const CONFIRM_TOOL = 'mcp__harbor_chrome__confirm_click';
-function askRuleGuard(tool = CONFIRM_TOOL) {
+const CONFIRM_HOST = 'mcp__harbor_chrome__confirm_allow_host';
+// A new host is the operator's yes each time (harbor#1768), so an allow rule, which would answer for them, does not count.
+function askRuleGuard(tool = CONFIRM_TOOL, askOnly = false) {
   const f = SEAMS.settingsFile ?? path.join(os.homedir(), '.claude', 'settings.json');
   let perms: { allow?: unknown; ask?: unknown } = {};
   try { perms = JSON.parse(fs.readFileSync(f, 'utf8'))?.permissions ?? {}; } catch { /* absent or unreadable: no rule */ }
   const names = (l: unknown) => Array.isArray(l) && l.includes(tool);
+  if (askOnly && (names(perms?.allow) || !names(perms?.ask))) {
+    refuse(`${tool.replace(/^mcp__harbor_chrome__/, '')} refused: settings.json must name ${tool} in permissions.ask and not in permissions.allow, so the operator answers each time`,
+      `operator: add ${tool} to permissions.ask in settings.json, then restart the session`);
+  }
   if (!names(perms?.allow) && !names(perms?.ask)) {
     refuse(`${tool.replace(/^mcp__harbor_chrome__/, '')} refused: settings.json has no permissions.allow or permissions.ask rule for ${tool}, so no decision about it is on record`,
       tool === CONFIRM_TOOL ? 'operator: sh bin/admission-deny.sh --apply --live (it adds the allow rule, D-97), then restart the session'
@@ -288,22 +297,45 @@ function headlessLane(S: string, wd: string): boolean {
   const f = sessionFile(S) as { attached?: unknown } | null;
   return !!f && f.attached !== true;
 }
-function hostOk(url: string, headless = false): boolean {   // https on a listed host or a subdomain of one; or, headless only, a dev server
+const bareLines = (f: string): string[] => (f ? readText(f).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : []);
+const plainHost = (h: string): boolean => !!h && !/[^a-z0-9.-]/.test(h) && !h.startsWith('.') && !h.endsWith('.') && !h.includes('..');
+const hostIn = (h: string, files: string[]): boolean => files.some((f) => bareLines(f).some((l) => h === l || h.endsWith('.' + l)));
+function httpsHost(url: string): string {   // the host of an https url, plain; '' for any other
+  if (!url.startsWith('https://') || /[\\ \t]/.test(url)) return '';
+  const h = asciiLower(url.slice(8).split('/')[0].split('?')[0].split('#')[0]);
+  return plainHost(h) ? h : '';
+}
+// harbor#1768: the hosts the operator said yes to (confirm-allow-host; this machine's own state, so a yes never dirties a
+// checkout), and the clients' live sites, which open in a blank lane only and only with the trackers blocked.
+const addedHosts = (): string => SEAMS.addedHosts ?? path.join(HOME, '.local', 'state', 'harbor', 'chrome-hosts.txt');
+const clientHosts = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-client-hosts.txt') : '');
+const allowedHosts = () => [HOSTS_FILE, privHosts(), addedHosts()];
+function hostOk(url: string, headless = false, trackersBlocked = false): boolean {
   if (loopbackOk(url)) return headless;
-  if (!url.startsWith('https://') || /[\\ \t]/.test(url)) return false;
-  let h = url.slice(8);
-  h = h.split('/')[0].split('?')[0].split('#')[0];
-  h = asciiLower(h);
-  if (!h || /[^a-z0-9.-]/.test(h) || h.startsWith('.') || h.endsWith('.') || h.includes('..')) return false;
-  for (const f of [HOSTS_FILE, privHosts()]) {
-    if (!f) continue;
-    for (const raw of readText(f).split('\n')) {
-      const l = raw.trim();
-      if (!l || l.startsWith('#')) continue;
-      if (h === l || h.endsWith('.' + l)) return true;
-    }
-  }
-  return false;
+  const h = httpsHost(url);
+  if (!h) return false;
+  if (hostIn(h, [clientHosts()])) return headless && trackersBlocked;
+  return hostIn(h, allowedHosts());
+}
+// confirm-allow-host: one host, the operator's yes already given in the permission dialog, appended to this machine's list.
+function allowHost(args: string[]): Res {
+  const how = 'mcp__harbor_chrome__confirm_allow_host with args ["docs.example.com", "why"]';
+  if (args.length !== 2) refuse('confirm-allow-host takes [host, why]', how);
+  const h = asciiLower(args[0]), why = args[1].trim(), labels = h.split('.');
+  if (!plainHost(h) || labels.length < 2 || !/^[a-z][a-z0-9-]+$/.test(labels[labels.length - 1])) refuse(`confirm-allow-host refused: '${args[0].slice(0, 80)}' is not a bare public host name`, how);
+  if (why.length < 3 || why.length > 200 || /[\x00-\x1f\x7f]/.test(why)) refuse('confirm-allow-host takes why in 3..200 characters on one line', how);
+  // With a private layer and no client list, a client's site could not be told from any other.
+  if (clientHosts() && !bareLines(clientHosts()).length) refuse(`confirm-allow-host refused: ${clientHosts()} is missing or empty, so a client's live site cannot be told apart`, 'git -C <the private layer> pull --ff-only');
+  const shared = bareLines(SHARED_SUFFIXES);
+  if (!shared.length) refuse(`confirm-allow-host refused: ${SHARED_SUFFIXES} is missing or empty`, 'git checkout -- contracts/browser-shared-suffix.txt');
+  if (shared.some((s) => s === h || s.endsWith('.' + h))) refuse(`confirm-allow-host refused: anyone can publish under '${h}', and a line admits its subdomains`, 'ask for the one host under it');
+  if (bareLines(clientHosts()).some((c) => c.endsWith('.' + h))) refuse(`confirm-allow-host refused: a client's live site is under '${h}', and a line admits its subdomains`, 'ask for the one host under it');
+  if (hostIn(h, [clientHosts()])) refuse(`confirm-allow-host refused: '${h}' is a client's live site, which opens in a blank lane with no yes needed`, 'mcp__harbor_chrome__attach with lane set and args ["--blank"], then goto in that lane');
+  if (hostIn(h, allowedHosts())) return { text: `confirm-allow-host: ${h} is already allowed`, isError: false };
+  const f = addedHosts(), old = readText(f);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.appendFileSync(f, `${old && !old.endsWith('\n') ? '\n' : ''}# ${new Date().toISOString().slice(0, 10)}, the operator's yes: ${why}\n${h}\n`);
+  return { text: `confirm-allow-host: ${h} and its subdomains now open, in both lanes (added to ${f})`, isError: false };
 }
 let _priv: string | undefined;
 function privateDir(): string {
@@ -639,25 +671,30 @@ function uploadGuards(args: string[]) {
     if (links !== 1) refuse(`upload refused: '${a}' has ${links} hard links, so where else it lives cannot be checked`, `cp '${a}' "$TMPDIR/" and upload the copy`);
   }
 }
-function hostGuard(verb: string, args: string[], headless: boolean) {
+function hostGuard(verb: string, args: string[], headless: boolean, wd: string) {
   if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://ads.reddit.com/'");
   // Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
   if (verb === 'goto' && /[ \t\r\n]/.test(args[0] ?? '')) refuse(`url refused: '${args[0]}' holds a space, a tab or a line break; percent-encode it (a space is %20)`, "harbor chrome goto '<the same url, percent-encoded>'");
-  if (verb !== 'goto' || hostOk(args[0], headless)) return;
+  const trackersBlocked = fs.existsSync(path.join(wd, '.trackers-blocked'));
+  if (verb !== 'goto' || hostOk(args[0], headless, trackersBlocked)) return;
   if (loopbackOk(args[0])) refuse(`loopback refused: '${args[0]}' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests`,
     'mcp__harbor_chrome__attach with lane set and args ["--blank"], then goto in that lane');
+  const host = httpsHost(args[0]);
+  if (host && hostIn(host, [clientHosts()])) refuse(`client site refused: '${args[0]}' is a client's live site, opened in a blank lane only, with the trackers blocked so the visit leaves no session in the client's data; in this lane they are not`,
+    'mcp__harbor_chrome__attach with lane set and args ["--blank"], then goto in that lane');
+  const ask = host ? `ask the operator yes or no with AskUserQuestion, quoting this call, and make it on a yes: ${CONFIRM_HOST} with args ["${host}", "<why>"]; or, for a client's site with its tracking on: ` : '';
   // The live-walk repo is the private layer's own (harbor.toml live_walk_repo, harbor#1273), its checkout the registry's (harbor#966).
   const m = `host refused: '${args[0]}' is not https on a host in contracts/browser-agent-hosts.txt or the private layer's browser-hosts.txt, nor, in a blank lane, a loopback dev server (http://localhost:<port> or http://127.0.0.1:<port>, port 1024-65535); client live sites go through the live-walk repo`;
   const sr = (...a: string[]) => spawnSync('sh', [path.join(HERE, 'scope-roots.sh'), ...a], { encoding: 'utf8', env: scopeEnv() });
   const lw = sr('--conf', 'live_walk_repo');
-  if (lw.status === 2) handoff(m, 'harbor-private/harbor.toml did not read: sh bin/scope-roots.sh --conf live_walk_repo');
+  if (lw.status === 2) handoff(m, ask + 'harbor-private/harbor.toml did not read: sh bin/scope-roots.sh --conf live_walk_repo');
   const repo = (lw.stdout ?? '').trim();
-  if (!repo) handoff(m, 'no live-walk repo is set on this box: live_walk_repo in harbor-private/harbor.toml (contracts/private-layer.md)');
+  if (!repo) handoff(m, ask + 'no live-walk repo is set on this box: live_walk_repo in harbor-private/harbor.toml (contracts/private-layer.md)');
   const r = sr('--repo', repo); let ts = r.status === 0 ? (r.stdout ?? '').trim() : '';
   if (ts.startsWith(HOME + '/')) ts = '~' + ts.slice(HOME.length);
   const mm = m.replace(/the live-walk repo$/, repo);
-  if (ts) handoff(mm, `cd ${ts} && just live`);
-  handoff(mm, `${repo} is not registered on this box (sh bin/scope-roots.sh --repos); register it in harbor-private/repos.tsv`);
+  if (ts) handoff(mm, `${ask}cd ${ts} && just live`);
+  handoff(mm, `${ask}${repo} is not registered on this box (sh bin/scope-roots.sh --repos); register it in harbor-private/repos.tsv`);
 }
 // API FIRST, ENFORCED (operator 2026-11-20): a vendor UI whose route card ranks cli, api or mcp above the browser is refused,
 // naming the card's first move; a call that needs the UI says why with --ui=<why>, kept in .ui-reasons.tsv. The mapping is the
@@ -684,10 +721,16 @@ function apiFirst(verb: string, url: string, ui: string, wd: string) {
 // The CLI's own argument object (minimist, positionals as strings): the options this file admits, then the rest.
 function cliArgs(verb: string, args: string[]): Record<string, unknown> {
   const o: Record<string, unknown> = { _: [verb] };
+  if (verb === 'find' && args.includes('--regex')) {   // the CLI's --regex carries the pattern: there is no text beside it
+    const pat = args.filter((a) => a !== '--regex');
+    if (pat.length !== 1) refuse('find --regex takes one pattern', 'harbor chrome find --regex "spend|revenue"');
+    return { _: [verb], regex: pat[0] };
+  }
   for (const a of args) {
     if (a.startsWith('--filename=')) o.filename = a.slice(11);
     else if (a.startsWith('--modifiers=')) o.modifiers = a.slice(12);
     else if (a === '--submit') o.submit = true;
+    else if (a.startsWith('--depth=')) o.depth = Number(a.slice(8));
     else (o._ as string[]).push(a);
   }
   return o;
@@ -931,7 +974,7 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
   if (verb === 'upload') uploadGuards(args);
   let ui = '';
   if (verb === 'goto') ({ ui, args } = uiWhy(verb, args));
-  hostGuard(verb, args, headlessLane(S, wd));
+  hostGuard(verb, args, headlessLane(S, wd), wd);
   if (verb === 'goto') sessionGuard(args[0], wd);
   if (verb === 'goto') apiFirst(verb, args[0], ui, wd);
   const c = await connectOrGone(S);
@@ -1120,7 +1163,7 @@ const TIMINGS_MAX: number = SEAMS.timingsMax ?? 4 << 20, TIMINGS_KEEP: number = 
 // Column 9, the class of an error (harbor#1768): click and goto failed 16 % and 14 % of calls and an ok|error column could
 // not say why, so no fix could be ranked. A class, never the text: the text can carry a URL or page words.
 const ERROR_CLASSES: [string, RegExp][] = [
-  ['host-refused', /\b(host|url|loopback) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
+  ['api-first', /\bapi first:/], ['host-refused', /\b(host|url|loopback|client site) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
   ['signed-out', /signed out/i], ['hidden-tab', /hidden|not visible|in the background/i], ['lost-tab', /tab was lost|about:blank/i],
   ['gone', /session closed|no browser|not attached|Gone/i], ['stale-ref', /ref [^ ]+ not found|Ref not found|stale/i],
   ['ambiguous', /several|matches more than one|ambiguous/i], ['timeout', /timeout|timed out|exceeded/i],
@@ -1181,6 +1224,7 @@ async function call(name: string, argsIn: unknown): Promise<Res> {
         r = await steps(S, list);   // a gone session is the hand-off, naming the goto that re-attaches
         return { text: r.text.slice(0, PRE_MAX), isError: r.isError };
       }
+      if (verb === 'confirm-allow-host') { askRuleGuard(CONFIRM_HOST, true); return allowHost(args as string[]); }
       if (verb === 'confirm-click') askRuleGuard();
       if (verb === 'confirm-webmcp-call') askRuleGuard(CONFIRM_WEBMCP);
       const hv = verb === 'confirm-click' ? 'click' : verb === 'confirm-webmcp-call' ? 'webmcp-call' : verb;

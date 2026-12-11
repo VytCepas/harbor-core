@@ -21,7 +21,7 @@ case "$TOOL" in
     # output instead: every page verb prints the CLI's "- Page URL:" line.
     _cmd="$(floor_field '.tool_input.command' | tr -d "\"'\\\\")"
     # At a command's start, and the script only with a verb after it: cat or grep of the script is not page text.
-    floor_ematch "$_cmd" '((^|[;&|(`][[:space:]]*)harbor[[:space:]]+chrome([[:space:]]|$)|access-browser-agent\.sh[[:space:]]+[a-z])' \
+    floor_ematch "$_cmd" '((^|[;&|(`][[:space:]]*)harbor[[:space:]]+chrome([[:space:]]|$)|access-browser-agent\.sh[[:space:]]+[a-z][a-z-]*([[:space:];|&)<>]|$))' \
       || floor_field '.tool_response' | "$FLOOR_GREP" -qF -- '- Page URL: ' || exit 0
     ;;
   mcp__*)
