@@ -231,6 +231,12 @@ passed() {
 }
 
 # ── verify, record, push ──────────────────────────────────────────────────────────────────────────────────────
+# The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
+gate_post_review() { # <sha> <remote>
+  [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$1" "$2" \
+    || log_note "[check:push.review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+}
+
 run() {
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
@@ -249,7 +255,15 @@ run() {
       || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
     log_ok "[check:push.review] $_rvw"
   fi
-  [ -n "$(hook_path)" ] || die "no pre-push hook here, so there is nothing to verify" "git push $_u $_remote $_br"
+  # No hook, no checks to verify, but the head still needs its review status: a plain git push left it unset and
+  # gate-merge refused the PR.
+  if [ -z "$(hook_path)" ]; then
+    log_note "no pre-push hook here: no checks to verify, pushing $_s8"
+    git push $_u "$_remote" "$_ref" || die "the push of $_s8 failed" "sh bin/gate-push.sh $_u $_remote"
+    log_ok "pushed $_s8 to $_remote"
+    gate_post_review "$_sha" "$_remote"
+    log_end; return
+  fi
   make_key && read_key >/dev/null \
     || die "unchecked — the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ cannot be made or read here, so nothing was judged" \
            "run this outside the session sandbox: that boundary is what makes a recorded pass unforgeable" 3
@@ -280,9 +294,7 @@ run() {
   find "$_st" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
   log_ok "pass recorded for $_s8; pushing (the hook skips what just ran)"
   if git push $_u "$_remote" "$_ref"; then log_ok "pushed $_s8 to $_remote"
-    # The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
-    [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$_sha" "$_remote" \
-      || log_note "agent-review not set on $_s8: gate-review post $_sha $_remote"
+    gate_post_review "$_sha" "$_remote"
   else log_fail "the push of $_s8 failed after a recorded pass"; log_fix "sh bin/gate-push.sh $_u $_remote (the pass still covers this push for ${TTL}s)"; fi
   log_end
 }

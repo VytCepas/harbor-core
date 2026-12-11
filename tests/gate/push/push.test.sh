@@ -249,4 +249,34 @@ git -C "$G" switch -q topic; seq 1 7 > "$G/shared.txt"; ggc "topic edits shared"
 git -C "$G" -c user.email=t@t.invalid -c user.name=t merge -q --no-edit main >/dev/null 2>&1; seq 1 260 > "$G/shared.txt"; ggc "resolved by hand"
 t_exit "a conflict resolved by hand counts as the PR's change (260 lines: not covered)" 1 sh -c "cd '$G' && sh bin/gate-review.sh check"
 
+t_section "a repo with no pre-push hook still pushes through gate-push and posts agent-review (plain git push left it unset)"
+N="$T_TMP/nohook"; NREM="$T_TMP/nohook.git"
+git init -q --bare "$NREM" >/dev/null 2>&1; git init -q -b topic "$N" >/dev/null 2>&1
+git -C "$N" remote add origin https://github.com/acme/nohook.git
+git -C "$N" config "url.$NREM.insteadOf" https://github.com/acme/nohook.git
+git -C "$N" config core.hooksPath "$T_TMP/no-hooks-here"
+printf 'x\n' > "$N/x.txt"; ( cd "$N" && git add -A )
+git -C "$N" -c user.email=t@t.invalid -c user.name=t commit -q -m base >/dev/null 2>&1
+NS="$(git -C "$N" rev-parse HEAD)"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"; : > "$T_TMP/gh.log"
+_o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
+t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
+t_has "...by push.review" "$_o" "[check:push.review] no review covers"
+( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
+_o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
+t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
+t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no checks to verify"
+t_eq "...the remote has the sha" "$NS" "$(git -C "$NREM" rev-parse refs/heads/topic 2>/dev/null)"
+t_has "...and the head gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/nohook/statuses/$NS -f state=success -f context=agent-review"
+
+t_section "gate-review through its PATH shim finds its library (the ~/.local/bin link)"
+mkdir -p "$T_TMP/shim"; ln -s "$T_ROOT/bin/gate-review.sh" "$T_TMP/shim/gate-review"
+_o="$("$T_TMP/shim/gate-review" 2>&1)"; _rc=$?
+t_hasnt "the link does not look for library-log.sh beside itself" "$_o" "library-log.sh"
+t_eq "...and a bare call is a usage error, not a crash" 2 "$_rc"
+mkdir -p "$T_TMP/shim/rel"; ln -s ../gate-review "$T_TMP/shim/rel/gate-review"
+_o="$("$T_TMP/shim/rel/gate-review" 2>&1)"; _rc=$?
+_miss=no; case "$_o" in *library-log.sh*) _miss=yes ;; esac
+t_eq "a relative link to that link (two hops) also finds it" "2 no" "$_rc $_miss"
+
 t_done

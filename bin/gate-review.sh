@@ -17,7 +17,13 @@
 # `git merge origin/main` is 0; an own edit or a conflict resolved by hand still counts.
 # Exit 0 ok, 1 not covered or refused, 2 usage.
 set -u
-case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+# HERE is the real bin/: the ~/.local/bin/gate-review shim is a symlink, and library-log.sh sits beside the target.
+_self="$0"
+while [ -L "$_self" ]; do
+  _sl="$(readlink "$_self")"
+  case "$_sl" in /*) _self="$_sl" ;; *) _self="$(dirname "$_self")/$_sl" ;; esac
+done
+HERE="$(dirname "$_self")"
 LOG_FD=2   # stdout carries only check's answer
 . "$HERE/library-log.sh"
 log_init gate-review
