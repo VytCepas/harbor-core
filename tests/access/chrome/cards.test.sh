@@ -45,13 +45,13 @@ printf '    identity: prose via a test\n    ui-hosts: other.example.com\n    acc
 card bbb app.example.com right@example.com '' https://app.example.com/home ''
 LOGIN='https://login.example.com/'
 t_eq "a goto that lands on sign-in is refused" "exit 1" "$(STUB_PAGE_URL="$LOGIN"; export STUB_PAGE_URL; ag goto https://app.example.com/home)"
-t_has "naming the account of the card whose ui-hosts lists the host" "$(out)" "sign in as right@example.com (bbb.md)"
+t_has "naming the account of the card whose ui-hosts lists the host" "$(out)" " as right@example.com (bbb.md)"
 t_hasnt "...never the card that only mentions it" "$(out)" "wrong@example.com"
 t_eq "a subdomain of a listed host takes that card too" "exit 1" "$(STUB_PAGE_URL="$LOGIN"; export STUB_PAGE_URL; ag goto https://eu.app.example.com/x)"
-t_has "...its account" "$(out)" "sign in as right@example.com (bbb.md)"
+t_has "...its account" "$(out)" " as right@example.com (bbb.md)"
 rm -f "$ACC/bbb.md"
 t_eq "with no card listing the host, the prose reading stays" "exit 1" "$(STUB_PAGE_URL="$LOGIN"; export STUB_PAGE_URL; ag goto https://app.example.com/home)"
-t_has "...naming the card that mentions it" "$(out)" "sign in as wrong@example.com (aaa.md)"
+t_has "...naming the card that mentions it" "$(out)" " as wrong@example.com (aaa.md)"
 printf '    identity: a card with no primary\n    ui-hosts: app.example.com\n    account:  spare@example.com | fallback | Admin | x\n' > "$ACC/ccc.md"
 t_eq "a card that lists the host but holds no primary names no account" "exit 1" "$(STUB_PAGE_URL="$LOGIN"; export STUB_PAGE_URL; ag goto https://app.example.com/home)"
 t_hasnt "...and does not fall back to a prose match" "$(out)" "wrong@example.com"

@@ -498,7 +498,12 @@ _signed_out() { # <sign-in page url> — refuse naming the account the app wants
   _app="$(cat "$WORKDIR/.app-host" 2>/dev/null || :)"; [ -n "$_app" ] || _app="$(_url_host "$1")"
   _acct="$(_account_for "$_app")"
   _handoff "signed out: $_app sent this session to a sign-in page ($(_url_host "$1")). Signing in is the operator's: harbor never fills a password or picks a password-manager entry" \
-    "operator: sign in${_acct:+ as $_acct}; then harbor chrome wait-signin"
+    "$(_signin_fix "$_app" "$_acct")"
+}
+_signin_fix() { # <host> <account or ''> — what brings a signed-out session back: in the agent Chrome, its own sign-in window
+  if [ -e "$WORKDIR/.agent" ]; then
+    printf 'operator: sign in to %s%s in the agent Chrome: mcp__harbor_chrome__signin with args ["https://%s/"], then signin --done and attach again' "$1" "${2:+ as $2}" "$1"
+  else printf 'operator: sign in to %s%s; then harbor chrome wait-signin' "$1" "${2:+ as $2}"; fi
 }
 _bare_url() { printf '%s' "$1" | sed 's/[?#].*//'; }   # query strings carry tokens and ids
 # This session's page URL, from the CLI's own tab list.
@@ -603,7 +608,7 @@ _submit_guard() { # <arg>... of $VERB
   esac
   _live_check
   _sn=submit-focus; [ -z "$_sr" ] || _sn=submit-of
-  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
   [ -n "$_fn" ] || _refuse "no $_sn row in contracts/browser-script.tsv, so $VERB cannot be checked" 'git checkout -- contracts/browser-script.tsv'
   _o="$WORKDIR/.submit-probe"; mkdir -p "$WORKDIR"
   _cli_run "-s=$S" --raw eval "$_fn" ${_sr:+"$_sr"} > "$_o" 2>/dev/null \
@@ -1081,7 +1086,7 @@ OSA
   timing)
     [ $# -eq 0 ] || _refuse 'timing takes no arguments; its expression is fixed' 'harbor chrome timing'
     # One fixed, read-only function from contracts/browser-script.tsv, which the MCP route reads too: eval stays refused.
-    _fn="$(awk -F '\t' '$1 == "timing" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+    _fn="$(awk -F '\t' '$1 == "timing" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fn" ] || _refuse 'no timing row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv'
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
     trap 'rm -f "$_o"' EXIT INT TERM HUP
@@ -1106,7 +1111,8 @@ OSA
       '') _fn='() => document.body ? document.body.innerText : ""' ;;
       e[0-9]*|f[0-9]*e[0-9]*)
         case "$1" in *[!abcdefghijklmnopqrstuvwxyz0123456789]*) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;; esac
-        _fn='(el) => el.innerText ?? el.textContent ?? ""' ;;
+        _fn="$(awk -F '\t' '$1 == "text-el" { print substr($0, 9); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+        [ -n "$_fn" ] || _refuse 'no text-el row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;;
       *) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;;
     esac
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
@@ -1240,11 +1246,33 @@ OSA
     log_ok "front: $_r is the tab Chrome shows; focus left where it was"
     ;;
   wait-signin)
-    [ ! -e "$WORKDIR/.agent" ] || _refuse "session $S runs the agent Chrome: the operator signs in to it in its own window, not this session's" 'mcp__harbor_chrome__signin with args ["https://<vendor host>/"], then attach again'
     [ ! -e "$WORKDIR/.headless" ] || _refuse "session $S is a --blank browser, never signed in by design: sign-in happens in the operator's Chrome" 'harbor chrome attach   # in a lane without --blank'
     _max="${1:-300}"
     case "$_max" in ''|*[!0-9]*) _refuse "wait-signin takes seconds: $_max" 'harbor chrome wait-signin 300' ;; esac
     [ "$_max" -ge 10 ] && [ "$_max" -le 900 ] || _refuse "wait-signin waits 10..900 s: $_max" 'harbor chrome wait-signin 300'
+    if [ -e "$WORKDIR/.agent" ]; then
+      # The agent Chrome (harbor#1768: 24 of 28 failures here were an agent asking for this): the window signin opened, else
+      # this session's own when attach --show gave it one. Signed in is a sign-in page it showed, left for two looks running.
+      _si_url() { _cli_run "-s=$1" tab-list 2>/dev/null | sed -n 's/^- [0-9]*: (current) \[.*\](\(.*\))$/\1/p'; }
+      _t=0; _seen=''; _past=0
+      if [ -L "$AGENT_PROFILE/SingletonLock" ]; then _ws="$SIGNIN_SESSION"; _next='next: mcp__harbor_chrome__signin with args ["--done"], then mcp__harbor_chrome__attach'
+      elif [ -e "$WORKDIR/.shown" ]; then
+        _ws="$S"; _next='this session drives it'; _u="$(_si_url "$S")" || _u=''
+        [ -n "$_u" ] || _handoff "no Chrome is connected to session $S" "harbor chrome attach --show --ui='<why>'"
+        _signin_url "$_u" || { log_ok "wait-signin: this session's window is not on a sign-in page ($(_url_host "$_u"))"; exit 0; }
+      else _refuse 'no window is open for the operator to sign in to, so there is nothing to wait for' 'mcp__harbor_chrome__signin with args ["https://<vendor host>/"]; or, already signed in, mcp__harbor_chrome__attach'; fi
+      while :; do
+        if [ "$_ws" = "$SIGNIN_SESSION" ] && [ ! -L "$AGENT_PROFILE/SingletonLock" ]; then
+          log_ok 'wait-signin: the operator closed the sign-in window'; log_note 'next: mcp__harbor_chrome__attach'; exit 0
+        fi
+        _u="$(_si_url "$_ws")" || _u=''
+        if [ -n "$_u" ] && _signin_url "$_u"; then _seen=1; _past=0
+        elif [ -n "$_u" ] && [ "$_u" != about:blank ] && [ -n "$_seen" ]; then _past=$((_past + 1)); fi
+        [ "$_past" -lt 2 ] || { log_ok "wait-signin: the window has left the sign-in page, for $(_url_host "$_u")"; log_note "$_next"; exit 0; }
+        [ "$_t" -lt "$_max" ] || _handoff "the window is still not past its sign-in page after $_max s" "once the operator says they are signed in, $_next"
+        sleep "${HARBOR_ACCESS_BROWSER_POLL:-3}"; _t=$((_t + ${HARBOR_ACCESS_BROWSER_POLL:-3}))
+      done
+    fi
     [ -s "$WORKDIR/$OWNED_NAME" ] || _refuse "no tab of this session's to watch" 'harbor chrome attach'
     _own=" $(cat "$WORKDIR/$OWNED_NAME" 2>/dev/null | tr '\n' ' ') "
     # Read through AppleScript, not the extension: the password manager's frame on the sign-in
@@ -1351,9 +1379,9 @@ EOF
       _refuse "intake refused: session $S runs $_w, where the page's Copy reaches the macOS clipboard" "the page's own Copy, then: harbor access $_iop $_iid --value-clipboard"
     fi
     command -v jq >/dev/null 2>&1 || _refuse 'intake needs jq to read the intake-read answer' "$(pkg_hint jq)"
-    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
     case "$_fn" in *__ARG__*) ;; *) _refuse 'no intake-read row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;; esac
-    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fc" ] || _refuse 'no intake-clear row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv'
     [ -z "$CONFIRM" ] || [ "$CONFIRM" = "$_iref" ] \
       || _refuse "HARBOR_ACCESS_BROWSER_CONFIRM=$CONFIRM does not name this target ($_iref); it confirms one call on one ref"
@@ -1433,7 +1461,7 @@ EOF
     # An image cannot be redacted: a screenshot or pdf of a page that SHOWS a credential is refused, by the shown-secret
     # probe of contracts/browser-script.tsv the MCP route runs too (contracts/secret-intake.md). Fail closed.
     case "$VERB" in screenshot|pdf)
-      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "$VERB refused: no shown-secret row in contracts/browser-script.tsv, so the page cannot be checked" 'git checkout -- contracts/browser-script.tsv'
       mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
       _rc=0; _cli_run "-s=$S" --raw eval "$_fn" > "$_o" || _rc=$?
@@ -1503,7 +1531,7 @@ EOF
       case "$VERB" in hover|check|uncheck|select|scroll) [ -z "$_sref" ] || _guard "$VERB" "$_sref" ;; esac
     fi
     if [ -n "$_sfn" ]; then
-      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null)"
+      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "no script for $_sfn in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
       case "$_fn" in *__ARG__*) _sfn="${_fn%%__ARG__*}$_sarg${_fn#*__ARG__}" ;; *) _sfn="$_fn" ;; esac
     fi
@@ -1600,7 +1628,7 @@ EOF
       _scrub < "$_o" >&2; rm -f "$_o"
       _acct="$(_account_for "$(_url_host "$1")")"
       _handoff "the tab was lost on load: another extension put a frame in the page (usually a password manager's autofill on a sign-in form), and Chrome lets no extension debug another's" \
-        "operator: sign in to $(_url_host "$1")${_acct:+ as $_acct}; then harbor chrome wait-signin"
+        "$(_signin_fix "$(_url_host "$1")" "$_acct")"
     fi
     # A failed navigation whose tab Chrome shows on a sign-in page: signed out, whatever the CLI
     # says (an ad platform, 2026-10-14: `TypeError … reading 'url'`, the page on its login host).

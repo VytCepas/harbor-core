@@ -433,6 +433,7 @@ t_eq "...and drops the mark" no "$([ -e "$HL/.headless" ] && echo yes || echo no
 t_eq "text reads the page" "exit 0" "$(ag text)"
 t_has "...through the fixed page function" "$(cat "$CALLS")" 'eval () => document.body ? document.body.innerText : ""'
 t_eq "text <ref> reads one element" "exit 0" "$(ag text e3)"
+t_has "...through the text-el script, which reads a chart (harbor#1768)" "$(cat "$CALLS")" "instanceof SVGElement"
 _long="$(printf '%39999s' '' | tr ' ' a)é tail"   # 40006 bytes; jq -r adds the newline that makes 40007
 STUB_TEXT="$_long"; export STUB_TEXT; ag text >/dev/null; _cut="$(out)"
 t_has "a text over the cap says it was cut, and from what size" "$_cut" "[text cut at 40000 of 40007 bytes: read one element with text <ref>]"

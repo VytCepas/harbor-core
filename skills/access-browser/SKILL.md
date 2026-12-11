@@ -106,7 +106,7 @@ harbor chrome signin --done                    #   closes it; every later attach
 harbor chrome tab-new https://ads.reddit.com/account/<id>/events-manager
 harbor chrome snapshot      # element refs; files land in the session workdir (`status` prints it)
 harbor chrome find 'Pixel ID'
-harbor chrome click <ref>
+harbor chrome click <ref>   # the MCP reply says what changed on the page, with refs: read it before another snapshot or find
 harbor chrome detach        # when done; idle-timeout releases it anyway after 30 min
 harbor chrome text [ref]    # the visible text, cheaper than snapshot or screenshot for reading
 harbor chrome timing        # the page's own clock as JSON (navigation, LCP, own-origin resources): prod-vs-rebuild parity
@@ -116,6 +116,7 @@ harbor chrome webmcp-call get_page_data '{}'   # a [readOnly] tool only; any oth
 harbor chrome attach --blank      # in a lane: throwaway Chrome, no profile, never signed in, trackers blocked (--headless is its old name)
 ```
 
+`mcp__harbor_chrome__network` (MCP only) lists what a page of ours requested: status, method, path.
 As MCP tools, `mcp__harbor_chrome__steps` runs a known sequence in one call (harbor#1507); the playbook says when.
 
 - **API first, headless first, enforced.** A vendor UI whose route card ranks cli, api or mcp first is refused with
