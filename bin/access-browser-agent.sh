@@ -276,10 +276,7 @@ _cli_config() { # [blank]
     printf 'exports.default = require("%s/access-browser-tracker.mjs").init("%s/.trackers-blocked");\n' "$HERE" "$WORKDIR" > "$WORKDIR/trackers.init.cjs"
     _cx=',"contextOptions":{"serviceWorkers":"block"},"initPage":["'"$WORKDIR"'/trackers.init.cjs"]'
   fi
-  # timeouts.settle (harbor#1778): the CLI waits this long after every command, a read included (its default 500 ms was the
-  # rpc of text, state, timing, scroll and the scripted click). 100 ms still lets a click's own requests start; a click's
-  # reply looks again for what changed when it sees nothing (withChange), and a navigation is waited on to load either way.
-  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]}%s},"timeouts":{"settle":%s}}\n' "$_cx" 100 > "$WORKDIR/cli.config.json"
+  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]}%s}}\n' "$_cx" > "$WORKDIR/cli.config.json"
 }
 _headless_lane() {
   [ -e "$WORKDIR/.headless" ] && command -v jq >/dev/null 2>&1 || return 1

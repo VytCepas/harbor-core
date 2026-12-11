@@ -417,7 +417,6 @@ t_has "...opening an in-memory system Chrome, not the extension" "$(out)" "args=
 t_eq "...with WebMCP on, from the config harbor wrote (harbor#1768)" '["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]' "$(jq -c '.browser.launchOptions.args' "$HL/cli.config.json" 2>/dev/null)"
 t_hasnt "...with no profile name and no background flag" "$(out)" "profile=Default"
 t_eq "...and no Chrome window of the operator's" "$_w0" "$(osa window)"
-t_eq "...pausing the CLI 100 ms after each command, not its 500 (harbor#1778)" 100 "$(jq -r '.timeouts.settle' "$T_TMP/harbor-browser/claude-abc123def456-web/cli.config.json" 2>/dev/null)"
 t_has "...with the daemon's DEBUG pinned, never the caller's" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN DEBUG=pw:protocol HARBOR_ACCESS_BROWSER_LANE=web HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc-123-def-456-789 TMPDIR="$T_TMP" sh "$AGENT" attach --headless >/dev/null; out)" "debug=pw:mcp:relay,pw:mcp:error"
 t_eq "...marked headless" yes "$([ -e "$HL/.headless" ] && echo yes || echo no)"
 t_eq "attach with any other argument is refused" "exit 1" "$(hag attach --cdp=http://x)"
