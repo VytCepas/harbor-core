@@ -301,6 +301,13 @@ t_eq "--modifiers=Shift on click passes" "exit 0" "$(ag click e3 --modifiers=Shi
 t_has "through to the CLI" "$(out)" "args=-s=claude-abc123def456 click e3 --modifiers=Shift"
 t_eq "an unknown modifier is refused" "exit 1" "$(ag click e3 --modifiers=Hyper)"
 t_eq "--modifiers on another verb is refused" "exit 1" "$(ag hover e3 --modifiers=Shift)"
+t_eq "snapshot --depth=4 passes (harbor#1768)" "exit 0" "$(ag snapshot --depth=4)"
+t_has "through to the CLI" "$(out)" "snapshot --depth=4"
+t_eq "--depth on another verb is refused" "exit 1" "$(ag find x --depth=3)"
+t_eq "--depth=0 is refused" "exit 1" "$(ag snapshot --depth=0)"
+t_eq "--depth=100 is refused" "exit 1" "$(ag snapshot --depth=100)"
+t_eq "find --regex passes" "exit 0" "$(ag find --regex 'Sign (in|up)')"
+t_eq "--regex on another verb is refused" "exit 1" "$(ag snapshot --regex)"
 
 t_section "agent: status names why the relay last closed"
 ERR="$HOME/Library/Caches/ms-playwright/daemon/0123/claude-abc123def456.err"; mkdir -p "${ERR%/*}"
@@ -406,7 +413,8 @@ HL="$T_TMP/harbor-browser/claude-abc123def456-web"
 hag() { HARBOR_ACCESS_BROWSER_LANE=web; export HARBOR_ACCESS_BROWSER_LANE; ag "$@"; _x=$?; unset HARBOR_ACCESS_BROWSER_LANE; return $_x; }
 _w0="$(osa window)"
 t_eq "attach --blank passes" "exit 0" "$(hag attach --blank)"
-t_has "...opening an in-memory system Chrome, not the extension" "$(out)" "args=-s=claude-abc123def456-web open --browser=chrome --idle-timeout=14400000"
+t_has "...opening an in-memory system Chrome, not the extension" "$(out)" "args=-s=claude-abc123def456-web open --browser=chrome --config=$HL/cli.config.json --idle-timeout=14400000"
+t_eq "...with WebMCP on, from the config harbor wrote (harbor#1768)" '["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]' "$(jq -c '.browser.launchOptions.args' "$HL/cli.config.json" 2>/dev/null)"
 t_hasnt "...with no profile name and no background flag" "$(out)" "profile=Default"
 t_eq "...and no Chrome window of the operator's" "$_w0" "$(osa window)"
 t_has "...with the daemon's DEBUG pinned, never the caller's" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN DEBUG=pw:protocol HARBOR_ACCESS_BROWSER_LANE=web HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc-123-def-456-789 TMPDIR="$T_TMP" sh "$AGENT" attach --headless >/dev/null; out)" "debug=pw:mcp:relay,pw:mcp:error"
@@ -425,6 +433,7 @@ t_eq "...and drops the mark" no "$([ -e "$HL/.headless" ] && echo yes || echo no
 t_eq "text reads the page" "exit 0" "$(ag text)"
 t_has "...through the fixed page function" "$(cat "$CALLS")" 'eval () => document.body ? document.body.innerText : ""'
 t_eq "text <ref> reads one element" "exit 0" "$(ag text e3)"
+t_has "...through the text-el script, which reads a chart (harbor#1768)" "$(cat "$CALLS")" "instanceof SVGElement"
 _long="$(printf '%39999s' '' | tr ' ' a)é tail"   # 40006 bytes; jq -r adds the newline that makes 40007
 STUB_TEXT="$_long"; export STUB_TEXT; ag text >/dev/null; _cut="$(out)"
 t_has "a text over the cap says it was cut, and from what size" "$_cut" "[text cut at 40000 of 40007 bytes: read one element with text <ref>]"
