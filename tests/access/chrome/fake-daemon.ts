@@ -50,6 +50,12 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     fs.appendFileSync(path.join(ctl, 'calls'), `probe shown${raw ? ' [raw]' : ''}\n`);
     return { isError: false, text: JSON.stringify(flag('shown') ? val('shown') : 'a plain page') };
   }
+  // The frames probe (harbor#1778): no_frames makes the page draw none, as a hidden one; front (the stub agent) clears it.
+  if (verb === 'eval' && (pos[0] ?? '').includes('harbor-frames')) {
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe frames${raw ? ' [raw]' : ''}\n`);
+    if (flag('frames_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    return { isError: false, text: JSON.stringify(flag('no_frames') ? 'none' : flag('frames_busy') ? 'busy' : 'frames') };
+  }
   // The wait probe (harbor#1762): wait_result holds its JSON answer; by default the page is ready at once.
   if (verb === 'eval' && (pos[0] ?? '').includes('aria-busy')) {
     const arg = /const a = (.*?); const t0 = /.exec(pos[0] ?? '')?.[1] ?? '';

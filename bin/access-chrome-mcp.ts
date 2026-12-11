@@ -78,6 +78,11 @@ const SIGNIN_FAIL_VERBS = new Set(['goto', 'reload', 'go-back', 'go-forward', 'c
 const SCRIPTED = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'select', 'scroll']);
 // The verbs whose reply says what changed on the page (harbor#1768): half of all clicks were followed by a read (2026-11-20..12-11).
 const CHANGE_VERBS = new Set(['click', 'dblclick', 'check', 'uncheck', 'select']);
+// Reads of a page that draws no frames (harbor#1778): a hidden page in the operator's Chrome (a covered window, a background
+// tab, background mode) never draws what a site draws on a frame: React's streamed sections, lazy panels, charts sized by a
+// ResizeObserver. Live 2026-12-11: the v2 dashboard, hidden from load, read as its header alone at 1 s and at 21 s. Harbor's
+// own Chromes are headless or launched with --disable-renderer-backgrounding, so they always draw and are not probed.
+const FRAME_READS = new Set(['text', 'snapshot', 'find', 'screenshot', 'pdf', 'wait']);
 // Verbs that wait for their target to show before acting: on a hidden tab they time out having done nothing, so a retry
 // after front cannot act twice.
 const SHOWN_RETRY_VERBS = new Set(['click', 'dblclick', 'fill', 'select', 'check', 'uncheck', 'hover', 'drag']);
@@ -951,6 +956,22 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
   if (!HOT_VERBS.has(verb)) refuse(`verb refused: ${verb} — not on the allowlist in bin/access-browser-agent.sh`, 'harbor chrome help');
   // --text=<name> on a field verb (click and dblclick parse theirs below): the ref is read from the guard snapshot, then the call
   // runs again as the ref call it now is, through every guard that one takes.
+  if (FRAME_READS.has(verb) && !shown && !fs.existsSync(path.join(wd, '.agent')) && !fs.existsSync(path.join(wd, '.headless'))) {
+    // The read first, through every guard (a refused call reaches no page); the probe only after one that ran.
+    const r = await hot(S, verb, args, tm, confirmed, true);
+    const c = await connectOrGone(S);
+    if (r.isError) return r;
+    const d = await drawsFrames(c, wd);
+    if (d === 'yes') return r;
+    if (d === 'unknown') return { text: `[could not tell whether the page is drawn (the frames probe gave no answer): if it is hidden, parts may be missing]\n${r.text}`, isError: false };
+    const f = await viaAgent(S, 'front', [], laneOf(S));
+    if (!f.isError && await drawsFrames(c, wd) === 'yes') {
+      const r2 = await hot(S, verb, args, tm, confirmed, true);
+      return { text: `[the page drew no frames (hidden): front showed it, focus untouched, and the read ran again]\n${r2.text}`, isError: r2.isError };
+    }
+    const why = f.isError ? `, and front could not show it (${scrub(f.text).split('\n').find((l) => l.includes('FAIL'))?.trim() ?? 'no reason given'})` : ', even after front';
+    return { text: `[the page draws no frames: it is hidden${why}. What a site draws on a frame (streamed sections, lazy panels, charts) may be missing from this read: the operator brings the tab up, or harbor chrome attach for the agent Chrome]\n${r.text}`, isError: r.isError };
+  }
   if (verb in TEXT_KEEP && args.some((a) => a.startsWith('--text='))) {
     optionGuards(verb, args, wd);
     const named = args.filter((a) => a.startsWith('--text=')), rest = args.filter((a) => !a.startsWith('--text='));
@@ -1099,6 +1120,17 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
   }
   const res = { text: scrub(held), isError: rc !== 0 };
   return tgt ? withChange(c, wd, verb, tgt, res) : res;
+}
+// One fixed probe (browser-script.tsv, row frames): 'none' only when the page is hidden and drew no frame in 250 ms; a page
+// that is shown but busy is drawn. A probe that cannot answer is 'unknown', and the read says so rather than pass as whole.
+async function drawsFrames(c: Conn, wd: string): Promise<'yes' | 'no' | 'unknown'> {
+  const fn = SCRIPTS.frames;
+  if (!fn) return 'unknown';
+  try {
+    const r = await c.run({ _: ['eval', fn] }, wd, true);
+    if (r.isError) return 'unknown';
+    return /none/.test(r.text ?? '') ? 'no' : /frames|busy/.test(r.text ?? '') ? 'yes' : 'unknown';
+  } catch { return 'unknown'; }
 }
 async function connectOrGone(S: string): Promise<Conn> {
   try { return await connect(S); } catch (e) { if (e instanceof Gone) return goneRefusal(S); throw e; }

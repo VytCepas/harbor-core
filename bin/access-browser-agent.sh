@@ -1162,6 +1162,12 @@ OSA
       _tid="$(_chrome_tabs | awk -F '\t' -v u="$_me" -v own="$_own" 'substr($4, length($4) - length(u) + 1) == u && index(own, " " $5 " ") > 0 { print $5 }')"
       case "$_tid" in ''|*[!0-9]*) _tid='' ;; *) _n=1 ;; esac   # none, or more than one (a newline): not told apart
     fi
+    # Background mode (harbor#1778): Chrome lists the session's own tab as about:blank, so no tab shows its URL. The tab is
+    # this session's by id: the one it opened.
+    if [ "$_n" -eq 0 ] && [ -e "$WORKDIR/.background" ]; then
+      _tid="$(printf '%s' "$_own" | tr ' ' '\n' | sed '/^$/d')"
+      case "$_tid" in ''|*[!0-9]*) _tid='' ;; *) _n=1 ;; esac   # exactly one id, or none told apart
+    fi
     if [ "$_n" -ne 1 ]; then
       # Not exactly one tab on this URL (several share it, or the page rewrote it since the
       # CLI looked): mark ours with a same-document fragment and find the mark.

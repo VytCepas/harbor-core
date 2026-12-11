@@ -174,6 +174,36 @@ t_eq "without the own-site check, another site's requests are read" "exit 0" "$(
 SRV="$_old"; clean; rm -f "$OWN" "$CTL/requests"
 t_red chrome.click-change-credential chrome.network-own-site
 
+t_section "a page that draws no frames: front, then the read again; else the read says it may be partial (harbor#1778)"
+clean; rm -f "$WD/.agent" "$WD/.headless"; : > "$CTL/no_frames"; : > "$CALLS"
+t_eq "text on a hidden page answers" "exit 0" "$(mcp text)"
+t_has "...after front showed it" "$(txt)" "front showed it, focus untouched, and the read ran again"
+t_eq "...read twice, probed twice" "2 2" "$(n '^eval () => document.body') $(n '^probe frames')"
+: > "$CTL/no_frames"; : > "$CTL/frames_stay"
+for _v in text snapshot 'find Save' screenshot 'wait --ready'; do mcp $_v >/dev/null; t_has "$_v on a page front cannot show says the read may be partial" "$(txt)" "may be missing from this read"; done
+rm -f "$CTL/frames_stay"; : > "$CTL/no_frames"; : > "$CTL/front_refuses"
+mcp text >/dev/null; t_has "front's refusal is named" "$(txt)" "front could not show it (FAIL: front: window 9 holds 1 tab(s)"
+rm -f "$CTL/front_refuses"; : > "$CTL/no_frames"; : > "$CTL/frames_stay"; : > "$CALLS"
+t_eq "a refused read probes nothing" "exit 1" "$(mcp snapshot --depth=0)"
+t_eq "...no probe ran" 0 "$(n '^probe frames')"
+mcp click e3 >/dev/null; t_eq "an input verb is not probed" 0 "$(n '^probe frames')"
+: > "$WD/.agent"; mcp text >/dev/null; t_eq "the agent Chrome (always drawn) is not probed" 0 "$(n '^probe frames')"
+rm -f "$WD/.agent"; : > "$WD/.headless"; mcp text >/dev/null; t_eq "...nor a blank lane" 0 "$(n '^probe frames')"
+rm -f "$WD/.headless" "$CTL/no_frames" "$CTL/frames_stay"; : > "$CALLS"
+t_eq "a page that draws answers as before" "exit 0" "$(mcp text)"
+t_hasnt "...with no note" "$(txt)" "frames"
+t_eq "...one probe, one read" "1 1" "$(n '^probe frames') $(n '^eval () => document.body')"
+: > "$CTL/frames_busy"; mcp text >/dev/null; t_hasnt "a shown page that is only busy is not taken for hidden" "$(txt)" "frames"; rm -f "$CTL/frames_busy"
+: > "$CTL/frames_fail"; mcp text >/dev/null; t_has "a probe with no answer says so" "$(txt)" "could not tell whether the page is drawn"; rm -f "$CTL/frames_fail"
+t_has "the probe calls a page hidden only when it says it is" "$(grep '^frames' "$T_ROOT/contracts/browser-script.tsv")" "visibilityState === 'hidden' ? 'none' : 'busy'"
+t_has "wait --ready counts React sections that arrived but are not shown yet" "$(grep '^wait' "$T_ROOT/contracts/browser-script.tsv")" 'div[hidden][id^="S:"]'
+sed 's/^    if (r.isError) return r;$/    return r;/' "$SRV" > "$M/bin/access-chrome-mcp.ts"
+t_eq "CONTROL: the frames mutant differs" yes "$(cmp -s "$SRV" "$M/bin/access-chrome-mcp.ts" || echo yes)"
+: > "$CTL/no_frames"; : > "$CTL/frames_stay"; _old="$SRV"; SRV="$M/bin/access-chrome-mcp.ts"; mcp text >/dev/null; SRV="$_old"
+t_hasnt "without the probe, a hidden page's partial read passes as whole" "$(txt)" "may be missing"
+t_red chrome.hidden-page-read
+clean; rm -f "$CTL/no_frames" "$CTL/frames_stay"
+
 t_section "text <ref> on a chart: a label a line (the text-el script)"
 cat > "$T_TMP/el.ts" <<'EOS'
 class SVGElement {} (globalThis as any).SVGElement = SVGElement;
