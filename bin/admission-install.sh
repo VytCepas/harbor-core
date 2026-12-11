@@ -194,8 +194,6 @@ PreToolUse;Monitor;govern-hook.sh --box
 # matcher, as Monitor's, so a box already wired keeps one entry per selector.
 PreToolUse;Grep;admission-hook.sh admission-egress.sh
 PostToolUse;WebFetch|WebSearch|ToolSearch|mcp__.*;admission-hook.sh --advisory annotate-web.sh
-# harbor#1768: `harbor chrome` run through Bash returns page text too; annotate-web labels it only for that command.
-PostToolUse;Bash;admission-hook.sh --advisory annotate-web.sh
 # H2 (harbor#4) — record this session's detect-and-defer context so a later
 # PostToolUse/Stop hook can read it. Claude Code spawns each hook fresh, so a
 # SessionStart hook cannot export it; a per-session file is the only channel.

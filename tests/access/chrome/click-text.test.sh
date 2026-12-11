@@ -168,7 +168,7 @@ t_section "per-call timings: one line per call, kept across sessions, no URL or 
 clean; rm -f "$TF"
 mcp click e3 >/dev/null; mcp goto https://business.facebook.com/secret-path-x >/dev/null; mcp click e4 >/dev/null
 t_eq "three calls, three lines" 3 "$(wc -l < "$TF" | tr -d ' ')"
-t_eq "every line has nine columns" 3 "$(awk -F'\t' 'NF == 9' "$TF" | wc -l | tr -d ' ')"
+t_eq "every line has eight columns" 3 "$(awk -F'\t' 'NF == 8' "$TF" | wc -l | tr -d ' ')"
 t_eq "...the session, the verb and ok" "claude-abc123def456 click ok" "$(head -1 "$TF" | cut -f2,3,8 | tr '\t' ' ')"
 t_eq "a refused call is timed too, as an error" "click error" "$(tail -1 "$TF" | cut -f3,8 | tr '\t' ' ')"
 t_eq "no URL reaches the file" 0 "$(grep -c 'secret-path-x\|business.facebook' "$TF" || :)"

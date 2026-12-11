@@ -85,7 +85,6 @@ PreToolUse	Bash|Write|Edit|MultiEdit	admission-egress.sh
 PreToolUse	mcp__.*|Task|Agent|WebFetch|WebSearch|NotebookEdit	admission-egress.sh
 PreToolUse	Write|Edit|MultiEdit	admission-self-edit.sh
 PostToolUse	WebFetch|WebSearch|ToolSearch|mcp__.*	annotate-web.sh
-PostToolUse	Bash	annotate-web.sh
 PreToolUse	Monitor	admission-bash.sh
 PreToolUse	Monitor	admission-egress.sh
 PreToolUse	Grep	admission-egress.sh

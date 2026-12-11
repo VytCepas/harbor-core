@@ -113,8 +113,7 @@ const VERBS: Record<string, string> = {
   goto: 'open one url (args: [url]): https on an allowed host; in a blank lane only, also a dev server at http://localhost:<port> or http://127.0.0.1:<port> (1024-65535)',
   'tab-new': 'open a tab (args: [] or [url] on an allowed host; a dev server in a blank lane only)',
   'tab-list': "this session's tabs", 'tab-select': 'select a tab (args: [index])', 'tab-close': 'close a tab (args: [index])',
-  snapshot: 'the page as an accessibility tree with refs (args: [ref] to read one element\'s subtree, --depth=N (1-99) to stop N levels down: a dashboard page is ~1.9 MB whole, so scope it)',
-  find: 'find on the page (args: [text], or --regex and a pattern, /p/i for flags)',
+  snapshot: 'the page as an accessibility tree with refs', find: 'find on the page (args: [text])',
   screenshot: 'a screenshot (args: [] or [--filename=<bare name>]); it lands in the session workdir',
   pdf: 'the page as a PDF (args: [--filename=<bare name>])',
   'go-back': 'history back', 'go-forward': 'history forward', reload: 'reload the page',
@@ -611,14 +610,8 @@ function optionGuards(verb: string, args: string[], wd: string) {
     }
     else if (a === '--submit') { if (verb !== 'fill' && verb !== 'type') refuse('option refused: --submit is for fill and type'); }
     else if (a === '--real') { if (!SCRIPTED.has(verb) || verb === 'scroll') refuse('option refused: --real is for click, dblclick, hover, check, uncheck and select'); }
-    else if (a.startsWith('--depth=')) {
-      // harbor#1768: a whole dashboard snapshot ran 1.9 MB a read; depth and a scoping ref are read-only cuts.
-      if (verb !== 'snapshot') refuse(`option refused: ${a} — --depth= is for snapshot`);
-      if (!/^--depth=[1-9][0-9]?$/.test(a)) refuse(`option refused: ${a} — --depth= takes 1..99`);
-    }
-    else if (a === '--regex') { if (verb !== 'find') refuse('option refused: --regex is for find'); }
     else if (a.startsWith('--ui=')) { if (verb !== 'goto') refuse('option refused: --ui= is for goto (and tab_new, attach --show)'); }
-    else if (a.startsWith('-')) refuse(`option refused: ${a} — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on click and dblclick --text=<name>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs`);
+    else if (a.startsWith('-')) refuse(`option refused: ${a} — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on click and dblclick --text=<name>, and --real on the scripted verbs`);
   }
 }
 const lc = (s: string) => asciiLower(s);
@@ -1100,7 +1093,7 @@ async function steps(S: string, list: { verb: string; args: string[] }[]): Promi
       const pre = e instanceof PrefixedRefusal ? e.prefix : '';
       r = { text: (pre ? pre + '\n' : '') + refusalText(e), isError: true };
     }
-    appendTiming(S, `steps/${verb}`, performance.now() - t0, tm, r.isError, r.text);
+    appendTiming(S, `steps/${verb}`, performance.now() - t0, tm, r.isError);
     const last = i === list.length - 1 || r.isError;
     const body = last || r.text.length <= STEP_ECHO ? r.text : r.text.slice(0, STEP_ECHO) + ` [${r.text.length - STEP_ECHO} more characters; only the last step returns in full]`;
     out.push(`${head} → ${r.isError ? 'FAILED' : 'ok'}\n${body}`);
@@ -1113,25 +1106,10 @@ async function steps(S: string, list: { verb: string; args: string[] }[]): Promi
 const queues = new Map<string, Promise<unknown>>();
 // Per-call timings, kept across sessions (harbor#1507): a click took 8.9 s end to end and ~1.2 s in this server, and the
 // per-session file died with the session, so the rest could not be placed. One line per call, no URL, argument or page text:
-// time, session, verb (steps/<verb> for a step), total, guards, rpc, settle (ms), ok|error, the error's class (- when ok).
-// Trimmed to its newest lines.
+// time, session, verb (steps/<verb> for a step), total, guards, rpc, settle (ms), ok|error. Trimmed to its newest lines.
 const TIMINGS: string = SEAMS.timingsFile ?? path.join(HOME, '.local', 'state', 'harbor', 'chrome-timings.tsv');
 const TIMINGS_MAX: number = SEAMS.timingsMax ?? 4 << 20, TIMINGS_KEEP: number = SEAMS.timingsKeep ?? 20000;
-// Column 9, the class of an error (harbor#1768): click and goto failed 16 % and 14 % of calls and an ok|error column could
-// not say why, so no fix could be ranked. A class, never the text: the text can carry a URL or page words.
-const ERROR_CLASSES: [string, RegExp][] = [
-  ['host-refused', /\b(host|url|loopback) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
-  ['signed-out', /signed out/i], ['hidden-tab', /hidden|not visible|in the background/i], ['lost-tab', /tab was lost|about:blank/i],
-  ['gone', /session closed|no browser|not attached|Gone/i], ['stale-ref', /ref [^ ]+ not found|Ref not found|stale/i],
-  ['ambiguous', /several|matches more than one|ambiguous/i], ['timeout', /timeout|timed out|exceeded/i],
-  ['destructive', /destructive|confirm_click|confirm_webmcp_call/], ['refused', /refused/],
-];
-function errorClass(text: string): string {
-  const head = (text ?? '').split('\n').slice(0, 4).join(' ');
-  for (const [k, re] of ERROR_CLASSES) if (re.test(head)) return k;
-  return 'other';
-}
-function appendTiming(S: string, verb: string, total: number, tm: Timing, isError: boolean, text = '') {
+function appendTiming(S: string, verb: string, total: number, tm: Timing, isError: boolean) {
   try {
     fs.mkdirSync(path.dirname(TIMINGS), { recursive: true });
     if (fs.existsSync(TIMINGS) && fs.statSync(TIMINGS).size > TIMINGS_MAX) {
@@ -1139,7 +1117,7 @@ function appendTiming(S: string, verb: string, total: number, tm: Timing, isErro
       fs.writeFileSync(tmp, readText(TIMINGS).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, TIMINGS);
     }
     fs.appendFileSync(TIMINGS, [new Date().toISOString(), S, verb, total, tm.guards, tm.rpc, tm.settle].map((x) => (typeof x === 'number' ? x.toFixed(0) : x)).join('\t') +
-      `\t${isError ? 'error' : 'ok'}\t${isError ? errorClass(text) : '-'}\n`);
+      `\t${isError ? 'error' : 'ok'}\n`);
   } catch { /* timing is a courtesy; a call never fails for it */ }
 }
 async function call(name: string, argsIn: unknown): Promise<Res> {
@@ -1157,7 +1135,7 @@ async function call(name: string, argsIn: unknown): Promise<Res> {
   const run = prev.then(async (): Promise<Res> => {
     const t0 = performance.now(), tm: Timing = { guards: 0, rpc: 0, settle: 0 };
     const r = await once(tm);
-    if (!tm.inner) appendTiming(S, verb, performance.now() - t0, tm, r.isError, r.text);
+    if (!tm.inner) appendTiming(S, verb, performance.now() - t0, tm, r.isError);
     return r;
   });
   queues.set(S, run.catch(() => undefined));

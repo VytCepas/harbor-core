@@ -30,8 +30,7 @@ mkcfg() { # <name> <deny: sentinel|sentinel-deny|sentinel-old|unrelated|empty> <
              {"e":"PreToolUse","m":"Bash|Write|Edit|MultiEdit","g":"admission-egress.sh"},
              {"e":"PreToolUse","m":"mcp__.*|Task|Agent|WebFetch|WebSearch|NotebookEdit","g":"admission-egress.sh"},
              {"e":"PreToolUse","m":"Write|Edit|MultiEdit","g":"admission-self-edit.sh"},
-             {"e":"PostToolUse","m":"WebFetch|WebSearch|ToolSearch|mcp__.*","g":"annotate-web.sh"},
-             {"e":"PostToolUse","m":"Bash","g":"annotate-web.sh"}]'
+             {"e":"PostToolUse","m":"WebFetch|WebSearch|ToolSearch|mcp__.*","g":"annotate-web.sh"}]'
   case "$3" in
     full|odd)  _trip="$_mk_full" ;;
     no-mcp)    _trip="$(jq -n --argjson t "$_mk_full" '$t | map(select(.m != "mcp__.*|Task|Agent|WebFetch|WebSearch|NotebookEdit"))')" ;;
