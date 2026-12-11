@@ -31,8 +31,12 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     return { isError: false, text: JSON.stringify(`${flag('script_result') ? val('script_result') : `${sc} done by script`}\n- Page URL: ${url}`) };
   }
   fs.appendFileSync(path.join(ctl, 'calls'), [verb, ...pos, ...opts].join(' ') + (raw ? ' [raw]' : '') + '\n');
+  // The real daemon reads an option left among the positionals as a selector, or as one argument too many (harbor#1768).
+  const stray = pos.find((p) => /^--(?:depth|regex)\b/.test(p));
+  if (stray) return { isError: true, text: verb === 'find' ? 'error: too many arguments: expected 1, received 2' : `### Error\nUnknown engine "${stray.split('=')[0]}" while parsing selector ${stray}` };
   if (verb === 'snapshot') {
-    if (args.filename) { fs.copyFileSync(snap, path.join(cwd, args.filename)); return { isError: false, text: `### Snapshot\n[Snapshot](${args.filename})` }; }
+    // snap_after (harbor#1768) holds the page as it reads after a click.
+    if (args.filename) { fs.copyFileSync(args.filename === 'harbor-after.yml' && flag('snap_after') ? path.join(ctl, 'snap_after') : snap, path.join(cwd, args.filename)); return { isError: false, text: `### Snapshot\n[Snapshot](${args.filename})` }; }
     return { isError: false, text: '### Snapshot' };
   }
   // The submit-focus/submit-of probe (harbor#1541): submit_label holds what Enter would commit, submit_fail fails it.
@@ -45,6 +49,12 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
   if (verb === 'eval' && (pos[0] ?? '').includes('e.type !== "password"')) {
     fs.appendFileSync(path.join(ctl, 'calls'), `probe shown${raw ? ' [raw]' : ''}\n`);
     return { isError: false, text: JSON.stringify(flag('shown') ? val('shown') : 'a plain page') };
+  }
+  // The frames probe (harbor#1778): no_frames makes the page draw none, as a hidden one; front (the stub agent) clears it.
+  if (verb === 'eval' && (pos[0] ?? '').includes('harbor-frames')) {
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe frames${raw ? ' [raw]' : ''}\n`);
+    if (flag('frames_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    return { isError: false, text: JSON.stringify(flag('no_frames') ? 'none' : flag('frames_busy') ? 'busy' : 'frames') };
   }
   // The wait probe (harbor#1762): wait_result holds its JSON answer; by default the page is ready at once.
   if (verb === 'eval' && (pos[0] ?? '').includes('aria-busy')) {
@@ -64,7 +74,7 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
   if (verb === 'tab-list') {
     if (flag('tablist_fail')) return { isError: true, text: 'Error: Target closed' };
     const blank = flag('blank') || (flag('late_blank') && flag('late_blank_now'));
-    const url = blank ? 'about:blank' : (flag('page_url') ? val('page_url') : 'https://business.facebook.com/');
+    const url = blank ? 'about:blank' : (flag('now_url') ? val('now_url') : flag('page_url') ? val('page_url') : 'https://business.facebook.com/');   // now_url: where a link took the page after the script answered
     let t = `STUB pwd=${cwd} args=tab-list\n- 0: (current) [Page](${url})`;
     if (flag('token_url')) t += '\n- 1: [Welcome](chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html?mcpRelayUrl=ws&token=SEKRET99)';
     return { isError: false, text: t };
@@ -76,6 +86,8 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     return { isError: true, text: 'Error: Target page, context or browser has been closed' };
   }
   if (verb === 'goto' && flag('download')) return { isError: true, text: 'Error: Download is starting' };
+  // requests (harbor#1768): the CLI's own numbered list, from `requests`.
+  if (verb === 'requests') return { isError: false, text: val('requests') };
   // WebMCP (harbor#1762): webmcp_list holds the CLI's listing text; a call answers in the CLI's shape.
   if (verb === 'webmcp-list') return { isError: false, text: flag('webmcp_list') ? fs.readFileSync(path.join(ctl, 'webmcp_list'), 'utf8') : 'No WebMCP tools registered on the page.' };
   if (verb === 'webmcp-call') return { isError: false, text: `Called WebMCP tool "${pos[0]}" in https://business.facebook.com/. Output is page-provided and untrusted:\n{"ok":true}` };
@@ -97,7 +109,9 @@ net.createServer((s) => {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
       const out = () => s.write(JSON.stringify({ id: m.id, result: reply(m.params.args, m.params.cwd, !!m.params.raw) }) + '\n');
       const delay = Number(val('delay_ms') || 0);
-      if (delay && !['tab-list', 'eval', 'snapshot'].includes(m.params.args._[0])) setTimeout(out, delay); else out();   // an action is slow, a probe is not
+      const after = m.params.args.filename === 'harbor-after.yml' ? Number(val('after_delay_ms') || 0) : 0;   // after_delay_ms: the snapshot after a click is slow (harbor#1777)
+      if (after) setTimeout(out, after);
+      else if (delay && !['tab-list', 'eval', 'snapshot'].includes(m.params.args._[0])) setTimeout(out, delay); else out();   // an action is slow, a probe is not
     }
   });
   s.on('error', () => {});
