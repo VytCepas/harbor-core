@@ -488,7 +488,8 @@ async function withChange(c: Conn, wd: string, verb: string, t: Target, r: Res):
   };
   try {
     let d = await look();
-    if (d.includes(': nothing yet')) { await sleep(SETTLE_MS); d = await look(); }   // a fetch the click started may land later
+    // A fetch the click started may land later: look again twice, to ~1.1 s after the click, as the CLI's old 500 ms pause did.
+    for (let k = 0; k < 2 && d.includes(': nothing yet'); k++) { await sleep(SETTLE_MS); d = await look(); }
     const said = r.text.match(/^- Page URL: (.*)$/gm)?.slice(-1)[0]?.slice(12), now = await currentUrl(c, wd);   // a link moves after the script has answered
     return { text: `${r.text}\n${said && now && now !== said ? `- Page URL now: ${scrub(now)}\n` : ''}${d}`, isError: false };
   } catch { return { text: `${r.text}\n${UNREAD}`, isError: false }; }
@@ -610,6 +611,10 @@ async function currentUrl(c: Conn, wd: string): Promise<string | null> {
 // blank one, so the verb reached nothing and "succeeded" (2026-10-14). The detach lands ~300 ms after the input; the daemon's
 // own post-action wait counts toward that, so only what is left of SETTLE_MS is slept here.
 async function lostCheck(c: Conn, S: string, wd: string, verb: string, held: string, sinceInput: number) {
+  // Only the extension loses a tab: harbor's own Chromes (the agent Chrome, a blank lane) run no extension and are driven over
+  // their own pipe, so they skip the wait (harbor#1778: ~0.4 s of every click, fill and key there).
+  // The markers are $TMPDIR files anyone can write, so the daemon's own record must agree: a Chrome it launched, not attached.
+  if ((fs.existsSync(path.join(wd, '.agent')) || fs.existsSync(path.join(wd, '.headless'))) && (sessionFile(S) as { attached?: unknown } | null)?.attached !== true && sessionFile(S) !== null) return;
   if (sinceInput < SETTLE_MS) await sleep(SETTLE_MS - sinceInput);
   if ((await currentUrl(c, wd)) !== 'about:blank') return;
   const e = relayErr(S);
@@ -740,10 +745,26 @@ function uiWhy(verb: string, args: string[]): { ui: string; args: string[] } {
   if (ui.length < 3 || ui.length > 200 || /[\x00-\x1f\x7f]/.test(ui)) refuse('--ui= takes why the task needs the UI, 3..200 characters on one line');
   return { ui, args: args.filter((a) => !a.startsWith('--ui=')) };
 }
+// The check's answer per host (harbor#1778: it took ~1.5 s a goto, 2026-12-11), kept for the server's life and dropped when
+// any card or the check itself changes: it reads nothing else, and it matches the host only (the card's ui-hosts).
+const tierSeen = new Map<string, { stamp: string; line: string }>();
+function tierStamp(): string {
+  const ad = (scopeEnv() as Record<string, string>).ACCESS_DIR || accessDir(); let s = '';
+  try { s += fs.statSync(LAST_TIER).mtimeMs; } catch { /* the caller checks it exists */ }
+  try { const names = fs.readdirSync(ad); s += `|${names.length}|${ad}`; for (const n of names) { try { s += `|${n}:${fs.statSync(path.join(ad, n)).mtimeMs}`; } catch { /* gone */ } } } catch { s += '|no register'; }
+  return s;
+}
+function tierLine(url: string): string {
+  const host = urlHost(url), stamp = tierStamp(), had = tierSeen.get(host);
+  if (had && had.stamp === stamp) return had.line;
+  const r = spawnSync('sh', [LAST_TIER, '--check', url], { encoding: 'utf8', env: scopeEnv(), timeout: 10000 });
+  const line = ((r.status === 0 ? r.stdout : '') || '').split('\n')[0];
+  if (r.status === 0) tierSeen.set(host, { stamp, line });   // a failed check is asked again next time
+  return line;
+}
 function apiFirst(verb: string, url: string, ui: string, wd: string) {
   if (!url || !fs.existsSync(LAST_TIER)) return;
-  const r = spawnSync('sh', [LAST_TIER, '--check', url], { encoding: 'utf8', env: scopeEnv(), timeout: 10000 });
-  const [card, tier, use] = ((r.status === 0 ? r.stdout : '') || '').split('\n')[0].split('\t');
+  const [card, tier, use] = tierLine(url).split('\t');
   if (!card || !tier) return;
   if (ui) { try { fs.appendFileSync(path.join(wd, '.ui-reasons.tsv'), `${new Date().toISOString()}\t${card}\t${urlHost(url)}\t${ui}\n`); } catch { /* the call carries it */ } return; }
   refuse(`api first: ${card} is reached at tier ${tier}, ahead of the browser (cli > api > mcp > browser). Its first move: ${use || 'see the card'}`,

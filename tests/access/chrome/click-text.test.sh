@@ -144,6 +144,16 @@ t_eq "...the daemon getting the url alone" 1 "$(n '^goto https://ads.reddit.com/
 t_has "...and the reason is kept" "$(cat "$WD/.ui-reasons.tsv")" "reddit	ads.reddit.com	the pixel screen has no api"
 t_eq "--ui= on another verb is refused" "exit 1" "$(mcp click e3 '--ui=because i say so')"
 t_eq "a host no card maps is not held" "exit 0" "$(mcp goto https://business.facebook.com/x)"
+# The check's answer is kept per host for the server's life (harbor#1778: ~1.5 s a goto), until a card or the check changes.
+LT="$X/context-rules/user/browser-last-tier.sh"; mv "$LT" "$LT.real"; printf '#!/bin/sh\necho x >> "%s/tier-calls"\nexec sh "%s.real" "$@"\n' "$T_TMP" "$LT" > "$LT"; : > "$T_TMP/tier-calls"
+_g='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"goto","arguments":{"args":["https://ads.reddit.com/x"]}}}'
+_r="$(rpc "$_g" "$_g" "$_g" | jq -r '.result.isError' | tr '\n' ' ')"
+t_eq "three gotos to one vendor UI in one server are all refused" "true true true " "$_r"
+t_eq "...asking the check once" 1 "$(grep -c . "$T_TMP/tier-calls")"
+: > "$T_TMP/tier-calls"; _r="$( { printf '%s\n' "$_g"; sleep 1; printf 'identity: a fixture card\nui-hosts: none.example\nvia: browser\n' > "$AD/reddit.md"; printf '%s\n' "$_g"; } | envs bun "$SRV" 2>&1 | jq -r '.result.isError' | tr '\n' ' ')"
+t_eq "a card edited between two gotos is read again: the second opens" "true false " "$_r"
+t_eq "...asking the check twice" 2 "$(grep -c . "$T_TMP/tier-calls")"
+printf 'identity: a fixture card\nui-hosts: ads.reddit.com\nvia: api > browser\nuse: reddit-api campaigns list. Then the rest.\n' > "$AD/reddit.md"; mv "$LT.real" "$LT"
 _st="$(rpc "$(jq -cn '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"steps",arguments:{steps:[{verb:"goto",args:["https://ads.reddit.com/x"]},{verb:"snapshot"}]}}}')")"
 t_eq "a goto step inside steps is held the same way" true "$(printf '%s' "$_st" | jq -r '.result.isError')"
 t_has "...and stops there" "$(printf '%s' "$_st" | jq -r '.result.content[0].text')" "stopped at step 1 of 2"

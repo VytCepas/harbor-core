@@ -101,7 +101,7 @@ rm -f "$CTL/now_url"; mcp click e3 >/dev/null
 t_hasnt "...and one that went nowhere does not" "$(txt)" "Page URL now"
 rm -f "$CTL/snap_after"; : > "$CALLS"; mcp click e3 >/dev/null
 t_has "a click that changes nothing says so" "$(txt)" "changed on the page: nothing yet"
-t_eq "...after looking twice" 2 "$(n 'harbor-after.yml')"
+t_eq "...after looking three times, to ~1.1 s after the click" 3 "$(n 'harbor-after.yml')"
 printf 'https://business.facebook.com/next' > "$CTL/page_url"; : > "$CTL/script_result"; printf 'moved' > "$CTL/script_result"
 : > "$CTL/snap_after"
 t_eq "an empty second snapshot leaves the click's own answer, not an error" "exit 0" "$(mcp click e3)"
@@ -203,6 +203,17 @@ t_eq "CONTROL: the frames mutant differs" yes "$(cmp -s "$SRV" "$M/bin/access-ch
 t_hasnt "without the probe, a hidden page's partial read passes as whole" "$(txt)" "may be missing"
 t_red chrome.hidden-page-read
 clean; rm -f "$CTL/no_frames" "$CTL/frames_stay"
+
+t_section "harbor's own Chromes run no extension, so an input there takes no lost-tab wait (harbor#1778)"
+clean; rm -f "$WD/.agent" "$WD/.headless"; : > "$CTL/blank"
+t_eq "CONTROL: in the operator's Chrome a fill whose tab went blank is refused" "exit 1" "$(mcp fill e9 hello)"
+for _m in .agent .headless; do : > "$WD/$_m"; : > "$CALLS"
+  t_eq "with $_m the same fill is not probed for a lost tab" "0 exit 0" "$(mcp fill e9 hello >/dev/null; n '^tab-list') $(mcp fill e9 hello)"; rm -f "$WD/$_m"; done
+sess_attached() { printf '{"name":"claude-abc123def456","version":"1.64.0","timestamp":7,"attached":true,"socketPath":"%s"}\n' "$SOCK" > "$DD/0123/claude-abc123def456.session"; }
+: > "$WD/.agent"; sess_attached
+t_eq "a marker in a session the daemon says is attached (the operator's Chrome) still gets the lost-tab check" "exit 1" "$(mcp fill e9 hello)"
+rm -f "$WD/.agent"; sess 7
+clean
 
 t_section "text <ref> on a chart: a label a line (the text-el script)"
 cat > "$T_TMP/el.ts" <<'EOS'
