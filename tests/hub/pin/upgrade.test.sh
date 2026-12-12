@@ -43,6 +43,15 @@ t_has "prints the signing line with the key given" "$(cat "$T_TMP/out")" 'ssh-ke
 t_has "names the variable to raise" "$(cat "$T_TMP/out")" 'HARBOR_HUB_CORE_SHA'
 t_eq "it never signs" "" "$(ls "$T_TMP/hub"/policy.json.sig 2>/dev/null)"
 
+t_section "a rollback: the pin's branch is still there from the first time, here and on origin (harbor#1278)"
+for _w in here origin; do
+  mkhub hub; _b="pin/$(printf %.12s "$P2")"
+  if [ $_w = here ]; then git -C "$T_TMP/hub" branch "$_b"; else git -C "$T_TMP/hub" push -q origin "HEAD:refs/heads/$_b"; fi
+  run hub --pin "$P2"
+  t_eq "left $_w: exit 0" 0 "$RC"; t_eq "left $_w: a branch of its own, by serial" "$_b-2" "$(git -C "$T_TMP/hub" branch --show-current)"
+  t_has "left $_w: the push line names it" "$(cat "$T_TMP/out")" "push -u origin \"$_b-2\""
+done
+
 t_section "refusals: exit, message, nothing changed"
 refusal() { # <label> <needle> <setup command> <pin>
   mkhub hub; ( eval "$3" ); _before="$(git -C "$T_TMP/hub" status --porcelain | wc -l | tr -d ' ')"
