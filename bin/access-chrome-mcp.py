@@ -39,6 +39,8 @@ VERBS = {
     'state': 'the page\'s own visibility, focus and load state',
     'timing': 'the page\'s own clock as JSON (no args): navigation timing, the latest LCP, now, and every own-origin resource '
               'as {path, initiatorType, startTime, responseEnd, duration, transferSize}, in whole ms; for a prod-vs-rebuild timing parity check',
+    'vitals': 'how the page performed since it loaded, from its own performance timeline, as JSON (no args): fcp, lcp and its element, cls, '
+              'blocking time after first paint, the longest tasks and animation frames, and the slowest interactions',
     'text': 'the visible text of the page, or of one element (args: [] or [ref])',
     'doctor': 'is harbor chrome ready on this box',
     'detach': 'release the operator\'s Chrome; always run it when done',

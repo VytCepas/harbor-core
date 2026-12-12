@@ -22,6 +22,8 @@
 #   harbor chrome state            the page's own visibility, focus and load state (fixed probe)
 #   harbor chrome timing           the page's own clock as JSON: navigation, LCP, now, own-origin resources (fixed probe,
 #                                  contracts/browser-script.tsv): a prod-vs-rebuild timing parity check needs the page's numbers
+#   harbor chrome vitals           how the page performed since it loaded (fixed probe, the same file): fcp, lcp, cls,
+#                                  blocking time, long tasks and frames, slow interactions (harbor#1778)
 #   harbor chrome doctor           is row 4 ready on this box
 #   harbor chrome detach           release the operator's Chrome
 #   harbor chrome tabs             every Chrome tab, by window, query strings cut; `=` marks this session's page
@@ -1086,11 +1088,11 @@ OSA
     fi
     exit "$_rc"
     ;;
-  timing)
-    [ $# -eq 0 ] || _refuse 'timing takes no arguments; its expression is fixed' 'harbor chrome timing'
+  timing|vitals)
+    [ $# -eq 0 ] || _refuse "$VERB takes no arguments; its expression is fixed" "harbor chrome $VERB"
     # One fixed, read-only function from contracts/browser-script.tsv, which the MCP route reads too: eval stays refused.
-    _fn="$(awk -F '\t' '$1 == "timing" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
-    [ -n "$_fn" ] || _refuse 'no timing row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv'
+    _fn="$(awk -F '\t' -v v="$VERB" '$1 == v { print substr($0, length(v) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    [ -n "$_fn" ] || _refuse "no $VERB row in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
     trap 'rm -f "$_o"' EXIT INT TERM HUP
     _rc=0; _cli_run "-s=$S" --raw eval "$_fn" > "$_o" || _rc=$?

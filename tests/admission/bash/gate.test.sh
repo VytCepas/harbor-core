@@ -59,7 +59,7 @@ t_eq "the allow rules name the installed gate-merge.sh and gate-queue.sh" true \
      '(.permissions.allow | index($m) != null) and (.permissions.allow | index($q) != null)' "$_s")"
 chrome_allow() { jq -r '.permissions.allow[] | select(startswith("mcp__harbor_chrome__")) | sub("^mcp__harbor_chrome__"; "")' "$1" | sort | tr '\n' ' '; }
 t_eq "harbor chrome: the read verbs, fill/find/press/type and confirm_click (D-97) are allowed, nothing else (harbor#1507)" \
-  "confirm_click console doctor fill find hosts press screenshot snapshot state status tab_list tabs text timing type " "$(chrome_allow "$_s")"
+  "confirm_click console doctor fill find hosts press screenshot snapshot state status tab_list tabs text timing type vitals " "$(chrome_allow "$_s")"
 t_eq "harbor chrome: confirm_click is no longer an ask (D-97)" false "$(jq '.permissions.ask | index("mcp__harbor_chrome__confirm_click") != null' "$_s")"
 t_eq "...and confirm_allow_host is one, with no allow (harbor#1768)" "true false" \
   "$(jq -r '[(.permissions.ask | index("mcp__harbor_chrome__confirm_allow_host") != null), (.permissions.allow | index("mcp__harbor_chrome__confirm_allow_host") != null)] | join(" ")' "$_s")"
