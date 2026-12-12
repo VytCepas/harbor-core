@@ -144,6 +144,8 @@ tests/admission/confinement/covered.test.sh
 tests/access/chrome/mcp.test.sh
 tests/access/desktop/desktop.test.sh
 tests/access/chrome/session.test.sh
+tests/access/chrome/url-argument.test.sh
+tests/access/chrome/vitals-server.test.sh
 tests/access/chrome/cards.test.sh
 tests/access/chrome/cards-server.test.sh
 tests/access/chrome/hidden.test.sh
@@ -154,6 +156,9 @@ tests/access/chrome/benchmark.test.sh
 tests/access/chrome/browser-runner.test.sh
 tests/access/chrome/redact.test.sh
 tests/access/chrome/webmcp.test.sh
+tests/access/chrome/allow-host.test.sh
+tests/access/chrome/read.test.sh
+tests/access/browser/tracker.test.sh
 tests/context/injection-rule/notes.test.sh
 tests/context/injection-rule/agent-brief.test.sh
 tests/context/injection-rule/decision-question.test.sh
@@ -374,6 +379,8 @@ tests/check/registry/readers.test.sh
 tests/access/browser/private-hosts.test.sh
 tests/access/browser/token.test.sh
 tests/access/browser/chrome.test.sh
+tests/access/browser/profile-copy.test.sh
+tests/access/browser/vitals.test.sh
 tests/access/browser/intake.test.sh
 hooks/ticket-note/private-owners.test.sh
 tests/lint/citations/private.test.sh

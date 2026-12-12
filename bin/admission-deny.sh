@@ -244,15 +244,16 @@ NEW="$(jq --argjson ADD "$ADD" --arg wf "$WF_ROUTE" --argjson wd "$WF_DENIES" '
 # THE APPROVAL GATE'S RULES (harbor#1018, docs/design/approval-gate.md). `ask` makes every gate-approve.sh call show Claude Code's own dialog (in auto mode, admission-ask.sh denies it until the operator's Yes to a question quoting the call, D-97); the allow rules let the unattended merge and queue run without the classifier. Each names the INSTALLED copy under this config dir, which the floor guards; guard-bash refuses every other spelling. Append-only like the deny entries.
 # harbor#1488, D-97: harbor chrome's confirm_click runs only while a rule names it; since D-97 that rule is an allow (below), so a
 # consequential click (Turn on, Apply, Publish, Delete) runs unattended, and its old ask is retired (IL_RETIRED_ASK).
+# harbor#1768: harbor chrome's confirm_allow_host opens a host goto refused, and runs only while this ask, and no allow, names it.
 # D-95: harbor desktop's confirm tools, script and shortcut_run pass the helper's confirm flag only while their ask rule is present.
-GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
+GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)", "mcp__harbor_chrome__confirm_allow_host"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
 # The ship runner (harbor#1060) is allowed for `night` only: its `deploy` is gate-approve.sh's child, never a rule's.
 GATE_ALLOW="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-merge.sh *)", "Bash(\($d)/bin/gate-queue.sh *)", "Bash(\($d)/bin/deploy-fleet.sh night*)"]')"
 # harbor#1507: harbor chrome's read-only verbs skip the auto-mode classifier, which held every read ~1-2 s and denied some
-# (timing too: one fixed read-only probe, as state is);
+# (timing and vitals too: fixed read-only probes, as state is; vitals harbor#1778);
 # fill/find/press/type were allowed by hand before and are named here so the install owns them. click, goto and the
 # rest stay with the classifier; confirm_click is allowed since D-97 (2026-12-07), no longer an ask.
-CHROME_ALLOW="$(jq -n '["snapshot","screenshot","state","timing","tabs","tab_list","status","doctor","hosts","console","text","fill","find","press","type","confirm_click"] | map("mcp__harbor_chrome__" + .)')"
+CHROME_ALLOW="$(jq -n '["snapshot","screenshot","state","timing","vitals","tabs","tab_list","status","doctor","hosts","console","text","fill","find","press","type","confirm_click"] | map("mcp__harbor_chrome__" + .)')"
 # D-95: harbor desktop's reads skip the classifier too; its inputs (press, menu, set_value, type, key, action) stay with it.
 DESKTOP_ALLOW="$(jq -n '["doctor","apps","windows","tree","shot","shortcuts_list"] | map("mcp__harbor_desktop__" + .)')"
 GATE_ALLOW="$(jq -n --argjson g "$GATE_ALLOW" --argjson c "$CHROME_ALLOW" --argjson k "$DESKTOP_ALLOW" '$g + $c + $k')"
