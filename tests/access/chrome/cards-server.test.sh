@@ -44,7 +44,6 @@ printf '    identity: x\n    ui-hosts: plain.example.com\n    session:  persiste
 : > "$CALLS"; mkdir -p "$WD"; : > "$WD/.agent"; rm -f "$WD/.shown"
 t_eq "goto a show-only host in a headless copy is refused" "exit 1" "$(mcp goto https://app.example.com/home)"
 t_has "saying the login does not survive the copy" "$(txt)" "app.md says the login does not survive a headless profile copy (session: show-only - a session cookie)"
-t_eq "...and the ledger classes it card-refused (harbor#1778)" "error card-refused" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 t_has "with the one-line fix" "$(txt)" "fix: harbor chrome attach --show --ui='<why>'"
 t_eq "and the daemon never ran" 0 "$(grep -c . "$CALLS")"
 _stj="$(jq -cn '{jsonrpc:"2.0",id:9,method:"tools/call",params:{name:"steps",arguments:{steps:[{verb:"goto",args:["https://app.example.com/home"]}]}}}')"

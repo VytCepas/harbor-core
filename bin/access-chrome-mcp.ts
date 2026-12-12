@@ -97,7 +97,7 @@ const TEXT_KEEP: Record<string, [number, number]> = { fill: [1, 1], select: [1, 
 const VERBS: Record<string, string> = {
   attach: "start this session's AGENT Chrome: plain attach = the signed-in agent profile, already without a window; --blank = no profile, never signed in. " +
     "It is a separate Chrome on a copy of the profile the operator signed in to, so the operator's own Chrome is never touched and lanes run side by side " +
-    '(args ["--show", "--ui=<why>"]: the same in a window of its own, only for a login that a card marks show-only, a captcha, or the operator watching; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
+    '(args ["--show"]: the same in a window of its own; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
     'works one more release and says so). args ["--operator"]: the operator\'s own Chrome through the extension, only when the operator asks for it',
   signin: 'open ONE window of the agent Chrome for the operator to sign in once (args: [https url on an allowed host]); ' +
     'every later attach copies that profile. args ["--cards", "a,b,c"] opens the first card\'s browser-check url, ["--next"] closes that window and opens the next card\'s; ' +
@@ -119,8 +119,7 @@ const VERBS: Record<string, string> = {
   front: "make this session's tab the visible one, then give focus back",
   'wait-signin': "wait (args: [seconds], default 300) while the operator signs in: in the agent Chrome, in the window signin opened; with --operator, in this session's own tab",
   hosts: 'the host allowlist goto and tab_new read: core, the private layer, the hosts the operator said yes to; and the clients\' live sites, blank lane only',
-  goto: 'open one url (args: [url]): https on an allowed host; a host whose access card puts a CLI or API first (most ad platforms, tag managers and BI tools) ' +
-    'is refused naming that first move, so take it instead of a goto; in a blank lane only, also a client\'s live site (its trackers blocked) or a dev server at http://localhost:<port> or http://127.0.0.1:<port> (1024-65535)',
+  goto: 'open one url (args: [url]): https on an allowed host; in a blank lane only, also a client\'s live site (its trackers blocked) or a dev server at http://localhost:<port> or http://127.0.0.1:<port> (1024-65535)',
   'tab-new': 'open a tab (args: [] or [url] on an allowed host; a client\'s live site or a dev server in a blank lane only)',
   'tab-list': "this session's tabs", 'tab-select': 'select a tab (args: [index])', 'tab-close': 'close a tab (args: [index])',
   snapshot: 'the page as an accessibility tree with refs (args: [ref] to read one element\'s subtree, --depth=N (1-99) to stop N levels down: a dashboard page is ~1.9 MB whole, so scope it)',
@@ -686,7 +685,7 @@ function optionGuards(verb: string, args: string[], wd: string) {
       if (!/^--depth=[1-9][0-9]?$/.test(a)) refuse(`option refused: ${a} — --depth= takes 1..99`);
     }
     else if (a === '--regex') { if (verb !== 'find') refuse('option refused: --regex is for find'); }
-    else if (a.startsWith('--ui=')) { if (verb !== 'goto') refuse('option refused: --ui= is for goto here; attach --show and tab_new take it through the shell agent'); }
+    else if (a.startsWith('--ui=')) { if (verb !== 'goto') refuse('option refused: --ui= is for goto (and tab_new, attach --show)'); }
     else if (a.startsWith('-')) refuse(`option refused: ${a} — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on click and dblclick --text=<name>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs`);
   }
 }
@@ -1267,9 +1266,7 @@ const TIMINGS_MAX: number = SEAMS.timingsMax ?? 4 << 20, TIMINGS_KEEP: number = 
 // Column 9, the class of an error (harbor#1768): click and goto failed 16 % and 14 % of calls and an ok|error column could
 // not say why, so no fix could be ranked. A class, never the text: the text can carry a URL or page words.
 const ERROR_CLASSES: [string, RegExp][] = [
-  ['api-first', /\bapi first:/], ['card-refused', /\.md says the login does not survive/],
-  ['usage', /too many arguments|takes exactly one|takes \[|Unknown engine|Tab \d+ not found/],
-  ['wait-timeout', /^wait: not .* within \d+ ms/m], ['no-match', /no element on the page has that name/], ['no-chrome', /no Chrome is connected/], ['host-refused', /\b(host|url|loopback|client site) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
+  ['api-first', /\bapi first:/], ['host-refused', /\b(host|url|loopback|client site) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
   ['signed-out', /signed out/i], ['hidden-tab', /hidden|not visible|in the background/i], ['lost-tab', /tab was lost|about:blank/i],
   ['gone', /session closed|no browser|not attached|Gone/i], ['stale-ref', /ref [^ ]+ not found|Ref not found|stale/i],
   ['ambiguous', /several|matches more than one|ambiguous/i], ['timeout', /timeout|timed out|exceeded/i],
@@ -1296,9 +1293,7 @@ async function call(name: string, argsIn: unknown): Promise<Res> {
   if (verb === undefined) return { text: `unknown tool: ${name}`, isError: true };
   if (typeof argsIn !== 'object' || argsIn === null || Array.isArray(argsIn)) return { text: 'arguments must be an object', isError: true };
   const a = argsIn as Record<string, unknown>;
-  // harbor#1778: agents send goto {url} as often as {args: [url]}; it was refused as "takes exactly one url".
-  if (a.args !== undefined && a.url !== undefined) return { text: `${verb} takes args or url, not both`, isError: true };
-  const args = a.args ?? ((verb === 'goto' || verb === 'tab-new') && typeof a.url === 'string' ? [a.url] : []);
+  const args = a.args ?? [];
   if (!Array.isArray(args) || !args.every((x) => typeof x === 'string')) return { text: 'args must be a list of strings', isError: true };
   if (a.lane !== undefined && typeof a.lane !== 'string') return { text: 'lane must be a string', isError: true };
   const lane = (a.lane as string | undefined) ?? '';

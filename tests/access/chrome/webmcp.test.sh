@@ -24,7 +24,6 @@ t_has "...as written" "$(cat "$CALLS")" '"value":"a$'"'"'b$$c"'
 printf '{"met":false,"waited":10003,"busy":2}' > "$CTL/wait_result"
 t_eq "a wait that is not met is an error" "exit 1" "$(mcp wait --ready)"
 t_has "...naming the timeout and what is still busy" "$(txt)" "wait: not the page ready within 10000 ms; 2 element(s) still busy or loading"
-t_eq "...and the ledger classes it wait-timeout (harbor#1778)" "error wait-timeout" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 printf 'nonsense' > "$CTL/wait_result"
 t_eq "a probe with no verdict is an error, not a pass" "exit 1" "$(mcp wait --ready)"
 clean2

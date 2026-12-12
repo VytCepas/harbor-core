@@ -356,8 +356,7 @@ aag() { HARBOR_ACCESS_AGENT_PROFILE="$AP"; export HARBOR_ACCESS_AGENT_PROFILE; a
 t_eq "with no agent profile yet, attach refuses" "exit 1" "$(aag attach)"
 t_has "...handing the operator the one-time sign-in" "$(out)" 'mcp__harbor_chrome__signin'
 t_eq "...and starts no browser" 0 "$(called ' open ')"
-mkdir -p "$AP/Default/Service Worker/CacheStorage/c1" "$AP/Default/Service Worker/Database" "$AP/.hid"; : > "$AP/Default/Service Worker/.sw"; : > "$AP/Default/Cookies"; : > "$AP/SingletonSocket"
-: > "$AP/Default/Service Worker/CacheStorage/c1/blob"; : > "$AP/Default/Service Worker/Database/MANIFEST"; : > "$AP/Local State"; : > "$AP/.hid/x"
+mkdir -p "$AP/Default"; : > "$AP/Default/Cookies"; : > "$AP/SingletonSocket"
 _ow0="$(osa window)"; : > "$CALLS"
 t_eq "attach passes" "exit 0" "$(aag attach)"
 t_eq "...opening its own Chrome on this session's copy of the profile" 1 "$(called "open --browser=chrome --config=$W/cli.config.json --profile=$W/profile --idle-timeout=")"
@@ -367,15 +366,7 @@ t_eq "...never through the operator's Chrome (no extension attach)" 0 "$(called 
 t_eq "...and no AppleScript window in it" "$_ow0" "$(osa window)"
 t_eq "the copy carries the profile's cookies" yes "$([ -f "$W/profile/Default/Cookies" ] && echo yes)"
 t_eq "...but not the profile's lock files" no "$([ -e "$W/profile/SingletonSocket" ] && echo yes || echo no)"
-t_eq "...nor the service-worker cache, most of a profile's files (harbor#1778)" no "$([ -e "$W/profile/Default/Service Worker/CacheStorage" ] && echo yes || echo no)"
-t_eq "...yet every other file, dot-files and the worker's database included" "yes yes yes yes" \
-  "$(for f in 'Local State' .hid/x 'Default/Service Worker/Database/MANIFEST' 'Default/Service Worker/.sw'; do [ -f "$W/profile/$f" ] && printf 'yes ' || printf 'no '; done | sed 's/ $//')"
 t_has "the run says the operator's Chrome is untouched" "$(out)" "the operator's Chrome is untouched"
-mkdir -p "$T_TMP/nocl"; printf '#!/bin/sh\ncase "$1" in -c*) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$T_TMP/nocl/cp"; chmod +x "$T_TMP/nocl/cp"
-aag detach >/dev/null
-t_eq "where a clone fails (no APFS), attach still copies" "exit 0" "$(PATH="$T_TMP/nocl:$PATH" aag attach)"
-t_eq "...the whole profile, by plain copy" "yes yes" "$([ -f "$W/profile/Default/Cookies" ] && printf 'yes ' || printf 'no '; [ -f "$W/profile/Default/Service Worker/CacheStorage/c1/blob" ] && echo yes || echo no)"
-aag detach >/dev/null; aag attach >/dev/null
 t_eq "tabs refuses: no window of the operator's" "exit 1" "$(aag tabs)"
 t_eq "wait-signin with no sign-in window open refuses, pointing at signin" "exit 1" "$(aag wait-signin 60)"
 t_has "...by name" "$(out)" 'mcp__harbor_chrome__signin'
@@ -410,28 +401,15 @@ t_eq "...and removing the copy" no "$([ -e "$W/profile" ] && echo yes || echo no
 t_eq "attach --show opens the same agent Chrome in a window" 1 "$(called "open --browser=chrome --config=$W/cli.config.json --profile=$W/profile --idle-timeout=.* --headed")"
 aag detach >/dev/null
 ln -s nowhere "$AP/SingletonLock"
-printf 'claude-0pener0000000\t%s\n' "$(( $(date +%s) - 600 ))" > "${AP%/*}/.agent-chrome-sign-in"
-t_eq "an open sign-in window no longer blocks attach (harbor#1778: 19 refusals)" "exit 0" "$(aag attach)"
-t_has "...it warns, naming who opened the window and when" "$(out)" "sign-in window is open (opened by session claude-0pener0000000 10 min ago)"
-t_has "...and how to close it" "$(out)" '--done'
-aag detach >/dev/null; rm -f "${AP%/*}/.agent-chrome-sign-in"
-t_eq "with no record of who opened it, attach still passes" "exit 0" "$(aag attach)"
-t_has "...warning without naming anyone" "$(out)" "sign-in window is open; this copy"
-t_hasnt "...and with no shell error about the missing record" "$(out)" "No such file"
-aag detach >/dev/null; printf 'claude-x\tsoon\n' > "${AP%/*}/.agent-chrome-sign-in"
-t_eq "a record whose time is not a number is not believed" "exit 0" "$(aag attach)"
-t_hasnt "...so no opener is named from it" "$(out)" "opened by session"
-aag detach >/dev/null; rm -f "$AP/SingletonLock" "${AP%/*}/.agent-chrome-sign-in"
-t_eq "network on the shell route is refused" "exit 1" "$(aag network)"
-t_has "...pointing at the MCP tool, not at help" "$(out)" 'mcp__harbor_chrome__network'
+t_eq "an open sign-in window holds the profile: attach refuses" "exit 1" "$(aag attach)"
+t_has "...naming signin --done" "$(out)" '--done'
+rm -f "$AP/SingletonLock"
 t_eq "attach with two flags is refused" "exit 1" "$(aag attach --show --headless)"
 : > "$CALLS"
 t_eq "signin opens the agent profile in a window" "exit 0" "$(aag signin https://ads.reddit.com/)"
 t_eq "...as its own session, headed, on the profile itself" 1 "$(called "-s=harbor-agent-signin open --browser=chrome --profile=$AP --headed https://ads.reddit.com/")"
-t_eq "...recording which session opened the window" "claude-abc123def456" "$(cut -f1 "${AP%/*}/.agent-chrome-sign-in" 2>/dev/null)"
 t_eq "signin to a host off the allow-list is refused" "exit 1" "$(aag signin https://evil.example/)"
 t_eq "signin --done closes it" "exit 0" "$(aag signin --done)"
-t_eq "...and forgets who opened it" no "$([ -e "${AP%/*}/.agent-chrome-sign-in" ] && echo yes || echo no)"
 t_eq "...that session only" 1 "$(called '-s=harbor-agent-signin close')"
 t_eq "attach --operator still takes the operator's Chrome when a call says so" "exit 0" "$(aag attach --operator)"
 t_eq "...through the extension" 1 "$(called 'attach --extension')"

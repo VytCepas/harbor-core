@@ -29,7 +29,6 @@ t_eq "a name carrying a ref inside its quotes is the element's own ref" "exit 0"
 t_eq "...e17, not the e4 written in its name" 1 "$(n '^script click e17')"
 t_eq "a zero-size element is not a match" "exit 1" "$(mcp click --text=Hidden)"
 t_has "...so the name matches nothing" "$(txt)" "no element on the page has that name"
-t_eq "...which the ledger classes no-match (harbor#1778)" "error no-match" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 t_has "...and find is the way on" "$(txt)" 'mcp__harbor_chrome__find with args ["Hidden"]'
 t_eq "no match is refused" "exit 1" "$(mcp click --text=Nonexistent)"
 t_eq "a ref and --text together are refused" "exit 1" "$(mcp click e3 --text=Payments)"
