@@ -881,12 +881,8 @@ case "$VERB" in
       log_note "approve in Chrome: the Playwright Extension tab that just opened (connect.html) IS the approval page; click Allow, then click Connect next to any tab. One click lasts until 4 h idle or harbor chrome detach"
     fi
     PLAYWRIGHT_MCP_PROFILE_DIR_NAME="$PROFILE"; export PLAYWRIGHT_MCP_PROFILE_DIR_NAME
-    # Background is opt-in: on Chrome 157 its tab landed inactive in the operator's window (harbor#1507); on Chrome 158 it
-    # read hidden and drew nothing (CLI 0.1.24, 2026-12-11), then visible and focused (CLI 0.1.26, 2026-12-12; harbor#1778).
-    rm -f "$WORKDIR/.background"
-    if [ "${HARBOR_ACCESS_BROWSER_BACKGROUND:-0}" = 1 ]; then
-      PLAYWRIGHT_MCP_BACKGROUND=1; export PLAYWRIGHT_MCP_BACKGROUND; mkdir -p "$WORKDIR"; : > "$WORKDIR/.background"
-    fi
+    # No background mode (harbor#1778): Chrome 157 left its tab inactive and unclickable, CLI 0.1.26 on Chrome 158 showed
+    # it visible and focused anyway, and the window of its own below already hands focus back.
     # The daemon inherits DEBUG and writes it to its .err: pw:mcp:relay logs CDP
     # method names and why the relay closed (status reads it); a caller's
     # DEBUG=pw:protocol would log every request's headers there (2026-10-01). pw:mcp:error
@@ -1101,7 +1097,7 @@ OSA
       _rc=0; _cli_run "-s=$S" close || _rc=$?
       rm -f "$WORKDIR/.headless" "$WORKDIR/.shown" "$WORKDIR/.last-url"; exit "$_rc"
     fi
-    rm -f "$WORKDIR/.last-url" "$WORKDIR/.background" "$WORKDIR/.shown"   # a detach is deliberate: nothing re-attaches after it
+    rm -f "$WORKDIR/.last-url" "$WORKDIR/.shown"   # a detach is deliberate: nothing re-attaches after it
     # Then close what this session opened, and only that.
     _rc=0; _cli_run "-s=$S" detach || _rc=$?
     # Every tab in the window attach opened is this session's (a dropped tab's replacement, later
@@ -1199,12 +1195,6 @@ OSA
     if [ "$_n" -gt 1 ]; then
       _tid="$(_chrome_tabs | awk -F '\t' -v u="$_me" -v own="$_own" 'substr($4, length($4) - length(u) + 1) == u && index(own, " " $5 " ") > 0 { print $5 }')"
       case "$_tid" in ''|*[!0-9]*) _tid='' ;; *) _n=1 ;; esac   # none, or more than one (a newline): not told apart
-    fi
-    # Background mode (harbor#1778): Chrome lists the session's own tab as about:blank, so no tab shows its URL. The tab is
-    # this session's by id: the one it opened.
-    if [ "$_n" -eq 0 ] && [ -e "$WORKDIR/.background" ]; then
-      _tid="$(printf '%s' "$_own" | tr ' ' '\n' | sed '/^$/d')"
-      case "$_tid" in ''|*[!0-9]*) _tid='' ;; *) _n=1 ;; esac   # exactly one id, or none told apart
     fi
     if [ "$_n" -ne 1 ]; then
       # Not exactly one tab on this URL (several share it, or the page rewrote it since the
@@ -1462,7 +1452,6 @@ EOF
     _r=''; [ -z "$_e" ] || _r="$(/usr/bin/grep 'WebSocket closed' "$_e" | tail -1 | cut -c1-200 || :)"
     _mode='operator Chrome'; [ ! -e "$WORKDIR/.headless" ] || _mode='blank, in-memory, no profile (never signed in)'
     [ ! -e "$WORKDIR/.agent" ] || _mode="agent Chrome (a copy of $AGENT_PROFILE)"
-    [ ! -e "$WORKDIR/.background" ] || _mode="$_mode, background"
     printf 'session  %s\npin      @playwright/cli@%s\nmode     %s\nprofile  %s\nworkdir  %s\nidle     %s ms\nrelay    %s\n' \
       "$S" "$PW_CLI_PIN" "$_mode" "$PROFILE" "$WORKDIR" "$IDLE_MS" "${_r:-no close recorded${_e:+ in $_e}}"
     _cli list

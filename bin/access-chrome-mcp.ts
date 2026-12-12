@@ -78,8 +78,8 @@ const SIGNIN_FAIL_VERBS = new Set(['goto', 'reload', 'go-back', 'go-forward', 'c
 const SCRIPTED = new Set(['click', 'dblclick', 'hover', 'check', 'uncheck', 'select', 'scroll']);
 // The verbs whose reply says what changed on the page (harbor#1768): half of all clicks were followed by a read (2026-11-20..12-11).
 const CHANGE_VERBS = new Set(['click', 'dblclick', 'check', 'uncheck', 'select']);
-// Reads of a page that draws no frames (harbor#1778): a hidden page in the operator's Chrome (a covered window, a background
-// tab, background mode) never draws what a site draws on a frame: React's streamed sections, lazy panels, charts sized by a
+// Reads of a page that draws no frames (harbor#1778): a hidden page in the operator's Chrome (a covered window or a background
+// tab) never draws what a site draws on a frame: React's streamed sections, lazy panels, charts sized by a
 // ResizeObserver. Live 2026-12-11: the v2 dashboard, hidden from load, read as its header alone at 1 s and at 21 s. Harbor's
 // own Chromes are headless or launched with --disable-renderer-backgrounding, so they always draw and are not probed.
 const FRAME_READS = new Set(['text', 'snapshot', 'find', 'screenshot', 'pdf', 'wait']);

@@ -401,14 +401,11 @@ else
   if [ "$R" = "exit 2" ]; then t_has "--self-test-live's skip names the missing verifier" "$(out)" "SKIPPED"
   else t_eq "--self-test-live passes" "exit 0" "$R"; fi
 fi
-t_section "background, headless and text (harbor#1507)"
-t_has "attach does not run the daemon in the background by default" "$(ag attach --operator >/dev/null; out)" "bg= debug"
-t_hasnt "...and status says no background" "$(ag status >/dev/null; out)" "background"
+t_section "no background mode, headless and text (harbor#1507, harbor#1778)"
+t_has "attach does not run the daemon in the background" "$(ag attach --operator >/dev/null; out)" "bg= debug"
 ag detach >/dev/null
-t_has "HARBOR_ACCESS_BROWSER_BACKGROUND=1 turns it on for one attach" "$(HARBOR_ACCESS_BROWSER_BACKGROUND=1; export HARBOR_ACCESS_BROWSER_BACKGROUND; ag attach --operator >/dev/null; unset HARBOR_ACCESS_BROWSER_BACKGROUND; out)" "bg=1"
-t_has "...and status says background after it" "$(ag status >/dev/null; out)" "background"
-ag detach >/dev/null
-t_hasnt "...until detach" "$(ag status >/dev/null; out)" "background"
+t_eq "...and a caller's own PLAYWRIGHT_MCP_BACKGROUND is refused, not passed on" "exit 1" "$(PLAYWRIGHT_MCP_BACKGROUND=1; export PLAYWRIGHT_MCP_BACKGROUND; ag attach --operator; unset PLAYWRIGHT_MCP_BACKGROUND)"
+t_has "...naming it" "$(out)" "PLAYWRIGHT_* set in the environment: PLAYWRIGHT_MCP_BACKGROUND"
 HL="$T_TMP/harbor-browser/claude-abc123def456-web"
 hag() { HARBOR_ACCESS_BROWSER_LANE=web; export HARBOR_ACCESS_BROWSER_LANE; ag "$@"; _x=$?; unset HARBOR_ACCESS_BROWSER_LANE; return $_x; }
 _w0="$(osa window)"
