@@ -154,6 +154,9 @@ tests/access/chrome/benchmark.test.sh
 tests/access/chrome/browser-runner.test.sh
 tests/access/chrome/redact.test.sh
 tests/access/chrome/webmcp.test.sh
+tests/access/chrome/allow-host.test.sh
+tests/access/chrome/read.test.sh
+tests/access/browser/tracker.test.sh
 tests/context/injection-rule/notes.test.sh
 tests/context/injection-rule/agent-brief.test.sh
 tests/context/injection-rule/decision-question.test.sh

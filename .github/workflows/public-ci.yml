@@ -81,8 +81,10 @@ jobs:
         run: |
           n=0
           while [ "$n" -lt 80 ]; do
-            sh bin/ci-mirror.sh --status "$PR" 2>&1 | tee "$RUNNER_TEMP/status.out"
-            grep -q 'public-ci pending' "$RUNNER_TEMP/status.out" || exit 0
+            # Done only on a verdict that was set; an error (network, API) is a retry, never a silent exit 0
+            # that leaves public-ci pending for good (seen 2026-12-09 on #1752, #1754, #1755).
+            sh bin/ci-mirror.sh --status "$PR" 2>&1 | tee "$RUNNER_TEMP/status.out" || :
+            grep -qE 'public-ci (success|failure) on' "$RUNNER_TEMP/status.out" && exit 0
             n=$((n + 1)); sleep 30
           done
           echo "hosted CI on the mirror did not finish in 40 minutes; public-ci stays pending" >&2

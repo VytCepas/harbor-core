@@ -187,4 +187,96 @@ t_exit "M-PR1: the mutation applies" 1 cmp -s "$GP" "$R/bin/gate-push.sh"
 gp; t_eq "M-PR1: with the gate cut, an unreviewed head pushes" 0 "$_rc"
 cp "$GP" "$R/bin/gate-push.sh"
 
+t_section "one run per input: a check that passed on this exact input is not run again (harbor#1278)"
+# A verify run (capture set) goes past the push record, so each dry run reaches the per-check reuse.
+dry() { ( cd "$R" && HARBOR_GATE_PUSH_CAPTURE="$T_TMP/cap" git push --dry-run origin topic 2>&1 ); }
+gcf f.txt 3; _n="$(runs)"
+dry >/dev/null; t_eq "a new input runs the linter" "$((_n + 1))" "$(runs)"
+_o="$(dry)"; t_eq "the same input again does not" "$((_n + 1))" "$(runs)"
+t_has "...and its row says so, naming the input" "$_o" "reuse lint-conventions.sh  passed on this exact input"
+t_has "...and the summary counts it as reused, not run" "$_o" "pre-push: 0 check(s) run, 1 reused on the same input,"
+same() { if [ -n "$1" ] && [ "$1" = "$2" ]; then echo same; elif [ -n "$1" ] && [ -n "$2" ]; then echo differs; else echo "no digest"; fi; }
+dig() { ( cd "$R" && sh bin/gate-push.sh reuse lint-conventions 2>/dev/null ); }  # the input digest
+t_eq "the pushed range is part of the input: a suite can read it (sweep-changed)" differs "$(same "$(HARBOR_TEST_CHANGED=a.txt dig)" "$(HARBOR_TEST_CHANGED=b.txt dig)")"
+t_eq "control: the same range is the same input" same "$(same "$(HARBOR_TEST_CHANGED=a.txt dig)" "$(HARBOR_TEST_CHANGED=a.txt dig)")"
+_d0="$(HARBOR_CI_BASE=origin/develop dig)"; git -C "$R" update-ref refs/heads/main "$S1"; _d1="$(HARBOR_CI_BASE=origin/develop dig)"
+t_eq "no origin/main: local main, which the linter then reads, is part of the input" differs "$(same "$_d0" "$_d1")"
+git -C "$R" update-ref refs/remotes/origin/main "$S2"
+t_eq "origin/main is part of the input when the base is another branch" differs "$(same "$_d1" "$(HARBOR_CI_BASE=origin/develop dig)")"
+git -C "$R" update-ref -d refs/remotes/origin/main; git -C "$R" update-ref -d refs/heads/main
+echo x > "$R/untracked.txt"; dry >/dev/null
+t_eq "an untracked file is a new input: it runs" "$((_n + 2))" "$(runs)"
+rm -f "$R/untracked.txt"; dry >/dev/null
+t_eq "...and the recorded input, back, is reused" "$((_n + 2))" "$(runs)"
+echo y >> "$R/f.txt"; dry >/dev/null
+t_eq "an edited tracked file is a new input: it runs" "$((_n + 3))" "$(runs)"
+git -C "$R" checkout -q -- f.txt
+mkdir -p "$(git -C "$R" rev-parse --absolute-git-dir)/info"; printf '*.ign\n' >> "$(git -C "$R" rev-parse --absolute-git-dir)/info/exclude"; echo 1 > "$R/rc.ign"; _m="$(runs)"; dry >/dev/null; dry >/dev/null
+t_exit "control: the file is gitignored, so the tree alone would miss it" 0 git -C "$R" check-ignore -q rc.ign
+t_eq "a gitignored file is part of the input: first run runs, the second reuses" "$((_m + 1))" "$(runs)"
+echo 2 > "$R/rc.ign"; dry >/dev/null
+t_eq "...and a change to it runs the check (a linter can read it)" "$((_m + 2))" "$(runs)"
+rm -f "$R/rc.ign"; _n="$(( _n + 2 ))"
+gc same-tree; dry >/dev/null
+t_eq "a new commit on the same tree runs it (the linter reads commit messages)" "$((_n + 4))" "$(runs)"
+echo z > "$R/u2.txt"; : > "$RED"; dry >/dev/null; rm -f "$RED"; dry >/dev/null
+t_eq "a failed check records nothing: the same input runs again" "$((_n + 6))" "$(runs)"
+_cd="$(git -C "$R" rev-parse --absolute-git-dir)/gate-push/checks"
+echo w > "$R/u2.txt"; _d="$(cd "$R" && sh bin/gate-push.sh reuse lint-conventions 2>/dev/null)"; mkdir -p "$_cd"
+printf 'v1\t%s\t%s\tlint-conventions\n' "$(date +%s)" "$(printf x | shasum -a 256 | cut -c1-64)" > "$_cd/$_d"
+_n="$(runs)"; dry >/dev/null; t_eq "a hand-written record does not skip: the tag needs the key" "$((_n + 1))" "$(runs)"
+mv "$_k" "$T_TMP/key.bak"; _n="$(runs)"; dry >/dev/null
+t_eq "the key unreadable (a sandboxed push): it runs" "$((_n + 1))" "$(runs)"
+mv "$T_TMP/key.bak" "$_k"; rm -f "$R/u2.txt"
+
+t_section "a merge of the default branch is not the PR's change: only what main did not bring counts (harbor#1278)"
+G="$T_TMP/gr"; git init -q -b main "$G" >/dev/null 2>&1; mkdir -p "$G/bin"; cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$G/bin/"
+ggc() { ( cd "$G" && git add -A && git -c user.email=t@t.invalid -c user.name=t commit -q -m "$1" ) >/dev/null 2>&1; }
+gchk() { ( cd "$G" && sh bin/gate-review.sh check 2>/dev/null ); }
+seq 1 5 > "$G/shared.txt"; ggc base; git -C "$G" update-ref refs/remotes/origin/main HEAD
+git -C "$G" switch -q -c topic; seq 1 10 > "$G/own.txt"; ggc own
+( cd "$G" && sh bin/gate-review.sh record 0 'reviewed' ) >/dev/null 2>&1
+git -C "$G" switch -q main; seq 1 500 > "$G/main.txt"; ggc "main moved"; git -C "$G" update-ref refs/remotes/origin/main HEAD
+git -C "$G" switch -q topic; git -C "$G" -c user.email=t@t.invalid -c user.name=t merge -q --no-edit main >/dev/null 2>&1
+t_eq "a clean merge of 500 lines from main needs no new review" "0" "$(gchk | sed -n 's/.*, \([0-9]*\) line(s) changed since/\1/p')"
+seq 1 40 > "$G/own2.txt"; ggc "own fix"
+t_eq "an own 40-line edit after it counts 40, not 540" "40" "$(gchk | sed -n 's/.*, \([0-9]*\) line(s) changed since/\1/p')"
+seq 1 300 > "$G/own3.txt"; ggc "own big"
+t_exit "an own 300-line edit after the merge is not covered" 1 sh -c "cd '$G' && sh bin/gate-review.sh check"
+git -C "$G" reset -q --hard HEAD~2
+git -C "$G" switch -q main; seq 1 9 > "$G/shared.txt"; ggc "main edits shared"; git -C "$G" update-ref refs/remotes/origin/main HEAD
+git -C "$G" switch -q topic; seq 1 7 > "$G/shared.txt"; ggc "topic edits shared"
+git -C "$G" -c user.email=t@t.invalid -c user.name=t merge -q --no-edit main >/dev/null 2>&1; seq 1 260 > "$G/shared.txt"; ggc "resolved by hand"
+t_exit "a conflict resolved by hand counts as the PR's change (260 lines: not covered)" 1 sh -c "cd '$G' && sh bin/gate-review.sh check"
+
+t_section "a repo with no pre-push hook still pushes through gate-push and posts agent-review (plain git push left it unset)"
+N="$T_TMP/nohook"; NREM="$T_TMP/nohook.git"
+git init -q --bare "$NREM" >/dev/null 2>&1; git init -q -b topic "$N" >/dev/null 2>&1
+git -C "$N" remote add origin https://github.com/acme/nohook.git
+git -C "$N" config "url.$NREM.insteadOf" https://github.com/acme/nohook.git
+git -C "$N" config core.hooksPath "$T_TMP/no-hooks-here"
+printf 'x\n' > "$N/x.txt"; ( cd "$N" && git add -A )
+git -C "$N" -c user.email=t@t.invalid -c user.name=t commit -q -m base >/dev/null 2>&1
+NS="$(git -C "$N" rev-parse HEAD)"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"; : > "$T_TMP/gh.log"
+_o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
+t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
+t_has "...by push.review" "$_o" "[check:push.review] no review covers"
+( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
+_o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
+t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
+t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no checks to verify"
+t_eq "...the remote has the sha" "$NS" "$(git -C "$NREM" rev-parse refs/heads/topic 2>/dev/null)"
+t_has "...and the head gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/nohook/statuses/$NS -f state=success -f context=agent-review"
+
+t_section "gate-review through its PATH shim finds its library (the ~/.local/bin link)"
+mkdir -p "$T_TMP/shim"; ln -s "$T_ROOT/bin/gate-review.sh" "$T_TMP/shim/gate-review"
+_o="$("$T_TMP/shim/gate-review" 2>&1)"; _rc=$?
+t_hasnt "the link does not look for library-log.sh beside itself" "$_o" "library-log.sh"
+t_eq "...and a bare call is a usage error, not a crash" 2 "$_rc"
+mkdir -p "$T_TMP/shim/rel"; ln -s ../gate-review "$T_TMP/shim/rel/gate-review"
+_o="$("$T_TMP/shim/rel/gate-review" 2>&1)"; _rc=$?
+_miss=no; case "$_o" in *library-log.sh*) _miss=yes ;; esac
+t_eq "a relative link to that link (two hops) also finds it" "2 no" "$_rc $_miss"
+
 t_done

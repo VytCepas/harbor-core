@@ -5,7 +5,7 @@
 # another identity wrote. The cache is the first thing that can turn a changed input into a green run that
 # never happened, so every case here is the direction that would be a false pass.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-unset RUNNER_TEMP GITHUB_ACTIONS GITHUB_REF RUNNER_NAME
+unset RUNNER_TEMP GITHUB_ACTIONS GITHUB_REF RUNNER_NAME RUNNER_ENVIRONMENT ImageOS ImageVersion   # a hosted CI job sets the last three
 SR="$T_ROOT/bin/test-suite-run.sh"; SC="$T_ROOT/bin/test-suite-cache.sh"
 R="$T_TMP/repo"; ORD="$T_TMP/order"; ST="$T_TMP/store"
 mkdir -p "$R/tests/x" "$R/tests/lib" "$R/contracts" "$R/src/a" "$R/src/b" "$R/data" "$R/docs"
@@ -183,8 +183,43 @@ GITHUB_ACTIONS=true RUNNER_NAME=r2 run tests/x/a.sh > /dev/null
 t_eq "...and r2 does not trust r1's (a store per runner)" a "$(ran)"
 O="$(GITHUB_ACTIONS=true RUNNER_NAME= run tests/x/a.sh)"
 t_has "under Actions with no runner name: off" "$O" "cache off — under Actions with no RUNNER_NAME"
+
 : > "$T_TMP/afile"; O="$(SCD="$T_TMP/afile/sub" run tests/x/a.sh)"   # a file where the dir would go
 t_has "a store it cannot make: off" "$O" "cache off — no store this user owns"
+t_eq "...and a runs" a "$(ran)"
+
+t_section "a GitHub-hosted job: the image is the domain, and the store travels only as a copy (actions/cache)"
+# macOS sh keeps `VAR=x f` assignments after a function returns (dash does not), so every call here runs
+# in a subshell and the section starts from none of the earlier sections' Actions variables.
+unset GITHUB_ACTIONS RUNNER_NAME RUNNER_ENVIRONMENT ImageOS ImageVersion SCD
+# hosted <store> <runner name> <image version> [suite...] — what a hosted job's environment carries
+hosted() { ( SCD="$1"; GITHUB_ACTIONS=true; RUNNER_ENVIRONMENT=github-hosted; RUNNER_NAME="$2"; ImageOS=ubuntu26; ImageVersion="$3"
+  export GITHUB_ACTIONS RUNNER_ENVIRONMENT RUNNER_NAME ImageOS ImageVersion; shift 3; run "$@" ); }
+HS="$T_TMP/hosted-store"; rm -rf "$HS"
+hosted "$HS" "GitHub Actions 1" 20261129.1 tests/x/a.sh > /dev/null
+t_eq "first hosted job: a runs" a "$(ran)"
+t_eq "...and its pass is under the image's domain, not the runner's name" yes "$([ -d "$HS/ci-hosted_ubuntu26_20261129.1" ] && echo yes || echo no)"
+# the next job is another VM: its store is what actions/cache restored, a copy owned by the restoring user
+HS2="$T_TMP/hosted-store-2"; rm -rf "$HS2"; cp -R "$HS" "$HS2"
+O="$(hosted "$HS2" "GitHub Actions 2" 20261129.1 tests/x/a.sh)"
+t_eq "another hosted job, same image, restored store: a is served" "" "$(ran)"
+t_has "...reported cached" "$O" "ok: cached tests/x/a.sh"
+hosted "$HS2" "GitHub Actions 3" 20261206.1 tests/x/a.sh > /dev/null
+t_eq "a new image version is a cold cache: a runs" a "$(ran)"
+( GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted RUNNER_NAME=r9 ImageOS=ubuntu26 ImageVersion=20261129.1 SCD="$HS2" run tests/x/a.sh > /dev/null )
+t_eq "a self-hosted runner does not trust a hosted image's pass (its domain is its name)" a "$(ran)"
+HS3="$T_TMP/hosted-store-3"; rm -rf "$HS3"; cp -R "$ST" "$HS3"   # the dev box's and r1's passes of a, nothing hosted
+( SCD="$HS3" run tests/x/a.sh > /dev/null )
+t_eq "control: that store serves the dev box" "" "$(ran)"
+( GITHUB_ACTIONS=true RUNNER_NAME=r1 SCD="$HS3" run tests/x/a.sh > /dev/null )
+t_eq "control: ...and r1" "" "$(ran)"
+hosted "$HS3" "r1" 20261129.1 tests/x/a.sh > /dev/null
+t_eq "...yet a hosted job does not trust either pass in it, even under r1's name" a "$(ran)"
+rm -rf "$HS3"; cp -R "$ST" "$HS3"
+( ImageOS=ubuntu26 ImageVersion=20261129.1 RUNNER_ENVIRONMENT=github-hosted SCD="$HS3" run tests/x/a.sh > /dev/null )
+t_eq "outside Actions the image variables are ignored: the dev box's own pass serves" "" "$(ran)"
+O="$( ( GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted RUNNER_NAME=h ImageOS=ubuntu26 ImageVersion= SCD="$HS2" run tests/x/a.sh ) )"
+t_has "a hosted job with no image version: off" "$O" "cache off — a hosted runner with no ImageOS/ImageVersion"
 t_eq "...and a runs" a "$(ran)"
 
 t_section "globs match as suite-select's case patterns do"
