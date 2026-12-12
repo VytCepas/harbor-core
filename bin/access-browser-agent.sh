@@ -105,6 +105,15 @@ case "$(uname -s 2>/dev/null)" in
 esac
 AGENT_PROFILE="${HARBOR_ACCESS_AGENT_PROFILE:-$_agent_default}"
 SIGNIN_SESSION='harbor-agent-signin'
+SIGNIN_OWNER="${AGENT_PROFILE%/}"; SIGNIN_OWNER="${SIGNIN_OWNER%/*}/.agent-chrome-sign-in"   # session<TAB>epoch of the open sign-in window, beside the profile, never in it
+# The agent profile, cloned (APFS) without Default/Service Worker/CacheStorage: 3,528 of its 4,551 files and 4.9 s of a
+# 1.3 s copy without it (harbor#1778). It is the Cache API's store, which a site refills; sign-ins live in cookies and storage.
+_profile_copy() { # <from> <to>
+  mkdir -p "$2/Default/Service Worker" || return 1
+  for _pe in "$1"/* "$1"/.[!.]*; do [ -e "$_pe" ] || continue; [ "${_pe##*/}" = Default ] || cp -cR "$_pe" "$2/" || return 1; done
+  for _pe in "$1/Default"/* "$1/Default"/.[!.]*; do [ -e "$_pe" ] || continue; [ "${_pe##*/}" = 'Service Worker' ] || cp -cR "$_pe" "$2/Default/" || return 1; done
+  for _pe in "$1/Default/Service Worker"/* "$1/Default/Service Worker"/.[!.]*; do [ -e "$_pe" ] || continue; [ "${_pe##*/}" = CacheStorage ] || cp -cR "$_pe" "$2/Default/Service Worker/" || return 1; done
+}
 CLAUDE_JSON="${HARBOR_ACCESS_CLAUDE_JSON:-$HOME/.claude.json}"
 CONFIRM="${HARBOR_ACCESS_BROWSER_CONFIRM:-}"
 # Whole words or phrases a click/dblclick target's label may not carry without the operator's
@@ -815,11 +824,16 @@ case "$VERB" in
       [ ! -s "$WORKDIR/$OWNED_NAME" ] || _refuse "session $S holds tabs in the operator's Chrome; detach it first, or take a lane" 'harbor chrome detach'
       [ -d "$AGENT_PROFILE/Default" ] || _refuse "hand-off: there is no agent Chrome profile yet: the operator signs in to it once, in a window of its own (their own Chrome is never used)" \
         'mcp__harbor_chrome__signin with args ["https://<vendor host>/"]; the operator signs in there, then mcp__harbor_chrome__signin with args ["--done"]'
-      [ ! -L "$AGENT_PROFILE/SingletonLock" ] || _refuse "the agent Chrome's sign-in window is still open, so its profile cannot be copied" 'mcp__harbor_chrome__signin with args ["--done"]   # once the operator has signed in'
+      # harbor#1778: an open sign-in window refused 19 attaches. The copy is a throwaway, so it goes ahead from what the window has
+      # written so far; the warning names who opened the window and when, so a forgotten one gets closed.
+      if [ -L "$AGENT_PROFILE/SingletonLock" ]; then
+        _so=''; [ -r "$SIGNIN_OWNER" ] && IFS="$(printf '\t')" read -r _signin_session _signin_epoch < "$SIGNIN_OWNER" && case "$_signin_epoch" in ''|*[!0-9]*) ;; *) _so=" (opened by session $_signin_session $(( ($(date +%s) - _signin_epoch) / 60 )) min ago)" ;; esac || :
+        log_warn "attach: the agent Chrome's sign-in window is open$_so; this copy holds what it had written so far, so a sign-in still under way there is not in it. Close it: mcp__harbor_chrome__signin with args [\"--done\"]"
+      fi
       _pd="$WORKDIR/profile"; mkdir -p "$WORKDIR"
       [ ! -e "$WORKDIR/.agent" ] || _cli_run "-s=$S" close >/dev/null 2>&1 || :   # a re-attach: its old Chrome lets go of the copy first
       rm -rf "$_pd"
-      cp -cR "$AGENT_PROFILE" "$_pd" 2>/dev/null || { rm -rf "$_pd"; cp -R "$AGENT_PROFILE" "$_pd"; } || _refuse "could not copy the agent profile into $_pd" 'df -h "$TMPDIR"'
+      _profile_copy "$AGENT_PROFILE" "$_pd" 2>/dev/null || { rm -rf "$_pd"; cp -R "$AGENT_PROFILE" "$_pd"; } || _refuse "could not copy the agent profile into $_pd" 'df -h "$TMPDIR"'
       rm -f "$_pd"/Singleton*
       rm -f "$WORKDIR/.headless" "$WORKDIR/.shown"; : > "$WORKDIR/.agent"; [ -z "$_show" ] || : > "$WORKDIR/.shown"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG   # never the caller's: pw:protocol logs every request's headers
@@ -969,12 +983,15 @@ OSA
       _si_rc=0; _cli_run "-s=$SIGNIN_SESSION" close || _si_rc=$?
       _si_i=0; while [ -L "$AGENT_PROFILE/SingletonLock" ] && [ "$_si_i" -lt 10 ]; do sleep 1; _si_i=$((_si_i + 1)); done
       [ ! -L "$AGENT_PROFILE/SingletonLock" ] || log_warn "signin: the agent profile is still held; close the sign-in window by hand (Cmd-W)"
+      [ -L "$AGENT_PROFILE/SingletonLock" ] || rm -f "$SIGNIN_OWNER"   # kept while the window holds the profile: attach names it
     }
     _si_open() { # [url]
       [ ! -L "$AGENT_PROFILE/SingletonLock" ] || _refuse 'the agent Chrome sign-in window is already open' 'mcp__harbor_chrome__signin with args ["--done"]   # once the operator has signed in'
       mkdir -p "$AGENT_PROFILE" && chmod 700 "$AGENT_PROFILE" || _refuse "could not create the agent profile at $AGENT_PROFILE" "ls -ld '${AGENT_PROFILE%/*}'"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG
+      printf '%s\t%s\n' "$S" "$(date +%s)" > "$SIGNIN_OWNER" 2>/dev/null || :
       _si_rc=0; _cli_run "-s=$SIGNIN_SESSION" open --browser=chrome "--profile=$AGENT_PROFILE" --headed ${1:+"$1"} || _si_rc=$?
+      [ "$_si_rc" -eq 0 ] || rm -f "$SIGNIN_OWNER"
     }
     # The cookie NAMES the profile holds for <host> and whether each is persistent, from a copy of Default/Cookies: never a value.
     # "New" is written since the window opened (<epoch>); Chrome writes its cookies when the window closes, so this runs after.
@@ -1433,6 +1450,7 @@ EOF
     _cli list
     ;;
   *)
+    [ "$VERB" != network ] || _refuse 'network is MCP only (harbor#1778): it filters each request to our own hosts and cuts queries in the server' 'mcp__harbor_chrome__network'
     _allowed "$VERB" || _refuse "verb refused: $VERB — not on the allowlist in bin/access-browser-agent.sh" 'harbor chrome help'
     # Options are default-deny too: `--session <url>` once smuggled an off-list
     # URL past the host check, and --filename wrote anywhere (the CLI skips its
