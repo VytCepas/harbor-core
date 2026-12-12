@@ -142,7 +142,9 @@ or an `ACCESS_DIR` that is not a directory), prints nothing, says why on stderr 
 pass: the route gate exits 2, the topology check says it skipped, the access-failure note stays silent, the lint rule
 reports "skipped: no private layer". The floor does not read it.
 
-`access/routes.tsv` is the one file in it that is not a card: the command-to-card table `context-rules/user/access-route.sh`
+Besides the cards, `access/` holds data files, and the list is not closed: `routes.tsv`, `vocabulary.tsv` (below),
+`renames.tsv` (secret refs renamed to harbor/D-36, harbor#978) and the files a pack's tool reads there. A `.tsv` there is meant to have
+a row in the layer's `naming-schemas.tsv`; `standard-register.sh check` names one that has none. `access/routes.tsv` is the command-to-card table `context-rules/user/access-route.sh`
 reads (format in [access-card.md](./access-card.md)). Absent, the access-failure note stays silent.
 
 `access/vocabulary.tsv` is the register's own words (harbor#1273): `kind` TAB `pattern` TAB `card`, a `system` row for each name

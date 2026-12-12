@@ -16,6 +16,7 @@ together and a second spelling of the layer's path cannot drift from the first (
 | `harbor pack list (--live \| --dir PATH)` | installed packs (repo, name, version, commit, file count); listed ones not installed |
 | `harbor pack install [<repo-id>...] [--apply] (--live \| --dir PATH)` | no id = every `packs` entry. Dry run unless `--apply` |
 | `harbor pack remove <repo-id>... [--apply] (--live \| --dir PATH)` | deletes exactly what install wrote |
+| `harbor pack install <repo-id> --tree DIR (--live \| --dir PATH)` | judges one repo pack from `DIR` (a branch's checkout) in place of the one `repos.tsv` names, so a pack that install would refuse is caught before it merges (harbor#1786): every refusal, leak gate and gitleaks included. Always a dry run; `--apply` is refused. A workload repo's pre-push gate can call it |
 
 The target is chosen as every installer chooses it (`bin/deploy-install-lib.sh`): `--live` or `--dir PATH`, never
 `CLAUDE_CONFIG_DIR`, and the live dir refused through `--dir`. Tests run on a throwaway `--dir`.
