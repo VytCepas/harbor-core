@@ -575,6 +575,20 @@ _hidden_check() { # <held output>
   _refuse "the tab is hidden: Chrome is showing another tab or window, so $VERB timed out" 'harbor chrome front'
 }
 
+# After a read that ran: a hidden page draws no frames, so what a site draws on one (streamed sections, charts) is missing
+# and the read looks whole (harbor#1778, background mode on Chrome 158). The MCP route runs the same probe; Harbor's own
+# Chromes always draw and are not probed. The note goes to stderr: verify greps a read's stdout for its expect literal.
+_frames_note() {
+  [ ! -e "$WORKDIR/.agent" ] && [ ! -e "$WORKDIR/.headless" ] || return 0
+  _fp="$(awk -F '\t' '$1 == "frames" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+  _fd=''; [ -z "$_fp" ] || _fd="$(_cli_run "-s=$S" --raw eval "$_fp" 2>/dev/null)" || _fd=''
+  case "$_fd" in
+    *none*) printf '[the page draws no frames: it is hidden. What a site draws on a frame (streamed sections, lazy panels, charts) may be missing from this read: harbor chrome front, then read again]\n' >&2 ;;
+    *frames*|*busy*) ;;
+    *) printf '[could not tell whether the page is drawn (the frames probe gave no answer): if it is hidden, parts may be missing]\n' >&2 ;;
+  esac
+}
+
 # Lower-cased words of $1, space-padded; non-ASCII bytes stay letters (š, ė).
 _words() {
   printf ' %s ' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed 's/Ą/ą/g; s/Č/č/g; s/Ę/ę/g; s/Ė/ė/g; s/Į/į/g; s/Š/š/g; s/Ų/ų/g; s/Ū/ū/g; s/Ž/ž/g' \
@@ -867,8 +881,8 @@ case "$VERB" in
       log_note "approve in Chrome: the Playwright Extension tab that just opened (connect.html) IS the approval page; click Allow, then click Connect next to any tab. One click lasts until 4 h idle or harbor chrome detach"
     fi
     PLAYWRIGHT_MCP_PROFILE_DIR_NAME="$PROFILE"; export PLAYWRIGHT_MCP_PROFILE_DIR_NAME
-    # Background (CLI 0.1.24) is opt-in: with extension 0.5 on Chrome 157 its tab landed inactive in the operator's
-    # window, read hidden, timed out a click, and detach did not close it (harbor#1507, 2026-11-12).
+    # Background is opt-in: on Chrome 157 its tab landed inactive in the operator's window (harbor#1507); on Chrome 158 it
+    # read hidden and drew nothing (CLI 0.1.24, 2026-12-11), then visible and focused (CLI 0.1.26, 2026-12-12; harbor#1778).
     rm -f "$WORKDIR/.background"
     if [ "${HARBOR_ACCESS_BROWSER_BACKGROUND:-0}" = 1 ]; then
       PLAYWRIGHT_MCP_BACKGROUND=1; export PLAYWRIGHT_MCP_BACKGROUND; mkdir -p "$WORKDIR"; : > "$WORKDIR/.background"
@@ -1147,6 +1161,7 @@ OSA
       || { rm -f "$_o.t"; printf 'harbor chrome: output withheld: the credential redactor failed\n' >&2; exit 3; }   # --raw prints a JSON string
     # Over the cap (bytes here; the MCP route counts characters), say so: a cut text read as whole (2026-12-10). Drop a character split at the cut.
     _n="$(wc -c < "$_o.t" | tr -d ' ')"
+    [ "$_rc" -ne 0 ] || _frames_note
     if [ "$_n" -le 40000 ]; then cat "$_o.t"
     else { head -c 40000 "$_o.t" | iconv -c -f UTF-8 -t UTF-8 2>/dev/null || :; }; printf '\n[text cut at 40000 of %s bytes: read one element with text <ref>]\n' "$_n"; fi
     rm -f "$_o.t"; exit "$_rc"
@@ -1688,6 +1703,7 @@ EOF
       _pu="$(sed -n 's/^- Page URL: //p' "$_o" | tail -1)"
       if [ -n "$_pu" ] && _signin_url "$_pu"; then _scrub < "$_o"; rm -f "$_o"; _signed_out "$_pu"; fi
     fi
+    case "$VERB" in snapshot|find|screenshot|pdf) [ "$_rc" -ne 0 ] || _frames_note ;; esac
     _scrub < "$_o"; exit "$_rc"
     ;;
 esac

@@ -50,6 +50,11 @@ case " \$* " in *" eval "*)
     printf '"%s"\n' "\${STUB_SUBMIT_LABEL:-}"; exit 0 ;;
   esac
   [ -z "\${STUB_EVAL_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
+  # The frames probe (browser-script.tsv, row frames): none while the page reads hidden; STUB_FRAMES answers instead.
+  case "\$*" in *harbor-frames*)
+    if [ -n "\${STUB_FRAMES:-}" ]; then printf '"%s"\n' "\$STUB_FRAMES"
+    elif [ -n "\${STUB_HIDDEN:-}" ] || { [ -n "\${STUB_COVERED:-}" ] && [ -e "\$STUB_COVERED" ]; }; then printf '"none"\n'
+    else printf '"frames"\n'; fi; exit 0 ;; esac
   # The text verb's fixed function: STUB_TEXT is what the page shows (innerText), a JSON string as --raw prints it.
   # STUB_TEXT_LATE: a file; while it exists the first read shows "Loading" and removes it, as a list that renders after load.
   case "\$*" in *'() => document.body ? document.body.innerText'*)

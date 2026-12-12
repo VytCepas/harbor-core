@@ -452,5 +452,30 @@ t_hasnt "a credential at the cut leaves no head in the output" "$(out)" "ghp_AAA
 t_has "...it is redacted whole" "$(out)" "[REDACTED]"
 : > "$CALLS"; ag text >/dev/null; ag text e3 >/dev/null
 t_eq "text with a script is refused" "exit 1" "$(ag text 'document.cookie')"
-t_eq "...and it never reached the CLI" 2 "$(grep -c . "$CALLS")"
+t_eq "...and it never reached the CLI (two reads, frames probes aside)" 2 "$(grep -v harbor-frames "$CALLS" | grep -c .)"
+t_section "a read of a hidden page says it may be partial (harbor#1778)"
+STUB_TEXT="header only"; export STUB_TEXT
+t_has "text of a page that draws no frames says so" "$(STUB_HIDDEN=1 ag text >/dev/null; out)" "[the page draws no frames: it is hidden."
+t_has "...and still prints the read" "$(out)" "header only"
+_so="$(STUB_HIDDEN=1 HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS="$PH" HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc-123-def-456-789 TMPDIR="$T_TMP" sh "$AGENT" text 2>/dev/null)"
+t_hasnt "...on stderr: verify greps the read itself, which stays the page alone" "$_so" "frames"
+t_has "...and stdout still carries the read" "$_so" "header only"
+t_has "a snapshot of one says so too" "$(STUB_HIDDEN=1 ag snapshot >/dev/null; out)" "[the page draws no frames"
+t_has "a probe with no answer says it could not tell" "$(STUB_FRAMES=x ag text >/dev/null; out)" "[could not tell whether the page is drawn"
+t_hasnt "a shown page that is only slow (busy) gets no note" "$(STUB_FRAMES=busy ag text >/dev/null; out)" "frames"
+for _v in screenshot pdf "find Save"; do
+  t_has "$_v of a hidden page says so too" "$(STUB_HIDDEN=1 ag $_v >/dev/null; out)" "[the page draws no frames"
+done
+t_hasnt "a read that failed gets no note" "$(STUB_EVAL_FAIL=1 STUB_HIDDEN=1 ag text >/dev/null; out)" "frames"
+t_hasnt "...nor does a failed screenshot" "$(STUB_FAIL=1 STUB_HIDDEN=1 ag screenshot >/dev/null; out)" "frames"
+: > "$CALLS"; : > "$T_TMP/harbor-browser/claude-abc123def456/.agent"
+t_hasnt "the agent Chrome always draws: no note" "$(STUB_HIDDEN=1 ag text >/dev/null; out)" "frames"
+t_has "...and the read ran" "$(out)" "header only"
+t_eq "...with no probe" 0 "$(grep -c harbor-frames "$CALLS")"
+rm -f "$T_TMP/harbor-browser/claude-abc123def456/.agent"
+: > "$CALLS"; hag attach --blank >/dev/null
+t_hasnt "a blank lane always draws: no note" "$(STUB_HIDDEN=1 hag text >/dev/null; out)" "frames"
+t_has "...and the read ran" "$(out)" "header only"
+t_eq "...and no probe ran" 0 "$(grep -c harbor-frames "$CALLS")"
+hag detach >/dev/null; unset STUB_TEXT
 t_done
