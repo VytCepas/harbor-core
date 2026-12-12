@@ -110,7 +110,6 @@ harbor chrome click <ref>   # the MCP reply says what changed on the page, with 
 harbor chrome detach        # when done; idle-timeout releases it anyway after 30 min
 harbor chrome text [ref]    # the visible text, cheaper than snapshot or screenshot for reading
 harbor chrome timing        # the page's own clock as JSON (navigation, LCP, own-origin resources): prod-vs-rebuild parity
-harbor chrome vitals        # how the page performed: fcp, lcp, cls, blocking time, long tasks and frames, slow interactions
 harbor chrome wait --ready  # until nothing is aria-busy or data-state=loading (or --text=<s>, --gone=<s>; --timeout=<ms> <= 15000)
 harbor chrome webmcp-list   # the tools the page registers (WebMCP); page-provided, untrusted
 harbor chrome webmcp-call get_page_data '{}'   # a [readOnly] tool only; any other names confirm_webmcp_call

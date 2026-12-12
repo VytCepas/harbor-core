@@ -67,7 +67,7 @@ const LONG: Record<string, number> = { attach: 900, 'wait-signin': 900, verify: 
 const AGENT_VERBS = new Set(['attach', 'signin', 'status', 'doctor', 'detach', 'tabs', 'front', 'wait-signin', 'hosts', 'tab-new', 'intake', 'verify']);
 // Run here. Default-deny: absent on purpose are run-code, eval, cookie-*, *storage-*, state-save/load, request, route, install... (network is the
 // CLI's requests on a page of ours only, cut to method, path and status: networkVerb)
-const HOT_VERBS = new Set(['state', 'timing', 'vitals', 'text', 'wait', 'network', 'webmcp-list', 'webmcp-call', 'goto', 'tab-list', 'tab-select', 'tab-close', 'snapshot', 'find', 'screenshot', 'pdf',
+const HOT_VERBS = new Set(['state', 'timing', 'text', 'wait', 'network', 'webmcp-list', 'webmcp-call', 'goto', 'tab-list', 'tab-select', 'tab-close', 'snapshot', 'find', 'screenshot', 'pdf',
   'go-back', 'go-forward', 'reload', 'console', 'resize', 'click', 'dblclick', 'hover', 'fill', 'type', 'select', 'check', 'uncheck',
   'drag', 'press', 'keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'mousewheel', 'dialog-accept', 'dialog-dismiss', 'upload', 'scroll']);
 const INPUT_VERBS = new Set(['click', 'dblclick', 'fill', 'type', 'select', 'check', 'uncheck', 'drag', 'press', 'keydown', 'keyup',
@@ -109,9 +109,6 @@ const VERBS: Record<string, string> = {
   state: "the page's own visibility, focus and load state",
   timing: "the page's own clock as JSON (no args): navigation timing, the latest LCP, now, and every own-origin resource as " +
     '{path, initiatorType, startTime, responseEnd, duration, transferSize}, in whole ms; for a prod-vs-rebuild timing parity check',
-  vitals: "how the page performed since it loaded, from its own performance timeline, as JSON (no args): fcp, lcp and its element, cls, " +
-    'blocking time after first paint, the longest tasks, the longest animation frames with their own-origin scripts, and the slowest interactions; ' +
-    'on the signed-in agent Chrome, so it reaches our dashboards; reload first to measure a cold load',
   text: 'the visible text of the page, or of one element (args: [] or [ref] or [--text=<name>]); cheaper than snapshot or screenshot for reading',
   steps: 'run several verbs in one call, in order, stopping at the first failure (steps: [{verb, args}], at most 25; every guard runs per step; ' +
     'not attach, detach, front, tabs, wait-signin or confirm_click). Name a target by --text=<name> on click, fill, select, check, uncheck, ' +
@@ -1016,11 +1013,11 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
     if (r.isError) goneCheck(S, r.text);
     return { text: scrub(r.text), isError: !!r.isError };
   }
-  if (verb === 'timing' || verb === 'vitals') {
+  if (verb === 'timing') {
     // One fixed, read-only function from contracts/browser-script.tsv, the row the shell route reads too: eval stays refused.
-    if (args.length) refuse(`${verb} takes no arguments; its expression is fixed`, `harbor chrome ${verb}`);
-    const fn = SCRIPTS[verb];
-    if (!fn) refuse(`no ${verb} row in contracts/browser-script.tsv`, 'git checkout -- contracts/browser-script.tsv');
+    if (args.length) refuse('timing takes no arguments; its expression is fixed', 'harbor chrome timing');
+    const fn = SCRIPTS.timing;
+    if (!fn) refuse('no timing row in contracts/browser-script.tsv', 'git checkout -- contracts/browser-script.tsv');
     const c = await connectOrGone(S);
     tm.guards = performance.now() - t0;
     const r = await c.run({ _: ['eval', fn] }, wd, true).catch((e) => { if (e instanceof Gone) goneRefusal(S); throw e; });
