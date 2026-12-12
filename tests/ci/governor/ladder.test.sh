@@ -113,6 +113,26 @@ t_eq "harbor-linux is at linux_emergency_cpus 0.5" 500000000 "$(cat "$FX/nano")"
 clear_out
 t_eq "after recovery it is back on the budget (2)" 2 "$(cpus)"
 
+t_section "rung (c) is bounded: past emergency_cut_max the runners are back on min_budget's shares"
+reset; : > "$FX/lbusy"; printf 'emergency_cut_max=10\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; gov tick >/dev/null
+echo 2 > "$FX/pressure"; samp
+t_eq "(setup) heat cuts harbor-linux to 0.5" 500000000 "$(cat "$FX/nano")"
+tick 9
+t_eq "at 9s the cut holds" 500000000 "$(cat "$FX/nano")"
+tick 1
+t_eq "at 10s it is over: harbor-linux has min_budget (2)" 2 "$(cpus)"
+t_eq "...though the emergency itself holds" 1 "$(st emerg_applied)"
+t_eq "...and the budget stays at its floor" 2 "$(st budget)"
+t_has "...in one line that says why" "$(tail -1 "$CACHE/checks.log")" "the cut ends"
+rm -f "$FX/pressure"; clear_out; echo 2 > "$FX/pressure"; samp
+t_eq "a new emergency cuts again" 500000000 "$(cat "$FX/nano")"
+rm -f "$FX/pressure"; clear_out
+reset; : > "$FX/lbusy"; printf 'emergency_cut_max=0\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-governor"; gov tick >/dev/null
+echo 2 > "$FX/pressure"; for _n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do samp 50; done; tick 1   # 650s, each sample fresh
+t_eq "(setup) past 600s the emergency still holds" 1 "$(st emerg_applied)"
+t_eq "emergency_cut_max=0 keeps the cut for the whole emergency" 500000000 "$(cat "$FX/nano")"
+rm -f "$FX/pressure"; clear_out
+
 t_section "rung (c) under memory thrash: the kernel's CPU is not CI's, so the caps stay and the holder is named"
 reset; : > "$FX/lbusy"; gov tick >/dev/null
 echo 99 > "$FX/cpu"; echo 70 > "$FX/sys"; echo 2 > "$FX/mem"; samp; samp

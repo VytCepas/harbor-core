@@ -26,8 +26,11 @@
 #                          start without it; runner-switch flips HARBOR_CI_RUNNER off
 #                          it when the minutes run low.
 #
-# `actions/checkout` is the only external action used, and that is a deliberate
+# `actions/checkout` is the only external action used everywhere, and that is a deliberate
 # ceiling — do not add a marketplace action without deciding it is worth that access.
+# The one decided exception: `actions/cache/restore` + `actions/cache/save` (GitHub's own,
+# SHA-pinned) in suite-shard, on GitHub-hosted same-repo pull requests with the suite cache
+# on — the only way its store outlives a hosted VM (contracts/suite-cache.md, In CI).
 #
 # HOW TO SELECT
 #   per run   — Actions → governance → "Run workflow" → Runner
@@ -166,8 +169,8 @@ jobs:
   # harbor#1706), so no shard is pre-loaded. Re-derive the per-leg prediction with
   # `sh bin/test-suite-run.sh --plan --shard 1/2`.
   #
-  # RESULTS CROSS JOBS AS OUTPUTS, not artifacts (actions/checkout stays the only
-  # action). Each leg sets results_<K> and green_<K> only: matrix outputs with
+  # RESULTS CROSS JOBS AS OUTPUTS, not artifacts (no artifact action is added for
+  # them). Each leg sets results_<K> and green_<K> only: matrix outputs with
   # distinct names are combined, the same name is last-writer-wins. A leg that
   # never reports leaves its suites with no row, and --combine fails them LOST.
   #
@@ -304,6 +307,29 @@ jobs:
           cat "$RUNNER_TEMP/doc-refs.log"
           { echo '### doc-refs'; echo '```'; cat "$RUNNER_TEMP/doc-refs.log" "$RUNNER_TEMP/doc-refs.tsv"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+      # THE SUITE CACHE ON A HOSTED RUNNER (contracts/suite-cache.md, In CI). A hosted VM keeps
+      # nothing, so this shard's store is restored here and saved after the run, red or green: a
+      # pass inside a red run is what the re-push reuses. Same-repo pull requests with the cache on
+      # only (GitHub scopes their cache to the merge ref). The script's trust domain is the image;
+      # the salt is what this job installed on top of it. Restored as late as possible, so a run
+      # this one superseded has had the time to save what it passed.
+      - name: Suite cache — store and salt (hosted pull request, cache on)
+        id: sc
+        if: ${{ runner.environment == 'github-hosted' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.HARBOR_TEST_SUITE_CACHE == '1' }}
+        run: |
+          d="$HOME/.cache/harbor/suite-cache"; mkdir -p "$d"
+          salt="hosted-$( { sha256sum .github/workflows/governance.yml; dpkg-query -W -f '${Package} ${Version}\n' jq shellcheck dash; } | sha256sum | cut -c1-16)"
+          echo "HARBOR_TEST_SUITE_CACHE_DIR=$d" >> "$GITHUB_ENV"
+          echo "HARBOR_TEST_SUITE_CACHE_SALT=$salt" >> "$GITHUB_ENV"
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+          echo "suite cache: store $d, image ${ImageOS:-?}/${ImageVersion:-?}, salt $salt"
+      - name: Suite cache — restore this shard's store
+        if: ${{ steps.sc.outcome == 'success' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.sc.outputs.dir }}
+          key: harbor-suite-cache-v1-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}of${{ strategy.job-total }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: harbor-suite-cache-v1-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}of${{ strategy.job-total }}-
       - name: This shard's share of the selected suites, longest first
         id: run
         continue-on-error: true
@@ -311,6 +337,13 @@ jobs:
           set -- --select --list contracts/suites.txt --results "$RUNNER_TEMP/suites.tsv" --shard "${{ matrix.shard }}/${{ strategy.job-total }}"
           [ "$HARBOR_CI_LEVEL" != quick ] || set -- "$@" --include contracts/suites-quick.txt
           sh bin/test-suite-run.sh "$@"
+      # Keys are immutable, so each run and attempt saves its own; the restore above takes the newest.
+      - name: Suite cache — save this shard's store, red or green
+        if: ${{ always() && steps.sc.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.sc.outputs.dir }}
+          key: harbor-suite-cache-v1-${{ runner.os }}-${{ runner.arch }}-shard${{ matrix.shard }}of${{ strategy.job-total }}-${{ github.run_id }}-${{ github.run_attempt }}
       # Under dash as well as sh: macOS /bin/sh forgives bashisms dash will not.
       # A suite run WITH ARGUMENTS cannot go through the pool, so it is asked directly.
       # Which suites: contracts/suites-dash.txt (harbor#961). An empty list fails. Shard 1 only.

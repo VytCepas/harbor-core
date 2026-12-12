@@ -79,6 +79,17 @@ for a in ${@+"$@"}; do
     *)  ARG="$a" ;;
   esac
 done
+# A retire path names its own repo: without this, a worktree of another repo read "not a worktree of
+# this repo" because ROOT defaults to harbor. HARBOR_SCOPE_ROOT still wins.
+if [ "$CMD" = retire ] && [ -z "${HARBOR_SCOPE_ROOT:-}" ] && case "$ARG" in */*) [ -d "$ARG" ] ;; *) false ;; esac; then
+  _top="$(git -C "$ARG" rev-parse --show-toplevel 2>/dev/null || :)"
+  if [ -n "$_top" ]; then
+    ROOT="$_top"
+    MAIN="$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+    [ -n "$MAIN" ] || MAIN="$ROOT"
+    REPO_NAME="$(basename -- "$MAIN")"
+  fi
+fi
 # --quick skips a safety test, so it is only for the read-only listing: a retire or a gc never takes it.
 [ "$QUICK" -eq 0 ] || [ "$CMD" = list ] || { printf 'worktree: --quick is for list only\n' >&2; exit 2; }
 case "$CMD" in
@@ -306,8 +317,8 @@ ROWS
       log_warn "memory route not complete (memory-route exit $_rc) — a session there may start with no memory"
       log_fix "sh $DIR/memory-route.sh $_tgt $([ "$_tgt" = "--dir" ] && printf '%s ' "$_cfg")--apply"
     fi
-    printf '\nworktree ready: %s\n  branch: %s (off %s)\n  retire: sh bin/worktree.sh retire %s\n' \
-      "$_dest" "$ARG" "$BASE" "$_slug"
+    printf '\nworktree ready: %s\n  branch: %s (off %s)\n  retire: sh %s/worktree.sh retire %s\n' \
+      "$_dest" "$ARG" "$BASE" "$DIR" "$_dest"
     log_end
     ;;
 
