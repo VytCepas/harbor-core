@@ -32,7 +32,7 @@ vendored with two of its files refused (#392).
 | **D4** | **kept out of the instruction surface**: nothing it ships is loaded into a session's context |
 
 Recorded: Playwright, installed pinned under a probe host (#459). `playwright-cli`,
-pinned in `bin/access-browser-agent.sh` (`PW_CLI_PIN`; read the pin there, `harbor chrome status` prints it), with an explicit
+pinned at `0.1.22` in `bin/access-browser-agent.sh` (`PW_CLI_PIN`), with an explicit
 session per Claude session (#472, built 2026-09-30).
 
 **The control, and why this is a rule rather than a list of past answers:** the

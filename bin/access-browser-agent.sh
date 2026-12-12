@@ -83,7 +83,7 @@ CLIENT_HOSTS=''; case "$PRIV_HOSTS" in */*) CLIENT_HOSTS="${PRIV_HOSTS%/*}/brows
 # The extension token lives only in the Keychain, under this ref in the access register (harbor#1205); attach
 # uses it when registered, so Chrome connects without the Allow click. A token in the caller's env stays refused.
 TOKEN_REF='playwright-extension-token'
-PW_CLI_PIN='0.1.26'   # exact pin (vendoring D1); 0.1.22 first read the profile name, 0.1.24 adds background attach (harbor#1507), 0.1.26 snapshot --depth and a WebMCP list refresh (harbor#1778)
+PW_CLI_PIN='0.1.24'   # exact pin (vendoring D1); 0.1.22 first read the profile name, 0.1.24 adds background attach (harbor#1507)
 STATE_EXPR='JSON.stringify({visibility: document.visibilityState, focus: document.hasFocus(), ready: document.readyState, host: location.host, blank: location.href === "about:blank", online: navigator.onLine})'
 PW_EXTENSION_ID='mmlmfjhmonkocbjadbfplnigmagldckm'
 PROFILE="${HARBOR_ACCESS_BROWSER_PROFILE:-Default}"
@@ -266,7 +266,7 @@ _loopback_ok() {
 # without it a page's navigator.modelContext tools do not exist and webmcp-list sees none. Written by harbor, never the
 # caller: a config also takes launch args and proxies. Chromium keeps the LAST --enable-features, and Playwright passes
 # its own first, so the list repeats the pinned CLI's two (CDPScreenshotNewSurface, SkipListAccountsWithoutGaiaCookies,
-# read from @playwright/cli@0.1.24's playwright-core and unchanged in 0.1.26's) and adds WebMCP; a new pin re-reads them.
+# read from @playwright/cli@0.1.24's playwright-core) and adds WebMCP; a new pin re-reads them.
 # With `blank`, the tracker block of bin/access-browser-tracker.mjs too (harbor#1768): an init page the CLI runs in every tab
 # before it navigates, and no service worker, whose requests would pass it by.
 _cli_config() { # [blank]
