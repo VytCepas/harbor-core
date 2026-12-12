@@ -9,6 +9,8 @@
 #       the hub's gate scans a pack before it merges (R21). A hub pack's hooks/ is never installed here; bin/hub.sh delivers them.
 #   sh pack.sh install <pack-id>... --hub --hub-tree DIR --dir PATH   the hub gate's check: the same refusals, judged as a member laptop
 #       judges them, over DIR's HEAD in place of the signed pin. A dry run only; --apply is refused.
+#   sh pack.sh install <repo-id> --tree DIR (--live | --dir PATH)   a repo pack judged from DIR (a branch's checkout) in place of
+#       the one repos.tsv names, before it merges (harbor#1786): every refusal, leak gate and gitleaks included. A dry run only.
 # No <repo-id> on install means every repo in harbor.toml `packs`. A refused pack is skipped by name, the rest
 # still install, and the run exits 1. contracts/pack.md is the format, the refusals and the manifest.
 # A pack's check rows are a checks.md fragment (plus an optional controls.tsv), the private layer's own shape; install puts
@@ -29,7 +31,7 @@ LOG_FD=2
 # shellcheck disable=SC2034 # IL_LOG: read by deploy-install-lib.sh
 IL_LOG=0   # a pack run keeps no backups dir: install -> remove must leave the target byte-identical
 
-VERB=''; IDS=''; HUB=0; GREF=HEAD; PKREL=harbor-pack; HUBTREE=''
+VERB=''; IDS=''; HUB=0; GREF=HEAD; PKREL=harbor-pack; HUBTREE=''; REPOTREE=''
 # A hub pack's size bounds (harbor#1278): a file, and the pack as a whole. A file is 512 KB as policy.json is (hub-sync.sh); the real packs top out at 16 KB a file, 160 KB in all.
 PACK_MAX_FILE=524288; PACK_MAX_TOTAL=4194304
 il_opt() { # positional words only: the verb, then repo ids; --hub switches to hub packs
@@ -37,6 +39,7 @@ il_opt() { # positional words only: the verb, then repo ids; --hub switches to h
   case "$1" in
     --hub) HUB=1; IL_TAKE=1 ;;
     --hub-tree) il_value --hub-tree "${2-}"; HUBTREE="$2"; IL_TAKE=2 ;;
+    --tree) il_value --tree "${2-}"; REPOTREE="$2"; IL_TAKE=2 ;;
     -*) IL_TAKE=0 ;;
     *) if [ -z "$VERB" ]; then VERB="$1"; else IDS="${IDS:+$IDS }$1"; fi; IL_TAKE=-1 ;;
   esac
@@ -52,6 +55,12 @@ if [ -n "$HUBTREE" ]; then
   [ "$HUB" -eq 1 ] && [ "$VERB" = install ] && [ -n "$IDS" ] || il_usage_error '--hub-tree goes with install <pack-id>... --hub'
   [ "$IL_APPLY" -eq 0 ] || il_usage_error '--hub-tree is a dry run: it has no signed pin to install from'
   gs_env -C "$HUBTREE" rev-parse --verify -q HEAD > /dev/null 2>&1 || il_usage_error "--hub-tree $HUBTREE is not a git checkout with a commit"
+fi
+# A repo tree check (harbor#1786) judges one pack from a branch's checkout before it merges; it never installs.
+if [ -n "$REPOTREE" ]; then
+  [ "$HUB" -eq 0 ] && [ "$VERB" = install ] && [ -n "$IDS" ] && [ "${IDS#* }" = "$IDS" ] || il_usage_error '--tree goes with install <repo-id> (one id, not --hub)'
+  [ "$IL_APPLY" -eq 0 ] || il_usage_error '--tree is a dry run: install from the merged checkout repos.tsv names'
+  gs_env -C "$REPOTREE" rev-parse --verify -q HEAD > /dev/null 2>&1 || il_usage_error "--tree $REPOTREE is not a git checkout with a commit"
 fi
 il_target
 T="$IL_TARGET"
@@ -140,7 +149,9 @@ plan_one() { # <id> - validate everything, write nothing; leaves $WORK/plan (src
       refuse "not listed in harbor.toml packs" "add \"$ID\" to packs in harbor.toml (contracts/private-layer.md)" || return 1
     # harbor-private is the private layer's own pack (harbor#1273): its checkout is what scope-roots.sh --private resolves, never a
     # repos.tsv row, so HARBOR_SCOPE_PRIVATE moves the layer and its pack together.
-    if [ "$ID" = harbor-private ]; then
+    if [ -n "$REPOTREE" ]; then
+      DIR="$REPOTREE"
+    elif [ "$ID" = harbor-private ]; then
       DIR="$(sh "$SRC/scope-roots.sh" --private 2>/dev/null)" && [ -d "$DIR" ] || refuse "no private layer at ${DIR:-<unresolved>}" "sh bin/scope-roots.sh --private" || return 1
     else
       DIR="$(sh "$SRC/scope-roots.sh" --repo "$ID" 2>/dev/null)" && [ -n "$DIR" ] || refuse "no checkout registered for the repo" "add it to repos.tsv" || return 1
@@ -297,7 +308,9 @@ plan_one() { # <id> - validate everything, write nothing; leaves $WORK/plan (src
   # A hub pack skips both gates below: the hub's own gate scans it before it merges, and a member has no gitleaks (R21).
   if [ "$HUB" -eq 0 ]; then
   # Client-free (D-85): the export-mode leak gate over exactly the staged files (no tests/fixtures skip, no layers.tsv, binary as text).
-  gs_env -C "$WORK/stage" init -q . 2>/dev/null; gs_env -C "$WORK/stage" add -f -A 2>/dev/null
+  # A stage git cannot index is a gate that scans nothing and passes (harbor#1786 review): refuse it instead.
+  { gs_env -C "$WORK/stage" init -q . && gs_env -C "$WORK/stage" add -f -A; } > /dev/null 2>&1 ||
+    refuse "the leak gate could not index the staged pack, so it was not scanned" "git -C <a copy of the pack> add -A shows why" || return 1
   _lrc=0
   LEAKS_EXPORT=1 HARBOR_SCOPE_ROOT="$WORK/stage" LEAKS_CORE_PATTERNS="$ROOT/contracts/leak-patterns.tsv" sh "$SRC/lint-leaks.sh" --list > "$WORK/leaks.pack" 2> "$WORK/leaks.err" || _lrc=$?
   [ "$_lrc" -eq 0 ] || refuse "the leak gate could not run cleanly (exit $_lrc)" "sh bin/lint-leaks.sh --list, in $DIR" || return 1

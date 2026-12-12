@@ -1,0 +1,116 @@
+# What a blank lane of `harbor chrome` never sends (harbor#1768), read by bin/access-browser-tracker.mjs: a visit to a client's
+# live site must leave no session in the client's analytics or ad accounts. A line is one of
+#   host               that host and its subdomains
+#   host/path          the same, only under that path (a host people also open, whose pages must load)
+#   ~regex             path and query, on ANY host: the collection paths a first-party (server-side GTM) host serves
+# A page the agent opens is never blocked; only what a page then requests. NOT COVERED: a server-side container on the client's
+# own domain whose loader and hit paths are both renamed, and whose hits carry no GA4 id in the query; and a hit reached by a
+# server redirect from a host that is not listed, since the browser hands a route only the first request of a
+# chain; and a page that navigates itself to a tracker.
+
+# Google
+googletagmanager.com
+google-analytics.com
+analytics.google.com
+googleadservices.com
+googlesyndication.com
+doubleclick.net
+app-measurement.com
+google.com/ccm/
+google.com/pagead/
+google.com/rmkt/
+google.com/measurement/
+# Meta
+connect.facebook.net
+facebook.com/tr/
+facebook.com/tr?
+facebook.com/privacy_sandbox/
+# Other ad platforms
+analytics.tiktok.com
+ads-api.tiktok.com
+bat.bing.com
+bat.bing.net
+ads-twitter.com
+analytics.twitter.com
+t.co/i/adsct
+t.co/1/i/adsct
+snap.licdn.com
+ads.linkedin.com
+ct.pinterest.com
+s.pinimg.com/ct/
+tr.snapchat.com
+sc-static.net
+alb.reddit.com
+pixel-config.reddit.com
+redditstatic.com/ads/
+pixels.spotify.com
+adform.net
+adformdsp.net
+criteo.com
+criteo.net
+creativecdn.com
+adsrvr.org
+adnxs.com
+amazon-adsystem.com
+taboola.com
+outbrain.com
+outbrainimg.com
+adroll.com
+teads.tv
+smartadserver.com
+rubiconproject.com
+pubmatic.com
+casalemedia.com
+bidswitch.net
+quantserve.com
+scorecardresearch.com
+mc.yandex.ru
+mc.yandex.com
+awin1.com
+dwin1.com
+tradedoubler.com
+webgains.io
+# Audience and session measurement
+gemius.pl
+hotjar.com
+hotjar.io
+clarity.ms
+mouseflow.com
+luckyorange.com
+crazyegg.com
+fullstory.com
+heapanalytics.com
+contentsquare.net
+smartlook.com
+smartlook.cloud
+api-js.mixpanel.com
+api.segment.io
+cdn.segment.com
+amplitude.com/2/httpapi
+api2.amplitude.com
+matomo.cloud
+omtrdc.net
+demdex.net
+hs-analytics.net
+track.hubspot.com
+zendesk.com/frontendevents/
+static.klaviyo.com/onsite/
+a.klaviyo.com
+omnisnippet1.com
+cloudflareinsights.com
+nr-data.net
+monorail-edge.shopifysvc.com
+# Collection paths on any host: GA4, Universal Analytics, GTM and gtag loaders, Google Ads, Meta, Shopify, Matomo, Adobe
+~/(g|j|r|mp|ga)/collect([/?]|$)
+~/ccm/(form-data|conversion|collect)
+~/(pagead|rmkt)/(collect|conversion|viewthroughconversion|1p-conversion|1p-user-list|landing)
+~/ads/ga-audiences
+~/(gtm|gtag)\.js([?]|$)
+~/gtag/(js|destination)
+~/ns\.html[?].*\bid=GTM-
+~[?&](id|tid)=(GTM|G|GT|AW|DC|UA)-[A-Z0-9]
+~/fbevents\.js
+~/\.well-known/shopify/monorail/
+~/web-pixels(-manager)?[@/]
+~/(matomo|piwik)\.(php|js)
+~/b/ss/
