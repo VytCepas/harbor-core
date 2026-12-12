@@ -401,9 +401,9 @@ t_eq "...and removing the copy" no "$([ -e "$W/profile" ] && echo yes || echo no
 t_eq "attach --show opens the same agent Chrome in a window" 1 "$(called "open --browser=chrome --config=$W/cli.config.json --profile=$W/profile --idle-timeout=.* --headed")"
 aag detach >/dev/null
 ln -s nowhere "$AP/SingletonLock"
-t_eq "an open sign-in window holds the profile: attach refuses" "exit 1" "$(aag attach)"
-t_has "...naming signin --done" "$(out)" '--done'
-rm -f "$AP/SingletonLock"
+t_eq "an open sign-in window no longer blocks attach (harbor#1778; profile-copy.test.sh has the rest)" "exit 0" "$(aag attach)"
+t_has "...it warns, naming signin --done" "$(out)" '--done'
+aag detach >/dev/null; rm -f "$AP/SingletonLock"
 t_eq "attach with two flags is refused" "exit 1" "$(aag attach --show --headless)"
 : > "$CALLS"
 t_eq "signin opens the agent profile in a window" "exit 0" "$(aag signin https://ads.reddit.com/)"
