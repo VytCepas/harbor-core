@@ -23,7 +23,7 @@ All of these, or the whole run is uncached and says why on its `cache off — <r
 | `HARBOR_TEST_SUITE_CACHE=1` | opt-in |
 | not `GITHUB_REF=refs/heads/main`, and the checkout is not on branch `main` | main keeps a full verdict |
 | `bin/test-suite-select.sh --why-all` exits 1 | a run that selects everything — empty or undeterminable changeset, a selector input changed, an unclassified path — is never served from a cache |
-| under Actions, `RUNNER_NAME` is set | it is the trust domain (below) |
+| under Actions, `RUNNER_NAME` is set — on a GitHub-hosted runner, `ImageOS` and `ImageVersion` instead | it is the trust domain (below) |
 | the store is a directory this uid owns and can write, not a symlink | see *Trust* |
 | `ROOT` is a git checkout | the key is git object ids |
 
@@ -43,7 +43,8 @@ every queued suite (a damaged results file could carry a row no suite wrote).
 harbor suite-cache v1                       FORMAT — bumping it is a cold cache
 runner <oid of the running bin/test-suite-run.sh>
 cache  <oid of the running bin/test-suite-cache.sh>
-trust  <domain>                             ci:<RUNNER_NAME> under Actions, else local:<hostname>
+trust  <domain>                             ci:<RUNNER_NAME> under Actions (ci-hosted:<ImageOS>/<ImageVersion>
+                                            on a GitHub-hosted runner), else local:<hostname>
 host   <uname -srm>
 salt   <HARBOR_TEST_SUITE_CACHE_SALT>            any text; changing it is a cold cache
 declared <the suite's globs>
@@ -100,13 +101,29 @@ hits only when the runner that takes its shard is the one that recorded its pass
 affinity, about half the suites that could hit will miss on a re-push. A shared store would need a writable
 mount both containers trust; the provisioning mounts are read-only by design, and the trust domain below
 refuses a foreign writer's entries anyway. The events mount is shared and writable and is **not** a store.
-GitHub-hosted runners are ephemeral: the cache is on and never hits.
+
+**On GitHub-hosted runners the store travels through `actions/cache`.** Each job is a fresh VM, so the
+suite-shard job restores the store at its start (`actions/cache/restore`, the newest entry under the prefix
+`harbor-suite-cache-v1-<os>-<arch>-shard<K>of<N>-`) and saves it at its end under a key unique to the run and
+attempt (`actions/cache/save`, `if: always()`: a pass inside a failed run is the point). Only on a
+`pull_request` from a branch of the same repository, and only with `HARBOR_TEST_SUITE_CACHE=1`. GitHub scopes
+a pull request's cache to its merge ref: only later runs of that pull request restore it, never main, never
+another pull request; an entry unused for 7 days is evicted. The domain is the image, not the runner's name
+(`RUNNER_NAME` differs per job): `ci-hosted:<ImageOS>/<ImageVersion>`, so a new image is a cold cache, as a
+recreated container is above. Tools the job installs at run time are not in the image: the job puts the
+workflow file's hash and the installed apt packages' versions into `HARBOR_TEST_SUITE_CACHE_SALT`. A suite
+whose shard moved between pushes (the selection changed) misses, since each shard restores its own store.
 
 ## Trust
 
 - **The trust domain is in the key**, not only in the path: `ci:<RUNNER_NAME>` under Actions, `local:<hostname>`
   elsewhere. A dev-box entry can never satisfy a CI lookup even if the dev box's store were mounted into the
   runner, and one runner never serves another's pass.
+- **The one exception is a GitHub-hosted job**: `ci-hosted:<ImageOS>/<ImageVersion>`, so one hosted job serves
+  a pass another hosted job of the same pull request, on the same image, recorded. Who can write such an entry
+  is narrower than on a self-hosted runner (one pull request's runs, by GitHub's cache scope, against every job
+  the runner ever took); in both cases the code under test runs as the store's owner and could plant an entry.
+  The ownership check below cannot tell a restored entry from a recorded one: actions/cache extracts as this uid.
 - **An entry counts only if this uid owns it**, in a directory this uid owns and can write. A read-only mount
   of somebody else's store is refused as a whole (`cache off — no store this user owns`).
 - **An entry that does not parse, or names another suite, is a miss**, never a pass.
@@ -134,5 +151,6 @@ of the store. `undeclared` is the first place to look.
 
 - **Locally:** `HARBOR_TEST_SUITE_CACHE=1 sh bin/test-suite-run.sh --select`.
 - **In CI:** the suite-shard job passes a repository variable through, never on a push (the script refuses
-  main too; the workflow line is belt and braces). Then `gh variable set HARBOR_TEST_SUITE_CACHE --body 1`; to turn
+  main too; the workflow line is belt and braces). On a GitHub-hosted runner the same variable also turns on
+  the restore and save steps (above). Then `gh variable set HARBOR_TEST_SUITE_CACHE --body 1`; to turn
   it off, `gh variable delete HARBOR_TEST_SUITE_CACHE`. The old name `HARBOR_SUITE_CACHE` is retired (harbor#967).
