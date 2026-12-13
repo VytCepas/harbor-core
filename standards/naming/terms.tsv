@@ -467,6 +467,7 @@ revert	commit-type	revert	-	-	stable	-	Conventional Commits 1.0; standards/namin
 perf	commit-type	perf	-	-	stable	-	Conventional Commits 1.0; standards/naming.md D-21; 12 perf commits on main	-	-	A commit or PR that improves performance and changes no behaviour
 local	strength	local	-	-	experimental	-	harbor#1026, harbor#1027 (strength set)	-	-	The strength of a governed repo's own rules: it wins over a plain rule on workflow, conventions and tooling, and over nothing else
 judgment	moment	judgment	-	-	experimental	-	harbor#1028 (moment set; research/15 section 4)	-	-	No mechanism: a clause that only a reader can apply, counted in the matrix and never hidden
+anthropic	vendor	Anthropic	-	-	experimental	-	harbor#1797 (D-36 secret service, vendor-side credential platform)	-	-	Vendor: Anthropic: Claude Code OAuth tokens for headless runs
 gcloud	vendor	Google Cloud	-	-	experimental	-	harbor#978 (D-36 secret service, vendor-side credential platform)	-	-	Vendor: Google Cloud: projects, service accounts and the gcloud logins
 github	vendor	GitHub	-	-	experimental	-	harbor#978 (D-36 secret service, vendor-side credential platform)	-	-	Vendor: GitHub: tokens, apps and the repositories they reach
 playwright	vendor	Playwright	-	-	experimental	-	harbor#978 (D-36 secret service, vendor-side credential platform)	-	-	Vendor: Playwright, whose Chrome extension pairs the operator's browser with harbor chrome
