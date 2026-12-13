@@ -208,6 +208,12 @@ run down --apply >/dev/null
 t_eq "down keeps alpha and the governance repo, not beta or held" "VytCepas/alpha VytCepas/harbor" "$(awk '$1 == "repo" { print $2 }' "$STAMP" | tr '\n' ' ' | sed 's/ $//')"
 fleet; printf '{"at":1,"selfhosted":[]}\n' > "$CACHE/ci-runners.json"; run down --apply >/dev/null
 t_eq "nobody on self-hosted: the governance repo alone (its gate runners take labelled jobs)" "VytCepas/harbor" "$(awk '$1 == "repo" { print $2 }' "$STAMP" | tr '\n' ' ' | sed 's/ $//')"
+fleet; : > "$FX/var.denied"; AT=$NOW run tick >/dev/null; rm -f "$FX/var.denied"
+t_eq "CI_RUNS_ON unreadable (HTTP 403): who is on self-hosted is unknown, never 'nobody'" null "$(jq -c '.selfhosted' "$CACHE/ci-runners.json")"
+run down --apply >/dev/null
+t_eq "...so down keeps every repo for the standby to read" 4 "$(grep -c '^repo ' "$STAMP")"
+fleet; printf 'self-hosted\n' > "$FX/var/alpha"; : > "$FX/var.denied.beta"; AT=$NOW run tick >/dev/null; rm -f "$FX/var.denied.beta"
+t_eq "one repo read self-hosted, another unreadable: still unknown, not 'alpha alone'" null "$(jq -c '.selfhosted' "$CACHE/ci-runners.json")"
 fleet; printf '{"at":1,"ok":[]}\n' > "$CACHE/ci-runners.json"; run down --apply >/dev/null
 t_eq "a cache from before the field existed: every repo, as without a cache" 4 "$(grep -c '^repo ' "$STAMP")"
 
