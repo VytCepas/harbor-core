@@ -62,6 +62,7 @@ PreToolUse	access-confinement.sh	Bash	30	143	279	28	843
 PreToolUse	injection-rule.sh	Bash	10	809	1124	113	3401
 PostToolUse	admission-api-route.sh	Bash	600	136	183	19	572
 PostToolUse	admission-hook.sh --advisory annotate-web.sh	WebFetch	600	320	420	42	1264
+PostToolUse	admission-hook.sh --advisory annotate-web.sh	Bash	600	238	323	62	1866
 PostToolUse	context-resolve.sh	Write	600	465	629	63	1896
 PostToolUse	event-hook.sh	Bash	600	71	96	10	301
 PostToolUse	injection-rule.sh	Bash	10	722	869	87	2619

@@ -203,4 +203,12 @@ t_has "and the reason says the merge state was not checked, not that it is unmer
 t_eq "gc refuses --quick: it would delete on a weaker test" 2 "$(wt gc --quick >/dev/null; echo $?)"
 t_eq "so does retire" 2 "$(wt retire qclean --quick >/dev/null; echo $?)"
 t_eq "and the directory survived both" yes "$(there qclean)"
+t_section "a retire path names its own repo, with no HARBOR_SCOPE_ROOT (a workload repo)"
+g "$REPO" worktree add -q -b b-foreign "$P/foreign" "$SEED" >/dev/null 2>&1
+wt_unscoped() { PATH="$P/stub:$PATH" PORT_ROOT="$P/port" HARBOR_SCOPE_ROOT= HARBOR_CI_BASE=origin/main CLAUDE_CONFIG_DIR="$P/cfg" \
+  HARBOR_SESSION_REGISTRY_DIR="$P/sessions" HARBOR_CONTEXT_PEERS_DIR="$P/peers" sh "$WT" "$@" 2>&1; }
+t_hasnt "retire by path finds a worktree of the repo the path is in" "$(wt_unscoped retire "$P/foreign")" 'not a worktree of this repo'
+t_eq "…and removes it" no "$(there foreign)"
+WTD="$(CDPATH= cd -- "$(dirname -- "$WT")" && pwd)"
+t_has "new prints a retire command that works from any directory" "$(wt new feat/hint)" "  retire: sh $WTD/worktree.sh retire $P/port/.worktrees/repo/feat-hint"
 t_done
