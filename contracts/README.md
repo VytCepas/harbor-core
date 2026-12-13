@@ -59,6 +59,8 @@ hand-kept account of direction and status; this table is what exists.
 | [browser-agent-hosts.txt](./browser-agent-hosts.txt) | txt | Hosts `harbor chrome` may navigate to (goto, tab-new): the big platforms any |
 | [browser-routing.md](./browser-routing.md) | md | Which browser — the router (harbor#458) |
 | [browser-script.tsv](./browser-script.tsv) | tsv | browser-script.tsv (harbor#1507): the fixed scripts `harbor chrome` runs in a page for its script-first verbs. |
+| [browser-shared-suffix.txt](./browser-shared-suffix.txt) | txt | Domains many strangers publish under (harbor#1768): `confirm_allow_host` refuses to admit one, because an allowlist line also |
+| [browser-tracker.txt](./browser-tracker.txt) | txt | What a blank lane of `harbor chrome` never sends (harbor#1768), read by bin/access-browser-tracker.mjs: a visit to a client's |
 | [catalog-non-tools.tsv](./catalog-non-tools.tsv) | tsv | catalog-non-tools.tsv (harbor#1010) - executables the catalog never lists as tools: its CLI table is for credentialed commands a session can |
 | [cli.md](./cli.md) | md | harbor` — the L0 command surface (CLI-1, harbor#42) |
 | [cli.md.tmpl](./cli.md.tmpl) | tmpl | harbor` — the L0 command surface (CLI-1, harbor#42) |

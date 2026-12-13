@@ -70,8 +70,16 @@ _inventory() { # > $W/inv
 }
 
 # ── the trust domain: hashed into every key, so an entry is only ever found by the identity that wrote it ──
+# A GitHub-hosted job is a fresh VM with a per-job RUNNER_NAME, so its domain is its image (ImageOS/ImageVersion):
+# a new image is a cold cache. Its store outlives the job only through actions/cache, scoped by GitHub to the
+# PR's merge ref (contracts/suite-cache.md, In CI; harbor#1706).
 _domain() {
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+      [ -n "${ImageOS:-}" ] && [ -n "${ImageVersion:-}" ] || return 1
+      printf 'ci-hosted:%s/%s' "$ImageOS" "$ImageVersion"
+      return 0
+    fi
     [ -n "${RUNNER_NAME:-}" ] || return 1
     printf 'ci:%s' "$RUNNER_NAME"
   else
@@ -82,7 +90,7 @@ _domain() {
 # ── keys: <suite> TAB <key>, or <suite> TAB - TAB <why it is never cached>, for each suite in <file> ──
 _keys() { # <suites-file> <out>
   _inventory || { awk -v OFS='\t' '{ print $1, "-", "no inventory of the tree: a path git quotes, or git could not hash it" }' "$1" > "$2"; return 0; }
-  _dom="$(_domain)" || { awk -v OFS='\t' '{ print $1, "-", "under Actions with no RUNNER_NAME" }' "$1" > "$2"; return 0; }
+  _dom="$(_domain)" || { awk -v OFS='\t' '{ print $1, "-", "under Actions with no trust domain (no RUNNER_NAME, or a hosted runner with no ImageOS/ImageVersion)" }' "$1" > "$2"; return 0; }
   {
     printf 'harbor suite-cache %s\n' "$FORMAT"
     printf 'runner %s\n' "$(git hash-object "$DIR/test-suite-run.sh")"
@@ -227,7 +235,11 @@ _gate() {
   git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || { echo "not a git checkout: there is nothing to key on"; return; }
   if [ "${GITHUB_REF:-}" = refs/heads/main ]; then echo "a run on main keeps a full verdict"; return; fi
   if [ "$(git -C "$ROOT" symbolic-ref -q --short HEAD 2>/dev/null || :)" = main ]; then echo "the checkout is on main, which keeps a full verdict"; return; fi
-  if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${RUNNER_NAME:-}" ]; then echo "under Actions with no RUNNER_NAME, so no trust domain"; return; fi
+  if [ "${GITHUB_ACTIONS:-}" = true ] && ! _domain > /dev/null; then
+    if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then echo "a hosted runner with no ImageOS/ImageVersion, so no trust domain"
+    else echo "under Actions with no RUNNER_NAME, so no trust domain"; fi
+    return
+  fi
   _rc=0; _all="$(HARBOR_SCOPE_ROOT="$ROOT" sh "$DIR/test-suite-select.sh" --why-all 2>/dev/null)" || _rc=$?
   case "$_rc" in
     0) echo "every suite runs: $_all"; return ;;

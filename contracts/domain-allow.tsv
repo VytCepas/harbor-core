@@ -133,3 +133,5 @@ bin/deploy-install-lib.sh	gads	floor: IL_RETIRED_ASK names a pack command's exac
 tests/admission/verbs/registers.test.sh	gads	suite: proves a retired pack ask rule is removed and never re-added (harbor/D-97)
 tests/admission/verbs/registers.test.sh	meta-ads	suite: proves a retired pack ask rule is removed while the credential ask stays (harbor/D-97)
 docs/decisions/0097-approvals-cut-to-yes-no.md	gads	decision record: names the exact ask rules the operator retired (harbor/D-97)
+contracts/browser-tracker.txt	*	the blank lane's block list: harbor chrome must know a tracker's host to refuse it, as a guard must know a command (harbor#1768, operator 2026-12-10)
+tests/access/browser/tracker.test.sh	*	the block list's fixtures: each tracker host is the one the block must act on (harbor#1768)

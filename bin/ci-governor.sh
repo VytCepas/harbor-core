@@ -83,7 +83,8 @@
 # (2026-12-07, M5 Air: pmset none, pressure 2, P-cores capped at 3072 of 4464 MHz), so the pressure key is the one that sees it. The
 # ladder, each rung undone on recovery and the whole change one log line: (a) budget to min_budget at once;
 # (b) SIGSTOP every process under a local `run` slot, SIGCONT after, and at most stop_max (300) s;
-# (c) every Linux runner to linux_emergency_cpus (0.5) — but a CPU spike whose kernel (iostat sy) share of busy is at or
+# (c) every Linux runner to linux_emergency_cpus (0.5), for at most emergency_cut_max (600) s (0 = no limit): one that outlasts
+# the cut is not CI's doing, so the runners go back to min_budget's shares (harbor#1032, a 241 min cut 2026-12-09) — but a CPU spike whose kernel (iostat sy) share of busy is at or
 # over thrash_sys_share (60) % with memory pressure at mem_warn (2) or over is MEMORY THRASH (2026-12-04: 68% sys, swap 37/38 GB, fseventsd at 35 GB): its why names
 # the largest memory holder, and rung (c) keeps the caps unless linux_thrash_cpus (0 = keep) sets one; (d) a busy managed Mac job's Runner.Worker tree to
 # darwin background (`taskpolicy -b -p`), `taskpolicy -B` after. No job is killed; `docker pause` is not used
@@ -274,6 +275,7 @@ LINUX_EMERG_CPUS="$(awk -v x="$(cfg linux_emergency_cpus 0.5)" 'BEGIN { printf "
 THRASH_SYS_SHARE="$(int "$(cfg thrash_sys_share 60)")"
 LINUX_THRASH_CPUS="$(awk -v x="$(cfg linux_thrash_cpus 0)" 'BEGIN { printf "%g", x }')"   # 0 = a thrash keeps the caps
 STOP_MAX="$(int "$(cfg stop_max 300)")"
+EMERG_CUT_MAX="$(int "$(cfg emergency_cut_max 600)")"   # 0 = rung (c) holds for the whole emergency
 TRIGGER="${HARBOR_CI_GOVERNOR_TRIGGER:-$HOME/runners/harbor-linux/events/trigger}"
 [ "$MIN_BUDGET" -ge 1 ] || MIN_BUDGET=1
 [ "$LINUX_MIN" -ge 1 ] || LINUX_MIN=1
@@ -637,7 +639,7 @@ EOF
   if [ "$_bl" -gt "$_na" ]; then                                       # the young low ones split what the aged ones leave
     _ls=$(( (AVAIL - _ns * _bn - _as * _na) / (_bl - _na) )); [ "$_ls" -ge "$LINUX_MIN" ] || _ls=$LINUX_MIN
   fi
-  _plan=""
+  _plan=""; _cutover=""
   while read -r _c _b _cur _cls _ag; do
     [ -n "$_c" ] || continue
     _lf=-
@@ -648,7 +650,10 @@ EOF
 "; continue ;; esac
     [ "$_cap" -le "$WANT_VM" ] || WANT_VM=$_cap
     if [ "${EM_ON:-0}" = 1 ]; then                              # rung (c); a memory thrash keeps the caps by default
-      if [ "${EM_KIND:-}" != thrash ]; then _cap="$LINUX_EMERG_CPUS"
+      if [ "${EM_KIND:-}" != thrash ]; then
+        # Bounded like rung (b): still hot after emergency_cut_max, the heat is not CI's and the cut only slows it.
+        if [ "$EMERG_CUT_MAX" -eq 0 ] || [ $(( NOW - EM_SINCE )) -lt "$EMERG_CUT_MAX" ]; then _cap="$LINUX_EMERG_CPUS"
+        else _cutover=" (emergency over ${EMERG_CUT_MAX}s: not CI's, the cut ends)"; fi
       elif gt "$LINUX_THRASH_CPUS" 0; then _cap="$LINUX_THRASH_CPUS"; fi
     fi
     if [ -n "$VM_CPUS" ] && gt "$_cap" "$VM_CPUS"; then _cap=$VM_CPUS; fi
@@ -664,7 +669,7 @@ EOF
       [ -n "$_c" ] && [ "$_cur" != "$_cap" ] || continue
       _down=raise; { [ "$_cur" = all ] || gt "$_cur" "$_cap"; } && _down=cut
       [ "$_down" = "$_pass" ] || continue
-      act "$_c --cpus $_cur -> $_cap$([ "$_lf" != aged ] || echo " (job over ${LIFT_AFTER}s keeps its lift)")" docker update --cpus "$_cap" "$_c" || _kept="$_kept $_c"
+      act "$_c --cpus $_cur -> $_cap$([ "$_lf" != aged ] || echo " (job over ${LIFT_AFTER}s keeps its lift)")$([ "$_cur" != "$LINUX_EMERG_CPUS" ] || echo "$_cutover")" docker update --cpus "$_cap" "$_c" || _kept="$_kept $_c"
     done <<EOF
 $_plan
 EOF

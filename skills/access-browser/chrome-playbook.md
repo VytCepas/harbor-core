@@ -50,7 +50,7 @@ Every tool call pays ~3 s of hooks and permission checks around a browser action
 - **`text` to read, not `screenshot` or `snapshot`.** `text` is the page's visible text; `text <ref>` one
   element's. A screenshot is for layout and canvas apps.
 - **A page that needs no login: the blank lane.** `attach` with `lane: "web"` and args `["--blank"]` (no profile, never signed in; `--headless` is its old name), then
-  the usual verbs with the same lane; `detach` when done. Same host allow-list, no Connect, no window.
+  the usual verbs with the same lane; `detach` when done. Same host allow-list plus clients' live sites and dev servers, trackers blocked; no Connect, no window.
 - **A dropped relay re-attaches by itself** once, with the registered token, and reopens the last page. After
   an input verb it asks for a fresh snapshot: refs do not survive the reload.
 - **Sheets: write through the Google Sheets connector**, never the grid (pack 67 says so when a sheet opens).
@@ -68,8 +68,9 @@ which Chrome lets no other extension drive, and its arrival drops the tab.
    `ui-hosts:` (point 2 under the list below). No card means no account is named; never guess one.
 2. Tell the operator in one line: the app, and the account to pick in their password
    manager.
-3. `harbor chrome wait-signin` (default 300 s, at most 900). It watches the tab through
-   Chrome itself, so it still works while the password manager's frame has dropped the
+3. In the agent Chrome (the default): `signin <app url>` opens its one window, `wait-signin` (default 300 s, at most
+   900) waits until the operator has signed in there or closed it, then `signin --done` and `attach` again. With
+   `attach --operator`, `wait-signin` alone: it watches the tab through Chrome itself, so it still works while the password manager's frame has dropped the
    connection. Signed in, it carries on in the same tab, or, if the connection dropped,
    closes that tab, attaches afresh and opens the page the sign-in reached.
 4. **Then check the account inside the app** before any work: the business, ad account or
@@ -119,7 +120,7 @@ field and value.
 | `the tab is hidden … timed out` | a `--real` verb, or one not scripted, on a tab Chrome is not painting (another tab in front, the window covered or minimised) | through the MCP server a click already ran `front` and retried; else the scripted form (no `--real`), or `harbor chrome front` then the verb again |
 | `… by script: unchanged:` / `refused:` | the page ignored the script's events, the element is disabled, or a select is not native | the verb with `--real` (it needs the tab shown); for a custom select, click it, then click the option |
 | `front: … still hidden` | the window is minimised again or on another Space | the operator brings it up; never minimise a harbor window |
-| `signed out: … sign in as …` | the app sent the tab to sign-in | the operator signs in as named, then `harbor chrome wait-signin` |
+| `signed out: … sign in as …` | the app sent the tab to sign-in | the refusal's own fix line: in the agent Chrome `signin <app url>`, `wait-signin`, `signin --done`, `attach` |
 | `the tab was lost on load: another extension put a frame in the page` (from `goto`) | a sign-in page whose password field a password manager fills: Outbrain, Eskimi, every pass | the operator signs in to that host in Chrome, then `attach` and `goto` again |
 | `the tab was lost: another extension put a frame in the page` (after an input verb) | another extension (usually a password manager's autofill, on a password field the page just revealed) put its frame in the page; Chrome lets no extension debug another's, and the re-attach fails | the operator sets that extension's **Site access** to *On click* for the host (`chrome://extensions` → Details). Then `harbor chrome goto <url>` |
 | `the tab was lost: Chrome detached …` (no extension named) | a frame on an unknown scheme, or the page navigated to sign-in | `harbor chrome goto <url>`; signed out → the operator signs in first |
