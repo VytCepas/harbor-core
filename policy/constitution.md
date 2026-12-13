@@ -195,8 +195,9 @@ find $S -maxdepth 2 -name SKILL.md -exec grep -l \
   'disable-model-invocation: *true' {} + | wc -l                 # hidden
 ```
 
-The index is the **`skill-catalog`** skill, and it carries **paths**: read the book
-before concluding nothing here covers a problem.
+**Before you choose how to do a step — a tool, a script, a helper and its model, a
+method — look it up in the `skill-catalog`**, the index with paths. Your habit is the
+fallback when it has nothing, never the default.
 
 **The memory index is PARTIAL, and the store is searchable.** `MEMORY.md` is the
 always-on tier; `INDEX-FULL.md` beside it holds every other pointer. **So "I have
