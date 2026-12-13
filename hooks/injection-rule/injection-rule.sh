@@ -1017,7 +1017,7 @@ WHEN
       case "$_note" in
         'HARBOR-DECISION deny: '*)
           if [ "$EVENT" = PreToolUse ] && [ "$_cmode" != warn ] && [ "$_cmode" != shadow ]; then
-            DECISION=deny
+            DECISION=deny; DID="$_id"
             DREASON="${_note#HARBOR-DECISION deny: }"
             explain "DECIDE $_id: deny"
           else
@@ -1160,8 +1160,9 @@ if [ "$_ctx" = no ]; then
 fi
 
 # A decision short-circuits the note; its reason travels as `permissionDecisionReason` (contracts/hooks.md).
+# It carries the deciding pack's id as a note does (harbor#1792), so a refusal names the row that disables it.
 if [ "${DECISION:-}" = deny ]; then
-  jq -cn --arg e "$EVENT" --arg r "$STAMP $DREASON" \
+  jq -cn --arg e "$EVENT" --arg r "$STAMP${DID:+ [context:$DID]} $DREASON" \
     '{hookSpecificOutput:{hookEventName:$e,permissionDecision:"deny",permissionDecisionReason:$r}}' \
     2>/dev/null || true
   exit 0

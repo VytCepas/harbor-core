@@ -74,6 +74,8 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
   chmod +x "$1"/context-rules/repo/*.sh "$1"/context-rules/*/*.sh 2>/dev/null || true
 }
 BIG="$(awk 'BEGIN{ while (i++ < 40000) printf "x" }')"
+# A Workflow script over the 2 MB scan cap (agent-model-required denies it rather than passing it unread).
+head -c 2200000 /dev/zero | tr '\0' ' ' > "$T/huge.js"
 # repo-tier-not-loaded's subject is a SECOND tree: @OTHER@ carries packs, @BARE@ has an empty
 # context-rules/repo (a directory check alone would fire on it). gh -R Fixture/Other finds OTHER by origin.
 OTHER="$T/other"; make_repo "$OTHER" self plain
@@ -105,7 +107,7 @@ fi
 while IFS="$(printf '\t')" read -r pack shape id arm label payload; do
   case "$pack" in ''|'#'*) continue ;; esac
   rows=$((rows + 1)); REPO="$T/repo"; make_repo "$REPO" "$pack" "$shape"
-  _p="$(printf '%s' "$payload" | sed "s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g")"
+  _p="$(printf '%s' "$payload" | sed "s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g; s|@ROOT@|$T_ROOT|g; s|@HUGE@|$T/huge.js|g")"
   case "$_p" in *'@BIG@'*) _p="$(printf '%s' "$_p" | sed "s|@BIG@|$BIG|")" ;; esac
   out="$(printf '%s' "$_p" | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" PORT_ROOT="$T" \
           HARBOR_SCOPE_REPO="$T_ROOT" ACCESS_DIR="$T/access" HARBOR_SCOPE_MANAGED_SETTINGS="$T/managed/managed-settings.json" \

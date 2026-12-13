@@ -506,7 +506,7 @@ t_has "no register at all: a deny is still honoured, as before" "$_m" '"permissi
 
 t_section "a deny leaves the same usage stamp a note does: the rule id in the session's once-ledger (U5)"
 # A once: never rule is the case that left none: the stamp used to be written only for a rule that could be suppressed. Reuses the mode section's layout.
-DSEEN="$ML/state/inject/dstamp-1.seen"; DWANT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[HARBOR GOVERNANCE] the register said block"}}'
+DSEEN="$ML/state/inject/dstamp-1.seen"; DWANT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[HARBOR GOVERNANCE] [context:mode-deny] the register said block"}}'
 dfire() { printf '%s' "$(bash_ev PreToolUse 'modeprobe now' "$1")" | CLAUDE_CONFIG_DIR="$ML" CLAUDE_PROJECT_DIR="$REPO" sh "$ML/bin/injection-rule.sh" 2>/dev/null; }
 dstamp() { grep -c '^mode-deny$' "$1" 2>/dev/null || :; }
 rm -rf "$ML/state/inject"
