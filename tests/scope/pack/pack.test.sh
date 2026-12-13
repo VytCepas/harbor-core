@@ -410,4 +410,37 @@ refused "any other file under access/" harbor-private "access/ holds get.tsv and
 
 t_exit "no target is a usage error" 2 pk list
 t_exit "the real dispatcher routes harbor pack" 2 env HARBOR_SCOPE_BIN="$T_ROOT/bin" sh "$T_ROOT/bin/harbor" pack
+t_section "--tree: a repo pack judged from a branch's checkout before it merges (harbor#1786)"
+mkpack tr; listed '"tr"'
+TB="$T_TMP/tree-branch"; rm -rf "$TB"; cp -R "$PW/tr" "$TB"
+printf 'see %s/jdoe/work\n' /Users > "$TB/harbor-pack/skills/demo/SKILL.md"; G "$TB" add -A; G "$TB" commit -q -m leak
+TG="$T_TMP/tg-tree"; rm -rf "$TG"; mkdir -p "$TG/bin" "$TG/skills"; printf 'core\n' > "$TG/bin/core-file"; _b="$(snap "$TG")"
+_o="$(pk install tr --dir "$TG" 2>&1)"; _rc=$?
+t_eq "the registered checkout passes the dry run" 0 "$_rc"
+_o="$(pk install tr --tree "$TB" --dir "$TG" 2>&1)"; _rc=$?
+t_eq "--tree judges the branch, not the registered checkout: a leak there exits 1" 1 "$_rc"
+t_has "--tree: the leak gate names it" "$_o" "skipped tr: names a client or account"
+t_eq "--tree writes nothing" "$_b" "$(snap "$TG")"
+G "$TB" revert --no-edit HEAD > /dev/null || t_fail "the test could not revert its planted leak"
+_o="$(pk install tr --tree "$TB" --dir "$TG" 2>&1)"; _rc=$?
+t_eq "--tree on a clean branch passes" 0 "$_rc"
+t_eq "--tree on a clean branch still writes nothing" "$_b" "$(snap "$TG")"
+printf 'x\n' > "$TB/harbor-pack/skills/demo/new.md"
+_o="$(pk install tr --tree "$TB" --dir "$TG" 2>&1)"; _rc=$?
+t_has "--tree refuses an uncommitted pack, as install does" "$_o" "dirty"
+t_exit "--tree with --apply is a usage error" 2 pk install tr --tree "$TB" --apply --dir "$TG"
+t_exit "--tree with two ids is a usage error" 2 pk install tr ok --tree "$TB" --dir "$TG"
+t_exit "--tree with no id is a usage error" 2 pk install --tree "$TB" --dir "$TG"
+t_exit "--tree on a directory that is no checkout is a usage error" 2 pk install tr --tree "$T_TMP" --dir "$TG"
+t_exit "--tree with --hub is a usage error" 2 pk install tr --hub --tree "$TB" --dir "$TG"
+
+mkpack harbor-private; listed '"harbor-private"'
+TP="$T_TMP/tree-priv"; rm -rf "$TP"; cp -R "$PRIV" "$TP"
+printf 'see %s/jdoe/work\n' /Users > "$TP/harbor-pack/skills/demo/SKILL.md"; G "$TP" add -A; G "$TP" commit -q -m leak
+_o="$(pk install harbor-private --dir "$TG" 2>&1)"; _rc=$?
+t_eq "the registered private layer's pack passes" 0 "$_rc"
+_o="$(pk install harbor-private --tree "$TP" --dir "$TG" 2>&1)"; _rc=$?
+t_eq "--tree beats the private layer's own checkout too: its leak exits 1" 1 "$_rc"
+t_has "--tree on the private layer's pack: the leak gate names it" "$_o" "names a client or account"
+
 t_done

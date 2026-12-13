@@ -78,6 +78,7 @@
 /contracts/main-folders.txt @VytCepas
 /standards/naming/controls.tsv @VytCepas
 /bin/access-browser-agent.sh @VytCepas
+/bin/access-browser-tracker.mjs @VytCepas
 /bin/access-browser.sh @VytCepas
 /bin/access-get.sh @VytCepas
 /bin/access-github-app-install.sh @VytCepas

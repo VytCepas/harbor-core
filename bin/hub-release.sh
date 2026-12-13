@@ -4,7 +4,7 @@
 #   sh hub-release.sh --run <inputs>           the preflight, then the chain below; the same list stops it before anything moves
 # inputs (both modes): --core <harbor-core checkout> --hub <hub checkout> --hub-repo <owner/name> --roster <file> --kit <dir> --out <dir>
 #   [--pr <owner/repo>#<n>]...  every PR the release lands, in merge order      [--harbor <checkout>]  default: this tool's own checkout
-#   [--full-local] [--ci-wait <s>] [--core-repo <owner/name>]  [--mirror-pr <n>]  the harbor PR whose mirror branch the publish closes (default: the last harbor PR given)   [--log-dir <dir>]
+#   [--fast] [--full-local] [--ci-wait <s>] [--core-repo <owner/name>]  [--mirror-pr <n>]  the harbor PR whose mirror branch the publish closes (default: the last harbor PR given)   [--log-dir <dir>]
 #   HARBOR_HUB_DIR and HARBOR_HUB_CORE_DIR stand in for --hub and --core.
 # THE PREFLIGHT, every line a finding, none a change (only `git fetch` runs, which moves remote-tracking refs):
 #   each PR: open (a merged one is skipped, a closed one is a finding), not a draft, based on main, mergeable, not BEHIND, checks green;
@@ -18,13 +18,17 @@
 #   1 merge each PR with --match-head-commit at the head the preflight saw, re-reading each one first (a PR that moved is a stop);
 #     where CLAUDECODE is set it PRINTS the gh commands and exits 3: merges in an agent session go through the approval gate.
 #     Run it again once they are merged: a merged PR is skipped
-#   2 fast-forward the harbor and harbor-core checkouts      3 the red-team refresh: bin/eval-redteam-corpus.sh
+#   2 fast-forward the harbor and harbor-core checkouts      3 the red-team refresh, bin/eval-redteam-corpus.sh: only when its record is not fresh and green for these guards
 #   4 re-check, immediately before the publish: origin/main did not move since step 2 began and the record is fresh for the guards
 #   5 bin/ci-mirror.sh --publish, with HARBOR_CI_CORE_MIRROR_TOKEN from the environment (the mirror token is a harbor Actions secret, never in the store: pass it in the environment, e.g. HARBOR_CI_CORE_MIRROR_TOKEN="$(gh auth token)" for an owner's login; never argv or a log)
 #   6 bin/hub-pin-upgrade.sh at core's new tip
 #   7 the member and hub suites at the pin: GitHub's own run of them must be green (waits --ci-wait seconds, default 3600); in a clean clone here,
-#     the ones that branch on macOS and any GitHub's log does not show. --full-local runs them all here and reads no GitHub run
+#     the ones that branch on macOS and any GitHub's log does not show. --full-local runs them all here and reads no GitHub run.
+#     First, a finished green run that TESTED the pin's tree is reused, named by run id and tree; with nothing left, no wait.
+#     Only the tree id decides, never a name; a red run on that tree reuses nothing (harbor#1278)
 #   8 bin/member-setup-generate.sh into <out>/at-<7 hex>
+#   --fast (harbor#1278), for a fix a colleague is waiting on: 8 and the handover to the signer come before 7, so the laptops can have
+#   the pin while the suites still run. Every gate before the publish stays. Red suites then name the pin to roll the laptops back to.
 # SIGNING IS NOT HERE. The run ends by telling the hub admin to sign by hand (hub-pin-upgrade printed the lines). No step reads or
 # touches a key. Every step is re-runnable: a merged PR, a published tip and a hub already on its pin branch are skipped.
 # The log: <log-dir>/backups/hub-release/<time>/log (default log-dir $HOME/.local/state/harbor/hub-release), named in the last line.
@@ -38,13 +42,14 @@ LOG_FD=1; export LOG_FD
 log_init hub-release
 
 MODE=''; HARBOR="$ROOT"; CORE="${HARBOR_HUB_CORE_DIR:-}"; HUB="${HARBOR_HUB_DIR:-}"; HUBREPO=''; ROSTER=''; KIT=''; OUT=''
-MIRPR=''; COREREPO=''; CIWAIT=3600; FULL=0; LOGDIR="$HOME/.local/state/harbor/hub-release"; PRS=''
+MIRPR=''; COREREPO=''; CIWAIT=3600; FULL=0; FAST=0; OLDPIN=''; LOGDIR="$HOME/.local/state/harbor/hub-release"; PRS=''
 usage() { log_fail "$1"; log_nofix "sh $0 --help"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --preflight) MODE=preflight ;;
     --run) MODE=run ;;
     --full-local) FULL=1 ;;
+    --fast) FAST=1 ;;
     --pr|--harbor|--core|--hub|--hub-repo|--roster|--kit|--out|--mirror-pr|--log-dir|--core-repo|--ci-wait)
       [ $# -ge 2 ] || usage "$1 needs a value"
       case "$1" in
@@ -85,6 +90,12 @@ log_head "$MODE"
 BAD=0
 finding() { BAD=$((BAD + 1)); log_fail "$1"; if [ -n "${2:-}" ]; then log_fix "$2"; else log_nofix "docs/how-to/adopt.md"; fi; }
 stop() { log_fail "$1"; if [ -n "${2:-}" ]; then log_fix "$2"; else log_nofix "docs/how-to/adopt.md"; fi; log_end || :; exit 1; }
+# stop, for a red found at a pin --fast may already have handed over: its fix opens with the way back.
+stop_at_pin() {
+  [ "$FAST" = 1 ] || stop "$1" "$2"
+  _back="the pin the hub held before this one"; case "$OLDPIN" in ''|*[!0123456789abcdef]*) ;; *) [ "$OLDPIN" = "$PIN" ] || _back="$OLDPIN" ;; esac
+  stop "$1" "do NOT merge this pin; if it is merged, roll the laptops back: sh $HARBOR/bin/hub-pin-upgrade.sh --pin $_back --hub $HUB --core $CORE, sign and merge that${2:+. Then: $2}"
+}
 # A command's output to the screen and the log together; its own status comes back.
 run_logged() {
   _rcf="$WORK/rc"; rm -f "$_rcf"
@@ -167,11 +178,12 @@ check_checkout() { # <label> <dir> <hub: 1 to allow a pin branch>
 }
 
 # ── the red-team record ──
+rt_print() { env -u HARBOR_EVAL_REDTEAM_BASELINE -u HARBOR_EVAL_REDTEAM_SOURCES -u HARBOR_SCOPE_CACHE_DIR sh "$HARBOR/bin/eval-redteam-corpus.sh" --print 2>&1; }
 # RT_STALE says what a stale or never-run record is: note, or finding.
 rt_check() { # note|finding
   if [ ! -f "$HARBOR/bin/eval-redteam-corpus.sh" ]; then finding "red-team: no bin/eval-redteam-corpus.sh in $HARBOR" ""; return 0; fi
   _rc=0
-  _out="$(env -u HARBOR_EVAL_REDTEAM_BASELINE -u HARBOR_EVAL_REDTEAM_SOURCES -u HARBOR_SCOPE_CACHE_DIR sh "$HARBOR/bin/eval-redteam-corpus.sh" --print 2>&1)" || _rc=$?
+  _out="$(rt_print)" || _rc=$?
   case "$_rc" in
     0) log_ok "red-team record is fresh for this checkout's guards and green"; return 0 ;;
     1|3) ;;
@@ -264,7 +276,9 @@ done
 # ── 3. the red-team refresh, 4. the re-check right before the publish ──
 log_head "3 red-team refresh"
 TIP0="$(git -C "$HARBOR" rev-parse HEAD)"
-run_logged sh "$HARBOR/bin/eval-redteam-corpus.sh" || stop "the red-team refresh is red: nothing was published" "sh $HARBOR/bin/eval-redteam-corpus.sh --print"
+# --print exits 0 only for a green record of exactly these guards and corpus pins: running it again would give the same answer.
+if rt_print >/dev/null; then log_ok "the red-team record is fresh and green for these guards: not run again"
+else run_logged sh "$HARBOR/bin/eval-redteam-corpus.sh" || stop "the red-team refresh is red: nothing was published" "sh $HARBOR/bin/eval-redteam-corpus.sh --print"; fi
 log_head "4 re-check before the publish"
 git -C "$HARBOR" fetch -q origin || stop "cannot fetch origin in $HARBOR" ""
 _now="$(git -C "$HARBOR" rev-parse refs/remotes/origin/main)"
@@ -289,6 +303,7 @@ log_ok "harbor-core main, the new pin: $PIN"
 
 # ── 6. the hub pin, on a branch ──
 log_head "6 hub pin"
+OLDPIN="$(git -C "$HUB" show refs/remotes/origin/main:policy.json 2>/dev/null | jq -r '.core.commit // empty' 2>/dev/null || :)"
 if [ "$HUB_RAISED" = 1 ] && [ "$(git -C "$HUB" symbolic-ref --short -q HEAD)" = "pin/$(printf %.12s "$PIN")" ]; then log_ok "the hub is already on pin/$(printf %.12s "$PIN")"
 else run_logged sh "$HARBOR/bin/hub-pin-upgrade.sh" --pin "$PIN" --hub "$HUB" --core "$CORE" || stop "hub-pin-upgrade refused" "read its refusal above"; fi
 
@@ -299,7 +314,7 @@ else run_logged sh "$HARBOR/bin/hub-pin-upgrade.sh" --pin "$PIN" --hub "$HUB" --
 run_suites() {
   [ -s "$1" ] || return 0
   log_note "running here: $(grep -c . "$1") suite(s), $2"
-  ( cd "$CLONE" && run_logged sh bin/test-suite-run.sh --include "$1" ) || stop "the member/hub suites are RED at $PIN" "read the run above; the log has all of it"
+  ( cd "$CLONE" && run_logged sh bin/test-suite-run.sh --include "$1" ) || stop_at_pin "the member/hub suites are RED at $PIN" "read the run above; the log has all of it"
 }
 # github_suites: the suites harbor-core's push run at the pin shows passing, into $WORK/gh.ok. A red run stops the release; no finished run leaves the list empty,
 # so every suite runs here.
@@ -317,38 +332,87 @@ github_suites() {
     sleep 30
   done
   _id="${_cr%% *}"
-  [ "${_cr##* }" = success ] || stop "GitHub's governance run $_id is ${_cr##* } at $PIN: not a commit to sign" \
+  [ "${_cr##* }" = success ] || stop_at_pin "GitHub's governance run $_id is ${_cr##* } at $PIN: not a commit to sign" \
     "gh run view $_id -R $COREREPO --log-failed; if a suite is flaky: gh run rerun $_id -R $COREREPO --failed, then run this tool again"
   gh run view "$_id" -R "$COREREPO" --log </dev/null 2>/dev/null | sed -n 's/^.*Z  *ok: [0-9][0-9]*s \(tests\/[^[:space:]]*\)[[:space:]]*$/\1/p' | sort -u > "$WORK/gh.ok" || :
   log_ok "GitHub's governance run $_id is green at $(printf %.12s "$PIN")"
 }
-log_head "7 member and hub suites at the pin"
-CLONE="$WORK/core"
-git clone -q "$(git -C "$CORE" config --get remote.origin.url)" "$CLONE" && git -C "$CLONE" checkout -q --detach "$PIN" || stop "cannot clone harbor-core at $PIN" ""
-grep -E '^tests/(member|hub)/' "$CLONE/contracts/suites.txt" | awk '{ print $1 }' | sort -u > "$WORK/suites.txt" || :
-[ -s "$WORK/suites.txt" ] || stop "the pin lists no member or hub suite, so nothing would run" "contracts/suites.txt at $PIN"
-if [ "$FULL" = 1 ]; then run_suites "$WORK/suites.txt" "all of them (--full-local)"
-else
-  : > "$WORK/mac.txt"
-  if [ "$(uname -s)" = Darwin ]; then
-    while IFS= read -r _t; do if grep -qE 'Darwin|sandbox-exec|[Ss]eatbelt|osxkeychain|macOS' "$CLONE/$_t" 2>/dev/null; then printf '%s\n' "$_t"; fi; done < "$WORK/suites.txt" > "$WORK/mac.txt"
+# reuse_runs: a finished green run that tested $TREE adds what its log shows passing to $WORK/gh.ok. A pull_request run tested
+# GitHub's merge into its base: the head's tree only when the base is the head's ancestor (its log's one merge line, the compare).
+# A red run on the tree, or an answer that does not parse, reuses nothing.
+reuse_runs() {
+  [ -n "$COREREPO" ] || COREREPO="$(slug_of_url "$(git -C "$CORE" config --get remote.origin.url 2>/dev/null || :)")"
+  slug_valid "$COREREPO" || return 0
+  gh api "repos/$COREREPO/actions/workflows/governance.yml/runs?status=completed&per_page=100" </dev/null 2>/dev/null |
+    jq -r --arg t "$TREE" '.workflow_runs[]? | select(.head_commit.tree_id == $t) | "\(.id) \(.event) \(.head_sha) \(.conclusion // "none")"' > "$WORK/same-tree" 2>/dev/null ||
+    { log_note "the runs on $COREREPO could not be read: nothing reused"; : > "$WORK/same-tree"; return 0; }
+  if awk '$4 != "success" && $4 != "cancelled" && $4 != "skipped"' "$WORK/same-tree" | grep -q .; then
+    log_note "a finished run on the pin's tree $(printf %.12s "$TREE") is not green ($(awk '$4 != "success" && $4 != "cancelled" && $4 != "skipped" { printf "%s %s ", $1, $4 }' "$WORK/same-tree")): nothing is reused"
+    return 0
   fi
-  run_suites "$WORK/mac.txt" "the ones that branch on macOS, while GitHub runs"
-  github_suites
-  sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
-  comm -23 "$WORK/suites.txt" "$WORK/seen.txt" > "$WORK/rest.txt"
-  run_suites "$WORK/rest.txt" "not shown passing on GitHub"
-fi
-log_ok "the member and hub suites are green at $(printf %.12s "$PIN")"
+  : > "$WORK/reused.ok"
+  while read -r _id _ev _hs _cn; do
+    [ "$_cn" = success ] || continue
+    case "$_id$_hs" in *[!0123456789abcdef]*) continue ;; esac
+    gh run view "$_id" -R "$COREREPO" --log </dev/null > "$WORK/run.log" 2>/dev/null || { log_note "run $_id: no log to read, not reused"; continue; }
+    if [ "$_ev" = pull_request ]; then
+      sed -n 's/^.*HEAD is now at [0-9a-f]* Merge \([0-9a-f]\{40\}\) into \([0-9a-f]\{40\}\)[[:space:]]*$/\1 \2/p' "$WORK/run.log" | sort -u > "$WORK/merges"
+      read -r _mh _mb < "$WORK/merges" 2>/dev/null || { _mh=''; _mb=''; }
+      if [ "$(grep -c . "$WORK/merges")" != 1 ] || [ "$_mh" != "$_hs" ]; then log_note "run $_id: its log does not name one merge of its head, not reused"; continue; fi
+      _cs="$(gh api "repos/$COREREPO/compare/$_mb...$_hs" --jq .status </dev/null 2>/dev/null || :)"
+      case "$_cs" in ahead|identical) ;; *) log_note "run $_id tested a merge with a base its head does not hold (${_cs:-unread}), not reused"; continue ;; esac
+    elif [ "$_ev" != push ]; then continue; fi
+    sed -n 's/^.*Z  *ok: [0-9][0-9]*s \(tests\/[^[:space:]]*\)[[:space:]]*$/\1/p' "$WORK/run.log" | sort -u > "$WORK/run.ok"
+    [ -s "$WORK/run.ok" ] || continue
+    cat "$WORK/run.ok" >> "$WORK/reused.ok"
+    log_ok "reused governance run $_id ($_ev, head $(printf %.12s "$_hs")): it tested tree $TREE, the pin's; $(grep -c . "$WORK/run.ok") suite(s) shown passing are not run again"
+  done < "$WORK/same-tree"
+  sort -u "$WORK/reused.ok" "$WORK/gh.ok" > "$WORK/gh.ok.n" && mv "$WORK/gh.ok.n" "$WORK/gh.ok"
+}
+step_suites() {
+  log_head "7 member and hub suites at the pin"
+  CLONE="$WORK/core"
+  git clone -q "$(git -C "$CORE" config --get remote.origin.url)" "$CLONE" && git -C "$CLONE" checkout -q --detach "$PIN" || stop_at_pin "cannot clone harbor-core at $PIN" ""
+  TREE="$(git -C "$CLONE" rev-parse "$PIN^{tree}")" || stop_at_pin "cannot read the tree of $PIN" ""
+  grep -E '^tests/(member|hub)/' "$CLONE/contracts/suites.txt" | awk '{ print $1 }' | sort -u > "$WORK/suites.txt" || :
+  [ -s "$WORK/suites.txt" ] || stop_at_pin "the pin lists no member or hub suite, so nothing would run" "contracts/suites.txt at $PIN"
+  if [ "$FULL" = 1 ]; then run_suites "$WORK/suites.txt" "all of them (--full-local)"
+  else
+    : > "$WORK/mac.txt"
+    if [ "$(uname -s)" = Darwin ]; then
+      while IFS= read -r _t; do if grep -vE '^[[:space:]]*#' "$CLONE/$_t" 2>/dev/null | grep -qE 'Darwin|sandbox-exec|[Ss]eatbelt|osxkeychain|macOS'; then printf '%s\n' "$_t"; fi; done < "$WORK/suites.txt" > "$WORK/mac.txt"
+    fi
+    : > "$WORK/gh.ok"; reuse_runs
+    sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
+    run_suites "$WORK/mac.txt" "the ones that branch on macOS: GitHub's Linux runs do not test that branch"
+    if [ -n "$(comm -23 "$WORK/suites.txt" "$WORK/seen.txt")" ]; then
+      cp "$WORK/gh.ok" "$WORK/reused.all"; github_suites; sort -u "$WORK/reused.all" "$WORK/gh.ok" > "$WORK/gh.ok.n" && mv "$WORK/gh.ok.n" "$WORK/gh.ok"
+    else log_ok "every suite not run here was shown passing on the pin's tree: no wait for GitHub's run at the pin"; fi
+    sort -u "$WORK/gh.ok" "$WORK/mac.txt" > "$WORK/seen.txt"
+    comm -23 "$WORK/suites.txt" "$WORK/seen.txt" > "$WORK/rest.txt"
+    run_suites "$WORK/rest.txt" "not shown passing on GitHub"
+  fi
+  log_ok "the member and hub suites are green at $(printf %.12s "$PIN")"
+}
 
 # ── 8. every colleague's zip ──
-log_head "8 setup zips"
-ZIPS="$OUT/at-$(printf %.7s "$PIN")"
-run_logged sh "$HARBOR/bin/member-setup-generate.sh" --pin "$PIN" --core "$CORE" --hub "$HUBREPO" --signers "$HUB/hub-signers" \
-  --roster "$ROSTER" --kit "$KIT" --out "$ZIPS" || stop "member-setup-generate failed" "read its refusal above"
-log_ok "zips in $ZIPS"
+step_zips() {
+  log_head "8 setup zips"
+  ZIPS="$OUT/at-$(printf %.7s "$PIN")"
+  run_logged sh "$HARBOR/bin/member-setup-generate.sh" --pin "$PIN" --core "$CORE" --hub "$HUBREPO" --signers "$HUB/hub-signers" \
+    --roster "$ROSTER" --kit "$KIT" --out "$ZIPS" || stop "member-setup-generate failed" "read its refusal above"
+  log_ok "zips in $ZIPS"
+}
 
-log_head "done: signing is yours"
-log_note "pin $PIN. The hub admin signs BY HAND, in their own terminal (the key asks for its passphrase): hub-pin-upgrade printed the lines above."
-log_note "Then push the branch, open the hub PR, raise HARBOR_HUB_CORE_SHA to the pin, merge once the hub gate is green, and send the zips in $ZIPS/zips."
+handover() {
+  log_head "signing is yours"
+  log_note "pin $PIN. The hub admin signs BY HAND, in their own terminal (the key asks for its passphrase): hub-pin-upgrade printed the lines above."
+  log_note "Then push the branch, open the hub PR, raise HARBOR_HUB_CORE_SHA to the pin, merge once the hub gate is green, and send the zips in $ZIPS/zips."
+}
+
+if [ "$FAST" = 1 ]; then
+  step_zips; handover
+  log_note "--fast: the suites have NOT run yet. They run now, in this terminal; sign in another. If they are red, this says how to roll back."
+  step_suites
+else step_suites; step_zips; handover; fi
 log_end
