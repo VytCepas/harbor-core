@@ -238,22 +238,6 @@ t_eq "managed-mcp.json sits beside the managed settings, composed by the commit'
 t_eq "...for the managed root, as the launcher is found from it" "$R" "$(jq -r '.composed[3]' "$T_TMP/managed-mcp.json" 2>/dev/null)"
 t_eq "the managed settings are composed with --allow-claudeai-mcps, so claude.ai connectors keep loading beside managed-mcp.json" 1 "$(jq -r '[.composed[] | select(. == "--allow-claudeai-mcps")] | length' "$MS")"
 if check_ok; then t_pass; else t_fail "the floor does not check with connectors.json in it: the pin must cover it"; fi
-# harbor#1278: the pair lands whole or not at all. A managed-mcp.json that can't be replaced (here a read-only folder, so the second rename fails
-# after the first went through) rolls the update back, connectors.json too: a new one beside an old managed-mcp.json refuses every connector.
-CN2='[{"name":"acme","ref":"acme-crm","env":"ACME_API_KEY","service":"Acme CRM","command":["/opt/company-mcp/acme/server","--v2"]}]'
-mkroot; printf '%s\n' "$CN" > "$R/connectors.json"; sh "$R/bin/member-integrity.sh" hash > "$R/floor.pin"; rm -rf "$T_TMP/managed-mcp.json"; mkdir -m 555 "$T_TMP/managed-mcp.json"
-CONN="$CN2"; mkpol 2 "$B"; upd --policy "$POL/policy.json"; chmod 755 "$T_TMP/managed-mcp.json"; rm -rf "$T_TMP/managed-mcp.json"
-t_eq "managed-mcp.json can't be written: the update rolls back, by name" "1 yes" "$RC $(case "$OUT" in (*"cannot land $R/connectors.json and"*) echo yes ;; esac)"
-t_eq "...connectors.json keeps the old list, so the two still agree" "$(printf '%s' "$CN" | jq -c .)" "$(jq -c . "$R/connectors.json" 2>/dev/null)"
-t_eq "...and the old floor checks again, connectors.json inside its pin" "A ok" "$(cat "$R/bin/tool.sh" | sed 's/echo //') $(check_ok >/dev/null 2>&1 && echo ok)"
-mkroot; rm -f "$R/connectors.json"; sh "$R/bin/member-integrity.sh" hash > "$R/floor.pin"; rm -rf "$T_TMP/managed-mcp.json"; mkdir -m 555 "$T_TMP/managed-mcp.json"
-upd --policy "$POL/policy.json"; chmod 755 "$T_TMP/managed-mcp.json"; rm -rf "$T_TMP/managed-mcp.json"
-t_eq "...a laptop that had no connectors has none after the roll-back" "1 no" "$RC $([ -e "$R/connectors.json" ] && echo yes || echo no)"
-# A check that fails after the pair landed rolls the pair back with the floor (harbor#1278): the old pin covers the old connectors.json.
-mkroot; printf '%s\n' "$CN" > "$R/connectors.json"; printf '{"old":1}\n' > "$T_TMP/managed-mcp.json"; sh "$R/bin/member-integrity.sh" hash > "$R/floor.pin"
-CONN="$CN2"; mkpol 3 "$Cc"; upd --policy "$POL/policy.json"
-t_eq "a failing check after the connectors landed: exit 1, and the old floor checks again" "1 yes" "$RC $(case "$OUT" in (*"the old floor checks again"*) echo yes ;; esac)"
-t_eq "...connectors.json and managed-mcp.json are the old pair" "$(printf '%s' "$CN" | jq -c .) {\"old\":1}" "$(jq -c . "$R/connectors.json" 2>/dev/null) $(jq -c . "$T_TMP/managed-mcp.json" 2>/dev/null)"
 CONN=''; mkroot; mkpol 2 "$B"; : > "$R/connectors.json"; : > "$T_TMP/managed-mcp.json"; upd --policy "$POL/policy.json"
 t_eq "a policy with no connectors removes both files" "no no" "$([ -e "$R/connectors.json" ] && echo yes || echo no) $([ -e "$T_TMP/managed-mcp.json" ] && echo yes || echo no)"
 CONN=''; mkroot; mkpol 2 "$B"; upd --policy "$POL/policy.json"

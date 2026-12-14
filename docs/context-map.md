@@ -103,7 +103,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 1 | 0 | 0 |
 | lint | control-plane | 26 | 80 | 0 | 18 | 3 | 39 |
-| member | control-plane | 22 | 95 | 1 | 14 | 7 | 3 |
+| member | control-plane | 22 | 95 | 1 | 14 | 6 | 3 |
 | memory | memory-store | 7 | 11 | 1 | 25 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
 | policy | policy-function | 3 | 4 | 3 | 137 | 0 | 7 |

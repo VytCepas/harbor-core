@@ -153,13 +153,3 @@ What this leaves open: uptermd lets any client register a session, because a lap
 | No admin answered in time | Thirty minutes passed. The request is closed; ask again |
 
 A check of the whole path against real binaries: `sh tests/member/support/real-upterm.sh`. It runs the relay as `relay/install.sh` lays it out, from its unit's own command line and settings file, checks the unit with `systemd-analyze verify`, and carries a session over the websocket listener. TLS through Caddy and the unit's sandboxing under a real systemd are in `sh tests/member/support/sim-relay.sh`: in docker, a box with systemd as PID 1 runs "Run the relay" step 4 as written, and a second box is the laptop and the admin, through Caddy on 443. It needs docker, as this one does; the relay's name ends in `.local`, so Caddy takes its own CA rather than ACME, and the laptop trusts that CA.
-
-### The update stopped halfway (WSL)
-
-Symptom: every connector fails with "Connection closed", and the launcher's log says `member-mcp-launch refused: no connector of this laptop's policy names '<ref>' with this server command`. The Windows half of an update wrote `connectors.json`, and the run inside the distro that writes `/etc/claude-code/managed-mcp.json` did not end. From the pin that carries harbor#1278's check, the next click on **Harbor update** applies it again, and signing the policy with the next serial makes every laptop do so (hub-admin.md, section 4). On a laptop whose shortcut predates that check, have the person, in PowerShell as administrator, with Claude closed:
-
-1. `wsl.exe -d Ubuntu -u root --exec /bin/sh '/mnt/c/Program Files/ClaudeCode/update/member-wsl-update.sh' again`
-2. Only if it ends with exit 3: `wsl.exe -d Ubuntu -u root --exec cat /opt/harbor-member.ps1 | Set-Content -Encoding ASCII "$env:TEMP\harbor-member.ps1"`, then `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\harbor-member.ps1"`, then step 1 again.
-3. `wsl.exe --terminate Ubuntu`, then open Claude.
-
-Applied when `jq -c '.mcpServers.github.args' /etc/claude-code/managed-mcp.json` inside the distro names the same command as `connectors.json`. These are the shortcut's own steps with `again` on the first run; they have not run on real Windows.

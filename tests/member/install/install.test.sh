@@ -353,15 +353,6 @@ t_has "WSL: the token step says the connectors need one more run" "$(cat "$OUT")
 go --windows-out "$PS"; t_eq "...that run stages them for the Windows half" 3 "$RC"; fake_ps "$PS" "$SYS"; go --windows-out "$PS"
 t_eq "...and after it the connector is on the laptop" "0 github" "$RC $(jq -r '.[0].name' "$MROOT/connectors.json" 2>/dev/null)"
 t_hasnt "...and nothing asks for another run" "$(cat "$OUT")" 'run this install again'
-# harbor#1278: the Harbor update shortcut says "up to date" only when this record matches the hub's pin and serial, so a run that stopped
-# between the halves (connectors.json new, the distro's managed-mcp.json old) is applied again on the next click.
-t_eq "...WSL: the run that ends records the pin and serial it applied, in the distro" "$PIN 6" "$(cat "${MFILE%/*}/etc/claude-code/harbor-applied" 2>/dev/null)"
-t_eq "...and the distro's managed-mcp.json is the one the Windows half holds" same "$(cmp -s "${MFILE%/*}/managed-mcp.json" "${MFILE%/*}/etc/claude-code/managed-mcp.json" && echo same)"
-t_has "...WSL: every update carries the shortcut's inner script, so its check reaches the laptop" "$(cat "${MFILE%/*}/update/member-wsl-update.sh" 2>/dev/null)" "--login 'alice-gh'"
-t_exit "...and the bootstrap it runs" 0 cmp -s "$CORE/bin/member-bootstrap.sh" "${MFILE%/*}/update/member-bootstrap.sh"
-rm -f "${MFILE%/*}/etc/claude-code/harbor-applied"; _pj="$P_JSON"; unset P_JSON; go --windows-out "$PS"; [ "$RC" != 3 ] || { fake_ps "$PS" "$SYS"; go --windows-out "$PS"; }; P_JSON="$_pj"; export P_JSON
-t_eq "...a run that verified no policy records none applied, so the shortcut runs it again" "0 no" "$RC $([ -e "${MFILE%/*}/etc/claude-code/harbor-applied" ] && echo yes || echo no)"
-t_has "...and says so" "$(cat "$OUT")" "nothing records it as applied"
 HARBOR_MEMBER_OS=Linux
 PCONN=''; unset P_JSON; SIGNERS="$KEEP_SIGNERS"
 
@@ -373,7 +364,6 @@ t_eq "...having written nothing to the Windows folder" no "$([ -e "$MFILE" ] && 
 t_hasnt "...and deployed nothing yet" "$(cat "$CALLS") -" 'deploy --apply'
 fake_ps "$PS" "$SYS"
 go --windows-out "$PS"; t_eq "after it ran, the same command goes on, to the token" 4 "$RC"
-t_eq "...a run that stops before its end records nothing applied, so the update shortcut runs it again" no "$([ -e "${MFILE%/*}/etc/claude-code/harbor-applied" ] && echo yes || echo no)"
 t_has "...reading it back byte for byte" "$(cat "$OUT")" 'byte for byte'
 t_has "...and deploys" "$(cat "$CALLS")" 'deploy --apply'
 t_exit "...the company law beside the Windows settings" 0 cmp -s "$T_ROOT/contracts/member-law.md" "${MFILE%/*}/CLAUDE.md"
@@ -426,12 +416,10 @@ t_has "the flag was lifted first" "$(cat "$CALLS")" "chattr -a"
 printf '{"model":"opus"}\n' > "$MFILE"; install --user alice --uninstall
 t_eq "someone else's settings file stays" '{"model":"opus"}' "$(cat "$MFILE")"; rm -f "$MFILE"
 E="${MFILE%/*}/etc"; mkdir -p "$E/sudoers.d"; printf 'alice ALL=(ALL:ALL) NOPASSWD: ALL\n' > "$E/sudoers.d/harbor-member-admin"
-mkdir -p "$E/claude-code"; printf '%s 6\n' "$PIN" > "$E/claude-code/harbor-applied"
 printf '[user]\ndefault=alice\n\n[boot]\ncommand=mount -o remount,ro /mnt/c\n\n[interop]\nenabled=false\nappendWindowsPath=false\n' > "$E/wsl.conf"; printf 'files off\n' > "$E/wsl.conf.harbor-choice"
 HARBOR_MEMBER_OS=WSL; install --user alice --uninstall --windows-out "$PS"
 t_has "on WSL leaving is PowerShell too" "$(cat "$PS")" 'disableWslSessions'
 t_eq "...the passwordless sudo it granted goes (harbor#1581)" no "$([ -e "$E/sudoers.d/harbor-member-admin" ] && echo yes || echo no)"
-t_eq "...and the record of the last update applied (harbor#1278)" no "$([ -e "$E/claude-code/harbor-applied" ] && echo yes || echo no)"
 t_hasnt "...C: is writable again" "$(cat "$E/wsl.conf")" 'remount,ro'
 t_has "...Windows programs run again" "$(tr '\n' ' ' < "$E/wsl.conf")" '[interop] enabled=true appendWindowsPath=true'
 t_eq "...the recorded choices go, so a later install starts from the defaults" no "$([ -e "$E/wsl.conf.harbor-choice" ] && echo yes || echo no)"

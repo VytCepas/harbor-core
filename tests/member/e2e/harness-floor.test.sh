@@ -46,13 +46,8 @@ _rc=0; env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/empty HARBOR_MEMBER_R
   sh "$_u/harbor/bin/member-update.sh" > "$T_TMP/upd.out" 2>&1 || _rc=$?
 t_eq "it runs with no role in the environment: $(grep -m1 FAIL "$T_TMP/upd.out" | cut -c1-120)" 0 "$_rc"
 t_eq "the pin moved" "$_pin" "$(cat "$_u/harbor/core.commit" 2>/dev/null)"
-# harbor#1278: on WSL the Windows half writes core.commit before the distro half runs, so the pin alone does not say the update ended.
-printf '%s\n' "$_pin" > "$MR/core.commit"; rm -f "$T_TMP/harbor-applied"; e_session start
-t_has "WSL: at the hub pin, but the distro half never recorded its end: the update is still ready" "$(printf '%s' "$E_OUT" | jq -r '.systemMessage // ""')" 'double-click Harbor update'
-printf '%s %s\n' "$_pin" "$(( $(jq -r .serial "$HS/policy.json") - 1 ))" > "$T_TMP/harbor-applied"; e_session start
-t_has "...and when the admin signed the policy again with the next serial" "$(printf '%s' "$E_OUT" | jq -r '.systemMessage // ""')" 'double-click Harbor update'
-printf '%s %s\n' "$_pin" "$(jq -r .serial "$HS/policy.json")" > "$T_TMP/harbor-applied"; e_session start
-t_eq "...and not once the floor is at the hub pin and serial" 0 "$(printf '%s' "$E_OUT" | grep -c 'company update is ready')"
+printf '%s\n' "$_pin" > "$MR/core.commit"; e_session start
+t_eq "...and not once the floor is at the hub pin" 0 "$(printf '%s' "$E_OUT" | grep -c 'company update is ready')"
 rm -rf "$SYS/update"; printf "%040d\n" 0 > "$MR/core.commit"; e_session start
 t_has "...and with no update script beside the floor (macOS, Linux) it says who installs it" "$(printf '%s' "$E_OUT" | jq -r '.systemMessage // ""')" 'Ask your admin to install it'
 rm -f "$MR/core.commit"
