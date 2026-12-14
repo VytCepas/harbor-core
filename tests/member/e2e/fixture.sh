@@ -94,6 +94,7 @@ e_seams() {
   e_seam hub-board.sh "PROTO='=https'" "PROTO='=http'"
   e_seam hub-sync.sh "  printf 'https://github.com/%s.git' \"\$HARBOR_HUB_REPO\"" "  printf '%s' '$HUBDIR'"
   e_seam secret 'KC_PREFIX="secret."' "KC_PREFIX=\"secret.\"; PATH=\"$SEAM:\$PATH\""
+  e_seam member-session.sh 'APPLIED=/etc/claude-code/harbor-applied' "APPLIED='$T_TMP/harbor-applied'"
   e_seam member-session.sh 'PREREQ_SUDO=/usr/bin/sudo' "PREREQ_SUDO=$SEAM/sudo"
   e_seam member-session.sh 'PREREQ_OS="$(uname -s)"' 'PREREQ_OS=Linux'
   awk '/^[[:space:]]*#/ || !NF { print; next } { if ($1 != "-" && system("PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v " $1 " >/dev/null 2>&1") != 0) $1 = "-"; print }' \

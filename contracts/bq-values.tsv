@@ -1473,3 +1473,5 @@ rule	1463	ssh-file-overwrite	live	standards/naming/controls.tsv, the id less its
 rule	1464	ssh-file-rewrite	live	standards/naming/controls.tsv, the id less its family
 rule	1465	ssh-file-write	live	standards/naming/controls.tsv, the id less its family
 rule	1466	tool-hooks-key	live	standards/naming/controls.tsv, the id less its family
+rule	1467	member.update-note	live	standards/naming/controls.tsv
+rule	1468	update-note	live	standards/naming/controls.tsv, the id less its family
