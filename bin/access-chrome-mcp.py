@@ -9,7 +9,7 @@ an MCP server runs outside the confinement, so sessions drive Chrome through the
 Each tool is one `harbor chrome` verb (mcp__harbor_chrome__<verb>, hyphens as underscores), so each has its own
 permission entry; there is no server-wide allow. The tool runs bin/access-browser-agent.sh BESIDE THIS FILE with an argument
 list, never a shell string, so every guardrail of the CLI (the verb allowlist, the host allowlist read from
-contracts/browser-agent-hosts.txt then the private layer's browser-hosts.txt, the upload and filename checks) is the
+contracts/browser-agent-hosts.txt, the private layer's lists and the operator's own yeses, the upload and filename checks) is the
 one that decides. A project's settings `env` reaches this process too, so the CLI runs under /bin/sh with a fixed PATH
 and only the locale, HOME, TMPDIR and session variables passed on: the CLI's own test seams (HARBOR_ACCESS_PLAYWRIGHT_CLI, the private
 host list) cannot be set from a repo.
@@ -39,6 +39,8 @@ VERBS = {
     'state': 'the page\'s own visibility, focus and load state',
     'timing': 'the page\'s own clock as JSON (no args): navigation timing, the latest LCP, now, and every own-origin resource '
               'as {path, initiatorType, startTime, responseEnd, duration, transferSize}, in whole ms; for a prod-vs-rebuild timing parity check',
+    'vitals': 'how the page performed since it loaded, from its own performance timeline, as JSON (no args): fcp, lcp and its element, cls, '
+              'blocking time after first paint, the longest tasks and animation frames, and the slowest interactions',
     'text': 'the visible text of the page, or of one element (args: [] or [ref])',
     'doctor': 'is harbor chrome ready on this box',
     'detach': 'release the operator\'s Chrome; always run it when done',

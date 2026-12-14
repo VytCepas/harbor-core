@@ -304,17 +304,20 @@ do_standby() {
 
 # ── tick: the report is the delta ────────────────────────────────────────────────────────────────
 names() { awk -F'\t' -v v="$1" '$11 == v { printf "%s%s", s, $4; s = " " }' "$T/rows.tsv"; }
+# selfhosted is null when a desired repo's CI_RUNS_ON could not be read ("?": the App token gets HTTP 403 on Actions
+# variables): unknown, so standby_slugs reads every repo. [] read as "nobody" left jobs queued 2 h on 2026-12-13.
 write_cache() {
   OUT="$CACHE_DIR/ci-runners.json"
   jq -cn --argjson at "$NOW" --argjson desired "$(awk -F'\t' '$3 == 1' "$T/rows.tsv" | wc -l | tr -d ' ')" \
     --arg missing "$(names missing)" --arg offline "$(names offline)" --arg stopped "$(names stopped)" --arg extra "$(names extra)" \
     --arg held "$(names hold)" --arg ok "$(names ok)" --arg stale "$(names stale)" --arg unread "$(names unknown)" \
     --arg sh "$(awk -F'\t' '$3 == 1 && $10 == "self-hosted" { printf "%s ", $2 }' "$T/rows.tsv")" \
+    --argjson shunk "$(awk -F'\t' '$3 == 1 && $10 == "?"' "$T/rows.tsv" | wc -l | tr -d ' ')" \
     '{at: $at, desired: $desired, ok: ($ok | split(" ") | map(select(. != ""))), missing: ($missing | split(" ") | map(select(. != ""))),
       offline: ($offline | split(" ") | map(select(. != ""))), stopped: ($stopped | split(" ") | map(select(. != ""))),
       held: ($held | split(" ") | map(select(. != ""))), extra: ($extra | split(" ") | map(select(. != ""))),
       stale: ($stale | split(" ") | map(select(. != ""))), unread: ($unread | split(" ") | map(select(. != ""))),
-      selfhosted: ($sh | split(" ") | map(select(. != "")))}' > "$OUT.tmp.$$" \
+      selfhosted: (if $shunk > 0 then null else ($sh | split(" ") | map(select(. != ""))) end)}' > "$OUT.tmp.$$" \
     && mv -f "$OUT.tmp.$$" "$OUT" || { rm -f "$OUT.tmp.$$"; return 1; }
 }
 do_tick() {

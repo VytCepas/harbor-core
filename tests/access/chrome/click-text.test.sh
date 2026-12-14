@@ -29,6 +29,7 @@ t_eq "a name carrying a ref inside its quotes is the element's own ref" "exit 0"
 t_eq "...e17, not the e4 written in its name" 1 "$(n '^script click e17')"
 t_eq "a zero-size element is not a match" "exit 1" "$(mcp click --text=Hidden)"
 t_has "...so the name matches nothing" "$(txt)" "no element on the page has that name"
+t_eq "...which the ledger classes no-match (harbor#1778)" "error no-match" "$(tail -n 1 "$T_TMP/timings.tsv" | cut -f8,9 | tr '\t' ' ')"
 t_has "...and find is the way on" "$(txt)" 'mcp__harbor_chrome__find with args ["Hidden"]'
 t_eq "no match is refused" "exit 1" "$(mcp click --text=Nonexistent)"
 t_eq "a ref and --text together are refused" "exit 1" "$(mcp click e3 --text=Payments)"
@@ -62,7 +63,7 @@ t_has "...refused for no match, not for its length" "$(txt)" "no element on the 
 t_eq "a 201-character name is refused" "exit 1" "$(mcp click "--text=x$_n200")"
 t_has "...for its length" "$(txt)" "1..200 characters"
 # The single-match line removed, a unique name must stop clicking: the arms above can fail.
-mkdir -p "$T_TMP/mut3/bin" "$T_TMP/mut3/contracts"; cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/access-redact.sh" "$X/bin/library-log.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut3/bin/"; cp "$X/contracts/browser-agent-hosts.txt" "$X/contracts/browser-script.tsv" "$X/contracts/live-change-words.txt" "$T_TMP/mut3/contracts/"
+mkdir -p "$T_TMP/mut3/bin" "$T_TMP/mut3/contracts"; cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-chrome-read.ts" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/access-redact.sh" "$X/bin/library-log.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut3/bin/"; cp "$X/contracts/browser-agent-hosts.txt" "$X/contracts/browser-script.tsv" "$X/contracts/live-change-words.txt" "$T_TMP/mut3/contracts/"
 _old="$SRV"; SRV="$T_TMP/mut3/bin/access-chrome-mcp.ts"; cp "$_old" "$SRV"
 # The control: the unchanged server in the mutant's directory clicks, so the red below is the mutation's (it once lacked
 # live-change-words.txt, and every click there was refused whatever the mutant did).
@@ -121,7 +122,7 @@ _steps="$(rpc "$(jq -cn '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"s
 t_eq "one steps call opens a page, fills it and submits it with no snapshot call" false "$(printf '%s' "$_steps" | jq -r '.result.isError')"
 t_eq "...every step reached the page" "1 1 1 1" "$(n '^goto ') $(n '^fill e31') $(n '^script check e33') $(n '^script click e38')"
 # The role filter removed, the heading named Email is a candidate again: the first arm above can fail.
-mkdir -p "$T_TMP/mut4/bin" "$T_TMP/mut4/contracts"; cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/access-redact.sh" "$X/bin/library-log.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut4/bin/"; cp "$X/contracts/browser-agent-hosts.txt" "$X/contracts/browser-script.tsv" "$X/contracts/live-change-words.txt" "$T_TMP/mut4/contracts/"
+mkdir -p "$T_TMP/mut4/bin" "$T_TMP/mut4/contracts"; cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-chrome-read.ts" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/access-redact.sh" "$X/bin/library-log.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut4/bin/"; cp "$X/contracts/browser-agent-hosts.txt" "$X/contracts/browser-script.tsv" "$X/contracts/live-change-words.txt" "$T_TMP/mut4/contracts/"
 _old="$SRV"; SRV="$T_TMP/mut4/bin/access-chrome-mcp.ts"; cp "$_old" "$SRV"
 t_eq "the unchanged server in the mutant's directory fills the Email field" "exit 0" "$(mcp fill --text=Email x)"
 sed 's/if (!m || (roles \&\& !roles.has(m\[1\]))) continue;/if (!m) continue;/' "$_old" > "$SRV"
@@ -144,6 +145,16 @@ t_eq "...the daemon getting the url alone" 1 "$(n '^goto https://ads.reddit.com/
 t_has "...and the reason is kept" "$(cat "$WD/.ui-reasons.tsv")" "reddit	ads.reddit.com	the pixel screen has no api"
 t_eq "--ui= on another verb is refused" "exit 1" "$(mcp click e3 '--ui=because i say so')"
 t_eq "a host no card maps is not held" "exit 0" "$(mcp goto https://business.facebook.com/x)"
+# The check's answer is kept per host for the server's life (harbor#1778: ~1.5 s a goto), until a card or the check changes.
+LT="$X/context-rules/user/browser-last-tier.sh"; mv "$LT" "$LT.real"; printf '#!/bin/sh\necho x >> "%s/tier-calls"\nexec sh "%s.real" "$@"\n' "$T_TMP" "$LT" > "$LT"; : > "$T_TMP/tier-calls"
+_g='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"goto","arguments":{"args":["https://ads.reddit.com/x"]}}}'
+_r="$(rpc "$_g" "$_g" "$_g" | jq -r '.result.isError' | tr '\n' ' ')"
+t_eq "three gotos to one vendor UI in one server are all refused" "true true true " "$_r"
+t_eq "...asking the check once" 1 "$(grep -c . "$T_TMP/tier-calls")"
+: > "$T_TMP/tier-calls"; _r="$( { printf '%s\n' "$_g"; sleep 1; printf 'identity: a fixture card\nui-hosts: none.example\nvia: browser\n' > "$AD/reddit.md"; printf '%s\n' "$_g"; } | envs bun "$SRV" 2>&1 | jq -r '.result.isError' | tr '\n' ' ')"
+t_eq "a card edited between two gotos is read again: the second opens" "true false " "$_r"
+t_eq "...asking the check twice" 2 "$(grep -c . "$T_TMP/tier-calls")"
+printf 'identity: a fixture card\nui-hosts: ads.reddit.com\nvia: api > browser\nuse: reddit-api campaigns list. Then the rest.\n' > "$AD/reddit.md"; mv "$LT.real" "$LT"
 _st="$(rpc "$(jq -cn '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"steps",arguments:{steps:[{verb:"goto",args:["https://ads.reddit.com/x"]},{verb:"snapshot"}]}}}')")"
 t_eq "a goto step inside steps is held the same way" true "$(printf '%s' "$_st" | jq -r '.result.isError')"
 t_has "...and stops there" "$(printf '%s' "$_st" | jq -r '.result.content[0].text')" "stopped at step 1 of 2"
@@ -154,7 +165,7 @@ mcp status >/dev/null
 t_has "an agent verb tells the shell agent the call is an agent's" "$(txt)" "enforce=1"
 # The match ignored, the vendor UI opens unasked: the first arm can fail.
 mkdir -p "$T_TMP/mut5/bin" "$T_TMP/mut5/contracts" "$T_TMP/mut5/context-rules/user"
-cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/library-log.sh" "$X/bin/access-redact.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut5/bin/"; cp "$X/contracts/"* "$T_TMP/mut5/contracts/"
+cp "$X/bin/access-chrome-mcp.seams.json" "$X/bin/access-chrome-read.ts" "$X/bin/access-browser-agent.sh" "$X/bin/scope-roots.sh" "$X/bin/library-log.sh" "$X/bin/access-redact.sh" "$X/bin/admission-egress.sh" "$T_TMP/mut5/bin/"; cp "$X/contracts/"* "$T_TMP/mut5/contracts/"
 cp "$X/context-rules/user/browser-last-tier.sh" "$T_TMP/mut5/context-rules/user/"
 _old="$SRV"; SRV="$T_TMP/mut5/bin/access-chrome-mcp.ts"; cp "$_old" "$SRV"
 t_eq "the unchanged server in the mutant's directory refuses the vendor UI" "exit 1" "$(mcp goto https://ads.reddit.com/x)"
@@ -168,7 +179,7 @@ t_section "per-call timings: one line per call, kept across sessions, no URL or 
 clean; rm -f "$TF"
 mcp click e3 >/dev/null; mcp goto https://business.facebook.com/secret-path-x >/dev/null; mcp click e4 >/dev/null
 t_eq "three calls, three lines" 3 "$(wc -l < "$TF" | tr -d ' ')"
-t_eq "every line has eight columns" 3 "$(awk -F'\t' 'NF == 8' "$TF" | wc -l | tr -d ' ')"
+t_eq "every line has nine columns" 3 "$(awk -F'\t' 'NF == 9' "$TF" | wc -l | tr -d ' ')"
 t_eq "...the session, the verb and ok" "claude-abc123def456 click ok" "$(head -1 "$TF" | cut -f2,3,8 | tr '\t' ' ')"
 t_eq "a refused call is timed too, as an error" "click error" "$(tail -1 "$TF" | cut -f3,8 | tr '\t' ' ')"
 t_eq "no URL reaches the file" 0 "$(grep -c 'secret-path-x\|business.facebook' "$TF" || :)"
