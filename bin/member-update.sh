@@ -225,12 +225,24 @@ chmod 0644 "$W/stage/harbor-member-mode"
 
 mkdir "$W/prev"; for _f in core.commit pin.serial floor.pin; do [ ! -f "$ROOT/$_f" ] || cp -p "$ROOT/$_f" "$W/prev/$_f"; done
 cp "$SETTINGS" "$W/prev/managed-settings.json" || refuse "cannot keep a copy of $SETTINGS"   # not -p: a file flag would come too
+_mcpf="${ROOT%/*}/managed-mcp.json"; case "$ROOT" in /mnt/*) _mcpf=/etc/claude-code/managed-mcp.json ;; esac
+[ ! -f "$ROOT/connectors.json" ] || cp "$ROOT/connectors.json" "$W/prev/connectors.json" || refuse "cannot keep a copy of $ROOT/connectors.json"
+[ ! -f "$_mcpf" ] || cp "$_mcpf" "$W/prev/managed-mcp.json" || refuse "cannot keep a copy of $_mcpf"
+# pair_back <file> <name in prev>: a connector file as it was before this run (harbor#1278); connectors.json is inside the pin, so the old floor
+# checks again only with the old one back.
+pair_back() {
+  if [ -f "$W/prev/$2" ]; then
+    cmp -s "$W/prev/$2" "$1" || { cp "$W/prev/$2" "$1.new.$$" && chmod 0644 "$1.new.$$" && { [ "$UID_NOW" -ne 0 ] || chown 0:0 "$1.new.$$"; } \
+      && mv "$1.new.$$" "$1"; } || { log_fail "cannot put $1 back"; log_nofix "reinstall (docs/how-to/member-install.md)"; }
+  elif [ -f "$1" ]; then rm -f "$1" || { log_fail "cannot remove $1"; log_nofix "reinstall (docs/how-to/member-install.md)"; }; fi
+}
 rollback() { # <reason>
   log_fail "failed: $1"; log_nofix "the old floor is being put back (below)"
   [ -d "$W/old-bin" ] && { rm -rf "${ROOT:?}/bin"; mv "$W/old-bin" "$ROOT/bin"; }
   for _f in core.commit pin.serial floor.pin; do
     if [ -f "$W/prev/$_f" ]; then cp -p "$W/prev/$_f" "$ROOT/$_f"; else rm -f "$ROOT/$_f"; fi
   done
+  pair_back "$ROOT/connectors.json" connectors.json; pair_back "$_mcpf" managed-mcp.json
   cmp -s "$W/prev/managed-settings.json" "$SETTINGS" || { cp "$W/prev/managed-settings.json" "$SETTINGS.new.$$" && chmod 0644 "$SETTINGS.new.$$" \
     && { [ "$UID_NOW" -ne 0 ] || chown 0:0 "$SETTINGS.new.$$"; } && mv "$SETTINGS.new.$$" "$SETTINGS"; } || :
   if sh "$ROOT/bin/member-integrity.sh" check >/dev/null 2>&1; then log_ok "the old floor checks again"
@@ -255,18 +267,21 @@ if [ "$(jq -S . "$SETTINGS")" != "$(jq -S . "$W/settings.carried")" ]; then
 fi
 # member.connectors: the policy's connectors, composed by the commit's own member-managed.sh and landed as <root>/connectors.json and managed-mcp.json beside the
 # settings (in /etc/claude-code on WSL). Before the pin below, which covers connectors.json. A list that does not compose keeps the old files and says so.
-_mcpf="${ROOT%/*}/managed-mcp.json"; case "$ROOT" in /mnt/*) _mcpf=/etc/claude-code/managed-mcp.json ;; esac
 _cj="$(jq -c '.connectors // []' "$W/policy.json" 2>/dev/null)" || _cj='[]'
 if [ "$_cj" != '[]' ]; then
   printf '%s\n' "$_cj" > "$W/connectors.json"
   if sh "$W/core/bin/member-managed.sh" --mcp-servers "$W/connectors.json" --root "$ROOT" > "$W/managed-mcp.json" 2> "$W/mcp.err"; then
     _own() { [ "$UID_NOW" -ne 0 ] || chown 0:0 "$1"; }
-    if cp "$W/connectors.json" "$ROOT/connectors.json.new.$$" && chmod 0644 "$ROOT/connectors.json.new.$$" && _own "$ROOT/connectors.json.new.$$" && mv "$ROOT/connectors.json.new.$$" "$ROOT/connectors.json" \
-       && cp "$W/managed-mcp.json" "$_mcpf.new.$$" && chmod 0644 "$_mcpf.new.$$" && _own "$_mcpf.new.$$" && mv "$_mcpf.new.$$" "$_mcpf"; then
+    # The pair lands whole or not at all (harbor#1278): the launcher starts a server only when the two name the same command, so a new
+    # connectors.json beside an old managed-mcp.json refuses every connector. Both temp files first; a failed rename rolls back, which puts both back.
+    _cn="$ROOT/connectors.json.new.$$"; _mn="$_mcpf.new.$$"
+    if cp "$W/connectors.json" "$_cn" && chmod 0644 "$_cn" && _own "$_cn" && cp "$W/managed-mcp.json" "$_mn" && chmod 0644 "$_mn" && _own "$_mn"; then
+      mv "$_cn" "$ROOT/connectors.json" && mv "$_mn" "$_mcpf" \
+        || { rm -f "$_cn" "$_mn" 2>/dev/null; rollback "cannot land $ROOT/connectors.json and $_mcpf together: one without the other refuses every connector"; }
       log_ok "the policy's connectors are landed again (serial $SERIAL)"
     else
-      rm -f "$ROOT/connectors.json.new.$$" "$_mcpf.new.$$" 2>/dev/null || :
-      log_warn "cannot write the connectors from here, so the old ones stay until IT runs the install again"
+      rm -f "$_cn" "$_mn" 2>/dev/null || :
+      log_warn "cannot write the connectors from here, so both stay as they were until IT runs the install again"
     fi
   else
     log_warn "the policy's connectors do not compose at $COMMIT ($(tail -n 1 "$W/mcp.err")): the old ones stay"

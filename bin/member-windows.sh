@@ -5,6 +5,8 @@
 #   sh member-windows.sh --uninstall      the script that removes it
 #   sh member-windows.sh --setup --pin <commit> --user <member> --hub <owner/name> --login <github login> --signers <file>
 #                                         the whole laptop in one script: WSL and Ubuntu when absent, then the install inside as root, then the --stage script it prints
+#   sh member-windows.sh --update-inner --user <member> --hub <owner/name> --login <github login>
+#                                         the sh the Harbor update shortcut runs inside the distro; the install stages it, so every update carries the current one
 #
 # THIS POWERSHELL HAS NEVER RUN. No PowerShell exists where it was built, so nothing here proves it on Windows. tests/member/windows reads
 # the text back, decodes every file and compares the bytes; that proves the payload, not the commands around it. So all logic stays in this
@@ -24,6 +26,9 @@ WSL_BASE='/mnt/c/Program Files/ClaudeCode'
 WSL_DISTRO=Ubuntu
 # W4: the managed root as WSL sees it, in the shortcut's command line.
 WSL_SUPPORT='/mnt/c/Program Files/ClaudeCode/harbor/bin/member-support.sh'
+# What the install writes in the distro as its LAST step: `<pin> <serial>` of the policy it applied. The Windows half writes core.commit before the
+# distro half runs, so core.commit alone says "updated" for a run that stopped between the two halves; this file says the whole run ended.
+WSL_APPLIED='/etc/claude-code/harbor-applied'
 SHORTCUT='Microsoft\Windows\Start Menu\Programs\Harbor Support.lnk'
 # Where --setup notes the boot it asked for a restart on, so a second ask after that boot is a failure and not a loop.
 RESTART_FLAG='harbor-setup-restart.txt'
@@ -77,7 +82,9 @@ win_stage() { # <stage dir>
   jq -e 'type == "object"' "$1/managed-settings.json" >/dev/null 2>&1 \
     || { log_fail "$1/managed-settings.json is not a JSON object, and Claude Code refuses to start on one (M9)"; log_nofix "bin/member-managed.sh"; return 1; }
   win_head; win_put_functions
-  ( cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) | grep -vx 'managed-settings.json' > "$_T/files"
+  # update/ first (harbor#1278): its check is what re-runs an update that stops below, so a stop never leaves a newer floor beside an older check.
+  ( cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) | grep -vx 'managed-settings.json' > "$_T/all"
+  { grep '^update/' "$_T/all" || :; grep -v '^update/' "$_T/all" || :; } > "$_T/files"
   printf 'managed-settings.json\n' >> "$_T/files"
   while IFS= read -r _f; do
     _w="$(win_rel "$_f")" || { log_fail "a staged path carries a character the PowerShell can't quote: $_f"; log_nofix "contracts/member-files.txt"; return 1; }
@@ -121,17 +128,24 @@ win_inner() {
 # win_update_inner <member> <hub> <login> (harbor#1589): root's update inside the distro, the setup's own bootstrap at the pin the hub signed.
 # `again` is the run after the Windows half, which has already written the new core.commit: it must not stop on it (harbor#1733).
 # The pin comes from hub-sync.sh path, which verifies the policy against the root's hub-signers on every call, so the member's copy of it is safe to read.
+# Up to date means the distro half ENDED at this pin and serial ($WSL_APPLIED), not that core.commit matches: a run that stopped between the halves
+# re-runs on the next click, and an admin makes every laptop apply again by signing the policy with the next serial (docs/how-to/hub-admin.md).
 win_update_inner() {
   printf '%s\n' \
     '#!/bin/sh' \
-    '# Written by bin/member-windows.sh --setup (harbor#1589). Root, inside the distro: the setup again, at the pin the hub signed.' \
+    '# Written by bin/member-windows.sh (harbor#1589). Root, inside the distro: the setup again, at the pin the hub signed.' \
     'set -eu' \
     "_p=\"\$(sh '$WSL_BASE/harbor/bin/hub-sync.sh' path 2>/dev/null)\" || _p=''" \
     "[ -n \"\$_p\" ] || { echo 'harbor: this laptop holds no verified company policy yet. Start one Claude session, then try again.' >&2; exit 1; }" \
     "PIN=\"\$(jq -r '.core.commit // empty' \"\$_p\")\"" \
     "case \"\$PIN\" in *[!0123456789abcdef]*|'') echo 'harbor: the company policy names no version' >&2; exit 1 ;; esac" \
     "[ \"\${#PIN}\" -eq 40 ] || { echo 'harbor: the company policy names no version' >&2; exit 1; }" \
-    "[ \"\${1:-}\" = again ] || [ \"\$PIN\" != \"\$(cat '$WSL_BASE/harbor/core.commit' 2>/dev/null)\" ] || { echo 'harbor: already up to date'; exit 0; }" \
+    "SERIAL=\"\$(jq -r '.serial // empty' \"\$_p\")\"" \
+    "_done=\"\$(cat '$WSL_APPLIED' 2>/dev/null)\" || _done=''" \
+    "if [ \"\${1:-}\" != again ] && [ \"\$PIN\" = \"\$(cat '$WSL_BASE/harbor/core.commit' 2>/dev/null)\" ]; then" \
+    "  [ \"\$_done\" != \"\$PIN \$SERIAL\" ] || { echo 'harbor: already up to date'; exit 0; }" \
+    "  echo 'harbor: the last update did not finish on this laptop, or the company asked for it again: applying it now'" \
+    "fi" \
     "exec /bin/sh '$WSL_BASE/update/member-bootstrap.sh' --pin \"\$PIN\" --user '$1' --hub '$2' --login '$3' --signers '$WSL_BASE/harbor/hub-signers'"
 }
 # win_update <member> (harbor#1589): what the Harbor update shortcut runs. It asks Windows for an administrator once, then does what the setup does
@@ -237,6 +251,7 @@ while [ $# -gt 0 ]; do
       MEMBER="$2"; shift ;;
     --uninstall) MODE=uninstall ;;
     --setup) MODE=setup ;;
+    --update-inner) MODE=update-inner ;;
     --pin|--user|--hub|--login|--signers)
       [ $# -ge 2 ] || { log_fail "$1 needs a value"; log_nofix "sh $0 --help"; exit 2; }
       case "$1" in --pin) PIN="$2" ;; --user) MEMBER="$2" ;; --hub) HUB="$2" ;; --login) LOGIN="$2" ;; --signers) SIGNERS="$2" ;; esac
@@ -246,8 +261,15 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ -n "$MODE" ] || { log_fail "say --stage <dir>, --setup or --uninstall"; log_nofix "sh $0 --help"; exit 2; }
+[ -n "$MODE" ] || { log_fail "say --stage <dir>, --setup, --update-inner or --uninstall"; log_nofix "sh $0 --help"; exit 2; }
 if [ "$MODE" = uninstall ]; then win_uninstall; log_end; exit $?; fi
+# Every value here lands in a string the script runs, so each is held to its own alphabet (the same checks as --setup).
+if [ "$MODE" = update-inner ]; then
+  [ "$MEMBER" != root ] && name_ok "$MEMBER" || { log_fail "--user wants the member's account name, got '$MEMBER'"; log_nofix "sh $0 --help"; exit 2; }
+  slug_valid "$HUB" || { log_fail "--hub wants owner/name, got '$HUB'"; log_nofix "sh $0 --help"; exit 2; }
+  case "$LOGIN" in ''|-*|*[!A-Za-z0-9-]*) log_fail "--login wants a GitHub login, got '$LOGIN'"; log_nofix "sh $0 --help"; exit 2 ;; esac
+  win_update_inner "$MEMBER" "$HUB" "$LOGIN"; log_end; exit $?
+fi
 # Every value here lands in a string the script runs, so each is held to its own alphabet. The HKLM check is the script's: no reg.exe is in reach of whoever prints it.
 if [ "$MODE" = setup ]; then
   bad() { log_fail "$1"; log_nofix "sh $0 --help"; exit 2; }
