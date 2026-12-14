@@ -204,24 +204,6 @@ member_connectors_stage() {
     || die 'composing the policy connectors failed (above)' "sh '$HERE/member-managed.sh' --mcp-servers '$1/harbor/connectors.json'"
   log_ok "the policy declares $(jq 'length' "$1/harbor/connectors.json") connector(s): their keys are entered by the person (member-connectors.sh key <ref>)"
 }
-# WSL (harbor#1278): the Harbor update shortcut's inner script and bootstrap ride in every stage, so each update lands the current ones and a fixed
-# "up to date" check reaches a laptop without its setup run again. harbor-update.ps1 is not staged: it is the script running the Windows half.
-member_update_stage() {
-  [ "$OS" = WSL ] || return 0
-  mkdir -p "$STAGE/update"
-  sh "$HERE/member-windows.sh" --update-inner --user "$MEMBER" --hub "$HUB" --login "$LOGIN" > "$STAGE/update/member-wsl-update.sh" \
-    || die 'member-windows.sh --update-inner refused (above)' "sh '$HERE/member-windows.sh' --update-inner --user $MEMBER --hub $HUB --login $LOGIN"
-  cp "$HERE/member-bootstrap.sh" "$STAGE/update/member-bootstrap.sh"
-}
-# WSL (harbor#1278): `<pin> <serial>`, written as the run's LAST step, says the distro half ended. The Windows half writes core.commit first, so a run
-# that stopped between the halves (connectors.json new, /etc/claude-code/managed-mcp.json old) read as up to date and was never applied again.
-member_applied() {
-  [ "$OS" = WSL ] || return 0
-  _af="$(member_etc)/claude-code/harbor-applied"
-  printf '%s %s\n' "$PIN" "$POLICY_SERIAL" > "$WORK/applied"
-  put_file "$WORK/applied" "$_af"; chown "root:$(root_group)" "$_af"
-  log_ok "this laptop applied pin ${PIN%"${PIN#????????????}"} serial ${POLICY_SERIAL:--}: $_af"
-}
 # member_connectors_land <dir> <managed-mcp.json folder> [nofloor]: root copies, a temp file and a rename; a file the policy no longer needs goes. nofloor: leave connectors.json (WSL: it is the Windows tree, PowerShell lands it).
 member_connectors_land() {
   _grp="$(root_group)"
@@ -348,7 +330,6 @@ stage_tree() {
   [ -z "$POLICY_SERIAL" ] || printf '%s\n' "$POLICY_SERIAL" > "$STAGE/harbor/pin.serial"
   member_settings_compose "$STAGE/managed-settings.json" "$MCP_FILE" "$HUB" "$LOGIN"
   member_connectors_stage "$STAGE"
-  member_update_stage
   # The company law: Claude Code loads a CLAUDE.md beside the managed settings in every session, and no setting excludes it.
   cp "$ROOT/contracts/member-law.md" "$STAGE/CLAUDE.md"
   sh "$HERE/deploy-confinement.sh" --marker --member --user "$MEMBER" > "$STAGE/harbor-confinement" || die 'writing the confinement marker failed (above)' "sh '$HERE/deploy-confinement.sh' --marker --member"
@@ -637,7 +618,7 @@ member_uninstall() {
   rm -rf "$(member_mcp_base)/github"
   if [ "$OS" = WSL ]; then
     # harbor#1581: what this install granted and locked goes with it, and the person's recorded choices too, so a later install starts from the defaults.
-    rm -f "$(member_etc)/sudoers.d/harbor-member-admin" "$(member_etc)/claude-code/harbor-applied"
+    rm -f "$(member_etc)/sudoers.d/harbor-member-admin"
     { windows_access files on && windows_access programs on && rm -f "$(member_etc)/wsl.conf.harbor-choice"; } \
       || log_warn "C: or Windows programs may still be locked: sudo sh '$HERE/member-windows-access.sh' status"
     _ps="${WINDOWS_OUT:-$PS1_DEFAULT}"
@@ -733,7 +714,6 @@ member_git_identity
 member_integrity_check
 member_token_step
 member_github
-member_applied
 log_head 'next'
 log_note "have $MEMBER open a session, run /status and read Setting sources: it must say Enterprise managed settings (file), with no Skipped sources line"
 log_end; exit $?

@@ -57,8 +57,6 @@ AGENT_NOTE=''
 
 # W5: the helper is the one root path a member has, so this is whether it works from a hook at all. Root's process can't be killed from here,
 # so the wait ends and the helper is left to finish: a file says how it ended, and a session is never held by it.
-# WSL: the record the install writes inside the distro as its last step, `<pin> <serial>` (bin/member-windows.sh, WSL_APPLIED).
-APPLIED=/etc/claude-code/harbor-applied
 PREREQ_SUDO=/usr/bin/sudo
 PREREQ_WAIT=90
 PREREQ_OS="$(uname -s)"   # the list's Linux runtime is never on macOS, which has no package manager to call: its tools are the install's check, and IT's
@@ -132,15 +130,7 @@ update_note() {
   [ -n "$_up" ] || return 0
   _want="$(jq -r '.core.commit // empty' "$_up" 2>/dev/null)" || _want=''
   _have="$(cat "$HERE/../core.commit" 2>/dev/null)" || _have=''
-  [ -n "$_want" ] && [ -n "$_have" ] || return 0
-  if [ "$_want" = "$_have" ]; then
-    # WSL (harbor#1278): core.commit is written by the Windows half, before the distro half runs. Only the install's last step writes
-    # harbor-applied, so a run that stopped between them, or a policy the admin signed again with the next serial, is still an update to do.
-    [ -f "$HERE/../../update/harbor-update.ps1" ] || return 0
-    _ser="$(jq -r '.serial // empty' "$_up" 2>/dev/null)" || _ser=''
-    _done="$(cat "$APPLIED" 2>/dev/null)" || _done=''
-    [ "$_done" != "$_want $_ser" ] || return 0
-  fi
+  [ -n "$_want" ] && [ -n "$_have" ] && [ "$_want" != "$_have" ] || return 0
   if [ -f "$HERE/../../update/harbor-update.ps1" ]; then
     note "Harbor: a company update is ready. When you have a few minutes, double-click Harbor update on your desktop and click Yes."
   else

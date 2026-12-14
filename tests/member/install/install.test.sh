@@ -353,12 +353,6 @@ t_has "WSL: the token step says the connectors need one more run" "$(cat "$OUT")
 go --windows-out "$PS"; t_eq "...that run stages them for the Windows half" 3 "$RC"; fake_ps "$PS" "$SYS"; go --windows-out "$PS"
 t_eq "...and after it the connector is on the laptop" "0 github" "$RC $(jq -r '.[0].name' "$MROOT/connectors.json" 2>/dev/null)"
 t_hasnt "...and nothing asks for another run" "$(cat "$OUT")" 'run this install again'
-# harbor#1278: the Harbor update shortcut says "up to date" only when this record matches the hub's pin and serial, so a run that stopped
-# between the halves (connectors.json new, the distro's managed-mcp.json old) is applied again on the next click.
-t_eq "...WSL: the run that ends records the pin and serial it applied, in the distro" "$PIN 6" "$(cat "${MFILE%/*}/etc/claude-code/harbor-applied" 2>/dev/null)"
-t_eq "...and the distro's managed-mcp.json is the one the Windows half holds" same "$(cmp -s "${MFILE%/*}/managed-mcp.json" "${MFILE%/*}/etc/claude-code/managed-mcp.json" && echo same)"
-t_has "...WSL: every update carries the shortcut's inner script, so its check reaches the laptop" "$(cat "${MFILE%/*}/update/member-wsl-update.sh" 2>/dev/null)" "--login 'alice-gh'"
-t_exit "...and the bootstrap it runs" 0 cmp -s "$CORE/bin/member-bootstrap.sh" "${MFILE%/*}/update/member-bootstrap.sh"
 HARBOR_MEMBER_OS=Linux
 PCONN=''; unset P_JSON; SIGNERS="$KEEP_SIGNERS"
 
@@ -370,7 +364,6 @@ t_eq "...having written nothing to the Windows folder" no "$([ -e "$MFILE" ] && 
 t_hasnt "...and deployed nothing yet" "$(cat "$CALLS") -" 'deploy --apply'
 fake_ps "$PS" "$SYS"
 go --windows-out "$PS"; t_eq "after it ran, the same command goes on, to the token" 4 "$RC"
-t_eq "...a run that stops before its end records nothing applied, so the update shortcut runs it again" no "$([ -e "${MFILE%/*}/etc/claude-code/harbor-applied" ] && echo yes || echo no)"
 t_has "...reading it back byte for byte" "$(cat "$OUT")" 'byte for byte'
 t_has "...and deploys" "$(cat "$CALLS")" 'deploy --apply'
 t_exit "...the company law beside the Windows settings" 0 cmp -s "$T_ROOT/contracts/member-law.md" "${MFILE%/*}/CLAUDE.md"

@@ -96,7 +96,6 @@ e_seams() {
   e_seam secret 'KC_PREFIX="secret."' "KC_PREFIX=\"secret.\"; PATH=\"$SEAM:\$PATH\""
   e_seam member-session.sh 'PREREQ_SUDO=/usr/bin/sudo' "PREREQ_SUDO=$SEAM/sudo"
   e_seam member-session.sh 'PREREQ_OS="$(uname -s)"' 'PREREQ_OS=Linux'
-  e_seam member-session.sh 'APPLIED=/etc/claude-code/harbor-applied' "APPLIED='$T_TMP/harbor-applied'"
   awk '/^[[:space:]]*#/ || !NF { print; next } { if ($1 != "-" && system("PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v " $1 " >/dev/null 2>&1") != 0) $1 = "-"; print }' \
     "$T_ROOT/contracts/member-prereqs.txt" > "$MB/member-prereqs.txt"
   cp "$T_ROOT/tests/member/e2e/keychain.sh" "$SEAM/security"; chmod +x "$SEAM/security"
