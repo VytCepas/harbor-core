@@ -26,11 +26,18 @@ case "$1 $2" in
       git clone -q "$(git -C "$d" config --get remote.origin.url)" "$STUB/dv" && git -C "$STUB/dv" commit -q --allow-empty -m theirs && git -C "$STUB/dv" push -q origin main; fi ;;
   "pr review") : ;;
   "run list") if [ -f "$STUB/run.json" ]; then cat "$STUB/run.json"; else echo '[]'; fi ;;
-  "run view") cat "$STUB/run.log" ;;
+  "run view") if [ -f "$STUB/run-$3.log" ]; then cat "$STUB/run-$3.log"; else cat "$STUB/run.log"; fi ;;
+  "api repos/"*/actions/workflows/governance.yml/runs*) if [ -f "$STUB/runs-api.json" ]; then cat "$STUB/runs-api.json"; else echo '{"workflow_runs":[]}'; fi ;;
+  "api repos/"*/compare/*) cat "$STUB/compare" 2>/dev/null || echo diverged ;;
   *) echo "gh stub: unhandled $*" >&2; exit 9 ;;
 esac
 STUBEOF
 chmod +x "$T_BIN/gh"
+cat > "$T_BIN/uname" <<'STUBEOF'
+#!/bin/sh
+if [ "$*" = -s ] && [ -f "$STUB/uname" ]; then cat "$STUB/uname"; else exec /usr/bin/uname "$@"; fi
+STUBEOF
+chmod +x "$T_BIN/uname"
 
 TPL="$T_TMP/tpl"; mkdir -p "$TPL"
 mkorigin() { # <name> <file-writing commands, run inside the scratch clone>
@@ -217,7 +224,7 @@ t_section "run: the whole chain, in order"
 sc; echo stale > "$STUB/rt_mode"; pr o/r 7 OPEN MERGEABLE CLEAN - "$GREEN"
 rel --run --pr o/r#7
 t_eq "exit 0" 0 "$RC"; t_eq "the merge ran, pinned to the head" 1 "$(grep -c "^gh pr merge 7 -R o/r --squash --delete-branch --match-head-commit $(printf '%040d' 7)" "$STUB/gh.log" || :)"
-t_eq "order: preflight read, refresh, re-check, publish, hub pin, suites, zips" "print refresh print mirror pin suites zips " "$(ord)"
+t_eq "order: preflight read, stale so refresh, re-check, publish, hub pin, suites, zips" "print print refresh print mirror pin suites zips " "$(ord)"
 t_eq "the publish was named for --mirror-pr" "mirror argv: --publish 99" "$(grep '^mirror argv' "$STUB/calls")"
 t_has "only the member and hub suites ran" "$(cat "$STUB/calls")" "tests/hub/b.test.sh"
 t_hasnt "the other suite did not" "$(cat "$STUB/calls")" "tests/other/x.test.sh"
@@ -274,6 +281,31 @@ rel --run --pr o/r#7; NOTOKEN=
 t_eq "a run without the token: exit 1" 1 "$RC"; t_has "it is a finding" "$(OUT)" "so the publish could not reach harbor-core"
 t_eq "nothing touched" "$_b" "$(state)"; t_eq "no merge ran" 0 "$(grep -c '^gh pr merge' "$STUB/gh.log" || :)"
 
+t_section "run: a fresh, green red-team record is not run again (harbor#1278)"
+sc; rel --run
+t_eq "exit 0" 0 "$RC"; t_eq "read three times, never refreshed" "print print print mirror pin suites zips " "$(ord)"; t_has "it says so" "$(OUT)" "not run again"
+
+t_section "run: --fast hands over the signing before the suites, which still run (harbor#1278)"
+_old="$(printf 'e%.0s' $(seq 40))"
+oldpin() { printf '{"core":{"commit":"%s"}}\n' "$_old" > "$B/policy.json"; git -C "$B" commit -q -am pin; git -C "$B" push -q origin main; }
+ln1() { OUT | grep -n "$1" | sed -n '1s/:.*//p'; }   # the first line of the output that says <text>
+sc; oldpin; rel --run --fast
+t_eq "exit 0" 0 "$RC"; t_eq "order: publish, hub pin, zips, then the suites" "print print print mirror pin zips suites " "$(ord)"
+_a="$(ln1 'signs BY HAND')"; _z="$(ln1 '7 member and hub suites')"
+t_eq "the signing is handed over before the suites start" yes "$([ "${_a:-9999}" -lt "${_z:-0}" ] && echo yes)"
+t_has "it says the suites are not done" "$(OUT)" "the suites have NOT run yet"; t_has "and that they passed, at the end" "$(OUT)" "suites are green at"
+sc; oldpin; : > "$STUB/suites_red"; rel --run --fast
+t_eq "suites red: exit 1" 1 "$RC"; t_has "it says RED" "$(OUT)" "RED at"
+t_has "...with the rollback to the pin the laptops had" "$(OUT)" "hub-pin-upgrade.sh --pin $_old"
+sc; oldpin; echo Linux > "$STUB/uname"; printf '[{"databaseId":41,"status":"completed","conclusion":"failure"}]\n' > "$STUB/run.json"; : > "$STUB/run.log"; rel --run --fast --core-repo o/core
+t_eq "GitHub red: exit 1" 1 "$RC"; t_has "...with the same rollback" "$(OUT)" "hub-pin-upgrade.sh --pin $_old"
+sc; oldpin; git clone -q "$CORIG" "$S/cw" 2>/dev/null; echo tests/other/x.test.sh > "$S/cw/contracts/suites.txt"
+git -C "$S/cw" commit -q -am none; git -C "$S/cw" push -q origin HEAD; rel --run --fast
+t_eq "suites that cannot run at all: exit 1" 1 "$RC"; t_has "...with the same rollback" "$(OUT)" "hub-pin-upgrade.sh --pin $_old"
+sc; oldpin; : > "$STUB/suites_red"; rel --run; t_hasnt "without --fast nothing was handed over, so no rollback is named" "$(OUT)" "hub-pin-upgrade.sh --pin"
+sc; echo red > "$STUB/rt_mode"; rel --run --fast; t_eq "--fast does not pass a red red-team record" 1 "$RC"; t_eq "...and publishes nothing" 0 "$(ord | grep -c mirror || :)"
+sc; : > "$STUB/publish_fails"; rel --run --fast; t_eq "--fast does not pass a refused publish gate" 1 "$RC"; t_eq "...and pins nothing" 0 "$(grep -c '^pin ' "$STUB/calls" || :)"
+
 t_section "run: main moves during the red-team refresh"
 sc; echo stale > "$STUB/rt_mode"; : > "$STUB/rt_moves_main"; pr o/r 7 OPEN MERGEABLE CLEAN - "$GREEN"
 rel --run --pr o/r#7
@@ -302,11 +334,6 @@ t_eq "gh pr merge never ran" 0 "$(grep -c '^gh pr merge' "$STUB/gh.log" || :)"
 t_has "the hub step is skipped" "$(OUT)" "the hub is already on pin/"; t_eq "hub-pin-upgrade did not run" 0 "$(grep -c '^pin ' "$STUB/calls" || :)"
 
 t_section "run: GitHub's suites at the pin are read, and only the rest runs here"
-cat > "$T_BIN/uname" <<'STUBEOF'
-#!/bin/sh
-if [ "$*" = -s ] && [ -f "$STUB/uname" ]; then cat "$STUB/uname"; else exec /usr/bin/uname "$@"; fi
-STUBEOF
-chmod +x "$T_BIN/uname"
 ghrun() { # <status> <conclusion> <suite the log shows passing>...
   printf '[{"databaseId":41,"status":"%s","conclusion":"%s"}]\n' "$1" "$2" > "$STUB/run.json"; shift 2; : > "$STUB/run.log"
   for _g in "$@"; do printf 'suites 1/4\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z   ok: 12s %s\n' "$_g" >> "$STUB/run.log"; done
@@ -326,6 +353,36 @@ sc; echo Linux > "$STUB/uname"; ghrun in_progress '' $SA $SB; rel --run --core-r
 t_eq "a run still going proves nothing: every suite runs here" "$SB $SA " "$(ran)"
 sc; echo Linux > "$STUB/uname"; ghrun completed success $SA $SB; rel --run --core-repo o/core --full-local
 t_eq "--full-local: every suite runs here" "$SB $SA " "$(ran)"; t_eq "and no run is read" 0 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+t_section "run: a finished run that tested the pin's tree is reused, and only the tree decides (harbor#1278)"
+HS="$(printf 'a%.0s' $(seq 40))"; BS="$(printf 'b%.0s' $(seq 40))"
+prrun() { # <id> <event> <tree> <conclusion> <suite the log shows passing>...: one run in the runs API, its log
+  _id="$1"; _ev="$2"; _tr="$3"; _cn="$4"; shift 4
+  _j="$(printf '{"id":%s,"event":"%s","head_sha":"%s","conclusion":"%s","head_commit":{"tree_id":"%s"}}' "$_id" "$_ev" "$HS" "$_cn" "$_tr")"
+  if [ -f "$STUB/runs-api.json" ]; then _j="$(sed 's/^{"workflow_runs":\[//; s/\]}$//' "$STUB/runs-api.json"),$_j"; fi
+  printf '{"workflow_runs":[%s]}\n' "$_j" > "$STUB/runs-api.json"
+  : > "$STUB/run-$_id.log"
+  for _j in 1 2; do printf 'suites %s/2\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z HEAD is now at abc1234 Merge %s into %s\n' "$_j" "$HS" "$BS" >> "$STUB/run-$_id.log"; done
+  for _g in "$@"; do printf 'suites 1/2\tUNKNOWN STEP\t2026-01-01T00:00:00.0000000Z   ok: 12s %s\n' "$_g" >> "$STUB/run-$_id.log"; done
+}
+ptree() { git -C "$CORIG" rev-parse 'main^{tree}'; }   # the publish stub adds an empty commit: the pin's tree is main's
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a green mirror-PR run on the pin's tree: nothing runs here" '' "$(ran)"; t_eq "...and the release goes on" 0 "$RC"
+t_has "it names the run and the tree" "$(OUT)" "reused governance run 51 (pull_request, head aaaaaaaaaaaa): it tested tree $(ptree)"
+t_eq "...and does not wait for the run at the pin" 0 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(printf 'c%.0s' $(seq 40))" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a green run on ANOTHER tree is not reused: every suite runs here" "$SB $SA " "$(ran)"; t_hasnt "...and none is named" "$(OUT)" "reused governance run"
+sc; echo Linux > "$STUB/uname"; echo diverged > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a PR run whose base its head does not hold tested another tree: every suite runs here" "$SB $SA " "$(ran)"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB; prrun 52 push "$(ptree)" failure
+rel --run --core-repo o/core --ci-wait 0
+t_eq "a red run on the same tree: nothing is reused" "$SB $SA " "$(ran)"; t_has "...and it says so" "$(OUT)" "is not green (52 failure"
+sc; echo Linux > "$STUB/uname"; echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA; ghrun completed success $SB
+rel --run --core-repo o/core
+t_eq "a suite the reused run does not show comes from the run at the pin" '' "$(ran)"; t_eq "...which it waited for" 1 "$(grep -c 'run list' "$STUB/gh.log" || :)"
+
 for _u in Darwin Linux; do
   sc; echo $_u > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
   mkdir -p "$S/cw/tests/member"; echo 'sandbox-exec -p x' > "$S/cw/$SA"
@@ -333,4 +390,11 @@ for _u in Darwin Linux; do
   ghrun completed success $SA $SB; rel --run --core-repo o/core
   case $_u in Darwin) t_eq "on a Mac, a suite that branches on macOS runs here too" "$SA " "$(ran)" ;; *) t_eq "elsewhere it does not" '' "$(ran)" ;; esac
 done
+sc; echo Darwin > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
+mkdir -p "$S/cw/tests/member"; printf '  # unlike macOS\nexit 0\n' > "$S/cw/$SA"; git -C "$S/cw" add -A; git -C "$S/cw" commit -q -m comment; git -C "$S/cw" push -q origin main
+ghrun completed success $SA $SB; rel --run --core-repo o/core; t_eq "a suite that only mentions macOS in a comment does not run here" '' "$(ran)"
+sc; echo Darwin > "$STUB/uname"; git clone -q "$CORIG" "$S/cw" 2>/dev/null
+mkdir -p "$S/cw/tests/member"; echo 'sandbox-exec -p x' > "$S/cw/$SA"; git -C "$S/cw" add -A; git -C "$S/cw" commit -q -m mac; git -C "$S/cw" push -q origin main
+echo ahead > "$STUB/compare"; prrun 51 pull_request "$(ptree)" success $SA $SB; rel --run --core-repo o/core --ci-wait 0
+t_eq "a reused Linux pass never stands in for the macOS branch: it still runs here" "$SA " "$(ran)"
 t_done

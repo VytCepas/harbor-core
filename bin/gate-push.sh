@@ -6,6 +6,9 @@
 #   sh bin/gate-push.sh check <remote> <url>   the pre-push hook's first call; exit 0 = a recorded pass covers
 #                                         this exact push and the hook may skip its checks, 1 = run them
 #   sh bin/gate-push.sh fingerprint       print the check-set manifest the pass is bound to
+#   sh bin/gate-push.sh reuse <check>     the hook, before each check: print the check's input digest; exit 0 = a pass of
+#                                         <check> on exactly that input is recorded (the reason on stderr), 1 = run it
+#   sh bin/gate-push.sh passed <check> <digest>   the hook, after a pass: record it if the input is still <digest>
 #
 # WHY. git takes the GitHub App token when `git push` connects, runs pre-push, then sends the pack with that token.
 # The token can have as little as ~11 minutes left (hooks/access-confinement), so a long pre-push (a 29-minute
@@ -32,6 +35,10 @@
 # The cost: the fast path runs outside the sandbox. A sandboxed push cannot read the key and runs the full checks.
 # Beyond the boundary: a process outside the sandbox, or one that controls PATH (the hook's own `sh` comes from
 # it), can bypass any hook, exactly as `--no-verify` can.
+#
+# ONE RUN PER INPUT (harbor#1278): `reuse` skips a check whose keyed pass, under the TTL, is for this working tree
+# (untracked and gitignored files included), HEAD and base (the linter reads commits and the merge-base), the fingerprint and the host.
+# Any change runs it; a sandboxed session can neither mint nor read the tag. Tools and the box stay outside the key.
 set -u
 
 TTL="${HARBOR_GATE_PUSH_TTL:-3600}"
@@ -160,7 +167,76 @@ check() {
   exit 0
 }
 
+# ── one check's input, and its recorded pass ──────────────────────────────────────────────────────────────────
+# The working tree as a tree id: tracked and untracked, unignored files, through a scratch copy of the index.
+wtree() {
+  _ix="$(git rev-parse --git-path index 2>/dev/null)" || return 1
+  _ti="$(mktemp "${TMPDIR:-/tmp}/gate-push-ix.XXXXXX")" && [ -n "$_ti" ] || return 1
+  cp "$_ix" "$_ti" 2>/dev/null || : > "$_ti"
+  _wt="$(GIT_INDEX_FILE="$_ti" git add -A -- :/ >/dev/null 2>&1 && GIT_INDEX_FILE="$_ti" git write-tree 2>/dev/null)"; _wr=$?
+  rm -f "$_ti"
+  [ "$_wr" = 0 ] && [ -n "$_wt" ] && printf '%s' "$_wt"
+}
+# The gitignored files, which the tree leaves out and a check can still read (the linter finds every .shellcheckrc).
+wignored() {
+  _il="$(mktemp "${TMPDIR:-/tmp}/gate-push-ig.XXXXXX")" && [ -n "$_il" ] || return 1
+  git -c core.quotePath=false ls-files -o -i --exclude-standard -- :/ 2>/dev/null | LC_ALL=C sort > "$_il" || { rm -f "$_il"; return 1; }
+  : > "$_il.oid"; _ir=0
+  [ ! -s "$_il" ] || git hash-object --stdin-paths < "$_il" > "$_il.oid" 2>/dev/null || _ir=1
+  # one oid per path or no digest: a file git could not read must not fall out of the input
+  [ "$(grep -c . "$_il.oid")" = "$(grep -c . "$_il")" ] || _ir=1
+  _io="$(cat "$_il" "$_il.oid" | _sha)"; rm -f "$_il" "$_il.oid"
+  [ "$_ir" = 0 ] && [ -n "$_io" ] && printf '%s' "$_io"
+}
+# input <check> sets INPUT_D, the digest of everything the check's verdict is bound to, and INPUT_SAYS. The fingerprint holds the
+# pushed range (HARBOR_TEST_CHANGED): a suite can read it (sweep-changed.test.sh). Main is the linter's own: origin's, else local.
+input() {
+  _t="$(wtree)" || return 1
+  _ig="$(wignored)" || return 1
+  _h="$(git rev-parse -q --verify HEAD 2>/dev/null || echo none)"
+  _b="$(git rev-parse -q --verify "${HARBOR_CI_BASE:-origin/main}^{commit}" 2>/dev/null || echo none)"
+  _m="$(git rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null || git rev-parse -q --verify 'main^{commit}' 2>/dev/null || echo none)"
+  _f="$(fingerprint)"
+  INPUT_SAYS="tree $(printf %.12s "$_t"), head $(printf %.12s "$_h"), base $(printf %.12s "$_b")"
+  INPUT_D="$(printf 'harbor gate-push check v1\ncheck %s\ntree %s\nignored %s\nhead %s\nbase %s\nmain %s\nfingerprint %s\nhost %s\n' \
+    "$1" "$_t" "$_ig" "$_h" "$_b" "$_m" "$_f" "$(uname -srm)" | _sha)"
+  [ -n "$INPUT_D" ]
+}
+ctag() { { printf '%s\n' "$1"; printf 'harbor gate-push check v1\nat %s\ninput %s\n' "$2" "$3"; } | _sha; }  # <key> <at> <digest>
+
+reuse() {
+  [ -n "${1:-}" ] || die "reuse wants a check name" "sh bin/gate-push.sh reuse <check>" 2
+  input "$1" || { echo "the input could not be hashed here: running it" >&2; exit 1; }
+  _d="$INPUT_D"
+  printf '%s\n' "$_d"
+  _st="$(store)" || exit 1
+  { IFS="$(printf '\t')" read -r _v _at _tg _c < "$_st/checks/$_d"; } 2>/dev/null || { echo "no pass on this input ($INPUT_SAYS)" >&2; exit 1; }
+  [ "$_v" = v1 ] && [ "$_c" = "$1" ] || exit 1
+  case "$_at" in ''|*[!0-9]*) exit 1 ;; esac
+  _age=$(( $(date +%s) - _at ))
+  [ "$_age" -ge 0 ] && [ "$_age" -le "$TTL" ] || { echo "its pass is ${_age}s old, over ${TTL}s: running it" >&2; exit 1; }
+  _key="$(read_key)" || { echo "the pass key is unreadable here: running it" >&2; exit 1; }
+  [ "$_tg" = "$(ctag "$_key" "$_at" "$_d")" ] || { echo "the record does not authenticate: running it" >&2; exit 1; }
+  echo "passed on this exact input ${_age}s ago ($INPUT_SAYS)" >&2
+}
+passed() {
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || die "passed wants a check name and the digest reuse printed" "sh bin/gate-push.sh passed <check> <digest>" 2
+  input "$1" && [ "$INPUT_D" = "$2" ] || { echo "not recorded: the input moved while $1 ran" >&2; exit 1; }
+  _d="$INPUT_D"
+  _key="$(read_key)" || { echo "not recorded: no pass key here" >&2; exit 1; }
+  _st="$(store)" && mkdir -p "$_st/checks" || exit 1
+  _at="$(date +%s)"
+  printf 'v1\t%s\t%s\t%s\n' "$_at" "$(ctag "$_key" "$_at" "$_d")" "$1" > "$_st/checks/$_d.tmp.$$" && mv "$_st/checks/$_d.tmp.$$" "$_st/checks/$_d" || exit 1
+  find "$_st/checks" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
+}
+
 # ── verify, record, push ──────────────────────────────────────────────────────────────────────────────────────
+# The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
+gate_post_review() { # <sha> <remote>
+  [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$1" "$2" \
+    || log_note "[check:push.review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+}
+
 run() {
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
@@ -179,7 +255,15 @@ run() {
       || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
     log_ok "[check:push.review] $_rvw"
   fi
-  [ -n "$(hook_path)" ] || die "no pre-push hook here, so there is nothing to verify" "git push $_u $_remote $_br"
+  # No hook, no checks to verify, but the head still needs its review status: a plain git push left it unset and
+  # gate-merge refused the PR.
+  if [ -z "$(hook_path)" ]; then
+    log_note "no pre-push hook here: no checks to verify, pushing $_s8"
+    git push $_u "$_remote" "$_ref" || die "the push of $_s8 failed" "sh bin/gate-push.sh $_u $_remote"
+    log_ok "pushed $_s8 to $_remote"
+    gate_post_review "$_sha" "$_remote"
+    log_end; return
+  fi
   make_key && read_key >/dev/null \
     || die "unchecked — the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ cannot be made or read here, so nothing was judged" \
            "run this outside the session sandbox: that boundary is what makes a recorded pass unforgeable" 3
@@ -210,9 +294,7 @@ run() {
   find "$_st" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
   log_ok "pass recorded for $_s8; pushing (the hook skips what just ran)"
   if git push $_u "$_remote" "$_ref"; then log_ok "pushed $_s8 to $_remote"
-    # The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
-    [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$_sha" "$_remote" \
-      || log_note "agent-review not set on $_s8: gate-review post $_sha $_remote"
+    gate_post_review "$_sha" "$_remote"
   else log_fail "the push of $_s8 failed after a recorded pass"; log_fix "sh bin/gate-push.sh $_u $_remote (the pass still covers this push for ${TTL}s)"; fi
   log_end
 }
@@ -220,6 +302,8 @@ run() {
 case "${1:-}" in
   check) shift; check "$@" ;;
   fingerprint) manifest; printf 'fingerprint %s\n' "$(fingerprint)" ;;
+  reuse) shift; reuse "$@" ;;
+  passed) shift; passed "$@" ;;
   -h|--help) awk 'NR<2{next} /^#/{ sub(/^# ?/,""); print; next } {exit}' "$0" ;;
   *) run "$@"; exit $? ;;
 esac

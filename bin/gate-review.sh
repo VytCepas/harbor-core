@@ -13,14 +13,22 @@
 # deleted, so fixing what the review found, or a red CI, needs no second review; a larger change does. A record for a
 # commit already on the default branch covers nothing, and `record` prunes records over 30 days old. The record is
 # the session's own word, as the review is: it guards the quality of what lands, never containment (D-99).
+# MAIN'S LINES ARE NOT THE CHANGE (harbor#1278): counted from the reviewed commit with main merged in, so a clean
+# `git merge origin/main` is 0; an own edit or a conflict resolved by hand still counts.
 # Exit 0 ok, 1 not covered or refused, 2 usage.
 set -u
-case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+# HERE is the real bin/: the ~/.local/bin/gate-review shim is a symlink, and library-log.sh sits beside the target.
+_self="$0"
+while [ -L "$_self" ]; do
+  _sl="$(readlink "$_self")"
+  case "$_sl" in /*) _self="$_sl" ;; *) _self="$(dirname "$_self")/$_sl" ;; esac
+done
+HERE="$(dirname "$_self")"
 LOG_FD=2   # stdout carries only check's answer
 . "$HERE/library-log.sh"
 log_init gate-review
 DELTA=200
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 # refuse <what> <fix> [exit]
 refuse() { log_fail "$1"; log_fix "$2"; log_end || :; exit "${3:-1}"; }
 FIX="spawn audit-review-fanout's lenses on the branch in the background, keep working, fix what its verifiers confirm, commit, then: gate-review record 0 '<summary>'"
@@ -38,6 +46,16 @@ base() {
   printf '%s' "$_b"
 }
 lines() { git diff --numstat "$1" "$2" -- 2>/dev/null | awk '{ n += ($1 == "-" ? 1 : $1) + ($2 == "-" ? 1 : $2) } END { print n + 0 }'; }
+# since <record> <rev> <base> → lines changed from <record> to <rev> that the default branch did not bring: counted from
+# <record> merged with <rev>'s merge-base on <base>. Main moved nothing since the review, no base, or no tree from
+# merge-tree: the plain diff, as before.
+since() {
+  if [ -n "$3" ] && _mb="$(git merge-base "$2" "$3" 2>/dev/null)" && ! git merge-base --is-ancestor "$_mb" "$1" 2>/dev/null; then
+    _mt="$(git merge-tree --write-tree --no-messages "$1" "$_mb" 2>/dev/null | sed -n 1p)"
+    case "$_mt" in *[!0123456789abcdef]*|'') ;; *) lines "$_mt" "$2"; return ;; esac
+  fi
+  lines "$1" "$2"
+}
 
 # cover <sha> → "<record sha> <lines since> <summary>" for the closest record covering <sha>; 1 when none does.
 cover() {
@@ -51,7 +69,7 @@ cover() {
     [ "$_v" = v1 ] && [ "$_un" = 0 ] || continue
     [ "$_r" = "$1" ] || git merge-base --is-ancestor "$_r" "$1" 2>/dev/null || continue
     [ -z "$_bs" ] || ! git merge-base --is-ancestor "$_r" "$_bs" 2>/dev/null || continue
-    _n="$(lines "$_r" "$1")"
+    _n="$(since "$_r" "$1" "$_bs")"
     [ "$_n" -le "$DELTA" ] || continue
     if [ -z "$_bn" ] || [ "$_n" -lt "$_bn" ]; then _best="$_r"; _bn="$_n"; _bsum="$_sum"; fi
   done

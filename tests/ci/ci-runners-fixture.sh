@@ -34,6 +34,8 @@ case "$*" in
   "variable get CI_RUNS_ON -R "*|"variable get CI_RUNS_ON --org "*)
     n="$(key "$5")"; [ "$n" != OFF-SCRIPT ] || off "$@"
     flagok "$4" "$n" || off "$@"
+    # var.denied (every repo) or var.denied.<repo>: the GitHub App token has no Actions-variables permission (HTTP 403), as on this box's gh shim
+    if [ -f "$FX/var.denied" ] || [ -f "$FX/var.denied.$n" ]; then echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi
     if [ -f "$FX/var/$n" ]; then cat "$FX/var/$n"; else echo "variable CI_RUNS_ON was not found" >&2; exit 1; fi ;;
   "variable set CI_RUNS_ON --body "*" -R "*|"variable set CI_RUNS_ON --body "*" --org "*" --visibility private")
     n="$(key "$7")"; [ "$n" != OFF-SCRIPT ] && flagok "$6" "$n" || off "$@"
