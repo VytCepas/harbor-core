@@ -57,6 +57,13 @@ SM="$(sh "$W" --stage "$ST" --member alice 2>/dev/null | grep '^\$lnk.Arguments'
 t_has "opens Ubuntu as the member, in ~/port, like the desktop ones" "$SM" "-d Ubuntu -u alice --cd /home/alice""/port --exec /bin/sh"
 t_exit "--member .. refuses" 2 sh "$W" --stage "$ST" --member ..
 
+t_section "the update folder lands first (harbor#1278)"
+mkdir -p "$ST/update"; printf '#!/bin/sh\n' > "$ST/update/member-wsl-update.sh"
+_puts="$(sh "$W" --stage "$ST" 2>/dev/null | sed -n "s/^Put '\([^']*\)'.*/\1/p")"
+t_eq "update\\ before every other file, so a stop below never leaves a newer floor beside an older check" 'update\member-wsl-update.sh' "$(printf '%s\n' "$_puts" | sed -n 1p)"
+t_eq "...and managed-settings.json still last" managed-settings.json "$(printf '%s\n' "$_puts" | tail -n 1)"
+rm -rf "$ST/update"
+
 t_section "refusals (F10)"
 RC=0; REG_RC=0 sh "$W" --stage "$ST" > "$T_TMP/o" 2>"$T_TMP/err" || RC=$?
 t_eq "an HKLM policy: no script" 1 "$RC"
@@ -147,16 +154,26 @@ t_hasnt "nothing evaluates a string" "$UP" 'Invoke-Expression'
 t_has "setup puts its shortcut on the shared desktop" "$S" "'Harbor update.lnk'"
 t_has "...running the script in the administrators' folder" "$S" "'update\\harbor-update.ps1'"
 UB="$T_TMP/upd-base"; mkdir -p "$UB/harbor/bin"; UIN="$T_TMP/upd-inner.sh"
-sed -e "s|/mnt/c/Program Files/ClaudeCode|$UB|g" -e "s|exec /bin/sh '$UB/update/member-bootstrap.sh'|exec /bin/sh $T_TMP/boot.sh|" "$SB/update/member-wsl-update.sh" > "$UIN"
-PIN2=fedcba9876543210fedcba9876543210fedcba98; printf '{"core":{"commit":"%s"}}\n' "$PIN2" > "$T_TMP/upol.json"
+sed -e "s|/mnt/c/Program Files/ClaudeCode|$UB|g" -e "s|exec /bin/sh '$UB/update/member-bootstrap.sh'|exec /bin/sh $T_TMP/boot.sh|" -e "s|/etc/claude-code/harbor-applied|$UB/applied|g" "$SB/update/member-wsl-update.sh" > "$UIN"
+PIN2=fedcba9876543210fedcba9876543210fedcba98; printf '{"serial":5,"core":{"commit":"%s"}}\n' "$PIN2" > "$T_TMP/upol.json"
 stub "$UB/harbor/bin/hub-sync.sh" '[ "$1" = path ] && [ -z "${NO_POLICY:-}" ] && echo "'"$T_TMP/upol.json"'"; exit 0'
 printf '%s\n' "$PIN40" > "$UB/harbor/core.commit"
 : > "$CALLS"; sh "$UIN"; t_eq "a newer signed pin: the bootstrap runs" 0 "$?"
 t_has "...at the hub's pin, with the member's values" "$(cat "$CALLS")" "bootstrap --pin $PIN2 --user alice --hub fixture-org/fixture-hub --login alice-gh --signers $UB/harbor/hub-signers"
-printf '%s\n' "$PIN2" > "$UB/harbor/core.commit"; : > "$CALLS"
-t_has "already at the pin: nothing to do" "$(sh "$UIN")" 'already up to date'
+printf '%s\n' "$PIN2" > "$UB/harbor/core.commit"; printf '%s 5\n' "$PIN2" > "$UB/applied"; : > "$CALLS"
+t_has "already at the pin, and the distro half ended there: nothing to do" "$(sh "$UIN")" 'already up to date'
 t_eq "...and no bootstrap" '' "$(cat "$CALLS")"
+# harbor#1278: the Windows half writes core.commit before the distro half runs. A run that stopped between them left connectors.json new and
+# /etc/claude-code/managed-mcp.json old, and core.commit alone said "up to date" on every later click: the connector stayed refused.
+rm -f "$UB/applied"; : > "$CALLS"; sh "$UIN" > /dev/null
+t_has "core.commit at the pin but no record that the distro half ended: the bootstrap runs again" "$(cat "$CALLS")" "bootstrap --pin $PIN2"
+printf '%s 4\n' "$PIN2" > "$UB/applied"; : > "$CALLS"; sh "$UIN" > /dev/null
+t_has "the admin signed the policy again with the next serial: the bootstrap runs again" "$(cat "$CALLS")" "bootstrap --pin $PIN2"
+printf '%s 5\n' "$PIN2" > "$UB/applied"; : > "$CALLS"
 sh "$UIN" again >/dev/null; t_has "the run after the Windows half goes on, though that half wrote the new pin (harbor#1733)" "$(cat "$CALLS")" "bootstrap --pin $PIN2"
+t_eq "every update stages the same inner script setup wrote, so a laptop gets a fixed check without setup again" same \
+  "$(sh "$W" --update-inner --user alice --hub fixture-org/fixture-hub --login alice-gh 2>/dev/null | cmp -s - "$SB/update/member-wsl-update.sh" && echo same)"
+t_exit "--update-inner refuses a login outside its alphabet" 2 sh "$W" --update-inner --user alice --hub fixture-org/fixture-hub --login "a'b"
 t_eq "...and the shortcut asks for it in the second run alone" "1 2" "$(printf '%s\n' "$UP" | grep -c -F -- '$inner again;') $(printf '%s\n' "$UP" | grep -c -F -- '--exec /bin/sh $inner')"
 : > "$CALLS"; RC=0; NO_POLICY=1 sh "$UIN" 2>/dev/null || RC=$?
 t_eq "no verified policy on the laptop: refused, before the bootstrap" "1 " "$RC $(cat "$CALLS")"

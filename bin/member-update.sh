@@ -261,12 +261,24 @@ if [ "$_cj" != '[]' ]; then
   printf '%s\n' "$_cj" > "$W/connectors.json"
   if sh "$W/core/bin/member-managed.sh" --mcp-servers "$W/connectors.json" --root "$ROOT" > "$W/managed-mcp.json" 2> "$W/mcp.err"; then
     _own() { [ "$UID_NOW" -ne 0 ] || chown 0:0 "$1"; }
-    if cp "$W/connectors.json" "$ROOT/connectors.json.new.$$" && chmod 0644 "$ROOT/connectors.json.new.$$" && _own "$ROOT/connectors.json.new.$$" && mv "$ROOT/connectors.json.new.$$" "$ROOT/connectors.json" \
-       && cp "$W/managed-mcp.json" "$_mcpf.new.$$" && chmod 0644 "$_mcpf.new.$$" && _own "$_mcpf.new.$$" && mv "$_mcpf.new.$$" "$_mcpf"; then
-      log_ok "the policy's connectors are landed again (serial $SERIAL)"
+    # The pair lands whole or not at all (harbor#1278): the launcher starts a server only when the two name the same command, so a new
+    # connectors.json beside an old managed-mcp.json refuses every connector. Both temp files first; the first rename is undone if the second fails.
+    _cn="$ROOT/connectors.json.new.$$"; _mn="$_mcpf.new.$$"; _co="$W/connectors.json.old"; _had=0
+    [ ! -f "$ROOT/connectors.json" ] || { cp -p "$ROOT/connectors.json" "$_co" && _had=1; } || _had=x
+    if [ "$_had" != x ] && cp "$W/connectors.json" "$_cn" && chmod 0644 "$_cn" && _own "$_cn" \
+       && cp "$W/managed-mcp.json" "$_mn" && chmod 0644 "$_mn" && _own "$_mn" && mv "$_cn" "$ROOT/connectors.json"; then
+      if mv "$_mn" "$_mcpf"; then
+        log_ok "the policy's connectors are landed again (serial $SERIAL)"
+      elif { [ "$_had" = 1 ] && cp -p "$_co" "$_cn" && mv "$_cn" "$ROOT/connectors.json"; } || { [ "$_had" = 0 ] && rm -f "$ROOT/connectors.json"; }; then
+        rm -f "$_mn" 2>/dev/null || :
+        log_warn "cannot write $_mcpf from here, so both connector files stay as they were until IT runs the install again"
+      else
+        rm -f "$_cn" "$_mn" 2>/dev/null || :
+        rollback "cannot write $_mcpf, and $ROOT/connectors.json could not be put back: every connector would be refused"
+      fi
     else
-      rm -f "$ROOT/connectors.json.new.$$" "$_mcpf.new.$$" 2>/dev/null || :
-      log_warn "cannot write the connectors from here, so the old ones stay until IT runs the install again"
+      rm -f "$_cn" "$_mn" 2>/dev/null || :
+      log_warn "cannot write the connectors from here, so both stay as they were until IT runs the install again"
     fi
   else
     log_warn "the policy's connectors do not compose at $COMMIT ($(tail -n 1 "$W/mcp.err")): the old ones stay"
