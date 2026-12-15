@@ -307,4 +307,33 @@ if [ "$OWNPG" = yes ]; then
 else
   printf '  note: this shell declines monitor mode without a tty (dash), so only ps walks the tree here\n'
 fi
+
+t_section "outside a Harbor checkout it runs the repo's own runner, or says it cannot (exit 3), never green for nothing (harbor 1.1)"
+F="$T_TMP/foreign"; mkdir -p "$F"; (cd "$F" && git init -q . 2>/dev/null) || :
+frun() { (cd "$F" && HARBOR_SCOPE_ROOT="$F" sh "$SR" "$@" 2>&1); }
+frun --select >/dev/null; t_eq "a repo with no runner: exit 3, not 0" 3 "$(frun --select >/dev/null; echo $?)"
+t_has "...and it says nothing ran and is not a pass" "$(frun --select)" 'nothing was run, and that is not a pass'
+printf 'test:\n\techo FOREIGN-RAN-MAKE\n' > "$F/Makefile"
+t_has "a Makefile test target is the runner" "$(frun --select)" 'FOREIGN-RAN-MAKE'
+t_eq "...and its exit code is the result" 0 "$(frun --select >/dev/null; echo $?)"
+printf 'test:\n\tfalse\n' > "$F/Makefile"
+frun >/dev/null; t_eq "RED: a failing repo runner is a failing run (non-zero)" 1 "$(frun >/dev/null; [ $? -ne 0 ] && echo 1 || echo 0)"
+rm "$F/Makefile"; printf '{"scripts":{"test":"echo x"}}\n' > "$F/package.json"
+t_has "package.json scripts.test is found (--plan names it, runs nothing)" "$(frun --plan)" 'npm test'
+rm "$F/package.json"; printf 'test:\n\techo JUST\n' > "$F/justfile"
+t_has "a justfile test recipe wins" "$(frun --plan)" 'just test'
+rm "$F/justfile"; printf '[tool.pytest.ini_options]\n' > "$F/pyproject.toml"
+t_has "pytest config is found" "$(frun --plan)" 'python3 -m pytest'
+rm "$F/pyproject.toml"
+t_eq "a Harbor checkout (suites.txt present) keeps its own path" 0 "$(HARBOR_SCOPE_ROOT="$R" sh "$SR" --plan >/dev/null 2>&1; echo $?)"
+
+t_section "PATH shims: each tool resolves its own symlink, so it runs from another repo's directory (harbor 1.1)"
+SB="$T_TMP/shimbin"; mkdir -p "$SB"
+for _t in ci-wait test-suite-run worktree lint-pr gate-merge-check context-peers; do ln -sf "$T_ROOT/bin/$_t.sh" "$SB/$_t"; done
+for _t in ci-wait test-suite-run worktree lint-pr gate-merge-check context-peers; do
+  t_has "$_t --help works through its link, from a foreign directory" "$(cd "$F" && PATH="$SB:$PATH" "$_t" --help 2>&1)" '.'
+  [ "$_t" = test-suite-run ] || t_eq "$_t --help exits 0 through its link" 0 "$(cd "$F" && PATH="$SB:$PATH" "$_t" --help >/dev/null 2>&1; echo $?)"
+done
+t_has "the linked runner acts on the working directory's repo" "$(cd "$F" && printf 'test:\n\techo LINKED-RAN\n' > Makefile && PATH="$SB:$PATH" test-suite-run 2>&1)" 'LINKED-RAN'
+t_has "the linked worktree tool lists the working directory's repo, not Harbor" "$(cd "$F" && PATH="$SB:$PATH" worktree list 2>&1)" "$(basename "$F")"
 t_done

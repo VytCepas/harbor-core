@@ -180,6 +180,7 @@ collapsed to one paragraph.
 | `event` | **yes** | `PreToolUse` · `PostToolUse` · `PostToolUseFailure` · `SessionStart` · `SubagentStart` — and `PreCompact` · `SessionEnd` **only with `mode: notify`**, see below |
 | `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool |
 | `when` | **yes** | a predicate. **Repeatable, and repeats are ANDed** |
+| `class` | no | `route` (the note names the operator's standing tool: use it or say why not) or `finding` (it reports state, and asks nothing). The engine prints it after the id, so no pack types it in its text. Absent or any other value reads as `finding`; the packs suite fails a shipped pack that does not state one |
 | `once` | no | `session` (default) · `context` · `match` · `never` |
 | `mode` | no | `inform` (default) or `notify`, which also emits a `systemMessage` to the operator |
 | `summary` | no | the operator-facing line for `mode: notify`, unless a `run:` script supplies the line — see below |
@@ -187,7 +188,7 @@ collapsed to one paragraph.
 | `spoke` | no | a script beside the pack, run with the row id as its one argument after the person's line really left. Same plain-filename check as `run`. Lint IJ1 refuses one that is not beside the pack |
 | `scope` | no | `repo` (default) or `box`. `box` also delivers a repo pack when a session outside the repo makes a tool call that touches it. Registered projects only, tool events only. See "`scope: box`" above |
 
-**Every delivered note starts `[context:<id>]`**, after the governance stamp, where `<id>` is the pack's `id`. The
+**Every delivered note starts `[context:<id>] [<class>]`**, after the governance stamp, where `<id>` is the pack's `id` and `<class>` its `class:` (`route` or `finding`; constitution No.4 reads a finding as information and a route as the operator's standing choice of tool). The
 `emitted` column of `standards/naming/controls.tsv` maps that id to its control row, so the first lookup from a note
 reaches its owner and its off-switch (harbor#957; `hooks/injection-rule/engine.test.sh`, section "every note starts").
 A deny reason keeps the refusal form its channel already has. A deny leaves the same usage stamp a note does, the rule id in the session's once-ledger (`state/inject/<session>.seen`), even for `once: never`.
@@ -306,6 +307,10 @@ The engine reads the payload's fields once, in one `jq`, and exports what a `run
 A script uses them when that switch is `1` and reads its stdin otherwise (run by hand; a payload past 8 KB, as splitting a large string in the shell
 is quadratic; or one the single read cannot split exactly: a field that is not a string, or one holding the unit separator). stdin is still the
 whole payload either way.
+
+`HARBOR_CONTEXT_NO_HUMAN` goes to every `run:` script: 1 when the floor's own `floor_no_human` holds for this call (autonomous permission mode, a subagent), else 0. It is sourced from `library-admission.sh` (never copied) and computed once a call,
+only when a script is about to start.
+
 **A `run:` pack that nearly always answers nothing carries a `when: payload-contains` gate** (above) so the engine skips its script on a call that
 cannot match; the gate is a superset of the script's own first test, and `tests/context/injection-rule/notes.test.sh`'s FIRE rows prove it keeps every
 call the script answers.
