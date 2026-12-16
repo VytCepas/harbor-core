@@ -10,8 +10,6 @@
 # `grep <cli>` and `git commit -m "<cli>"` run grep and git, so they never fire on a command (CONSTITUTION §2.11).
 # Read means a Read or a cat/sed/head of its SKILL.md, or a Skill call, in the transcript.
 #
-# `gcx <role> <command>` runs gcx, `gcx:<role>` and the command, so a skill can own and gate one role (harbor#1806).
-#
 # THE GATE: a `gate-commands` entry, `<cli>` or `<cli>:<subcommand>`, run in command position, while the skill owns the call or was already named
 # this session and is still unread, prints `HARBOR-DECISION deny:` first. Every gated call is held; the cap is the
 # reminder's only. The engine honours it only when this pack's controls.tsv row is block; under warn it arrives as a
@@ -89,10 +87,10 @@ case "$SID" in ''|*[!A-Za-z0-9._-]*) exit 0 ;; esac
 # Command names this call runs, one per line, from the floor's segment table. Sourcing the floor's
 # library costs ~70 ms, so a command that does not even contain an owned name never reaches it.
 RAN=''
-_any=0; _gcx=0
+_any=0
 if [ "$TOOL" = Bash ]; then
   while IFS="$US" read -r _n _cmds _tools _sec _use _con _gate; do
-    for _w in $_cmds $_gate; do case "$CMD" in *"${_w%%:*}"*) _any=1; [ "${_w%%:*}" != gcx ] || _gcx=1 ;; esac; done
+    for _w in $_cmds $_gate; do case "$CMD" in *"${_w%%:*}"*) _any=1 ;; esac; done
   done <<EOF
 $INDEX
 EOF
@@ -106,11 +104,10 @@ if [ "$TOOL" = Bash ] && [ "$_any" = 1 ]; then
   done
   [ -n "$_L" ] || exit 0
   RAN="$( DIR="${_L%/*}"; . "$_L" >/dev/null 2>&1
+    floor_seg_load "$CMD"
     # `command -v <cli>` looks a CLI up and runs nothing, but the table resolves `command` away; skip it.
     _lookup=0; printf '%s' "$CMD" | "$_G" -qE 'command[[:space:]]+(-[pvV]+[[:space:]]+)*-[pvV]*[vV]' && _lookup=1
-    segs() { # <cmd> <gx>: the commands <cmd> runs; with gx=1, only `gcx` and `gcx:<role>` for each gcx segment.
-      floor_seg_load "$1"
-      printf '%s\n' "$FLOOR_SEGS" | awk -v lookup="$_lookup" -v gx="$2" '
+    printf '%s\n' "$FLOOR_SEGS" | awk -v lookup="$_lookup" '
       function sid(s) { return substr(s, 1, index(s, ":") - 1) + 0 }
       function val(s) { return substr(s, index(s, ":") + 1) }
       /^SEGW:/ { s = substr($0, 6); W[sid(s)] = val(s) }
@@ -123,18 +120,9 @@ if [ "$TOOL" = Bash ] && [ "$_any" = 1 ]; then
               if (delim != "") { if (C[i] == delim) delim = ""; continue }
               if (i in H) delim = H[i]
               if (lookup && W[i] == "command") continue
-              w = C[i]; sub(/.*\//, "", w)
-              if (gx) { if (w == "gcx_") { print "gcx"; if (i in A) print "gcx:" A[i] }; continue }
-              print w
+              w = C[i]; sub(/.*\//, "", w); print w
               # `<cli>:<first argument>` too, so a gate can hold one subcommand and pass the rest.
-              if (i in A) print w ":" A[i] } }'
-    }
-    segs "$CMD" 0
-    # The table peels `gcx <role> <command>` to the command, so the role is gone (harbor#1806). A second
-    # pass, with the word gcx renamed off the wrapper list of the floor, keeps the segment as gcx with the
-    # role as its first argument. Only words in command position become segments, so a mention stays data.
-    # No apostrophe in a comment here: bash 3.2 reads one inside $( ) as an open quote.
-    [ "$_gcx" = 0 ] || segs "$(printf '%s' "$CMD" | sed -E "s/(^|[^[:alnum:]_.-])([\"']?)gcx([\"']?)([[:space:]]|\$)/\1\2gcx_\3\4/g")" 1 )" || exit 0
+              if (i in A) print w ":" A[i] } }' )" || exit 0
   [ -n "$RAN" ] || [ -n "$CHIT" ] || exit 0
 fi
 

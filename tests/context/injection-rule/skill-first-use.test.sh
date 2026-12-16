@@ -7,12 +7,9 @@
 # reminder asserts fail), `del(.description)` dropped (the description assert fails), the gate's told-check removed
 # (the never-named assert fails), the warn arm of the row ignored (the downgrade assert fails). The reminder runs
 # on the next owned call and every 10th after, at most 3 per session across skills; a gate entry may name `cli:subcommand`.
-# harbor#1806: `gcx <role> …` runs `gcx:<role>`. Seen red: the role pass removed (the held rows), the role read by a raw
-# text scan (the three mention rows), the first pass dropped (the wrapped-command row), quotes left out of the rename
-# (the two quoted rows).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 T="$T_TMP"; CFG="$T/cfg"; REPO="$T/repo"; SK="$CFG/skills"; N=0
-mkdir -p "$CFG/context-rules/user" "$CFG/bin" "$REPO" "$SK/alpha" "$SK/beta" "$SK/agent-routing" "$SK/delta" "$SK/epsilon" "$SK/zeta"
+mkdir -p "$CFG/context-rules/user" "$CFG/bin" "$REPO" "$SK/alpha" "$SK/beta" "$SK/agent-routing" "$SK/delta" "$SK/epsilon"
 cp "$T_ROOT/context-rules/user/skill-on-first-use.md" "$T_ROOT/context-rules/user/skill-first-use.sh" "$CFG/context-rules/user/"
 cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT/bin/library-admission.sh" "$T_ROOT/bin/admission-normalize.awk" "$CFG/bin/"
 cp "$T_ROOT/skills/agent-routing/SKILL.md" "$SK/agent-routing/SKILL.md"
@@ -20,7 +17,6 @@ printf -- '---\nname: alpha\ndescription: "Alpha things. USE WHEN alpha work, th
 printf -- '---\nname: beta\ndescription: "Beta things. USE WHEN beta work."\nowns-commands: betacli\n---\n# beta\n' > "$SK/beta/SKILL.md"
 printf -- '---\nname: delta\ndescription: "Delta prose. USE WHEN writing delta text. NOT FOR code."\nowns-content: "(ž[^ž]*){3}"\ngate-commands: sendcli:new sendcli:reply\n---\n# delta\n' > "$SK/delta/SKILL.md"
 printf -- '---\nname: epsilon\ndescription: "A broken regex. USE WHEN never."\nowns-content: "(["\n---\n# epsilon\n' > "$SK/epsilon/SKILL.md"
-printf -- '---\nname: zeta\ndescription: "Tag things. USE WHEN tags."\nowns-commands: tagcli gcx:tag-write gcx:tag-publish\ngate-commands: gcx:tag-write gcx:tag-publish\n---\n# zeta\n' > "$SK/zeta/SKILL.md"
 printf '{"type":"user","message":"nothing relevant"}\n' > "$T/empty.jsonl"
 
 call() { # <tool> <command or content> [session] [transcript] [bash description] -> note in $NOTE, decision in $DEC
@@ -172,38 +168,6 @@ call Bash 'sendcli new --body "žinia žąsis žolė"' c7
 t_eq "a warn row turns the deny into a note: no decision" "" "$DEC"
 t_has "the note carries the reason" "$NOTE" 'sendcli new waits until the skill that governs it is read'
 export HARBOR_CONTEXT_CONTROLS="$OLDC"
-
-t_section "gcx: a call's role is its subcommand, though the table peels the wrapper (harbor#1806)"
-call Bash 'gcx tag-write curl -X POST https://x' g1
-t_has "gcx <write role> is owned and held" "$DEC" 'deny'
-t_has "the reason names the role" "$DEC" 'gcx tag-write waits until'
-t_has "and the SKILL.md" "$DEC" "$SK/zeta/SKILL.md"
-call Bash 'gcx tag-publish python3 publish.py' g2
-t_has "the publish role is held too" "$DEC" 'deny'
-call Bash 'cd /x && FOO=1 sudo ~/bin/gcx tag-write curl -d @b.json https://x | jq .' g3
-t_has "through a cd, an assignment, sudo and a path" "$DEC" 'gcx tag-write waits until'
-call Bash "\"gcx\" tag-write curl x" g6
-t_has "a quoted gcx is held" "$DEC" 'gcx tag-write waits until'
-call Bash "'/x/bin/gcx' tag-publish python3 p.py" g7
-t_has "a quoted path to gcx is held" "$DEC" 'gcx tag-publish waits until'
-call Bash 'gcx tag curl https://x' g4
-t_eq "the read role is not held" "" "$DEC"
-t_eq "nor owned: no note" "" "$NOTE"
-call Bash 'gcx tools curl https://x; gcx' g4
-t_eq "nor is any other role, or a bare gcx" "" "$DEC$NOTE"
-call Bash 'gcx tools betacli x' g4
-t_has "the command gcx wraps is still the one that runs" "$NOTE" 'Skill `beta`'
-call Bash 'grep "gcx tag-write" notes.md; echo gcx tag-write curl; git commit -m "gcx tag-publish x"' g5
-t_eq "a mention never holds: grep, echo, a commit message" "" "$DEC$NOTE"
-call Bash "$(printf 'cat <<EOF\ngcx tag-write curl -X POST https://x\nEOF')" g5
-t_eq "a mention never holds: a heredoc body" "" "$DEC$NOTE"
-call Bash 'command -v gcx; ls /x/gcx tag-write.log' g5
-t_eq "a mention never holds: a lookup and a path" "" "$DEC$NOTE"
-call Bash 'gcx tag-write curl -X POST https://x' g5
-t_has "the real write after the mentions is held" "$DEC" 'deny'
-printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s/zeta/SKILL.md"}}]}}\n' "$SK" > "$T/zread.jsonl"
-call Bash 'gcx tag-write curl -X POST https://x' g5 "$T/zread.jsonl"
-t_eq "once the skill is read the write passes" "" "$DEC"
 
 t_section "the reminder is capped at 3 per session, across skills"
 call Bash 'betacli x' s19
