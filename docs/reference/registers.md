@@ -89,8 +89,8 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/seams.tsv` | standard | id | `id kind producer consumer copy_path pin schema freshness owner allowed_lag reason` | freshness>standards/naming/controls.tsv:id | `bin/lint-name.sh` | one row per cross-repo contract: producer, consumer, copy, pin, schema and freshness check (harbor#1425) |
 | `contracts/session-waiting.tsv` | session | id | `id regex positive negative` | - | `hooks/session-state/session-state.sh` | a pattern that says the session waits on the operator |
 | `contracts/shims.tsv` | deploy | name | `name root rel` | root>contracts/roots.tsv:var | `bin/deploy-shim-install.sh` | a PATH shim and the root it resolves against |
-| `contracts/agent-tools.tsv` | skill | kind+name | `kind name situation use_when invocation fallback` | - | `bin/skill-catalog.sh` | the use-when and exact invocation of every agent-facing harbor verb and bin tool |
-| `contracts/skill-book-router.tsv` | skill | skill | `skill situation fallback` | - | `bin/skill-catalog.sh` | the situation each skill answers |
+| `contracts/agent-tools.tsv` | skill | kind+name | `kind name use_when invocation` | - | `bin/skill-catalog.sh` | the use-when and exact invocation of every agent-facing harbor verb and bin tool |
+| `contracts/skill-book-router.tsv` | skill | skill | `skill situation` | - | `bin/skill-catalog.sh` | the situation each skill answers |
 | `contracts/streams.tsv` | audit | id | `id path writer needle shape retention sensitivity on_fail target_on_fail lane` | - | `bin/audit-stream-lib.sh` | every log stream, its writer and its retention |
 | `registries/context-baseline.tsv` | context | date | `date bytes why instrument?` | - | `bin/context-budget.sh` | the recorded always-on context surface |
 | `registries/context-ratchet.tsv` | context | - | `bytes date why` | - | `bin/context-budget.sh` | the always-on context ceiling, the last row counts |

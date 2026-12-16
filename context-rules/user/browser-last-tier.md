@@ -1,7 +1,6 @@
 ---
 order: 68
 description: Opening a vendor UI in harbor chrome names the cli or api route its card ranks above the browser
-class: route
 event: PreToolUse
 tool: mcp__harbor_chrome__goto|mcp__harbor_chrome__tab_new|mcp__harbor_chrome__steps
 when: always

@@ -4,7 +4,7 @@ description: "Pick the right browser backend and drive it, then say what the run
 argument-hint: [url or question]
 disable-model-invocation: true
 owns-tools: mcp__harbor_chrome__attach mcp__claude-in-chrome__tabs_context_mcp
-owns-content: '\bharbor (chrome|browser)\b'
+owns-content: "\bharbor (chrome|browser)\b"
 ---
 
 # access-browser

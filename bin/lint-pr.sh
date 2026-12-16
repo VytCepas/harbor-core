@@ -10,14 +10,7 @@
 # exit 1 only for a block rule, 2 on a usage error, 0 otherwise.
 set -eu
 
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
-_self="$0"
-while [ -L "$_self" ]; do
-  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) SRC="${_self%/*}" ;; *) SRC=. ;; esac
+case "$0" in */*) SRC="${0%/*}" ;; *) SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$SRC/.." && pwd)}"
 . "$SRC/library-log.sh"
 log_init lint-pr

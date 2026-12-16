@@ -263,33 +263,7 @@ wire_floor() {
   done <<EOF
 $(floor_hooks)
 EOF
-  # After the merge, so the table's own group exists before the older ones go (SPEC item 18).
-  _eh_before="$(_eh_count "$NEW")"
-  NEW="$(printf '%s' "$NEW" | _one_event_hook)" \
-    || { log_fail "the duplicate event-hook.sh groups could not be settled in $S"; log_nofix "the jq error above"; log_end; exit 1; }
-  _eh_after="$(_eh_count "$NEW")"
 }
-# ONE event-hook.sh GROUP PER MATCHER THE TABLE NAMES (SPEC item 18). il_merge_hook keys a group on its matcher text, so each release that widened the
-# PostToolUse matcher left the old group beside the new one and the recorder ran twice on a Bash call. Born here, fixed here: every event-hook.sh hook sitting
-# under a matcher the table does not name for that event is removed, and a group this empties goes with it. Idempotent. Only a command naming this config dir's
-# own bin/event-hook.sh is judged: another tool's event-hook.sh, an already empty group and one with no hooks key stay as they are.
-_one_event_hook() { # stdin settings JSON -> stdout
-  _eh_want="$(floor_hooks | awk -F';' '$3 == "event-hook.sh" { print $1 ";" $2 }')"
-  _eh_in="$(cat)"; _eh_phys="$(CDPATH= cd -- "$DIR" 2>/dev/null && pwd -P || printf '%s' "$DIR")"
-  # The commands that run THIS config dir's recorder, however its path is spelled (a symlinked dir).
-  _eh_own="$(printf '%s' "$_eh_in" | jq -r '[.hooks // {} | .[][] | (.hooks // [])[] | .command // empty | select(endswith("/bin/event-hook.sh"))] | unique[]' | while IFS= read -r _eh_c; do
-    _eh_d="${_eh_c%/bin/event-hook.sh}"; _eh_d="${_eh_d##* }"
-    if [ "$_eh_d" = "$DIR" ] || [ "$(CDPATH= cd -- "$_eh_d" 2>/dev/null && pwd -P)" = "$_eh_phys" ]; then printf '%s\n' "$_eh_c"; fi
-  done)"
-  printf '%s' "$_eh_in" | jq --arg want "$_eh_want" --arg cmd "$(_hook_cmd event-hook.sh)" --arg own "$_eh_own" '
-    ($want | split("\n") | map(select(. != "") | split(";") | {ev: .[0], m: (.[1] // "")})) as $w
-    | if .hooks == null then . else
-      .hooks |= with_entries(.key as $ev | .value |= (
-        map(. as $g | (.hooks // []) as $h
-          | ($h | map(select(((.command // "") | IN($own | split("\n")[]) | not) or (.command == $cmd and ($w | any(.ev == $ev and .m == ($g.matcher // ""))))))) as $k
-          | if ($k | length) == ($h | length) then . elif ($k | length) == 0 then empty else .hooks = $k end))) end'
-}
-_eh_count() { printf '%s' "$1" | jq '[.hooks // {} | .[][] | (.hooks // [])[] | select((.command // "") | test("event-hook\\.sh"))] | length' 2>/dev/null || echo 0; }
 # The opt-ins this run installs, by their names: a rename's hook commands, old copies and pins follow them too.
 _OPTN=""; [ "$WITH_B6" -eq 0 ] || _OPTN="admission-integrity.sh"; [ "$WITH_STOP" -eq 0 ] || _OPTN="$_OPTN admission-stop.sh"
 # A box wired before a rename names the old files: rewire those commands first, so the merge finds them (harbor#961 W6).
@@ -320,7 +294,6 @@ EOF
 else
   log_note "pass-score verdict: UNAVAILABLE — no eval-pass-score.sh beside $SRC (this is the installed copy; the register it scores lives in the repo, so run this installer from a harbor checkout for the number). Absence of a verdict is not an approval."
 fi
-if [ "${_eh_before:-0}" -gt "${_eh_after:-0}" ]; then log_note "event-hook.sh: $(( _eh_before - _eh_after )) duplicate hook(s) under a matcher the table no longer names will be removed"; fi
 for g in $GUARDS; do log_note "guard to copy into $DIR/bin: $g"; done
 for g in $EVENTS; do log_note "event producer to copy into $DIR/bin: $g (not a guard: no content pin)"; done
 for g in $GATES; do log_note "approval gate tool to copy into $DIR/bin: $g (not a guard: no content pin)"; done

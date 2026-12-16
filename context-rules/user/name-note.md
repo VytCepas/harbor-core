@@ -1,7 +1,6 @@
 ---
 order: 98
 description: A new file name that breaks the naming standard draws a note before the file exists
-class: finding
 event: PreToolUse
 tool: Write
 when: always

@@ -71,15 +71,6 @@ t_exit "harbor fresh --open, a documented flag, still runs" 0 sh "$H" fresh --op
 t_exit "an unknown flag after a valid first one (harbor#226)" 2 sh "$H" fresh --open --definitely-not-a-real-flag
 t_exit "a stray operand after a valid first one (harbor#226)" 2 sh "$H" fresh --open stray-operand
 
-t_section "find and refs answer about the Harbor checkout only, and say so in another repo"
-_fr="$T_TMP/other-repo"; mkdir -p "$_fr"; git -C "$_fr" init -q . 2>/dev/null
-for v in find refs; do
-  printf '#!/usr/bin/env sh\necho ran\n' > "$SB/$(sed -n "s/^$v	\([^	 ]*\).*/\1/p" "$H")"
-  t_eq "harbor $v runs in the Harbor checkout" ran "$(hb "$v" x)"
-  t_has "harbor $v in another repo is refused and names git grep" "$(cd "$_fr" && hb "$v" x 2>&1)" 'git grep -n'
-  t_eq "...with a non-zero exit" 1 "$(cd "$_fr" && hb "$v" x >/dev/null 2>&1; echo $?)"
-done
-
 t_section "a missing script is 127, and a target's status is forwarded verbatim"
 rm -f "$SB/deploy-restore.sh"
 t_exit "a contracted verb whose script is absent" 127 hb restore
@@ -105,9 +96,6 @@ for v in $(printf '%s\n' "$VERBS_C" | awk '{print $1}'); do
   t_eq "help lists $v" 1 "$(printf '%s\n' "$HELP" | grep -cE "^  $v ")"
 done
 t_eq "version prints the contract version" 1 "$(hb version | grep -c 'contract v[0-9]')"
-# The release is stated twice (RELEASE_VERSION, the newest CHANGELOG heading): drift between them is a release nobody can name.
-REL="$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' "$(dirname "$0")/../../../CHANGELOG.md" | head -n 1)"
-t_eq "version prints the newest CHANGELOG release" "harbor ${REL:-no-heading} (contract v1)" "$(hb version)"
 
 t_section "an explicit HARBOR_SCOPE_BIN that is wrong FAILS, never falls back"
 t_exit "a bad HARBOR_SCOPE_BIN exits 127" 127 env HARBOR_SCOPE_BIN="$T_TMP/nonexistent" sh "$H" status

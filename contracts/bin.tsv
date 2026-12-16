@@ -204,7 +204,7 @@ bin/lint-findings.sh	command	floor	the lint tier of contracts/finding.md: the ce
 bin/lint-layout-map.sh	command	floor	every tracked top-level entry is in contracts/layout-map.tsv, and the map names nothing else.	harbor#1272
 bin/lint-leaks.sh	command	floor	the leak gate: places in the tree that name a client, company, person or account.	harbor#1149
 bin/lint-locale-ranges.awk	helper	floor	find locale-dependent bracket ranges in sh `case` patterns (harbor#1149). LC_ALL=C awk -f bin/lint-locale-ranges.awk <file>...	harbor#1149
-bin/lint-module-shape.sh	command	floor	answer the two questions AGENTS.md "Module shape" asks, as measurements instead of judgement.	harbor#379
+bin/lint-module-shape.sh	command	floor	answer the two questions CONSTITUTION "Module shape" asks, as measurements instead of judgement.	harbor#379
 bin/lint-module.sh	command	floor	the modularity lint: judges the reference graph against standards/modularity.md.	harbor#996
 bin/lint-name-ratchet.sh	command	floor	the naming findings as a ratchet: a new bad name is red, a fixed one must leave the baseline.	harbor#967
 bin/lint-name.sh	command	floor	the naming lint: judges names against standards/naming/*.tsv and generates its views.	harbor#950

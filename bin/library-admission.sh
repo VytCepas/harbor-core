@@ -582,67 +582,8 @@ FDEOF
   FLOOR_VERDICT="$_fdv"
 }
 
-# floor_deny_tail <guard:rule> - the last sentence of a deny that a JSON-verdict guard prints: `!` where a person can type it, else report and stop (floor_block's own footnote, same test).
-floor_deny_tail() {
-  if floor_no_human; then printf 'Nobody can answer a prompt in this run: do not reroute it, report the rule id %s and stop.' "$1"
-  else printf 'Do not reroute it: hand the operator the exact command, which they can run at the prompt as "! <command>" (rule %s).' "$1"; fi
-}
-
-# floor_route <guard> <rule> - prints the "do instead" clause of a refusal; floor_block appends it to the reason. One table, so a rule with no route is one missing line here:
-# exit 1 is "nobody wrote one", and tests/admission/refusal/route.test.sh fails on it. Exit 0 with nothing printed is a rule whose own message names the route.
-# A clause passes the predicate it sits on and names a command that exists. go/admission-bash/route.go is its twin for the bash rules.
-floor_route() {
-  _frs='to READ it, use the file-read tool, cat or jq; to CHANGE a .github/workflows file, use the file-edit tool; to change anything in the config dir, edit its source in the Harbor checkout, and the operator installs it (harbor deploy --live shows the plan)'
-  _fro='work in a directory you created outside the config dir; to change a file in the config dir, edit its source in the Harbor checkout, and the operator installs it (harbor deploy --live shows the plan)'
-  case "$1:$2" in
-    bash:merge-raw|bash:gate-noncanonical|bash:gate-nohuman|bash:approved-raw|bash:deploy-raw|bash:playwright-direct|bash:argv-blind-filesystem) ;;
-    egress:gh-publish-unread|egress:clipboard-read|egress:browser-raw-cli) ;;
-    bash:pipe-to-shell|bash:fetch-then-exec|bash:fetch-exec-procsub|bash:shell-c-fetched|bash:eval-fetched-subst|bash:decoded-command-word)
-      printf '%s' 'save it to a file, read the file, then run it by its path in a separate call if it is what you expect' ;;
-    bash:killswitch-*) printf '%s' 'leave the switches alone; if a rule is wrong, report its id' ;;
-    bash:startup-file-*|bash:ssh-file-*) printf '%s' 'propose the line to the operator, who adds it' ;;
-    bash:api-route-*) printf '%s' 'leave the API route as it is, and propose any change to the operator' ;;
-    bash:gh-alias-*) printf '%s' 'run the gh command itself each time, so it can be read' ;;
-    bash:finding-label-*) printf '%s' 'leave the label, and say in your report which disposition you propose and why' ;;
-    bash:event-dispatch-operator) printf '%s' 'to wait for an event in this session, use harbor event wait' ;;
-    bash:crontab-install|bash:at-batch-schedule|bash:unit-file-*|bash:systemd-run-timer|bash:launchctl-mutate|bash:systemctl-mutate)
-      printf '%s' 'a recurring job needs the explicit yes of the operator, so propose it in four lines (job, schedule, identity, where it runs) and stop; a one-off wait in this session is wait-for, a background run or harbor event wait' ;;
-    bash:zsh-glob-qualifier-exec) printf '%s' 'list the files with find, then run the command on the names' ;;
-    bash:netcat-backdoor) printf '%s' 'to test whether a port answers, use curl or nc -z HOST PORT' ;;
-    bash:dd-to-device|bash:redirect-to-device|bash:tee-to-device|bash:mkfs-device|bash:device-*|bash:dd-variant-to-device)
-      printf '%s' 'write to an ordinary file instead; a disk or device operation belongs to the operator, so hand them the exact command' ;;
-    bash:redirect-system-file|bash:dd-to-system-file) printf '%s' 'write your version to a file you created, and hand the operator the exact change' ;;
-    bash:chmod-777-recursive|bash:chmod-recursive-*) printf '%s' 'set the mode or owner only on the exact paths you created, by name' ;;
-    bash:fork-bomb) printf '%s' 'run a bounded number of jobs, for example with xargs -P 4' ;;
-    bash:rm-rf-*|bash:find-xargs-spray|bash:rsync-delete-dest) printf '%s' 'list the exact paths you created and remove those by name' ;;
-    bash:destructive-at-cfg|bash:destructive-at-cfg-path|bash:find-destroy-at-cfg|bash:rsync-delete-cfg|bash:cd-bridge-*)
-      printf '%s' 'name only paths you created this session, outside the config dir; moving or deleting anything in it belongs to the operator' ;;
-    bash:cred-*) printf '%s' 'leave the store in place; removing, moving or replacing it belongs to the operator' ;;
-    bash:python-c-exec|bash:node-e-exec) printf '%s' 'to read a file there, use the file-read tool, cat or jq; save anything fetched to a file and read it before you use it' ;;
-    bash:ruby-perl-e-exec|bash:php-r-exec) printf '%s' 'run the command itself in the shell, not through a one-liner' ;;
-    bash:docker-privileged) printf '%s' 'mount only the project directory, and drop the privileged flag' ;;
-    bash:redirect-into-cfg|bash:cd-cfg-then-redirect)
-      printf '%s' 'write a memory note or a session title with the file-write tool, not a shell redirect; anything else in the config dir changes through its source in the Harbor checkout, and the operator installs it (harbor deploy --live shows the plan)' ;;
-    bash:mutate-into-cfg|bash:extract-*|bash:extractor-writes-cfg|bash:outdir-onto-surface|bash:cd-cfg-then-*) printf '%s' "$_fro" ;;
-    bash:redirect-floor-surface|bash:inplace-floor-surface|bash:git-write-at-surface|bash:container-bind-surface|bash:mutate-*-surface|bash:perm-onto-surface|bash:outflag-onto-surface) printf '%s' "$_frs" ;;
-    bash:dasel-at-surface|bash:interpreter-at-surface|bash:editor-at-surface|bash:awk-write-at-surface|bash:dd-at-surface|bash:tar-archive-at-surface|bash:jq-rewrites-surface|bash:plutil-writes-cfg|selfedit:floor-surface) printf '%s' "$_frs" ;;
-    bash:force-push|bash:force-push-protected)
-      printf '%s' 'rewriting a pushed branch belongs to the operator; to publish your work, rebase onto the remote branch and push normally (gate-push -u origin), and to replace a shared branch, ask' ;;
-    egress:key-material-read|egress:cd-cred-then-read|egress:keychain-dump|egress:hub-token-read)
-      printf '%s' 'use the credential without reading it: harbor access list names it, and harbor access get VENDOR PATH makes a read with it' ;;
-    egress:gh-credential-operand|egress:gh-soft-credential-*|egress:gh-publish-secret|egress:provider-secret-egress|egress:privileged-jwt-egress|egress:key-material-egress|egress:project-cred-egress)
-      printf '%s' 'take the value out of what you send, and name the credential by its register id (harbor access list)' ;;
-    egress:env-*) printf '%s' 'send only the variables the other side needs, by name, with no credential among them' ;;
-    egress:secret-to-disk)
-      printf '%s' 'a credential goes into the store (harbor access add ID --value-stdin, run by the operator), never into a file; in a test fixture, build the value at run time' ;;
-    selfedit:switch-in-settings) printf '%s' 'leave the switch out of the file; if a rule is wrong, report its id' ;;
-    selfedit:tool-hooks-key) printf '%s' 'leave out the hooks: key; a hook goes through the managed settings of the company' ;;
-    *) return 1 ;;
-  esac
-}
-
 # floor_block <guard> <message> [rule.shape] - deny the tool call: reason to stderr (fed back to the model), one record, exit 2. The one blocking exit in the floor.
-# The record is written AFTER the printfs, so a logger fault cannot swallow the reason; the rule id is shown so the operator can name a wrong rule.
+# The record is written AFTER both printfs, so a logger fault cannot swallow the reason; the rule id is shown so the operator can name a wrong rule.
 # The printed remedy is the NARROWEST true one (harbor#482): a `!` command or a hand edit, not the blanket kill-switch. Lint F16 keeps the blanket hatch out of every guard but the two where it is the true remedy.
 # SHADOW (harbor#482): under HARBOR_ADMISSION_SHADOW=1 a rule records `shadow` and RETURNS, so the guard keeps evaluating and a later enforcing rule (floor_shadow_enforces) still blocks. Returning 0 keeps `hit ... && floor_block ...` lists alive under set -e.
 floor_block() {
@@ -673,30 +614,24 @@ floor_block() {
     FLOOR_SHADOWED=1
     return 0
   fi
-  _fbr="$(floor_route "$1" "${3%.*}")" || _fbr=''
-  _fbm="$2${_fbr:+: $_fbr}"
   if [ "$_fbv" = warn ]; then
-    printf 'HELM FLOOR [%s:%s]: WARN — %s\n' "$1" "${3%.*}" "$_fbm" >&2
+    printf 'HELM FLOOR [%s:%s]: WARN — %s\n' "$1" "${3%.*}" "$2" >&2
     [ -z "${FLOOR_STAMP:-}" ] || printf '%s\n' "$FLOOR_STAMP" >&2
     floor_log_decision "$1" advise "${3:-}" || :
     FLOOR_SHADOWED=1
     return 0
   fi
   if [ -n "${3:-}" ]; then
-    printf 'HELM FLOOR [%s:%s]: BLOCKED — %s\n' "$1" "${3%.*}" "$_fbm" >&2
+    printf 'HELM FLOOR [%s:%s]: BLOCKED — %s\n' "$1" "${3%.*}" "$2" >&2
   else
-    printf 'HELM FLOOR [%s]: BLOCKED — %s\n' "$1" "$_fbm" >&2
+    printf 'HELM FLOOR [%s]: BLOCKED — %s\n' "$1" "$2" >&2
   fi
-  # WHO CAN ANSWER picks the footnote: `!` and a hand edit need a person, so a run with none is told to stop.
   # A file-tool refusal has no command to hand to `!`: its narrow remedy is the edit itself.
-  if floor_no_human; then _fbt=none; else _fbt="${FLOOR_TOOL:-}"; fi
-  case "$_fbt" in
-    none)
-      printf 'Do not reword, wrap or reroute this for the same effect. Nobody can answer a prompt in this run: take the step named above if there is one, else report the rule id and stop.\n' >&2 ;;
+  case "${FLOOR_TOOL:-}" in
     Write|Edit|MultiEdit|NotebookEdit)
-      printf 'Do not reword or reroute this for the same effect. (if this refusal is wrong: the operator can make this one edit themselves, in their own editor or terminal, which is not a tool call, so no guard sees it; the rule id above is what to report)\n' >&2 ;;
+      printf '(if this refusal is wrong: the operator can make this one edit themselves, in their own editor or terminal, which is not a tool call, so no guard sees it; the rule id above is what to report)\n' >&2 ;;
     *)
-      printf 'Do not reword, wrap or reroute this for the same effect. (if this refusal is wrong: the operator can run this one command as "! <command>" at the prompt, which is not a tool call, so no guard sees it; the rule id above is what to report)\n' >&2 ;;
+      printf '(if this refusal is wrong: the operator can run this one command as "! <command>" at the prompt, which is not a tool call, so no guard sees it; the rule id above is what to report)\n' >&2 ;;
   esac
   [ -z "${FLOOR_STAMP:-}" ] || printf '%s\n' "$FLOOR_STAMP" >&2   # after the refusal and its footnote: the first line is the reason
   floor_log_decision "$1" block "${3:-}" || :
@@ -2201,220 +2136,6 @@ floor_seg_interps_all_programmed() {
   done
   [ "$_ipany" = 1 ] || return 1
   return 0
-}
-
-# floor_mention_view <cmd> - <cmd> as the shell parses it, less every heredoc body that is plain text (a quoted delimiter, or a body with nothing to expand), its opener and its
-# terminator, with `command -v` spelled `which`. Exit 1, nothing printed, for any form this scan does not model exactly: a backtick, `( )`, `<( )`, `$(( ))`, `$'…'`, a `${…}` with an
-# operator, a quote, escape or nesting inside `$( )`, an unterminated quote or body. Quote-aware on purpose: a `<<` inside a string must never hide the lines after it.
-floor_mention_view() {
-  printf '%s' "$1" | awk '
-    # NO APOSTROPHES IN THIS PROGRAM: it is a single-quoted shell string.
-    BEGIN { RS = "\003" }
-    function opener(   c, dw, dq, dash, b) {
-      i += 2; dash = 0; dw = ""; dq = 0
-      if (C[i] == "-") { dash = 1; i++ }
-      while (C[i] ~ /^[ \t]$/) i++
-      while (i <= n) {
-        c = C[i]
-        if (c ~ /^[ \t\n;&|<>()]$/) break
-        if (c == "$" || c == "`") return 0
-        if (c == "\\") { dq = 1; dw = dw C[i + 1]; i += 2; continue }
-        if (c == "\047" || c == "\"") {
-          dq = 1; b = i + 1
-          while (b <= n && C[b] != c) { if (C[b] == "\n" || C[b] == "\\") return 0; dw = dw C[b]; b++ }
-          if (b > n) return 0
-          i = b + 1; continue
-        }
-        dw = dw c; i++
-      }
-      if (dw == "") return 0
-      QD[++nq] = dw; QL[nq] = dq; QT[nq] = dash
-      return 1
-    }
-    # i is at the newline that ends the opener line; leaves i at the newline that ends the last terminator.
-    function bodies(   k, l, x, found) {
-      for (k = 1; k <= nq; k++) {
-        found = 0
-        while (i <= n) {
-          i++; l = ""
-          while (i <= n && C[i] != "\n") { l = l C[i]; i++ }
-          x = l; if (QT[k]) sub(/^\t+/, "", x)
-          if (x == QD[k]) { found = 1; break }
-          if (!QL[k] && (l ~ /\$[([{]/ || index(l, "`") || l ~ /\\$/)) return 0
-        }
-        if (!found) return 0
-      }
-      nq = 0
-      return 1
-    }
-    NR > 1 { bad = 1; exit }
-    {
-      n = split($0, C, ""); d = 1; S[1] = "T"; o = ""; nq = 0; ws = 1; i = 1
-      while (i <= n) {
-        c = C[i]; nx = C[i + 1]
-        if (c == "`") { bad = 1; exit }
-        if (c == "$" && nx == "(") {
-          if (S[d] == "P" || C[i + 2] == "(") { bad = 1; exit }
-          S[++d] = "P"; o = o "$("; i += 2; ws = 1; continue
-        }
-        if (c == "$" && nx == "{") {
-          k = i + 2; while (C[k] ~ /^[A-Za-z0-9_]$/) k++
-          if (k == i + 2 || C[k] != "}") { bad = 1; exit }
-          while (i <= k) o = o C[i++]
-          ws = 0; continue
-        }
-        if (S[d] == "D") {
-          if (c == "\\") { o = o c nx; i += 2; continue }
-          if (c == "\"") d--
-          o = o c; i++; continue
-        }
-        if (c == "\\") {
-          if (S[d] == "P") { bad = 1; exit }
-          if (nx == "\n") { i += 2; continue }
-          o = o c nx; i += 2; ws = 0; continue
-        }
-        if (c == "$" && (nx == "\047" || nx == "\"")) { bad = 1; exit }
-        if (c == "\047") {
-          if (S[d] == "P") { bad = 1; exit }
-          k = i + 1; while (k <= n && C[k] != "\047") k++
-          if (k > n) { bad = 1; exit }
-          while (i <= k) o = o C[i++]
-          ws = 0; continue
-        }
-        if (c == "\"") { if (S[d] == "P") { bad = 1; exit }; S[++d] = "D"; o = o c; i++; ws = 0; continue }
-        if (c == "(") { bad = 1; exit }
-        if (c == ")") { if (S[d] != "P") { bad = 1; exit }; if (nq) { bad = 1; exit }; d--; o = o c; i++; ws = 0; continue }
-        if ((c == "<" || c == ">") && nx == "(") { bad = 1; exit }
-        if (c == "<" && nx == "<") {
-          if (C[i + 2] == "<") { o = o "<<<"; i += 3; ws = 0; continue }
-          if (!opener()) { bad = 1; exit }
-          o = o " "; ws = 1; continue
-        }
-        if (c == "#" && ws) { while (i <= n && C[i] != "\n") i++; continue }
-        if (c == "\n") { if (nq && !bodies()) { bad = 1; exit }; o = o "\n"; i++; ws = 1; continue }
-        if (ws && c == "c") {
-          w = ""; k = i; while (k <= n && k < i + 64 && C[k] !~ /^[\n;&|<>]$/) { w = w C[k]; k++ }
-          if (match(w, /^command[ \t]+-[vV][ \t]+/)) { o = o "which "; i += RLENGTH; ws = 1; continue }
-        }
-        o = o c; i++; ws = (c ~ /^[ \t;&|]$/)
-      }
-      if (d != 1 || nq) bad = 1
-    }
-    END { if (bad) exit 1; printf "%s", o }' 2>/dev/null
-}
-
-# floor_mention_only <cmd> - exit 0 iff <cmd> can only read or print: every command the segment table finds in its floor_mention_view is on the list below, with arguments that run
-# nothing, so a gate tool or a merge NAMED in it (a search pattern, a message, a note) is text. A proof, not a pattern: one command off the list (sh, python, ssh, eval, git push,
-# a variable), one wrapper it does not know, a write to a file that could be run, a redirect beside a gate file read whole (a copy), or no table, and the caller's finding stands.
-# Run it in a subshell: it loads its own segment table. Cost is paid only after a rule fired.
-floor_mention_only() {
-  case "$1" in *'$IFS'*|*'${IFS'*) return 1 ;; esac
-  [ "${#1}" -le "$FLOOR_MAX_NORM" ] || return 1   # over the cap no rule has a table, and the scan must not outrun the hook timeout
-  _mov="$(floor_mention_view "$1")" || return 1
-  [ -n "$_mov" ] || return 1
-  # A wrapper hides what follows it from the table's first word, so its presence anywhere refuses when any segment is wrapped.
-  _mow=0
-  if printf '%s\n' "$_mov" | "$FLOOR_GREP" -Eq '(^|[^[:alnum:]_.-])(script|parallel|gcx|busybox|toybox|sudo|doas|arch|setsid|caffeinate|stdbuf|ionice|exec|builtin)([[:space:]]|$)'; then _mow=1; fi
-  floor_seg_load "$_mov"
-  [ -n "${FLOOR_SEGS:-}" ] || return 1
-  printf '%s\n' "$FLOOR_SEGS" | awk -v hid="$_mow" '
-    # NO APOSTROPHES IN THIS PROGRAM: it is a single-quoted shell string.
-    function base(t) { sub(/.*\//, "", t); return t }
-    # One anchored match, never base(): its greedy sub() is quadratic on a 30 KB message.
-    function gate(t) { return t ~ /(^|\/)gate-(approve|merge)(\.sh)?$/ }
-    function isdoc(t) { return t ~ /\.(md|markdown|txt|text|rst|adoc|log|out|csv|tsv|jsonl|diff|patch)$/ }
-    # sed: one program that prints, deletes or substitutes; never e, w, r or a second command.
-    function sedok(t,   dl, f, k, j, c) {
-      if (t ~ /^[0-9$,;pdq= ]+$/ || t ~ /^\/[^\/]*\/(,(\/[^\/]*\/|[0-9$]+))?[pd]$/) return 1
-      if (t !~ /^s[^A-Za-z0-9 \\]/) return 0
-      dl = substr(t, 2, 1); k = split(substr(t, 3), f, "")
-      c = 0; for (j = 1; j <= k; j++) { if (f[j] == "\\") { j++; continue }; if (f[j] == dl && ++c == 2) return substr(t, j + 3) ~ /^[gpI0-9]*$/ }
-      return 0
-    }
-    function argsok(i, c,   k, a, sc, w2, p) {
-      if (c ~ /^(echo|printf|cat|head|tail|wc|cut|tr|comm|basename|dirname|ls|pwd|cd|pushd|popd|true|false|:|test|\[|\[\[|which|type|whereis|where|whence|diff|cmp|stat|file|nl|od|strings|date|sleep|mkdir|jq|set|exit|done|fi|grep|egrep|fgrep)$/) return 1
-      if (W[i] != C[i]) return 0   # a wrapper may add arguments (xargs) or an environment: only the plain readers above
-      if (c == "uniq") { p = 0; for (k = 1; k <= N[i]; k++) if (A[i, k] !~ /^-./) p++; return p < 2 }
-      if (c ~ /^(rg|ag|ack)$/) { for (k = 1; k <= N[i]; k++) if (A[i, k] ~ /^--(pre|pager|hostname-bin)/) return 0; return 1 }
-      if (c == "sort") { for (k = 1; k <= N[i]; k++) if (A[i, k] ~ /^(-[A-Za-z]*[oT]|--(out|comp|temp|files0))/) return 0; return 1 }
-      if (c == "tee") { for (k = 1; k <= N[i]; k++) if (A[i, k] !~ /^-/) { if (!isdoc(A[i, k])) return 0; out = 1 }; return 1 }
-      if (c ~ /^[gmn]?awk$/) {
-        if (!N[i]) return 0
-        for (k = 1; k <= N[i]; k++) { a = A[i, k]; if (a ~ /^-F/) { if (a == "-F") k++; continue }
-          if (a == "-v") continue
-          if (a ~ /^-/ || a ~ /system|getline|[|>@]/) return 0 }
-        return 1 }
-      if (c ~ /^g?sed$/) {
-        sc = 0
-        for (k = 1; k <= N[i]; k++) { a = A[i, k]
-          if (a ~ /^-/) { if (a !~ /^-[nErsu]+$/) return 0; continue }
-          if (!sc) { if (!sedok(a)) return 0; sc = 1 } }
-        return sc }
-      if (c == "find") {
-        for (k = 1; k <= N[i]; k++) { a = A[i, k]
-          if (a ~ /^-(delete|fprint|fprintf|fprint0|fls)$/) return 0
-          if (a ~ /^-(exec|execdir|ok|okdir)$/ && A[i, k + 1] !~ /^(grep|egrep|fgrep|cat|head|tail|wc|ls|echo|basename|dirname)$/) return 0 }
-        return 1 }
-      if (c == "git" || c == "gh") {
-        if (assign) return 0
-        w2 = ""; p = 0
-        for (k = 1; k <= N[i]; k++) { a = A[i, k]
-          if (c == "git" && a ~ /^(-c|--config-env|--exec-path|--open-files-in-pager|--ext-diff|--textconv|--output|--upload-pack|--receive-pack)/) return 0
-          if (c == "git" && w2 == "grep" && a ~ /^-[A-Za-z]*O/) return 0
-          if (p == (c == "git" ? 1 : 2)) continue
-          if (a == (c == "git" ? "-C" : "-R") || (c == "gh" && a == "--repo")) { k++; continue }
-          if (a ~ /^-/) return 0
-          p++; w2 = w2 (p > 1 ? " " : "") a }
-        if (c == "git") return w2 ~ /^(grep|show|log|diff|blame|ls-files|ls-tree|rev-parse|status|describe|shortlog|add|commit|tag|notes)$/
-        return w2 ~ /^(issue|pr|release|gist) (create|comment|edit|view|list|status|checks|diff|close|reopen|review)$/ }
-      return 0
-    }
-    # copies(i): the segment reads a gate file whole: the name is an operand, not a search pattern or a printed word.
-    function copies(i, c,   k, a, ex, pat) {
-      for (k = 1; k <= RN[i]; k++) if (RO[i, k] ~ /^[0-9]*<$/ && gate(RT[i, k])) return 1
-      if (c ~ /^(echo|printf|which|type|whereis|where|whence|test|\[|\[\[|ls|basename|dirname|cd)$/) return 0
-      if (c == "find") { for (k = 1; k <= N[i]; k++) if (A[i, k] ~ /^-(exec|ok)/) break; if (k > N[i]) return 0 }
-      ex = 0; pat = 0
-      if (c ~ /^([ef]?grep|rg)$/) {
-        for (k = 1; k <= N[i]; k++) if (A[i, k] ~ /^(-[A-Za-z]*[ef]|--(regexp|file)(=|$))/) ex = 1
-        for (k = 1; k <= N[i]; k++) { a = A[i, k]
-          if (a ~ /^-[A-Za-z]*e$/ || a == "--regexp") { k++; continue }
-          if (a ~ /^-/ && !pat) continue
-          if (!ex && !pat) { pat = 1; continue }
-          if (gate(a)) return 1 }
-        return 0 }
-      for (k = 1; k <= N[i]; k++) if (gate(A[i, k])) return 1
-      return 0
-    }
-    /^SEG[EI]:/ { bad = 1; next }
-    /^SEG[WCAR]:/ {
-      t = substr($0, 4, 1); s = substr($0, 6); q = index(s, ":"); i = substr(s, 1, q - 1) + 0; v = substr(s, q + 1)
-      if (i > M) M = i
-      seen[i] = 1
-      if (t == "W") W[i] = v
-      else if (t == "C") C[i] = v
-      else if (t == "A") A[i, ++N[i]] = v
-      else { q = index(v, ":"); RO[i, ++RN[i]] = substr(v, 1, q - 1); RT[i, RN[i]] = substr(v, q + 1) } }
-    END {
-      for (i = 1; i <= M; i++) if (seen[i]) { w = W[i]
-        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || w == "for") assign = 1
-        else if (w != C[i] && base(w) !~ /^(env|command|g?timeout|time|g?xargs|nice|nohup|do|then|else|elif|if|while|until|!)$/) bad = 1
-        if (w != C[i] && hid) bad = 1
-        for (k = 1; k <= N[i]; k++) { if (gate(A[i, k])) named = 1; if (index(A[i, k], "@SUB@")) subst = 1 }
-        for (k = 1; k <= RN[i]; k++) {
-          if (RO[i, k] ~ />/) { if (RT[i, k] != "/dev/null") { out = 1; if (!isdoc(RT[i, k])) bad = 1 } }
-          else if (RO[i, k] !~ /^[0-9]*(<|<<<)$/) bad = 1 } }
-      for (i = 1; i <= M && !bad; i++) if (seen[i]) {
-        c = C[i]; if (W[i] == "for") continue
-        if (c == "") { if (copies(i, c)) copied = 1; continue }   # a bare `< f > g` copies f in zsh
-        sub(/^((\/usr)?(\/local)?\/bin\/|\/opt\/homebrew\/bin\/)/, "", c)
-        any = 1
-        if (!argsok(i, c)) bad = 1
-        else if (copies(i, c)) copied = 1 }
-      # a name that reaches a writer through a variable or a substitution is a copy this table cannot see
-      if (!any || (out && (copied || assign || (subst && named)))) bad = 1
-      exit bad ? 1 : 0
-    }' 2>/dev/null
 }
 
 # floor_seg_cwd_under <dir> [<dir> ...] - exit 0 iff FOLDING this command's cd/pushd chain lands the working directory AT or BELOW one of <dir>.

@@ -6,8 +6,8 @@ status: unreviewed
 
 # Wiring — a capability that does not reach the moment of use is not built
 
-**On-demand.** The rules are in [AGENTS.md](../../AGENTS.md) § *Fix the
-system, not your notes* and [policy/constitution.md](../../policy/constitution.md) § *Context and evidence*. This is the delivery half of
+**On-demand.** The rules are in [policy/constitution.md](../../policy/constitution.md) § *Fix the
+system, not your notes* and § *Context sufficiency*. This is the delivery half of
 both, and the checklist for adding anything new.
 
 **Load when:** registering a repo, writing a skill, adding a client, adding a
@@ -107,7 +107,7 @@ returned `NONE - no memory index loaded`; routed quoted the `ugrep` note.
 
 ## The failure mode this document is itself exposed to
 
-This file is content. It is delivered by being cited from `AGENTS.md`, which every
-session in the Harbor checkout loads, and by lint `doc.paths-resolve` holding that citation. If that citation is
+This file is content. It is delivered by being cited from `policy/constitution.md` and
+by `drift.reference-check` REF-5 asserting that citation resolves. If that citation is
 ever dropped, this becomes another correct document nobody reads — which is the
 entire subject of the document.

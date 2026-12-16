@@ -1,6 +1,5 @@
 ---
 description: After the operator answers an AskUserQuestion round, record each answer where it binds and re-derive the frontier (docs/explanation/grilling.md; disable by deleting this file, then harbor inject --live --apply)
-class: route
 event: PostToolUse
 tool: AskUserQuestion
 when: always

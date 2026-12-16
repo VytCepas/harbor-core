@@ -1,7 +1,6 @@
 ---
 order: 92
 description: A suite run directly with sh or bash is pointed at test-suite-run.sh --select, which carries the timeouts
-class: route
 event: PreToolUse
 tool: Bash
 when: payload-contains .test.sh

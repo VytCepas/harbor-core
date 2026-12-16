@@ -1,7 +1,6 @@
 ---
 order: 97
 description: A skill, script, hook, rule or scheduled job built into the box the default way draws a note naming harbor's home for it and its install route
-class: route
 event: PreToolUse
 tool: Write|Edit|Bash
 when: always

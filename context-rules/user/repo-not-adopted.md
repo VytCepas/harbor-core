@@ -1,7 +1,6 @@
 ---
 order: 52
 description: Names each repo under the workspace root with no registry row or a governed=no row, with the harbor repo adopt command for it
-class: route
 event: SessionStart
 when: always
 once: session

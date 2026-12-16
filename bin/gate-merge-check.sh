@@ -33,16 +33,7 @@
 # GitHub reports BLOCKED with fewer approvals on its head than the rule needs is refused before GitHub refuses it
 # (harbor#1701, #1704).
 set -eu
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
-_self="$0"; LINKED=0
-while [ -L "$_self" ]; do
-  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  LINKED=1
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) MC_DIR="${_self%/*}" ;; *) MC_DIR=. ;; esac
-MC_DIR="$(CDPATH= cd -- "$MC_DIR" && pwd)"
+MC_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # The log goes to stderr, where the refusals always went (contracts/logging.md, LOG1).
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
@@ -89,7 +80,7 @@ command -v gh >/dev/null 2>&1 || { echo "merge-check: gh is not installed" >&2; 
 
 # HARBOR_SCOPE_REPO is owner/name here but a PATH in bin/drift-renew-check.sh. A path 404s the protection endpoint
 # and reads as "no rule", a confident wrong answer, so the shape is validated (one slash, no leading slash, no
-# whitespace) rather than renamed. Run by its path it falls back to this script's own checkout: /harbor-merge runs from any cwd.
+# whitespace) rather than renamed. Falls back to this script's own checkout: /harbor-merge runs from any cwd.
 repo() {
   if [ -n "${HARBOR_SCOPE_REPO:-}" ]; then
     case "${HARBOR_SCOPE_REPO:-}" in
@@ -106,8 +97,7 @@ repo() {
     return 0
   fi
   _r="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
-  # through the PATH link the caller may stand in any repo: a PR number is never looked up in Harbor because the cwd has no GitHub repo
-  [ -n "$_r" ] || [ "$LINKED" = 1 ] || _r="$(cd "$MC_DIR/.." 2>/dev/null && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
+  [ -n "$_r" ] || _r="$(cd "$(dirname -- "$0")/.." 2>/dev/null && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
   printf '%s' "$_r"
 }
 
@@ -424,6 +414,6 @@ set -- "$PR" --repo "$R" "--$STRATEGY"
 gh pr merge "$@"
 # Reached only when gh merged (set -e), so say so on the bus: rule event.merge-cleanup needs pr.merged, and its other
 # producer, status-obligations, is a manual job since 2026-12-05 (#1689). emit always exits 0 (D-96).
-_here="$MC_DIR"
+case "$0" in */*) _here="${0%/*}" ;; *) _here=. ;; esac
 [ -f "$_here/event-bus.sh" ] && sh "$_here/event-bus.sh" emit pr.merged "$R#$PR" --src gate-merge-check --repo "${R#*/}" >/dev/null 2>&1
 exit 0

@@ -45,19 +45,8 @@
 #             (CONSTITUTION §2.10), and it is harbor#163.
 set -eu
 
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/. Run that way the repo acted on is the
-# working directory's, not the checkout the link points into (HARBOR_SCOPE_ROOT still wins).
-_self="$0"; LINKED=0
-while [ -L "$_self" ]; do
-  LINKED=1; _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) DIR="${_self%/*}" ;; *) DIR=. ;; esac
-DIR="$(CDPATH= cd -- "$DIR" && pwd)"
-if [ -n "${HARBOR_SCOPE_ROOT:-}" ]; then ROOT="$HARBOR_SCOPE_ROOT"
-elif [ "$LINKED" = 1 ]; then ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
-else ROOT="$(CDPATH= cd -- "$DIR/.." && pwd)"; fi
+ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 # THE REPO'S NAME COMES FROM ITS MAIN WORKTREE (harbor#1149), never from $ROOT: run from inside a worktree,
 # $ROOT is that worktree and its basename would nest the new tree under .worktrees/<repo>-wt-<x>/.
 # `worktree list` prints the main checkout first.

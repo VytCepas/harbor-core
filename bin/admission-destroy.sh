@@ -93,7 +93,7 @@ if [ -z "$RULE" ] && floor_seg_degraded; then
   _DT="$(floor_bash_targets "$CMD")"
   if printf '%s' "$_DT" | "$FLOOR_GREP" -iEq -- '(^|[^[:alnum:]_./-])([a-zA-Z0-9_./-]*/)?diskutil([[:space:]]|$)'; then
     RULE="argv-blind-diskutil"; SHAPE="flat"
-    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names diskutil, whose erase/reformat/zero verbs are deny-always — so the guard cannot tell an IRREVERSIBLE device wipe from a diskutil list. Split it into calls under the cap"
+    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names diskutil, whose erase/reformat/zero verbs are deny-always — so the guard cannot tell an IRREVERSIBLE device wipe from a diskutil list. Re-run it under the cap, or the operator runs it themselves as a \`!\` command, which is not a tool call"
     _resolve
   fi
 fi
@@ -366,7 +366,6 @@ if [ "$SHAPE" = "flat" ] || [ -n "$_PLAIN" ]; then  # _PLAIN: the push rule is n
 else
   MSG="$REASON. Confirm a HUMAN intends this — an unattended agent should not destroy uncommitted or untracked work. Non-destructive forms (git clean -n, git reset --soft, diskutil list/info) are never gated.$_NHNOTE"
 fi
-[ "$DECISION" != deny ] || MSG="$MSG $(floor_deny_tail "destroy:$RULE")"   # a deny says what to do next
 
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":%s}}\n' \
   "$DECISION" "$(printf '%s' "$MSG" | jq -Rs .)"

@@ -328,21 +328,6 @@ dup_after() { # <first> <second> → commands wired twice under one event AND on
 t_eq "WIRE-1: runtime-then-floor duplicates no hook" "" "$(dup_after deploy-runtime admission)"
 t_eq "WIRE-1: floor-then-runtime duplicates no hook" "" "$(dup_after admission deploy-runtime)"
 
-t_section "event-hook.sh: an older release's group under a retired matcher is removed, once and for good (SPEC item 18)"
-_ed="$TMP/wire-old-matcher"
-mkcfg "$_ed" '{"hooks":{"PostToolUse":[{"matcher":"Monitor|ScheduleWakeup|CronCreate|Workflow|Bash|Skill","hooks":[{"type":"command","command":"/bin/sh '"$_ed"'/bin/event-hook.sh"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"/bin/sh /elsewhere/own-hook.sh"},{"type":"command","command":"/bin/sh /elsewhere/event-hook.sh"}]},{"matcher":"Edit"}]}}'
-ehc() { jq -r '[.hooks.PostToolUse[] | select(any((.hooks // [])[]; .command | test("wire-old-matcher/bin/event-hook[.]sh"))) | .matcher] | length' "$_ed/settings.json" 2>/dev/null; }
-t_eq "before: the old group is there" 1 "$(ehc)"
-fi_run admission-install.sh "$_ed" --apply >/dev/null 2>&1 || true
-t_eq "after one apply: ONE PostToolUse group runs event-hook.sh" 1 "$(ehc)"
-t_has "...and it is the table's matcher, which carries Read" "$(jq -r '[.hooks.PostToolUse[] | select(any((.hooks // [])[]; .command | test("wire-old-matcher/bin/event-hook[.]sh"))) | .matcher] | .[0]' "$_ed/settings.json")" '|Read'
-t_eq "...and the operator's own Bash hook is untouched" 1 "$(jq -r '[.hooks.PostToolUse[] | (.hooks // [])[] | select(.command == "/bin/sh /elsewhere/own-hook.sh")] | length' "$_ed/settings.json")"
-t_eq "...nor is another tool's event-hook.sh, under a matcher the table does not name" 1 "$(jq -r '[.hooks.PostToolUse[] | (.hooks // [])[] | select(.command == "/bin/sh /elsewhere/event-hook.sh")] | length' "$_ed/settings.json")"
-t_eq "...and a group with no hooks key neither stops the install nor goes" 1 "$(jq -r '[.hooks.PostToolUse[] | select(.matcher == "Edit" and (has("hooks") | not))] | length' "$_ed/settings.json")"
-_e1="$(jq -S .hooks "$_ed/settings.json")"; fi_run admission-install.sh "$_ed" --apply >/dev/null 2>&1 || true
-t_eq "a second apply changes nothing (idempotent)" "$_e1" "$(jq -S .hooks "$_ed/settings.json")"
-chmod -R u+w "$_ed" 2>/dev/null || true
-
 t_section "WIRE-3 (harbor#291): the Stop gate is wired ONLY when it is asked for"
 stops() { jq -r --arg p "$2" '[.hooks.Stop[]?.hooks[]?.command // empty] | map(select(test($p))) | length' "$1/settings.json" 2>/dev/null; }
 _sd_off="$TMP/wire3-off"; mkcfg "$_sd_off" '{}'

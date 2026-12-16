@@ -255,29 +255,11 @@ if [ ! -e "$STATE/review-auto.off" ] && [ "$NRUN" -eq 0 ] && [ "$ACTIVE" != true
         RASKED="${_r%%	*}"; _rsub="${_r#*	}"
         _tok=""; [ ! -f "$HERE/govern-token.sh" ] || _tok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$HERE/govern-token.sh" --token "$SID" 2>/dev/null)" || _tok=""
         case "$_tok" in *[!0123456789abcdef]*) _tok="" ;; esac
-        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] [route] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If gate-review check passes on its head, the review already ran before the push (D-99): say so in one line and carry on. If this session is not the one to run it, say so in one line and carry on."
+        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If gate-review check passes on its head, the review already ran before the push (D-99): say so in one line and carry on. If this session is not the one to run it, say so in one line and carry on."
       fi
     fi ;;
   esac
 fi
-
-# NOBODY TO ANSWER (SPEC item 13): an ask whose only reply is a marker a person's terminal acts on is dead weight in a run where no human can answer. NOHUMAN is
-# the floor's own floor_no_human (autonomous permission mode, a subagent), sourced and never copied, plus a headless entrypoint (sdk-*, not verified for a hook
-# process). Only the asks are held back: an agent's own [compact-ok] / [cleanup-ok] word still runs, and the save-now note (a handoff, no person needed) still goes.
-NOHUMAN=0
-case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk-*) NOHUMAN=1 ;; esac
-if [ "$NOHUMAN" = 0 ] && [ -f "$HERE/library-admission.sh" ]; then
-  # shellcheck disable=SC2034 # DIR, FLOOR_IN: read by library-admission.sh
-  if ( DIR="$HERE"; . "$HERE/library-admission.sh" >/dev/null 2>&1; FLOOR_IN="$P"; floor_no_human ) >/dev/null 2>&1; then NOHUMAN=1; fi
-fi
-# Every note this hook sends the model is Harbor's own, so it carries this session's token, its registry id (controls.tsv, `emitted`) and its class
-# (SPEC item 15), as the review ask already did. No salt means no token, never an empty one.
-_stamp() { # <check id> <text>
-  _stok=""
-  [ ! -f "$HERE/govern-token.sh" ] || _stok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$HERE/govern-token.sh" --token "$SID" 2>/dev/null)" || _stok=""
-  case "$_stok" in *[!0123456789abcdef]*) _stok="" ;; esac
-  printf '[HARBOR GOVERNANCE%s] [check:%s] [route] %s' "${_stok:+ $_stok}" "$1" "$2"
-}
 
 # compact: ask the agent at a finished turn; run on its [compact-ok].
 ASKED="${PASK:-}"; ASKMSG=""; RUNC=""
@@ -293,7 +275,7 @@ if [ ! -e "$STATE/compact-auto.off" ] && [ -f "$HERE/session-autocompact.sh" ] &
   # The agent's word ends the turn: no save-now continuation beside it, whose reply ends [compact-ok] again and types a
   # second /compact (harbor#1630). The trigger stays unconsumed; a compaction drops ctx below it anyway.
   if [ -n "$RUNC" ] && [ -n "$SAVEMSG" ]; then SAVEMSG=""; SAVE="${PSAVE:-}"; fi
-  if [ -z "$RUNC" ] && [ "$NOHUMAN" = 0 ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
+  if [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; } && [ "$CTX" -ge "$ASKPCT" ]; then
     case "$ASKED" in ''|*[!0-9]*) ASKED="" ;; esac
     if [ -z "$ASKED" ] || [ "$CTX" -lt "$ASKED" ] || [ "$CTX" -ge $((ASKED + 10)) ]; then
@@ -308,7 +290,7 @@ CASKED="${PCLEAN:-}"; CASKMSG=""; RUNCL=""
 if [ ! -e "$STATE/cleanup-auto.off" ] && [ -f "$HERE/session-cleanup.sh" ] && [ "$NRUN" -eq 0 ]; then
   _lastl="$(printf '%s\n' "$MSG" | awk 'NF { l = $0 } END { sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l); print l }')"
   case "$_lastl" in '[cleanup-ok]'|'[cleanup-ok] [compact-ok]') RUNCL=1 ;; esac
-  if [ -z "$RUNCL" ] && [ -z "$RUNC" ] && [ "$NOHUMAN" = 0 ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$ASKMSG" ] && [ -z "$RASKMSG" ] \
+  if [ -z "$RUNCL" ] && [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$ASKMSG" ] && [ -z "$RASKMSG" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; }; then
     # The bus's last two day files; a session's PRs are the pr.opened events carrying its id.
     _ev="${HARBOR_EVENT_DIR:-${HOME:-/nonexistent}/.local/state/harbor/events}"
@@ -356,16 +338,16 @@ if [ -f "$BUS" ] && { [ "$PREV" != "$S" ] || { [ -n "$SAVEMSG" ] ; }; }; then
 fi
 
 if [ -n "$SAVEMSG" ]; then
-  jq -cn --arg m "$(_stamp session.save-now "$SAVEMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$SAVEMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$ASKMSG" ]; then
-  jq -cn --arg m "$(_stamp session.compact-ask "$ASKMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$ASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$RASKMSG" ]; then
   jq -cn --arg m "$RASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$CASKMSG" ]; then
-  jq -cn --arg m "$(_stamp session.cleanup-ask "$CASKMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$CASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 # Both runs are silent to the operator (asked 2026-10-27): each writes its own log under backups/.
 if [ -n "$RUNCL" ]; then

@@ -1,6 +1,5 @@
 ---
 description: Denies an AskUserQuestion whose options lack pros, cons, consequence, or a first recommended option with its reason and flip condition
-class: finding
 event: PreToolUse
 tool: AskUserQuestion
 when: always

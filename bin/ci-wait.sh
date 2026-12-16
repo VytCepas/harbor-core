@@ -17,14 +17,7 @@
 # pending: <name>, …)`: a failed, cancelled or pending check is named, not only counted.
 # Exit 0 green · 1 red · 3 deadline, still running (as `harbor event wait`) · 2 usage · 4 GitHub unreadable.
 set -u
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
-_self="$0"
-while [ -L "$_self" ]; do
-  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) HERE="${_self%/*}" ;; *) HERE=. ;; esac
+case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
 usage() { awk 'NR < 2 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; '') usage >&2; exit 2 ;; esac
 # The verdict is the one line on stdout; every refusal goes through the house log on stderr.

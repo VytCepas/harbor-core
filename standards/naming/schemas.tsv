@@ -103,8 +103,8 @@ contracts/member-github-mcp.tsv	row	key value	key		member	bin/member-install.sh	
 contracts/seams.tsv	row	id kind producer consumer copy_path pin schema freshness owner allowed_lag reason	id	freshness>standards/naming/controls.tsv:id	standard	bin/lint-name.sh	one row per cross-repo contract: producer, consumer, copy, pin, schema and freshness check (harbor#1425)
 contracts/session-waiting.tsv	none	id regex positive negative	id		session	hooks/session-state/session-state.sh	a pattern that says the session waits on the operator
 contracts/shims.tsv	row	name root rel	name	root>contracts/roots.tsv:var	deploy	bin/deploy-shim-install.sh	a PATH shim and the root it resolves against
-contracts/agent-tools.tsv	row	kind name situation use_when invocation fallback	kind+name		skill	bin/skill-catalog.sh	the use-when and exact invocation of every agent-facing harbor verb and bin tool
-contracts/skill-book-router.tsv	row	skill situation fallback	skill		skill	bin/skill-catalog.sh	the situation each skill answers
+contracts/agent-tools.tsv	row	kind name use_when invocation	kind+name		skill	bin/skill-catalog.sh	the use-when and exact invocation of every agent-facing harbor verb and bin tool
+contracts/skill-book-router.tsv	row	skill situation	skill		skill	bin/skill-catalog.sh	the situation each skill answers
 contracts/streams.tsv	row	id path writer needle shape retention sensitivity on_fail target_on_fail lane	id		audit	bin/audit-stream-lib.sh	every log stream, its writer and its retention
 registries/context-baseline.tsv?	none	date bytes why instrument?	date		context	bin/context-budget.sh	the recorded always-on context surface
 registries/context-ratchet.tsv	none	bytes date why	-		context	bin/context-budget.sh	the always-on context ceiling, the last row counts

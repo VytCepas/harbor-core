@@ -32,8 +32,6 @@ citation that misdescribes reality is worse than an absent one.
    `skill-catalog`. **Every skill carries one `owns-` key or `reach: reasoning`**
    (`skill.moment-declared`): a skill with neither has no moment anything can point to. A skill that
    names a client system in them belongs in the private layer, never in core.
-   **Write an `owns-content` regex in single quotes** (`skill.frontmatter-parses`): `"\."` is no YAML
-   escape, so the harness drops the whole block, and the trigger text and hidden flag go with it.
 3. **A skill states *how*, never *which*.** Per-project facts (IDs, current
    state, findings) belong in that project's own `.agents/memory/` — the L3 scope
    in [`contracts/memory-format.md`](../contracts/memory-format.md). A skill that

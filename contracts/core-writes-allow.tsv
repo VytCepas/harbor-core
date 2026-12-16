@@ -14,4 +14,3 @@ bin/standard-inventory.sh	*	the page subcommand writes the two generated pages i
 relay/install.sh	*	writes only under --root, which it refuses unless absolute (the tests pass a temp dir), or with no --root under / on the relay VM as root: etc/ and usr/local/bin/ are never paths in the checkout (harbor#1278)
 bin/bq-format.sh	contracts/bq-values.tsv	values --write regenerates the tracked file it owns, the fix line of its own --check; it never creates an untracked file (harbor#1278)
 bin/standard-vendor-scaffolder.sh	vendor/scaffolder	--write regenerates the vendored templates it owns, the fix line of its own --check; it never creates a stray file (harbor#1278)
-bin/skill-catalog.sh	docs/agent/INDEX.md	the tracked moment index, written by a run in the checkout only; the installed copy writes the config dir (harbor#1792)

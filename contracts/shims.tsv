@@ -26,9 +26,6 @@
 #
 # COLUMNS  name <TAB> root-var <TAB> path relative to that root
 name	root	rel
-ci-wait	HARBOR_SCOPE_REPO	bin/ci-wait.sh
-context-peers	HARBOR_SCOPE_REPO	bin/context-peers.sh
-gate-merge-check	HARBOR_SCOPE_REPO	bin/gate-merge-check.sh
 gate-push	HARBOR_SCOPE_REPO	bin/gate-push.sh
 gate-review	HARBOR_SCOPE_REPO	bin/gate-review.sh
 gcloud	HARBOR_SCOPE_REPO	bin/gcloud
@@ -36,12 +33,9 @@ gcloud-creds	HARBOR_SCOPE_REPO	bin/gcloud-credentials
 gcloud-creds-test.sh	HARBOR_SCOPE_REPO	tests/access/gcloud-credentials/gcloud-credentials.test.sh
 harbor	HARBOR_SCOPE_REPO	bin/harbor
 idea	HARBOR_SCOPE_REPO	bin/idea
-lint-pr	HARBOR_SCOPE_REPO	bin/lint-pr.sh
 memory	HARBOR_SCOPE_REPO	bin/memory.sh
 name-check	HARBOR_SCOPE_REPO	bin/name-check
 secret	HARBOR_SCOPE_REPO	bin/secret
 secret-test.sh	HARBOR_SCOPE_REPO	tests/access/secret/secret.test.sh
-test-suite-run	HARBOR_SCOPE_REPO	bin/test-suite-run.sh
 ticket-note.sh	HARBOR_SCOPE_REPO	hooks/ticket-note/ticket-note.sh
 wait-for	HARBOR_SCOPE_REPO	bin/wait-for
-worktree	HARBOR_SCOPE_REPO	bin/worktree.sh

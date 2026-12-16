@@ -230,7 +230,7 @@ if [ -z "$TIER" ] && floor_seg_degraded; then
   fi
   if [ -n "$_cblind" ]; then
     TIER=CATASTROPHIC; BLIND=1; SHAPE="flat"
-    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Split it into calls under the cap"
+    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Re-run it under the cap, or the operator runs it themselves as a \`!\` command, which is not a tool call"
   fi
 fi
 
@@ -294,9 +294,6 @@ elif [ "$TIER" = IDENTITY ]; then
 else
   MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE"
 fi
-
-# A deny says what to do next; a Tag Manager version already names its own command.
-if [ "$DECISION" = deny ] && { [ "$TIER" != GTMSTD ] || [ "$NOHUMAN" = 1 ]; }; then MSG="$MSG $(floor_deny_tail "cloud:$_crule")"; fi
 
 # PreToolUse JSON contract: exit 0, decision on stdout. "ask" prompts the user;
 # "deny" blocks and feeds the reason back to the model.

@@ -58,7 +58,7 @@ and "the other two" while the table has carried four rows since the 2026-07-29
 CU-1 amendment thirty lines above it.)*
 
 **Synthesis into `KNOWLEDGE/` is gated, never automatic.** See
-[AGENTS.md](../AGENTS.md) § *Fix the system, not your notes*: a
+[policy/constitution.md](../policy/constitution.md) § *Fix the system, not your notes*: a
 system that promotes unreviewed signal into durable policy converts noise into
 doctrine at machine speed. Upstream reached the same conclusion — its
 `ProposeCurrentStateEntry` writes to an approval queue because *"every entity

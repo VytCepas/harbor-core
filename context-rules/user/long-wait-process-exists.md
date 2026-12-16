@@ -1,7 +1,6 @@
 ---
 order: 93
 description: Before a long wait on a background task, confirm its process exists, and stop waiting if it is gone
-class: finding
 event: PreToolUse
 tool: Bash
 when: payload-contains sleep|wait

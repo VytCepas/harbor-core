@@ -1,7 +1,6 @@
 ---
 order: 99
 description: Names the skill that owns a call (a CLI, a tool, or content its regex matches), with its SKILL.md path, while the session has not read it; a gate CLI waits for the read
-class: route
 event: PreToolUse
 tool: Bash|Agent|Task|Write|Edit|MultiEdit|mcp__claude_ai_Claude_Docs__batch|mcp__claude_ai_Claude_Docs__update|mcp__harbor_chrome__attach|mcp__claude-in-chrome__tabs_context_mcp
 when: always

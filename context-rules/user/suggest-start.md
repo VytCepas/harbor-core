@@ -1,7 +1,6 @@
 ---
 order: 51
 description: Each new session ticks the suggestion counter once and tells the agent how a person stops a suggestion
-class: route
 event: SessionStart
 when: source-is startup
 once: session

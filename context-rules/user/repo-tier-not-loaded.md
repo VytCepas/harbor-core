@@ -1,7 +1,6 @@
 ---
 order: 95
 description: Reports the repo rules a session started elsewhere is not loading
-class: finding
 event: PreToolUse
 tool: Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob
 when: always

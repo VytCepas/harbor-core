@@ -974,28 +974,21 @@ gate_gh_merge_args() {
   esac
   printf '%s\n' "$_hrp"
 }
-# gate_merge_hint — what a refused agent should run instead of a raw merge, resolved from its own argv. The merge command comes last and alone: gate-noncanonical
-# accepts nothing around it. gate-merge-check.sh without --merge is the read-only "may it merge?" and takes any wrapper.
+# gate_merge_hint — what a refused agent should run instead of a raw merge, resolved from its own argv.
 gate_merge_hint() {
   _hcfg="$(gate_cfg_phys)"; _hargs="$(gate_gh_merge_args)"
-  if [ -n "$_hargs" ]; then
-    printf 'to ask "may it merge?" without merging, HARBOR_SCOPE_REPO=%s sh %s/bin/gate-merge-check.sh %s; to merge, run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off: %s/bin/gate-merge.sh %s' \
-      "${_hargs% *}" "$_hcfg" "${_hargs#* }" "$_hcfg" "$_hargs"
-  else
-    printf 'to ask "may it merge?" without merging, HARBOR_SCOPE_REPO=OWNER/REPO sh %s/bin/gate-merge-check.sh PR_NUMBER; to merge, run %s/bin/gate-merge.sh OWNER/REPO PR_NUMBER as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off' "$_hcfg" "$_hcfg"
-  fi
+  if [ -n "$_hargs" ]; then printf 'run exactly: %s/bin/gate-merge.sh %s' "$_hcfg" "$_hargs"
+  else printf 'run %s/bin/gate-merge.sh with the repo as OWNER/REPO and the PR number as two arguments' "$_hcfg"; fi
 }
 # gate_canon_hint — the canonical spelling of a refused gate-tool command, or words when argv lacks a field.
 gate_canon_hint() { # <cfg>
   _hg="$(printf '%s\n' "$TARGETS" | awk -v mode=gate "$GATE_HINT_AWK" 2>/dev/null | head -1)"
-  if [ -n "$_hg" ]; then printf 'run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): %s/bin/%s' "$1" "$_hg"
-  else printf 'run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): %s/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or %s/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or %s/bin/gate-approve.sh deploy OWNER/REPO SHA' "$1" "$1" "$1"; fi
+  if [ -n "$_hg" ]; then printf 'run exactly, alone: %s/bin/%s' "$1" "$_hg"
+  else printf 'run %s/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or %s/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or %s/bin/gate-approve.sh deploy OWNER/REPO SHA, alone' "$1" "$1" "$1"; fi
 }
 case "$TARGETS" in
   *gate-approve*|*gate-merge*|*merge*|*--apply*|*--approved*|*--repin*|*api*|*push*|*alias*|*default-branch*|*graphql*)
     _gv="$(printf '%s\n' "$TARGETS" | awk -v q="'" "$GATE_ROUTE_AWK" 2>/dev/null | sort -u)"
-    # A gate tool or a merge NAMED in a search, a message or a note is text: the finding is dropped only on the table's proof that nothing here runs or copies it. A subshell, as the proof loads its own table.
-    if [ -n "$_gv" ] && (floor_mention_only "$CMD"); then _gv=''; fi
     case "$_gv" in
       *EXEC*|*COPY*)
         _gcfg="$(floor_config_dir)"; _gcfg="$(CDPATH= cd -P -- "$_gcfg" 2>/dev/null && pwd -P)" || _gcfg="$(floor_config_dir)"
@@ -1009,7 +1002,7 @@ case "$TARGETS" in
           || floor_block bash "a gate tool runs only as the exact command its permission rule names, never wrapped, copied or linked: $_ghint" gate-noncanonical.argv
         # an ask is auto-approved where no human can answer it (floor_no_human): the click is the whole gate (harbor#1018)
         case "$CMD" in "$_gcfg"/bin/gate-approve.sh\ *) if floor_no_human; then
-          floor_block bash "gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: queue it for the operator with <cfg>/bin/gate-queue.sh add merge <owner/repo> <sha> <pr> --reason <text> (or add deploy <owner/repo> <sha> --reason <text>), and say so in your report" gate-nohuman.argv
+          floor_block bash "gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: hand the approve command to the operator" gate-nohuman.argv
         fi ;; esac
         ;;
     esac
@@ -2049,7 +2042,7 @@ fi
 # writes have flat twins over the cap, and an oversized `tar xO` read must pass (arch-o-oversized-payload-pure-read).
 if floor_seg_degraded \
    && hit "${CMDPOS}([a-zA-Z0-9_./-]*/)?(rm|rmdir|unlink|shred|truncate|chmod|chown|chgrp|chflags|xattr|cp|mv|install|ditto|rsync|ln|dd|find)([[:space:]]|$)"; then
-  floor_block bash "the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it: split it into calls under the cap" argv-blind-filesystem.flat
+  floor_block bash "the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it. Re-run it under the cap, or the operator runs it as a \`!\` command" argv-blind-filesystem.flat
 fi
 
 # The TERMINAL clean pass: a command this guard actually judged and allowed. The early bails above emit nothing (declining to look is not an allow, and counting them poisons the false-positive-rate denominator).

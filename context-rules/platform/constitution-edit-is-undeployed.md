@@ -1,6 +1,5 @@
 ---
 description: Editing policy/constitution.md changes no running session until it is deployed
-class: finding
 event: PreToolUse
 tool: Edit|Write
 when: path-contains policy/constitution.md

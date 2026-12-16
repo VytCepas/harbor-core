@@ -32,17 +32,10 @@ HIT="$(printf '%s\n' "$CMD" | tr ';&|(){}' '\n\n\n\n\n\n\n' | awk '
       break } }')"
 [ -n "$HIT" ] || exit 0
 
-# The runner reads contracts/suites.txt of the checkout it belongs to, so it works only for a suite of that tree (SPEC items 10, 11): in a Harbor-shaped
-# repo (bin/test-suite-run.sh beside the suites) the note names it; elsewhere nothing it names would work, so no note.
-_cwd="$(printf '%s' "${HARBOR_CONTEXT_CWD:-$(pwd)}")"
-_top="$(git -C "$_cwd" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$_cwd")"
-[ -f "$_top/bin/test-suite-run.sh" ] && [ -f "$_top/contracts/suites.txt" ] || exit 0
-R="sh $_top/bin/test-suite-run.sh"
-
-cat <<EOF
-Run a suite through the runner, not by hand: \`$R --select <suite-or-path>\` (this checkout's suites; the
+cat <<'EOF'
+Run a suite through the runner, not by hand: `sh bin/test-suite-run.sh --select <suite-or-path>` (harbor checkout; the
 suite list is contracts/suites.txt). The runner carries the idle and hard timeouts and takes a CPU slot from the CI
-governor; a suite run directly has neither, and one hung 14 h before anyone looked (measured 2026-11-02). \`--plan\` prints
-the queue and runs nothing. A suite that clones the repo can fail
+governor; a suite run directly has neither, and one hung 14 h before anyone looked (measured 2026-11-02). `--plan` prints
+the queue and runs nothing; `sed -n 2,17p bin/test-suite-run.sh` lists the flags. A suite that clones the repo can fail
 inside the Claude sandbox only: rerun outside it before believing a red.
 EOF

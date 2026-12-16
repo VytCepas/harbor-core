@@ -4,7 +4,7 @@
 #   sh bin/standard-catalog.sh --census        write build/catalog.tsv (one row per tracked file) and build/catalog-findings.tsv
 #   sh bin/standard-catalog.sh --map           write docs/context-map.md from the catalog
 #   sh bin/standard-catalog.sh --check         exit 0 if docs/context-map.md equals a fresh map, 1 if stale or absent
-#   sh bin/standard-catalog.sh --find <term>   the scripts, tests, checks, docs and controls of a family, subsystem, domain or system  (HARBOR CHECKOUT ONLY: it reads this repo's registry, so in any other repo use the repo's own docs and grep)
+#   sh bin/standard-catalog.sh --find <term>   the scripts, tests, checks, docs and controls of a family, subsystem, domain or system
 #   sh bin/standard-catalog.sh --tree [<term>] [--files]
 #                                              the seven levels (metasystem > ... > element) as a tree; <term> narrows it
 #   sh bin/standard-catalog.sh --targets       every instance and its kind, `<node> TAB <kind>`: each placed file, each control as

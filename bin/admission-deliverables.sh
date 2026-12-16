@@ -108,9 +108,7 @@ deny() { # <rule> <shape> <what>
       { floor_log_decision deliverables "$( [ "$_dv" = warn ] && echo advise || echo shadow )" "$1.$2" 2>/dev/null || :; } 2>/dev/null || :
       exit 0 ;;
   esac
-  _tail="If this file genuinely belongs where it is, say so: the operator can put it there themselves from their own terminal or with a \`!\` command, neither of which is a tool call."
-  if floor_no_human; then _tail="If it has to stay where it is, nobody can approve that in this run: report the rule id deliverables:$1 and stop."; fi
-  _msg="$3 belongs in a deliverables folder, not loose in $(printf '%s' "${LOOSE_ABS%/*}" | sed "s#^$HOMEP#~#"). Write it to ${WANT} instead — one dated folder per deliverable, so its siblings (source, charts, screenshots) have somewhere to live. Then hand over the file:// link, which the operator opens. $_tail"
+  _msg="$3 belongs in a deliverables folder, not loose in $(printf '%s' "${LOOSE_ABS%/*}" | sed "s#^$HOMEP#~#"). Write it to ${WANT} instead — one dated folder per deliverable, so its siblings (source, charts, screenshots) have somewhere to live. Then open it and hand over the file:// link. If this file genuinely belongs where it is, say so: the operator can put it there themselves from their own terminal or with a \`!\` command, neither of which is a tool call."
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":%s}}\n' \
     "$(printf '%s' "$_msg" | "$FLOOR_JQ" -Rs .)"
   { floor_log_decision deliverables deny "$1.$2" 2>/dev/null || :; } 2>/dev/null || :

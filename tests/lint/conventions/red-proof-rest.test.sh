@@ -2,7 +2,6 @@
 # lint-conventions.sh (harbor#3), part: red proofs kept, second file (harbor#588): the eleven rules C9
 # listed as never watched fail. lint.redproof-test.sh is at the 500-line budget (tests/README.md T2).
 # Same shape: a clean twin silent, one planted defect, each rule asked alone about a root holding only what it reads.
-REQ_BUN="${HARBOR_TEST_REQUIRE_BUN:-0}"   # read before t_init clears the HARBOR_* knobs
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 . "$T_ROOT/tests/checks/lint-fixture.sh"
 RP="$TMP/redproof-rest"
@@ -233,34 +232,6 @@ _sk badre 'Bad regex. USE WHEN x. NOT FOR y.' 'owns-content: "(["
 _rp_red skill.moment-declared "skills/badre owns-content is not a regex jq can compile" "an owns-content regex that does not compile"
 rm -rf "$RP/skills/badre"
 
-t_section "skill.frontmatter-parses: a frontmatter the harness cannot parse loses its trigger text and its hidden flag"
-_rp_fresh; mkdir -p "$RP/skills/quoted" "$RP/skills/bad" "$RP/vendor/skills/up"
-_fy() { printf '%s\n' '---' "$@" '---' '# body'; }  # <frontmatter line>...
-FYR=skill.frontmatter-parses; FYB="$RP/skills/bad/SKILL.md"
-_fy 'name: quoted' 'description: "A colon: here, a [bracket]. USE WHEN x. NOT FOR y."' "argument-hint: '[--apply] [class]'" "owns-content: '\\bx\\.sh\\b|it''s'" > "$RP/skills/quoted/SKILL.md"
-_fy 'name: up' 'description: plain and unquoted — with a dash. USE WHEN x.' 'disable-model-invocation: true' > "$RP/vendor/skills/up/SKILL.md"
-if command -v bun >/dev/null 2>&1; then
-  _rp_green "$FYR" "single-quoted regexes, a doubled quote, a quoted bracket pair and a plain scalar"
-  t_hasnt "...and it was judged, not stood down" "$(_rp "$FYR")" unchecked
-  _fy 'name: bad' 'description: "d"' 'owns-content: "x\.sh"' > "$FYB"
-  _rp_red "$FYR" "ADVISORY [skill.frontmatter-parses] skills/bad/SKILL.md frontmatter is not YAML" "a backslash-dot inside double quotes (the row is born warn)"
-  _fy 'name: bad' 'description: "d"' 'argument-hint: [--apply] [class]' > "$FYB"
-  _rp_red "$FYR" "skills/bad/SKILL.md frontmatter is not YAML" "two bracket pairs on one line"
-  _fy 'name: bad' 'description: "d"' 'owns-content: "\bx"' > "$FYB"
-  _rp_red "$FYR" "owns-content decodes to a control character" "a backslash-b inside double quotes: legal YAML, and a backspace"
-  _fy 'name: bad' 'description: [a, b]' > "$FYB"
-  _rp_red "$FYR" "parses description as something other than text" "a description that is a list"
-  printf -- '---\nname: bad\n' > "$FYB"
-  _rp_red "$FYR" "has no frontmatter block closed by ---" "an unclosed block"
-  rm -rf "$RP/skills/bad"; _fy 'name: up' 'description: "a\.b"' > "$RP/vendor/skills/up/SKILL.md"
-  _rp_red "$FYR" "vendor/skills/up/SKILL.md frontmatter is not YAML" "a vendored skill"
-  t_eq "the shipped skills all parse" "" "$(advs "$FYR" "$T_ROOT")"
-else
-  t_eq "bun is installed wherever it is required (HARBOR_TEST_REQUIRE_BUN)" 0 "$REQ_BUN"
-fi
-# The plant above still stands, so a parser that is missing or dies must say it judged nothing: silence would be a false green.
-mkdir -p "$TMP/nobun"; printf '#!/bin/sh\nexit 1\n' > "$TMP/nobun/bun"; chmod +x "$TMP/nobun/bun"
-t_has "$FYR: a bun that cannot run is reported as unchecked" "$(PATH="$TMP/nobun:$PATH"; export PATH; _rp "$FYR")" "unchecked: bun is absent or could not judge"
 
 t_section "N3 (block): a NOT FOR handoff to a tracked slash command resolves (harbor#1010)"
 _rp_fresh; mkdir -p "$RP/skills/giver" "$RP/commands" "$HOME/.claude/skills"

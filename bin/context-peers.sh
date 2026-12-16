@@ -21,14 +21,7 @@ set -eu
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 SESS="${HARBOR_SESSION_REGISTRY_DIR:-$CFG/sessions}"
 # harbor#813: no dirname fork. A failed or unresolvable $(dirname) left DIR at the cwd, sourcing ./library-admission.sh from it.
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
-_self="$0"
-while [ -L "$_self" ]; do
-  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) DIR="${_self%/*}" ;; *) DIR=. ;; esac
+case "$0" in */*) DIR="${0%/*}" ;; *) DIR=. ;; esac
 # stdout is the table or JSON a caller parses, so the log goes to stderr (contracts/logging.md).
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2; . "$DIR/library-log.sh"

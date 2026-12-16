@@ -39,57 +39,8 @@
 # green run. A worker that is signalled or exits early writes its own fail row, naming why (harbor#1378).
 set -eu
 
-# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/. Run that way the repo under test is the
-# working directory's, not the checkout the link points into (HARBOR_SCOPE_ROOT still wins).
-_self="$0"; LINKED=0
-while [ -L "$_self" ]; do
-  LINKED=1; _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
-  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
-  _self="$_sl"
-done
-case "$_self" in */*) DIR="${_self%/*}" ;; *) DIR=. ;; esac
-DIR="$(CDPATH= cd -- "$DIR" && pwd)"
-if [ -n "${HARBOR_SCOPE_ROOT:-}" ]; then ROOT="$HARBOR_SCOPE_ROOT"
-elif [ "$LINKED" = 1 ]; then ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
-else ROOT="$(CDPATH= cd -- "$DIR/.." && pwd)"; fi
-
-# NOT A HARBOR CHECKOUT (harbor 1.1): suites.txt and the selector are Harbor's, so in any other repo this runs the repo's OWN
-# runner (justfile, package.json, Makefile, Cargo, go, pytest), or says it cannot and names the command to run. It never
-# runs nothing and reports green. Harbor-only flags (--list, --tally, --combine ...) keep their old path and meaning.
-_foreign=0
-if [ ! -f "$ROOT/contracts/suites.txt" ]; then
-  _foreign=1
-  for _a in "$@"; do case "$_a" in --_one|-h|--help|--list|--include|--tally|--combine|--record|--record-from|--shard|--results|--lint) _foreign=0 ;; esac; done
-fi
-if [ "$_foreign" = 1 ]; then
-  . "$DIR/library-log.sh"; log_init suite-run
-  _cmd=""
-  _has() { [ -f "$ROOT/$1" ]; }
-  if { _has justfile || _has Justfile; } && grep -Eqs '^test([[:space:]]|:)' "$ROOT/justfile" "$ROOT/Justfile"; then _cmd="just test"
-  elif _has package.json && grep -Eq '"test"[[:space:]]*:' "$ROOT/package.json"; then
-    if _has pnpm-lock.yaml; then _cmd="pnpm test"; elif _has yarn.lock; then _cmd="yarn test"
-    elif _has bun.lock || _has bun.lockb; then _cmd="bun run test"; else _cmd="npm test"; fi
-  elif _has Makefile && grep -Eq '^test[[:space:]]*:' "$ROOT/Makefile"; then _cmd="make test"
-  elif _has Cargo.toml; then _cmd="cargo test"
-  elif _has go.mod; then _cmd="go test ./..."
-  elif _has pytest.ini || _has conftest.py || { _has tox.ini && grep -q '^\[pytest\]' "$ROOT/tox.ini"; } \
-    || { _has pyproject.toml && grep -q '^\[tool\.pytest' "$ROOT/pyproject.toml"; } \
-    || { _has setup.cfg && grep -q '^\[tool:pytest\]' "$ROOT/setup.cfg"; } \
-    || [ -n "$(find "$ROOT/tests" "$ROOT/test" -maxdepth 2 \( -name 'test_*.py' -o -name '*_test.py' \) 2>/dev/null | head -1)" ] \
-    || [ -n "$(find "$ROOT" -maxdepth 1 \( -name 'test_*.py' -o -name '*_test.py' \) 2>/dev/null | head -1)" ]; then _cmd="python3 -m pytest"
-  fi
-  if [ -z "$_cmd" ]; then
-    log_head suite-run
-    log_fail "$ROOT is not a Harbor checkout and has no test runner this tool can find (justfile, package.json, Makefile, Cargo.toml, go.mod, pytest): nothing was run, and that is not a pass"
-    log_nofix "run the repo's own test command; its README or AGENTS.md names it"
-    log_end || :; exit 3
-  fi
-  case " $* " in *" --plan "*) printf 'suite-run: %s is not a Harbor checkout; the repo runner would be: %s\n' "$ROOT" "$_cmd"; exit 0 ;; esac
-  printf 'suite-run: %s is not a Harbor checkout, so its own runner runs, whole (Harbor suite names and --select do not apply): %s\n' "$ROOT" "$_cmd" >&2
-  cd "$ROOT"
-  if [ "$(uname)" = Darwin ] && [ -f "$DIR/ci-governor.sh" ]; then exec sh "$DIR/ci-governor.sh" run -- sh -c "$_cmd"; fi
-  exec sh -c "$_cmd"
-fi
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$DIR/.." && pwd)}"
 DUR="$ROOT/tests/suite-durations.tsv"
 TAB="$(printf '\t')"
 

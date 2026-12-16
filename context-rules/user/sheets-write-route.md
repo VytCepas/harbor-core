@@ -1,7 +1,6 @@
 ---
 order: 67
 description: Google Sheets writes go through the Sheets connector, not a browser
-class: route
 event: PreToolUse
 tool: mcp__harbor_chrome__goto|mcp__harbor_chrome__tab_new|mcp__harbor_chrome__steps
 when: always

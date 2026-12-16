@@ -1,4 +1,0 @@
-watches: **the handoff is older than the last commit or PR while the context is nearly full** (harbor#1043): the Stop hook `hooks/session-state/session-state.sh` returns ONE continuation asking the session to write the handoff now. Stamped and id'd since SPEC item 15; sent unattended too, since a handoff needs no person
-schedule: **not scheduled.** It runs where its host runs; falsifier: `sh tests/session/state/stop.test.sh`
-notifies: the session itself: one Stop `additionalContext` stamped `[HARBOR GOVERNANCE <token>] [check:session.save-now] [route]`
-red: a compaction loses work the handoff did not carry. Disable: remove the dispatcher rule `event.session-save-now.rule` (the operator's switch)

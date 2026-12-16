@@ -1,7 +1,6 @@
 ---
 order: 90
 description: A wait loop with no deadline is replaced by the wait-for helper
-class: route
 event: PreToolUse
 tool: Bash
 when: payload-contains sleep

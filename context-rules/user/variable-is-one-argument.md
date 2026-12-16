@@ -1,7 +1,6 @@
 ---
 order: 60
 description: A zsh variable holding several flags is one argument, not many
-class: finding
 event: PreToolUse
 tool: Bash
 when: payload-contains $

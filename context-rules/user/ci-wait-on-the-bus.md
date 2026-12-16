@@ -1,7 +1,6 @@
 ---
 order: 91
 description: A CI wait runs on the event bus, never as a poll
-class: route
 event: PreToolUse
 tool: Bash
 when: payload-contains gh run|gh pr checks|gh pr view

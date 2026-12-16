@@ -121,7 +121,7 @@ cell meaning *not recorded*, which is not the same as *no access*.
   regenerate both:
 
 ```sh
-H="${PORT_ROOT:-$HOME/port}/harbor"; A="$(sh "$H/bin/scope-roots.sh" --access)" && cd "$H" \
+A="$(sh ~/port/harbor/bin/scope-roots.sh --access)" && cd ~/port/harbor \
   && sh skills/access-ledger/bin/check-routes.sh --accounts "$A" > "$A/ACCOUNTS.md" \
   && sh skills/access-ledger/bin/check-routes.sh --dispatch "$A" > "$A/DISPATCH.md"
 ```
@@ -133,7 +133,7 @@ sh ~/.claude/skills/access-ledger/bin/check-routes.sh                  # structu
 sh ~/.claude/skills/access-ledger/bin/check-routes.sh --run            # substance: RUN every check
 sh ~/.claude/skills/access-ledger/bin/check-routes.sh --report         # derive the capability table
 sh ~/.claude/skills/access-ledger/bin/check-routes.sh --accounts       # derive which account connects to what
-sh ~/.claude/skills/access-ledger/bin/check-routes.sh --coverage "$(sh "${PORT_ROOT:-$HOME/port}/harbor/bin/scope-roots.sh" --repo estate)"
+sh ~/.claude/skills/access-ledger/bin/check-routes.sh --coverage "$(sh ~/port/harbor/bin/scope-roots.sh --repo estate)"
 sh ~/.claude/skills/access-ledger/bin/check-routes.sh --self-test      # it prints its own count; run it before trusting a green
 ```
 

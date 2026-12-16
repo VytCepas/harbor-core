@@ -294,7 +294,7 @@ ask_approved() {
   ! ask_refused
 }
 DECISION=ask; WHY="so it waits for your yes"
-if floor_no_human; then DECISION=deny; WHY="and no human can answer an ask here, so it is denied: do not reroute it, put the exact call in your report and stop"
+if floor_no_human; then DECISION=deny; WHY="and no human can answer an ask here, so it is denied"
 elif [ -n "$FILE" ] && [ "$MODE" = auto ]; then
   if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this file, so edits to it run for 30 min after that answer"
   elif [ -n "$FIXED" ]; then DECISION=deny; WHY="and this path takes no yes ($FIXED), so it is denied. Name the file by its plain full path, with no link and no .."

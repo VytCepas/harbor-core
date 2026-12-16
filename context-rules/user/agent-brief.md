@@ -1,7 +1,6 @@
 ---
 order: 96
 description: Names what an Agent call prompt lacks: an outcome, constraints, an output location
-class: finding
 event: PreToolUse
 tool: Agent|Task
 when: always
