@@ -42,6 +42,8 @@ tests/admission/baseline/install.test.sh
 tests/admission/baseline/b6.test.sh
 tests/admission/baseline/b8.test.sh
 tests/admission/baseline/b8-cache.test.sh
+tests/admission/baseline/b8-channel.test.sh
+tests/admission/refusal/route.test.sh
 tests/admission/baseline/managed.test.sh
 tests/admission/baseline/confinement.test.sh
 tests/admission/baseline/ledger.test.sh
@@ -169,6 +171,7 @@ tests/context/injection-rule/ci-verdict-for-session.test.sh
 tests/context/injection-rule/skill-first-use.test.sh
 tests/context/injection-rule/name-note.test.sh
 tests/context/injection-rule/once-context.test.sh
+tests/context/injection-rule/route-packs.test.sh
 tests/admission/destroy/destroy.test.sh
 tests/admission/destroy/c1-miscellaneous.test.sh
 tests/admission/cloud/cloud.test.sh
