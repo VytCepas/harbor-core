@@ -1,8 +1,8 @@
 ---
 name: doc-atlas
-description: "A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify specs into ~/Deliverables/. USE WHEN presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click. NOT FOR a status write-up, a what-changed report, findings or test output (terminal, PR body or repo doc), a projection of a TOPOLOGY.md (`topology`), or a page a person studies or learns a topic from (`doc-learning-artifact`)."
+description: "A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify specs into the deliverable folder. USE WHEN presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click. NOT FOR a status write-up, a what-changed report, findings or test output (terminal, PR body or repo doc), a projection of a TOPOLOGY.md (`topology`), or a page a person studies or learns a topic from (`doc-learning-artifact`)."
 argument-hint: [system to draw, or the deliverable folder to update]
-owns-content: "topology-diagram\.sh|archify"
+owns-content: 'topology-diagram\.sh|archify'
 ---
 
 # atlas
@@ -29,10 +29,10 @@ Testable, in this order:
 
 ## Where the output goes — never a host
 
-**`~/Deliverables/<YYYY-MM-DD>-<slug>/`, then `open` it and hand over the
-`file://` link.** The config, the descriptions and the page live in that one
-folder, so the deliverable and its source travel together. This is
-`CLAUDE.md`'s deliverable rule and `admission-deliverables.sh` enforces it.
+**The deliverable folder: the one the task names, else the dated folder of `CLAUDE.md`'s
+deliverable rule. Hand over the `file://` link.** The config, the descriptions and the page live in that one
+folder, so the deliverable and its source travel together.
+`admission-deliverables.sh` enforces it.
 
 **Do not publish it.** Not to an artifact host, not anywhere with a URL. Two
 things go wrong and both were paid for: a publish is keyed on the FILE PATH, so
@@ -894,10 +894,10 @@ suite asserts that.
 ## Running it
 
 ```sh
-mkdir -p ~/Deliverables/$(date +%F)-<slug> && cd $_
+mkdir -p <deliverable folder> && cd $_
 cp <specs>/… .            # atlas.config.json + components.json live here
 python3 ~/.claude/skills/doc-atlas/build/build.py atlas.config.json --check
-open estate.html
+# then hand over file://<deliverable folder>/estate.html; `open` is refused inside the sandbox
 ```
 
 **`--check` builds, serves on an ephemeral port, runs `check.mjs` against a real

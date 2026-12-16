@@ -489,5 +489,12 @@ t_has "a red check and the review rule are both reported" "$(mc 156)" "security-
 t_has "...the review refusal too" "$(mc 156)" "requires a code-owner review"
 rm -f "$RULES" "$PRMETA"; : > "$PRFILES"
 
-t_done
+t_section "through the PATH link, a PR number is never looked up in Harbor because the cwd has no GitHub repo"
+FR="$T_TMP/plain"; mkdir -p "$FR" "$T_TMP/nogh"; ln -s "$MC" "$FR/gate-merge-check"
+printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$PWD" "$*" >> "%s"\ncase "$1 $2" in "repo view") [ "$PWD" = "%s" ] && exit 1; echo VytCepas/harbor ;; esac\n' "$LOG" "$(cd "$FR" && pwd -P)" > "$T_TMP/nogh/gh"; chmod +x "$T_TMP/nogh/gh"
+lk() { : > "$LOG"; (unset HARBOR_SCOPE_REPO; cd "$(cd "$FR" && pwd -P)" && PATH="$T_TMP/nogh:$PATH" sh "$@" 156 >/dev/null 2>&1); }
+lk "$MC" || :; t_has "(control) run by its path, it does fall back to its own checkout" "$(glog)" "pr checks 156 --repo VytCepas/harbor"
+lk ./gate-merge-check || :
+t_eq "through the link, no read names Harbor" 0 "$(grep -c 'VytCepas/harbor' "$LOG")"
 
+t_done

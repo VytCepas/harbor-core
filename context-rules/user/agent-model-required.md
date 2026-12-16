@@ -1,6 +1,7 @@
 ---
 order: 97
 description: An Agent call with no model inherits the parent model, so one is required
+class: route
 event: PreToolUse
 tool: Agent|Task
 when: always
