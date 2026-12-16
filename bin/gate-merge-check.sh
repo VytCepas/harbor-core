@@ -290,7 +290,7 @@ fi
 # THE AMENDMENT GATE (harbor#1026). A PR that changes a constitutional clause (its row or its prose) is merged only with the
 # `amendment:approved` label, which an agent cannot apply (the disposition-label refusal, harbor#855). --force does not lift it:
 # an override of a red check is a person's call recorded in the commit; an amendment is the person's approval itself.
-AMEND_REFUSE=""
+AMEND_REFUSE=""; AMEND_FIX="the operator applies the label amendment:approved after reading the diff; --force does not lift this"
 # GitHub refuses a diff over 300 files (HTTP 406); the files API lists up to 3000, and a list at that cap may be cut short.
 pr_files() {
   gh pr diff "$PR" --repo "$R" --name-only 2>/dev/null && return 0
@@ -317,8 +317,12 @@ if _afiles="$(pr_files)"; then
     done
     if [ "$_aok" -eq 0 ]; then
       AMEND_REFUSE="the PR changes policy/ and its base or head could not be read, so whether a constitutional clause changed is unknown"
-    elif _aout="$(sh "$MC_DIR/policy-check.sh" --amends "$_atmp/base" "$_atmp/head" 2>&1)"; then
+    elif _arc=0; _aout="$(sh "$MC_DIR/policy-check.sh" --amends "$_atmp/base" "$_atmp/head" 2>&1)" || _arc=$?; [ "$_arc" -eq 0 ]; then
       :
+    elif [ "$_arc" -ne 1 ] || ! printf '%s\n' "$_aout" | grep -qF '[policy.amendment]'; then
+      # A differing clause is exit 1 AND a named finding (bash exits 1 on a failed source too); anything else judged nothing, so no label answers it.
+      AMEND_REFUSE="the amendment check did not run (policy-check.sh exited $_arc), so whether a constitutional clause changed is unknown"
+      AMEND_FIX="harbor deploy --apply --live   # from a terminal: it installs policy-check.sh and library-log.sh beside this tool"
     elif ! printf '%s\n' "$_alab" | grep -qx 'amendment:approved'; then
       AMEND_REFUSE="the PR amends a constitutional clause and carries no amendment:approved label (a person applies it): $(printf '%s' "$_aout" | grep 'WARN:' | sed 's/.*\] //' | paste -sd';' - )"
     fi
@@ -330,7 +334,7 @@ fi
 
 if [ -n "$AMEND_REFUSE" ]; then
   log_fail "REFUSED  $AMEND_REFUSE"
-  log_fix "the operator applies the label amendment:approved after reading the diff; --force does not lift this"
+  log_fix "$AMEND_FIX"
   log_end || :
   exit 1
 fi

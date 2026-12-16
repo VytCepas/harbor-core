@@ -379,14 +379,14 @@ amend() { # <fixture> <labels-json> : a PR whose base and head trees are the fix
 amend red-amendment '[]'
 t_eq "a constitutional edit with no label is refused though every check is green" 1 "$(rc 156)"
 t_has "...saying which label is missing" "$(mc 156)" "amendment:approved"
-t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"
-t_eq "...and nothing was merged" 0 "$(merges)"
-amend red-amendment '[{"name":"bug"}]'
-t_eq "other labels do not count" 1 "$(rc 156)"
-amend red-amendment '[{"name":"amendment:approved"}]'
-t_eq "the label lets a green PR through" 0 "$(rc 156)"
+t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"; t_eq "...and nothing was merged" 0 "$(merges)"
+amend red-amendment '[{"name":"bug"}]'; t_eq "other labels do not count" 1 "$(rc 156)"
+amend red-amendment '[{"name":"amendment:approved"}]'; t_eq "the label lets a green PR through" 0 "$(rc 156)"
 amend pass-amendment-plain '[]'
 t_eq "a plain-rule edit needs no label (a guard that blocks ordinary work gets switched off)" 0 "$(rc 156)"
+NP="$T_TMP/nopc"; mkdir -p "$NP"; cp "$T_ROOT"/bin/*.sh "$NP/"; rm -f "$NP/policy-check.sh"; amend pass-amendment-plain '[{"name":"amendment:approved"}]'; _o="$(MC="$NP/gate-merge-check.sh"; mc 156)"; t_eq "a missing amendment check refuses, label or not" 1 $?
+printf 'exit 1\n' > "$NP/policy-check.sh"; t_has "...and a crash that exits 1 names no clause, so it did not run either" "$(MC="$NP/gate-merge-check.sh"; mc 156)" "did not run"
+t_has "...as a check that did not run" "$_o" "did not run"; t_hasnt "...never as an amendment (#1802)" "$_o" "amends a constitutional clause"
 amend red-amendment '[]'; rm -rf "$TREE/head"
 t_eq "an unreadable head is refused, not waved through" 1 "$(rc 156)"
 printf 'bin/x.sh\n' > "$PRFILES"
