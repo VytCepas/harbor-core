@@ -222,7 +222,9 @@ in a later one and never only when asked.**
   and not sayable until you have searched: `memory <terms>`, or `grep -ril '<term>'` over the directory that holds
   your `MEMORY.md`.
 - **Many skills are hidden from your listing.** The `skill-catalog` skill lists every skill, `harbor` verb and tool with
-  its path: read it before concluding nothing here covers a problem, and read a hidden skill's `SKILL.md` by path.
+  its path; read a hidden skill's `SKILL.md` by path.
+- **Before you choose how to do a step — a tool, a script, a helper and its model, a method — look it up in the
+  `skill-catalog`.** Your habit is the fallback when it has nothing, never the default.
 - **An investigation ends at a reproduced mechanism, never at a likely cause.** "Investigate", "debug", "why is this
   wrong" and kin ask for the deepest pass. Map every hop first (`casefile`; `measurement-debug` for tracking), collect
   each hop's data, reproduce, then name the mechanism. An unreproduced cause is a hypothesis with its settling probe.

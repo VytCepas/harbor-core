@@ -33,7 +33,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | decision-record | docs/decisions/ | element | source | dated | 100 |
 | hook | hooks/ | component | source | living | 50 |
 | skill | skills/ | component | source | living | 66 |
-| fixture | fixtures/ | element | source | living | 453 |
+| fixture | fixtures/ | element | source | living | 454 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 91 |
 | test | tests/ | component | source | living | 761 |
@@ -61,7 +61,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `context-rules/` | 101 | 8 | 1 |
 | `contracts/` | 139 | 15 | 2 |
 | `docs/` | 349 | 26 | 9 |
-| `fixtures/` | 453 | 12 | 1 |
+| `fixtures/` | 454 | 12 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
 | `launchd/` | 8 | 5 | 1 |
@@ -902,7 +902,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `context-rules/` | 81 |
 | `contracts/` | 104 |
 | `docs/` | 137 |
-| `fixtures/` | 271 |
+| `fixtures/` | 272 |
 | `go/` | 23 |
 | `hooks/` | 33 |
 | `mods/` | 7 |

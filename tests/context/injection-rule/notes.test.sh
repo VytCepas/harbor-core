@@ -74,6 +74,8 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
   chmod +x "$1"/context-rules/repo/*.sh "$1"/context-rules/*/*.sh 2>/dev/null || true
 }
 BIG="$(awk 'BEGIN{ while (i++ < 40000) printf "x" }')"
+# A Workflow script over the 512 KB scan cap (agent-model-required denies it rather than passing it unread).
+head -c 2200000 /dev/zero | tr '\0' ' ' > "$T/huge.js"
 # repo-tier-not-loaded's subject is a SECOND tree: @OTHER@ carries packs, @BARE@ has an empty
 # context-rules/repo (a directory check alone would fire on it). gh -R Fixture/Other finds OTHER by origin.
 OTHER="$T/other"; make_repo "$OTHER" self plain
@@ -127,7 +129,7 @@ fi
 while IFS="$(printf '\t')" read -r pack shape id arm label payload; do
   case "$pack" in ''|'#'*) continue ;; esac
   rows=$((rows + 1)); REPO="$T/repo"; make_repo "$REPO" "$pack" "$shape"
-  _p="$(printf '%s' "$payload" | sed "s|{j}||g; s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g; s|@HARBOR@|$HCK|g; s|@TP_NONE@|$T/tp-none.jsonl|g; s|@TP_MENTION@|$T/tp-mention.jsonl|g; s|@TP_READ@|$T/tp-read.jsonl|g; s|@TP_OWN@|$T/tp-own.jsonl|g; s|@TOK_GH@|$TOK_GH|g; s|@TOK_SK@|$TOK_SK|g; s|@TP_FORMS@|$T/tp-forms.jsonl|g")"
+  _p="$(printf '%s' "$payload" | sed "s|{j}||g; s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g; s|@HARBOR@|$HCK|g; s|@TP_NONE@|$T/tp-none.jsonl|g; s|@TP_MENTION@|$T/tp-mention.jsonl|g; s|@TP_READ@|$T/tp-read.jsonl|g; s|@TP_OWN@|$T/tp-own.jsonl|g; s|@TOK_GH@|$TOK_GH|g; s|@TOK_SK@|$TOK_SK|g; s|@TP_FORMS@|$T/tp-forms.jsonl|g; s|@ROOT@|$T_ROOT|g; s|@HUGE@|$T/huge.js|g")"
   case "$_p" in *'@BIG@'*) _p="$(printf '%s' "$_p" | sed "s|@BIG@|$BIG|")" ;; esac
   _cv=warn; [ "$id:$arm" != gate-push-by-hand:fire ] || _cv=gph
   out="$(printf '%s' "$_p" | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" PORT_ROOT="$T" \
@@ -148,6 +150,18 @@ for _id in $seen_fire; do
   _cid="$(awk -F'\t' -v i="$_id" '$3 == "injection" && $12 == i { print $1; exit }' "$T_ROOT/standards/naming/controls.tsv")"
   [ -z "$_cid" ] || t_red "$_cid"
 done
+
+t_section "agent-model-required on a Workflow (harbor#1792): the deny names the right line, and a relative scriptPath is read"
+# The rows above check only the arm: these pin the line number the reason reports and the cwd join of a relative path.
+_am() { printf '%s' "$1" | /bin/sh "$T_ROOT/context-rules/user/agent-model.sh" 2>&1; }
+_wl="$(_am '{"tool_name":"Workflow","tool_input":{"script":"await agent(\"a\", { model: \"haiku\" })\nconst x = 1\nawait agent(\"b\", { label: \"z\" })\n"}}')"
+t_has "the deny names line 3, the one agent() call with no model" "$_wl" 'line(s) 3 of the script'
+_wr="$(cd / && _am '{"tool_name":"Workflow","cwd":"'"$T_ROOT"'","tool_input":{"scriptPath":"fixtures/injection-rule/workflow-no-model.js"}}')"
+t_has "a relative scriptPath is joined to the payload cwd and checked" "$_wr" 'HARBOR-DECISION deny:'
+# Nesting is capped at 32 open agent( calls, so the scan stays inside the hook's budget: 33 is denied, 32 is checked.
+_nest() { awk -v d="$1" 'BEGIN { for (i = 0; i < d; i++) printf "agent(\"p\", { model: \"h\", x: "; printf "1"; for (i = 0; i < d; i++) printf " })"; print "" }' > "$T/nest$1.js"; _am '{"tool_name":"Workflow","tool_input":{"scriptPath":"'"$T/nest$1.js"'"}}'; }
+t_has "33 nested agent( calls are denied as too deep" "$(_nest 33)" 'more than 32 deep'
+t_eq "32 nested agent( calls that all set a model pass" "" "$(_nest 32)"
 
 t_section "every tracked note has both arms, or is a named exemption"
 for id in $(tracked_ids); do
