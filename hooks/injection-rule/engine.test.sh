@@ -1052,4 +1052,109 @@ o3="$(fire "$(bash_ev PreToolUse 'fxmatch two' fxm)")"
 t_has "another command speaks again (pack 1)" "$o3" FXM1-NOTE; t_has "(pack 2)" "$o3" FXM2-NOTE
 t_eq "the ledger key is <id>:<cksum><size> of the raw command, as it was" "fx-m1:$(printf '%s' 'fxmatch one' | cksum | tr -d ' ')" "$(grep -F 'fx-m1:' "$CFG/state/inject/fxm.seen" | head -1)"
 rm -f "$FX/94-fx-m1.md" "$FX/95-fx-m2.md"
+
+t_section "the per-tool gate: a call no pack's event: and tool: selects stops before the token, the ledger and the sweep (harbor#1805)"
+# An installed layout whose token script leaves a mark: the token is the first work past the gate, so no mark is "the engine did not start".
+GL="$T/gatecfg"; mkdir -p "$GL/bin" "$GL/context-rules/user"; cp "$SUT" "$GL/bin/"
+printf '#!/bin/sh\n: > "%s/token-ran"\n' "$GL" > "$GL/bin/govern-token.sh"
+pack "$GL/context-rules/user" gate-bash.md <<'PACK'
+---
+id: gate-bash
+event: PreToolUse
+tool: Bash|mcp__gate__.*
+when: always
+once: never
+---
+GATE-BASH-NOTE
+PACK
+gfire() { # <payload> [mode flag] -> the engine's stdout, and stderr under --explain
+  printf '%s' "$1" | CLAUDE_CONFIG_DIR="$GL" CLAUDE_PROJECT_DIR="$REPO" sh "$GL/bin/injection-rule.sh" ${2:-} 2>&1; }
+gran() { if [ -e "$GL/token-ran" ]; then echo ran; else echo not; fi; rm -f "$GL/token-ran"; rm -rf "$GL/state"; }
+t_eq "a Read no pack selects is silent" "" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)")"
+t_eq "...and the engine stopped at the gate: no token was asked for" not "$(gran)"
+gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)" >/dev/null
+t_eq "...and no ledger was opened for the session" absent "$([ -d "$GL/state/inject" ] && echo present || echo absent)"
+t_has "--explain says why, in one line" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)" --explain)" 'skip every pack: no event: and tool: selects PreToolUse Read'
+gran >/dev/null
+t_eq "a tool name a prefix pattern does not cover is stopped too" not "$(gfire "$(tool_ev PreToolUse mcp__other__goto file_path /x g1)" >/dev/null; gran)"
+t_has "(control) a tool the prefix pattern covers passes the gate and speaks" "$(gfire "$(tool_ev PreToolUse mcp__gate__goto file_path /x g1)")" GATE-BASH-NOTE
+t_eq "(control) ...and the token was asked for, so the mark above is reachable" ran "$(gran)"
+t_has "(control) Bash is never gated" "$(gfire "$(bash_ev PreToolUse ls g1)")" GATE-BASH-NOTE
+gran >/dev/null
+pack "$GL/context-rules/user" gate-read.md <<'PACK'
+---
+id: gate-read
+event: PreToolUse
+tool: Read|Grep
+when: always
+once: never
+---
+GATE-READ-NOTE
+PACK
+t_has "a Read a box pack selects passes the gate and speaks" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g2)")" GATE-READ-NOTE
+gran >/dev/null
+t_eq "a Glob that pack does not name is still stopped" not "$(gfire "$(tool_ev PreToolUse Glob path "$REPO" g2)" >/dev/null; gran)"
+rm -f "$GL/context-rules/user/gate-read.md"
+pack "$REPO/context-rules/repo" gate-repo.md <<'PACK'
+---
+id: gate-repo
+event: PreToolUse
+tool: Glob
+when: always
+once: never
+---
+GATE-REPO-NOTE
+PACK
+t_has "a governed repo's own pack keeps its tool alive" "$(gfire "$(tool_ev PreToolUse Glob path "$REPO" g3)")" GATE-REPO-NOTE
+rm -f "$REPO/context-rules/repo/gate-repo.md"
+# A reached tree's scope: box pack: the gate walks up from the call's path, so a registered tree the call names is never cut off.
+GO="$T/gateother"; mkdir -p "$GO/context-rules/other"; ( cd "$GO" && git init -q . ); printf 'x\n' > "$GO/README.md"
+printf 'gateother\t%s\n' "$GO" > "$GL/context-rules/user/projects.tsv"
+pack "$GO/context-rules/other" gate-far.md <<'PACK'
+---
+id: gate-far
+event: PreToolUse
+tool: Read
+scope: box
+when: always
+once: never
+---
+GATE-FAR-NOTE
+PACK
+t_has "a Read in a registered tree whose box-scoped pack names Read speaks" "$(gfire "$(tool_ev PreToolUse Read file_path "$GO/README.md" g4)")" GATE-FAR-NOTE
+t_has "...also when the file does not exist yet" "$(gfire "$(tool_ev PreToolUse Read file_path "$GO/no/such/file.md" g5)")" GATE-FAR-NOTE
+mkdir -p "$T/gatelinks" "$GO/sub"; printf 'x\n' > "$GO/sub/a.md"; ln -s "$GO/sub" "$T/gatelinks/in"
+t_has "...and through a link into that tree, whose own path holds no .git above it" "$(gfire "$(tool_ev PreToolUse Read file_path "$T/gatelinks/in/a.md" g6)")" GATE-FAR-NOTE
+gran >/dev/null
+t_eq "the same Read in the governed tree is stopped" not "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g7)" >/dev/null; gran)"
+rm -rf "$GO" "$T/gatelinks"; rm -f "$GL/context-rules/user/projects.tsv"
+
+t_section "--match: the packs whose event: and tool: can select a call, derived from their front matter (harbor#1805)"
+pack "$GL/context-rules/user" gate-read.md <<'PACK'
+---
+id: gate-read
+event: PreToolUse
+tool: Read|Grep
+when: always
+once: never
+---
+GATE-READ-NOTE
+PACK
+_gm="$(cd "$REPO" && CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse Read)"
+t_has "it lists a pack that names the tool" "$_gm" gate-read.md
+t_hasnt "it leaves out a pack that does not" "$_gm" gate-bash.md
+t_has "a prefix pattern is decided, not passed through" "$(cd "$REPO" && CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse mcp__gate__x)" gate-bash.md
+pack "$GL/context-rules/user" gate-any.md <<'PACK'
+---
+id: gate-any
+event: PostToolUse
+tool: Write|.*
+when: always
+once: never
+---
+GATE-ANY-NOTE
+PACK
+t_has "a bare .* alternative selects every tool" "$(gfire "$(tool_ev PostToolUse Glob path "$REPO" g8)")" GATE-ANY-NOTE
+rm -f "$GL/context-rules/user/gate-any.md"
+t_eq "no event or tool is a usage error" 2 "$(CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse >/dev/null 2>&1; echo $?)"
 t_done
