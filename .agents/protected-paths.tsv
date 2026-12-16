@@ -254,6 +254,7 @@ bin/lint-module.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-name-ratchet.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-name.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-platform.sh	ci-gate	derived: called by bin/lint-conventions.sh
+bin/lint-pr.sh	operator-run	derived: linked into ~/.local/bin as lint-pr by contracts/shims.tsv
 bin/lint-renderer.sh	installed	derived: called by bin/standard-vendor.sh
 bin/lint-secrets.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-share.sh	ci-gate	derived: called by bin/lint-conventions.sh
@@ -273,7 +274,7 @@ bin/memory.sh	operator-run	derived: linked into ~/.local/bin as memory by contra
 bin/name-check	operator-run	derived: linked into ~/.local/bin as name-check by contracts/shims.tsv
 bin/pack.sh	ship	derived: called by bin/deploy.sh
 bin/pin-instructions.sh	installed	derived: shipped by admission-install.sh
-bin/policy-check.sh	installed	derived: called by bin/gate-merge-check.sh
+bin/policy-check.sh	installed	derived: shipped by admission-install.sh
 bin/policy-constitution-install.sh	installed	derived: called by bin/admission-verify.sh
 bin/prod-guard-ambient.sh	installed	derived: wired by prod-guard-install.sh
 bin/prod-guard-install.sh	installed	derived: called by bin/prod-guard-ambient.sh
@@ -323,11 +324,11 @@ bin/status-suggest.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-tasks.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-usage-aggregate.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/test-sandbox-make.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/test-suite-cache.sh	ci-gate	derived: called by bin/test-suite-run.sh
-bin/test-suite-run.sh	ci-gate	derived: called by .github/workflows/governance.yml
+bin/test-suite-cache.sh	operator-run	derived: called by bin/test-suite-run.sh
+bin/test-suite-run.sh	operator-run	derived: linked into ~/.local/bin as test-suite-run by contracts/shims.tsv
 bin/test-suite-select.sh	ci-gate	derived: called by .github/workflows/governance.yml
 bin/wait-for	operator-run	derived: linked into ~/.local/bin as wait-for by contracts/shims.tsv
-bin/worktree.sh	installed	derived: called by bin/govern-hook.sh
+bin/worktree.sh	operator-run	derived: linked into ~/.local/bin as worktree by contracts/shims.tsv
 contracts/agent-architectures.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/event-rules.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/manual-jobs.tsv	installed	derived: shipped by deploy-runtime-install.sh
