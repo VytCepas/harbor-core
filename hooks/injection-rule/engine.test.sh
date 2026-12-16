@@ -359,6 +359,7 @@ t_section "7 · every note starts [context:<id>] (harbor#957)"
 pack "$CFG/context-rules/user" 12-ctx-a.md <<'PACK'
 ---
 id: ctx-static
+class: route
 event: SessionStart
 when: always
 once: never
@@ -376,9 +377,60 @@ run: ctx-b.sh
 PACK
 printf '#!/bin/sh\necho DYNAMIC-BODY\n' > "$CFG/context-rules/user/ctx-b.sh"
 _c="$(fire '{"hook_event_name":"SessionStart","session_id":"c1"}')"
-t_has "a static note leads with its own id" "$_c" '[context:ctx-static] STATIC-BODY'
-t_has "a run: note leads with its own id" "$_c" '[context:ctx-dynamic] DYNAMIC-BODY'
+t_has "a static note leads with its own id" "$_c" '[context:ctx-static] [route] STATIC-BODY'
+t_has "a run: note leads with its own id" "$_c" '[context:ctx-dynamic] [finding] DYNAMIC-BODY'
 rm -f "$CFG/context-rules/user/12-ctx-a.md" "$CFG/context-rules/user/13-ctx-b.md" "$CFG/context-rules/user/ctx-b.sh"
+
+t_section "7 · the class rides beside the id: class: route or finding, never typed in the note (SPEC item 15)"
+for _k in route finding bogus; do
+  pack "$CFG/context-rules/user" "14-cls-$_k.md" <<PACK
+---
+id: cls-$_k
+class: $_k
+event: SessionStart
+when: always
+once: never
+---
+CLS-BODY-$_k
+PACK
+done
+pack "$CFG/context-rules/user" 14-cls-none.md <<'PACK'
+---
+id: cls-none
+event: SessionStart
+when: always
+once: never
+---
+CLS-BODY-none
+PACK
+_c="$(fire '{"hook_event_name":"SessionStart","session_id":"cls1"}')"
+t_has "class: route prints [route] beside the id" "$_c" '[context:cls-route] [route] CLS-BODY-route'
+t_has "class: finding prints [finding] beside the id" "$_c" '[context:cls-finding] [finding] CLS-BODY-finding'
+t_has "no class: defaults to [finding], the class that asks nothing" "$_c" '[context:cls-none] [finding] CLS-BODY-none'
+t_has "an unknown class is [finding] too, never an invented tag" "$_c" '[context:cls-bogus] [finding] CLS-BODY-bogus'
+t_hasnt "the engine prints no class a pack did not state or default" "$_c" '[bogus]'
+rm -f "$CFG"/context-rules/user/14-cls-*.md
+
+t_section "7 · HARBOR_CONTEXT_NO_HUMAN: the floor's own floor_no_human, handed to a run: script (SPEC item 15)"
+pack "$CFG/context-rules/user" 15-nh.md <<'PACK'
+---
+id: nh-probe
+event: PreToolUse
+tool: Bash
+when: always
+once: never
+run: nh.sh
+---
+PACK
+printf '#!/bin/sh
+echo "NH=${HARBOR_CONTEXT_NO_HUMAN:-unset}"
+' > "$CFG/context-rules/user/nh.sh"
+_ev() { jq -cn --arg s "$1" --arg pm "$2" --arg tp "$3" --arg at "$4" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:$s,tool_input:{command:"ls"},permission_mode:$pm,transcript_path:$tp,agent_type:$at}'; }
+t_has "an ordinary session: 0, a human is there" "$(fire "$(_ev nh1 default /x/t.jsonl '')")" 'NH=0'
+t_has "bypassPermissions: 1" "$(fire "$(_ev nh2 bypassPermissions /x/t.jsonl '')")" 'NH=1'
+t_has "a transcript under /subagents/: 1" "$(fire "$(_ev nh3 default /x/subagents/t.jsonl '')")" 'NH=1'
+t_has "a subagent agent_type: 1" "$(fire "$(_ev nh4 default /x/t.jsonl general-subagent)")" 'NH=1'
+rm -f "$CFG/context-rules/user/15-nh.md" "$CFG/context-rules/user/nh.sh"
 
 t_section "a run: pack can decide, and only where the harness can hear it (harbor#254)"
 DEC="$T/dec"; mkdir -p "$DEC/context-rules/user"
@@ -582,7 +634,7 @@ ureset; uout 'HARBOR-USER-LINE row-a: The plain line.' 'The agent note,' 'on two
 _u="$(ufire l1)"
 t_eq "the sentinel's text is the person's line, and summary: gives way" 'harbor: The plain line.' "$(umsg "$_u")"
 t_eq "the rest is the note, one paragraph, led by the pack id, the sentinel gone" \
-  '[HARBOR GOVERNANCE] [context:spoke-probes] The agent note, on two lines.' "$(unote "$_u")"
+  '[HARBOR GOVERNANCE] [context:spoke-probes] [finding] The agent note, on two lines.' "$(unote "$_u")"
 t_eq "spoke: ran once with the row id as its one argument" '1|row-a' "$(uspoken)"
 t_eq "the spoken line left one record under its row token" 1 "$(jq -c 'select(.r == "spoke-probes-row-a" and .d == "advise" and .g == "inject")' "$US" | wc -l | tr -d ' ')"
 t_eq "the record carries the salted session key" "$(usk l1)" "$(jq -r 'select(.r == "spoke-probes-row-a") | .sk' "$US")"
@@ -676,7 +728,7 @@ PACK
 ureset; _u="$(ufire lrepo repolineprobe)"
 t_eq "a repo pack's sentinel falls back to summary:" 'harbor: REPO-SUMMARY' "$(umsg "$_u")"
 t_hasnt "a repo pack's computed text reaches neither channel" "$_u" COMPUTED-TEXT
-t_eq "the rest of its output is its note" '[HARBOR GOVERNANCE] [context:repo-line] REPO-NOTE' "$(unote "$_u")"
+t_eq "the rest of its output is its note" '[HARBOR GOVERNANCE] [context:repo-line] [finding] REPO-NOTE' "$(unote "$_u")"
 t_eq "a repo pack's stdout never names a ledger token" "0 1" "$(urec repo-line-rowx) $(urec repo-line)"
 t_eq "a repo pack takes no claim" free "$(uclaim lrepo)"
 t_eq "a repo pack's spoke: never runs" no "$([ -e "$UL/repo-spoke-ran" ] && echo yes || echo no)"
@@ -684,7 +736,7 @@ rm -f "$REPO/context-rules/repo/97-repo-line.md" "$REPO/context-rules/repo/repo-
 ureset; uout 'HARBOR-USER-LINE row-a: Unsaid.' 'INFORM-NOTE'; uset mode inform
 _u="$(ufire linform)"
 t_eq "a box pack without mode: notify shows no line" "" "$(umsg "$_u")"
-t_eq "and is still a note, the sentinel gone" '[HARBOR GOVERNANCE] [context:spoke-probes] INFORM-NOTE' "$(unote "$_u")"
+t_eq "and is still a note, the sentinel gone" '[HARBOR GOVERNANCE] [context:spoke-probes] [finding] INFORM-NOTE' "$(unote "$_u")"
 t_eq "and takes no claim" free "$(uclaim linform)"
 t_eq "and runs no spoke:" "" "$(uspoken)"
 uset mode notify
@@ -820,7 +872,7 @@ ureset; uout 'HARBOR-USER-LINE row-a: The plain line.' 'The agent note.'
 _u="$(ufire lsweep)"
 t_eq "two sentinel packs in one sweep: one line, and a plain notify pack keeps its summary" 'harbor: A-STATIC-SUMMARY; The plain line.' "$(umsg "$_u")"
 t_hasnt "the second sentinel pack's note goes with its line" "$_u" OTHER-NOTE
-t_has "a plain pack's note is untouched by the held line" "$(unote "$_u")" '[context:static-notify] STATIC-NOTIFY-NOTE'
+t_has "a plain pack's note is untouched by the held line" "$(unote "$_u")" '[context:static-notify] [finding] STATIC-NOTIFY-NOTE'
 t_eq "one spoke:, for the row that spoke" '1|row-a' "$(uspoken)"
 rm -f "$UB/23-suggest-two.md" "$UB/24-static-notify.md" "$UB/line-two.sh"
 
