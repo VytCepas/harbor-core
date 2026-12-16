@@ -178,7 +178,7 @@ collapsed to one paragraph.
 | `id` | no | ledger key and `--explain` label; defaults to the filename |
 | `description` | **yes** | one line saying what the rule is for, so a reader can retire it without reading its body. Lint IJ1 refuses a tracked pack without one and warns on a private pack |
 | `event` | **yes** | `PreToolUse` · `PostToolUse` · `PostToolUseFailure` · `SessionStart` · `SubagentStart` — and `PreCompact` · `SessionEnd` **only with `mode: notify`**, see below |
-| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool |
+| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool. A tool call (Bash aside) that no pack's `event` and `tool` select ends before the engine's other work (harbor#1805); `injection-rule.sh --match <event> <tool>` lists the packs that can select one |
 | `when` | **yes** | a predicate. **Repeatable, and repeats are ANDed** |
 | `class` | no | `route` (the note names the operator's standing tool: use it or say why not) or `finding` (it reports state, and asks nothing). The engine prints it after the id, so no pack types it in its text. Absent or any other value reads as `finding`; the packs suite fails a shipped pack that does not state one |
 | `once` | no | `session` (default) · `context` · `match` · `never` |
