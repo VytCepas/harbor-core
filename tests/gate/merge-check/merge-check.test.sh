@@ -379,14 +379,14 @@ amend() { # <fixture> <labels-json> : a PR whose base and head trees are the fix
 amend red-amendment '[]'
 t_eq "a constitutional edit with no label is refused though every check is green" 1 "$(rc 156)"
 t_has "...saying which label is missing" "$(mc 156)" "amendment:approved"
-t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"
-t_eq "...and nothing was merged" 0 "$(merges)"
-amend red-amendment '[{"name":"bug"}]'
-t_eq "other labels do not count" 1 "$(rc 156)"
-amend red-amendment '[{"name":"amendment:approved"}]'
-t_eq "the label lets a green PR through" 0 "$(rc 156)"
+t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"; t_eq "...and nothing was merged" 0 "$(merges)"
+amend red-amendment '[{"name":"bug"}]'; t_eq "other labels do not count" 1 "$(rc 156)"
+amend red-amendment '[{"name":"amendment:approved"}]'; t_eq "the label lets a green PR through" 0 "$(rc 156)"
 amend pass-amendment-plain '[]'
 t_eq "a plain-rule edit needs no label (a guard that blocks ordinary work gets switched off)" 0 "$(rc 156)"
+NP="$T_TMP/nopc"; mkdir -p "$NP"; cp "$T_ROOT"/bin/*.sh "$NP/"; rm -f "$NP/policy-check.sh"; amend pass-amendment-plain '[{"name":"amendment:approved"}]'; _o="$(MC="$NP/gate-merge-check.sh"; mc 156)"; t_eq "a missing amendment check refuses, label or not" 1 $?
+printf 'exit 1\n' > "$NP/policy-check.sh"; t_has "...and a crash that exits 1 names no clause, so it did not run either" "$(MC="$NP/gate-merge-check.sh"; mc 156)" "did not run"
+t_has "...as a check that did not run" "$_o" "did not run"; t_hasnt "...never as an amendment (#1802)" "$_o" "amends a constitutional clause"
 amend red-amendment '[]'; rm -rf "$TREE/head"
 t_eq "an unreadable head is refused, not waved through" 1 "$(rc 156)"
 printf 'bin/x.sh\n' > "$PRFILES"
@@ -489,5 +489,12 @@ t_has "a red check and the review rule are both reported" "$(mc 156)" "security-
 t_has "...the review refusal too" "$(mc 156)" "requires a code-owner review"
 rm -f "$RULES" "$PRMETA"; : > "$PRFILES"
 
-t_done
+t_section "through the PATH link, a PR number is never looked up in Harbor because the cwd has no GitHub repo"
+FR="$T_TMP/plain"; mkdir -p "$FR" "$T_TMP/nogh"; ln -s "$MC" "$FR/gate-merge-check"
+printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$PWD" "$*" >> "%s"\ncase "$1 $2" in "repo view") [ "$PWD" = "%s" ] && exit 1; echo VytCepas/harbor ;; esac\n' "$LOG" "$(cd "$FR" && pwd -P)" > "$T_TMP/nogh/gh"; chmod +x "$T_TMP/nogh/gh"
+lk() { : > "$LOG"; (unset HARBOR_SCOPE_REPO; cd "$(cd "$FR" && pwd -P)" && PATH="$T_TMP/nogh:$PATH" sh "$@" 156 >/dev/null 2>&1); }
+lk "$MC" || :; t_has "(control) run by its path, it does fall back to its own checkout" "$(glog)" "pr checks 156 --repo VytCepas/harbor"
+lk ./gate-merge-check || :
+t_eq "through the link, no read names Harbor" 0 "$(grep -c 'VytCepas/harbor' "$LOG")"
 
+t_done

@@ -28,11 +28,12 @@ PORT_ROOT="$T/port"; export PORT_ROOT; PV="$PORT_ROOT/harbor-private"; mkdir -p 
 : > "$PORT_ROOT/solo/.agents/config.yaml"
 printf '#!/bin/sh\n[ "$1" = projects ] && printf "solo  (none, %s)\\n" "%s"\nexit 0\n' '%s' "$PORT_ROOT/solo" > "$T/fleet"; chmod +x "$T/fleet"; HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$T/fleet"; export HARBOR_SCOPE_FLEET_CONTROLLER_BIN
 printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\nsolo\tsolo\tworkload\t-\t-\t-\t-\t-\tyes\t-\twhy solo exists\n' > "$PV/repos.tsv"
-printf 'solo\t~/port/solo\twhy solo exists\n' > "$PV/context-rules/user/projects.tsv"; : > "$PORT_ROOT/solo/.claude/project-init.md"
+printf 'solo\t~/port/solo\twhy solo exists\n' > "$PV/context-rules/user/projects.tsv"
 t_hasnt "four sources agree: no advisory" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY"
-rm "$PORT_ROOT/solo/.claude/project-init.md"
+# The marker is floor_in_repo's verdict (contracts/marker.md): a symlinked config.yaml is refused, so it reads missing.
+mv "$PORT_ROOT/solo/.agents/config.yaml" "$PORT_ROOT/solo/.agents/real.yaml"; ln -s real.yaml "$PORT_ROOT/solo/.agents/config.yaml"
 t_has "a governed repo with no marker is red" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY [context.repo-sources-agree] solo present: registry,projects.tsv,fleet, missing: marker"
-: > "$PORT_ROOT/solo/.claude/project-init.md"
+rm "$PORT_ROOT/solo/.agents/config.yaml"; mv "$PORT_ROOT/solo/.agents/real.yaml" "$PORT_ROOT/solo/.agents/config.yaml"
 t_hasnt "restored, green" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY"
 
 t_done
