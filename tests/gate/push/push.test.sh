@@ -16,7 +16,7 @@ git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
 cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
-# The sections before the last test the pass record, not the review gate: push.review is off until then (D-99).
+# The sections before the last test the pass record, not the review gate: gate.push-review is off until then (D-99).
 mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"
 printf '# none\n' > "$R/contracts/suites.txt"
@@ -142,7 +142,7 @@ t_eq "control: the recorded foreign push skips" 0 "$(fchk)"
 printf 'lint\n' > "$F/recipe.txt"
 t_eq "the declared cmd's output changed (a recipe edit)" 1 "$(fchk)"
 
-t_section "the review comes first: no covering gate-review record, no push (D-99, check push.review)"
+t_section "the review comes first: no covering gate-review record, no push (D-99, check gate.push-review)"
 rm -f "$HOME/.local/state/harbor/push-review.off"
 # post names the GitHub repo the pushed remote is configured as; git rewrites that URL to the local bare remote
 git -C "$R" remote set-url origin https://github.com/acme/widgets.git
@@ -153,7 +153,7 @@ remote() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
 gcf() { seq 1 "$2" > "$R/$1"; ( cd "$R" && git add -A ) && gc "$1"; }
 _was="$(remote)"; gcf a.txt 5; S5="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
 gp; t_eq "an unreviewed head is refused" 1 "$_rc"
-t_has "...by push.review, naming the fan-out" "$_o" "[check:push.review] no review covers"
+t_has "...by gate.push-review, naming the fan-out" "$_o" "[check:gate.push-review] no review covers"
 t_eq "...before any check ran, and nothing pushed" "$_n $_was" "$(runs) $(remote)"
 t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left'"
 gp; t_eq "...and covers nothing" 1 "$_rc"
@@ -268,7 +268,7 @@ NS="$(git -C "$N" rev-parse HEAD)"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"; : > "$T_TMP/gh.log"
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
-t_has "...by push.review" "$_o" "[check:push.review] no review covers"
+t_has "...by gate.push-review" "$_o" "[check:gate.push-review] no review covers"
 ( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
