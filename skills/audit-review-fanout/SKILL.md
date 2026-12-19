@@ -1,6 +1,6 @@
 ---
 name: audit-review-fanout
-description: "Review a code change with cheap reviewers on different lenses, then verify every finding; verified defects only. USE WHEN review this PR, review the diff, code review, security review, review my changes, audit this change, check before merge, second opinion on code. NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)."
+description: "Review a code change with cheap reviewers on different lenses, then verify every finding; verified defects only. USE WHEN review this PR, review the diff, code review, review my changes, audit this change, check before merge, second opinion on code. NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)."
 architecture: code-review
 owns-content: '\bgh pr (diff|review)\b'
 ---
@@ -45,8 +45,8 @@ verifier subagent that did not raise the finding, then the merge (§3).
 | Tier | Lenses | Verify |
 |---|---|---|
 | quick (one-line or docs-only) | the one lens that fits (docs: Contracts) | one Sonnet verifier per finding |
-| standard | every brief in `lenses/` | one Sonnet verifier per finding |
-| deep (security-critical, or a verifier disagrees) | every brief in `lenses/` | two Sonnet verifiers per finding, so they can disagree (§5) |
+| standard | all nine | one Sonnet verifier per finding |
+| deep (security-critical, or a verifier disagrees) | all nine | two Sonnet verifiers per finding, so they can disagree (§5) |
 
 ## 2. Deterministic lints first, then the lenses
 
@@ -56,7 +56,7 @@ change and keep their output: in harbor, `sh bin/lint-name.sh --changed`, `sh bi
 `sh vendor/naming/lint-name.sh --changed` and the lint entry points its `AGENTS.md` "Tests and CI" section names. A lint
 finding is reported as the lint's, never re-raised by a lens: paste the lint output into every lens prompt as already reported.
 
-**Lenses — one subagent each, in parallel, in waves of 5 at most.** The briefs are in `lenses/` beside this file; each
+**Lenses — one subagent each, in parallel, in waves of 5 at most.** The nine briefs are in `lenses/` beside this file; each
 holds its question, rules and reply format. The last three are the standards lenses: each holds ONE of Harbor's own rule
 sources, so a Haiku can hold all of it.
 
@@ -68,7 +68,6 @@ sources, so a Haiku can hold all of it.
 | Contracts | `lenses/contracts.md` | Code that contradicts its own comments, docs, usage text or CONTRACTS |
 | Tests | `lenses/tests.md` | Would the tests fail if this change were reverted? |
 | Surroundings | `lenses/surroundings.md` | Existing defects in the code the change touches |
-| Design | `lenses/design.md` | Code written by hand where a library, framework or existing controller already does it; a one-off case where a config row would do; a seam with one side |
 | Naming | `lenses/naming.md` | Every new or renamed name judged by `lint-name.sh --check <surface>`; a name with no surface, or on an uncheckable one, is a finding |
 | Constitution | `lenses/constitution.md` | The `judgment` clauses of `policy/clauses.tsv` a diff can break (tokens in URLs, shell interpolation, rules with no mechanism, weakened gates), and a governed repo's own `AGENTS.md`/`.agents/` rules |
 | Registration | `lenses/registration.md` | A new check, hook, notifier, lint or injector without its `controls.tsv` row, off switch, emitted id, red-once proof or finding destination; a rule list that can be empty with no alarm |

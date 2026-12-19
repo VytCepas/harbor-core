@@ -23,11 +23,8 @@ refused "zero lenses, standard" 'review:
   standard-lenses: 0' '0 lenses is refused'
 refused "zero lenses, quick" 'review:
   quick-lenses: 0' 'quick-lenses: 0 lenses'
-NL="$(find "$T_ROOT/skills/audit-review-fanout/lenses" -name '*.md' | wc -l | tr -d ' ')"   # the cap is the lens count on disk
-refused "more lenses than exist" "review:
-  deep-lenses: $((NL + 1))" "more than $NL; only $NL lenses exist"
-clean "as many lenses as exist" "review:
-  deep-lenses: $NL"
+refused "more lenses than exist" 'review:
+  deep-lenses: 7' 'more than 6'
 refused "a non-numeric lens count" 'review:
   deep-lenses: many' 'not an integer'
 refused "a non-numeric cap" 'review:

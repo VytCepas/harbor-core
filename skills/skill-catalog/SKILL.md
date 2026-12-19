@@ -42,7 +42,7 @@ sibling.
 | Which account, which login, what am I allowed to touch | `access-ledger` |
 | Hand work to a helper agent, or pick its model and effort | `agent-routing` |
 | Give an answer that decides something: a number, exists or absent, a recommendation, "done" | `audit-claims` |
-| Review code, or check a change for security holes, before it is pushed or merged | `audit-review-fanout` |
+| Review code before it is pushed or merged | `audit-review-fanout` |
 | Write for someone outside this session: a reply, a proposal, findings | `doc-deliverable-contract` |
 | Choose a browser backend, or check what a page does in a browser | `access-browser` |
 | Draw an architecture as a clickable atlas page | `/atlas` |
@@ -57,7 +57,7 @@ sibling.
 | Clean up a box that has drifted, without deleting what is live | `housekeeping` |
 | Onboard a company or colleague onto Harbor | `member-setup` |
 | Find out what a person keeps doing by hand | `status-suggest-scan` |
-| Anything not above, or about to write a new script, helper or module | `skill-catalog` |
+| Anything not above, or about to write a new script or helper | `skill-catalog` |
 
 **This table is generated with the rest of the file.** It lives in
 `contracts/skill-book-router.tsv`, not in the output — a hand-written block here
@@ -71,7 +71,7 @@ repo's skill wins on workflow, the constitution's deferral; everywhere else the 
 | Yard skill | Harbor skill | The difference |
 |---|---|---|
 | `verify-test-strength` | `test-strength` | Yard mutates one module and strengthens its tests until mutants die; Harbor mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
-| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (every lens at the standard tier) with a verifier per finding, and `gate-push` requires it |
+| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (nine at the standard tier) with a verifier per finding, and `gate-push` requires it |
 
 Two Yard skills only look like twins: `save-memory` writes the repo's own `.agents/memory/`, not the box store
 (`memory <terms>` reads that), and `status` reports the repo's git state and tasks, as `harbor status` does for the box.
@@ -106,7 +106,6 @@ section is the only thing standing between them and being lost.
 | `doc-lithuanian-prose` | core | How a Lithuanian sentence is written for a person: verbs over noun chains, plain words for…<br>_NOT FOR mail structure or length (mail-cal Message shape, formerly Draft shape), the five…_ | `~/.claude/skills/doc-lithuanian-prose/SKILL.md` |
 | `doc-workshop-deck` | core | Prepare a live workshop or teaching session: a backward-designed plan, an assertion-evidence slide deck…<br>_NOT FOR a pitch, status or decision deck (pptx skill alone), a self-study page…_ | `~/.claude/skills/doc-workshop-deck/SKILL.md` |
 | `housekeeping` | core | Reclaim a drifted box: the measured trash classes that accumulate here, the detector for each, and —…<br>_NOT FOR deleting one file you can already name, or a repo's own build artefacts (its justfile…_ | `~/.claude/skills/housekeeping/SKILL.md` |
-| `status-suggest-scan` | core | Runs the repeated-work scan and says in plain words what a person keeps doing by hand.<br>_NOT FOR building what it finds._ | `~/.claude/skills/status-suggest-scan/SKILL.md` |
 | `test-strength` | core | Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it…<br>_NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass…_ | `~/.claude/skills/test-strength/SKILL.md` |
 
 ## Skills already in your listing — invoke them
@@ -123,6 +122,7 @@ Listed for the operator, who does not get the model's skill listing.
 | `doc-learning-artifact` | core | The operator's page for learning a topic: a tab per section, clickable SVG diagrams, a saved-answer quiz,…<br>_NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or…_ |
 | `member-setup` | core | Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague,…<br>_NOT FOR a project's own CI._ |
 | `skill-catalog` | core | The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with…<br>_NOT FOR invoking a skill already in your listing._ |
+| `status-suggest-scan` | core | Runs the repeated-work scan and says in plain words what a person keeps doing by hand.<br>_NOT FOR building what it finds._ |
 
 ## Commands — typed by the operator as `/<name>`, readable by you
 
@@ -238,7 +238,7 @@ does not carry the path sends you back to the top.
 - `access-ledger` — `~/.claude/skills/access-ledger/SKILL.md` — which account, wrong account, 401, 403, permission denied, Reauthentication failed, do I have access, can I reach X, need access, credentials, token, least privilege.
 - `agent-routing` — `~/.claude/skills/agent-routing/SKILL.md` — delegating to a subagent, choosing a model or effort for an agent, fanning out agents, writing a workflow or orchestrator launch, an Agent call was denied for a missing model, an agent failed and you are deciding whether to escalate.
 - `audit-claims` — `~/.claude/skills/audit-claims/SKILL.md` — an answer carries a number, an exists/absent, a recommendation or a done, or leaves the session.
-- `audit-review-fanout` — `~/.claude/skills/audit-review-fanout/SKILL.md` — review this PR, review the diff, code review, security review, review my changes, audit this change, check before merge, second opinion on code.
+- `audit-review-fanout` — `~/.claude/skills/audit-review-fanout/SKILL.md` — review this PR, review the diff, code review, review my changes, audit this change, check before merge, second opinion on code.
 - `doc-atlas` — `~/.claude/skills/doc-atlas/SKILL.md` — presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click.
 - `doc-deliverable-contract` — `~/.claude/skills/doc-deliverable-contract/SKILL.md` — replying to a client or account team, answering a thread, writing a recommendation or proposal, drafting a ticket comment, sending findings to anyone, or when a correct analysis needs to become a usable answer.
 - `doc-knowledge-base` — `~/.claude/skills/doc-knowledge-base/SKILL.md` — structure a wiki, reorganise a wiki or document base, dedupe pages, design a knowledge base, handbook or shared memory store, shelves and books, page templates, tags or metadata for pages, maps of content, llms.txt, entry page, glossary, findability, agents cannot find docs, avoid RAG or vector search.

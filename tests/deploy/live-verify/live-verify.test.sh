@@ -38,13 +38,9 @@ for id in floor doctor install-drift shims roots sec0-env launchd manifest; do
 done
 t_has "the wall has its line: a WARN here, since the fixture box has no managed install (born warn)" "$(line wall)" "WARN: [check:deploy.live-verify] wall — does not hold: confined Bash"
 t_has "...stamped with its own check id as well" "$(line wall)" "[check:drift.wall]"
-t_has "the routes line asks THIS box: no skill is installed in the fixture, so it warns (harbor#1809, born warn)" "$(line routes)" "WARN: [check:deploy.live-verify] routes — "
-t_has "...saying owners do not resolve" "$(line routes)" "index owner(s) do not resolve on this box"
-t_has "...naming the route itself, the owner claim, not the moment text" "$(line routes)" "shipped here and installed"
-t_has "...stamped with the owner check's id" "$(line routes)" "[check:drift.index-owners]"
 t_has "the probes are named even when not run" "$(out)" "skip: [check:deploy.live-verify] probe:secret "
 t_has "and say how to opt in" "$(line probe:secret)" '--probes'
-t_eq "the run ends with its summary" "live-verify: 8 ok, 0 failed, 2 warnings" "$(tail -1 "$T_TMP/out")"
+t_eq "the run ends with its summary" "live-verify: 8 ok, 0 failed, 1 warnings" "$(tail -1 "$T_TMP/out")"
 t_eq "every result line carries the check id" "$(grep -cE '^  (ok|FAIL|WARN|skip): ' "$T_TMP/out")" \
   "$(grep -cE '^  (ok|FAIL|WARN|skip): \[check:deploy.live-verify\] ' "$T_TMP/out")"
 t_has "docs/reference/checks.md registers the id, unscheduled" "$(grep '^| `deploy.live-verify` |' "$T_ROOT/docs/reference/checks.md")" 'not scheduled'
@@ -62,7 +58,7 @@ t_has "the shims line is the FAIL" "$(line shims)" "FAIL: [check:deploy.live-ver
 t_has "it names the shim" "$(line shims)" 'harbor'
 t_has "the fix is the installer's apply" "$(out)" "fix: sh $SRC/deploy-shim-install.sh --apply --live"
 t_has "the other checks stay green" "$(line roots)" "ok: [check:deploy.live-verify] roots "
-t_eq "the summary counts it" "live-verify: 7 ok, 1 failed, 2 warnings" "$(tail -1 "$T_TMP/out")"
+t_eq "the summary counts it" "live-verify: 7 ok, 1 failed, 1 warnings" "$(tail -1 "$T_TMP/out")"
 rm -f "$LB/harbor"
 t_eq "a missing shim is red too" "exit 1" "$(rc sh "$LV" --live)"
 sh "$SRC/deploy-shim-install.sh" --apply --live > /dev/null 2>&1
@@ -84,7 +80,7 @@ t_has "it names the missing key" "$(line sec0-env)" 'DISABLE_ERROR_REPORTING'
 t_has "the fix is deploy's sec0 apply, never sec0-harden run bare (deploy is the only live entry)" "$(out)" \
   "fix: sh $SRC/deploy.sh --only sec0 --apply --live"
 t_has "the other checks stay green" "$(line roots)" "ok: [check:deploy.live-verify] roots "
-t_eq "the summary counts it" "live-verify: 7 ok, 1 failed, 2 warnings" "$(tail -1 "$T_TMP/out")"
+t_eq "the summary counts it" "live-verify: 7 ok, 1 failed, 1 warnings" "$(tail -1 "$T_TMP/out")"
 sh "$SRC/deploy-harden.sh" --apply --live > /dev/null 2>&1
 t_eq "sec0-harden's own apply repairs it (no drift left for the next deploy)" "$_env0" "$(jq -S '.env' "$C/settings.json")"
 t_eq "green again" "exit 0" "$(rc sh "$LV" --live)"
@@ -213,25 +209,5 @@ t_exit "a CLAUDE_CONFIG_DIR naming another dir is refused" 2 env CLAUDE_CONFIG_D
 t_exit "--help answers" 0 sh "$LV" --help
 t_eq "harbor check dispatches to it" "exit 0" "$(rc sh "$SRC/harbor" check --live)"
 t_has "through the dispatcher, the same lines" "$(out)" "ok: [check:deploy.live-verify] roots "
-t_section "routes, the green side: every index owner resolves, and the line carries the checker's own ok text (harbor#1809)"
-# Last on purpose: the placeholders below change what install-drift sees. The owners to place come from the checker's NO lines.
-TABC="$(printf '\t')"; PH="$T_TMP/placed"; : > "$PH"
-sh "$SRC/skill-catalog.sh" --owners --live < /dev/null > "$T_TMP/own" 2>&1
-while IFS="$TABC" read -r _k _w _rest; do
-  [ "$_k" = NO ] || continue
-  case "$_w" in
-    "skill "*) _n="${_w#skill }"; _n="${_n%% *}"; mkdir -p "$C/skills/$_n"
-               printf '# fixture placeholder\n' > "$C/skills/$_n/SKILL.md"; echo "$C/skills/$_n" >> "$PH" ;;
-    "command "*) _n="${_w#command }"; _n="${_n%% *}"; _n="${_n#/}"; mkdir -p "$C/commands"
-               printf '# fixture placeholder\n' > "$C/commands/$_n.md"; echo "$C/commands/$_n.md" >> "$PH" ;;
-    bin/*) _n="${_w#bin/}"; _n="${_n%% *}"; printf '# fixture placeholder, inert\n' > "$C/bin/$_n"; chmod +x "$C/bin/$_n"; echo "$C/bin/$_n" >> "$PH" ;;
-  esac
-done < "$T_TMP/own"
-t_eq "control: the NO lines gave something to place" yes "$([ -s "$PH" ] && echo yes)"
-rc sh "$LV" --live > /dev/null
-t_has "with every owner resolving, the routes line is an ok" "$(line routes)" "ok: [check:deploy.live-verify] routes — "
-t_has "...carrying the checker's own ok text, then 'on this box'" "$(line routes)" "all "
-t_has "...ending on this box, stamped with the owner check's id" "$(line routes)" "index owners resolve on this box [check:drift.index-owners]"
-while IFS= read -r _p; do rm -rf "$_p"; done < "$PH"; rmdir "$C/commands" 2>/dev/null || :
 t_red check.live-verify   # the falsifier this suite names for them (harbor#1422)
 t_done
