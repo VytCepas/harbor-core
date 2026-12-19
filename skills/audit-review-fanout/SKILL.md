@@ -10,7 +10,7 @@ owns-content: '\bgh pr (diff|review)\b'
 **Every push gets one, before it, beside the work (harbor/D-99).** Start the lenses as background subagents as soon as the
 branch has a commit worth judging, and keep working while they run; do not save the review for the end. Verify, fix
 what is confirmed, commit, then `gate-review record <unfixed> '<one-line summary>'` and `gate-push`. `gate-push`
-refuses a head no record covers (check `gate.push-review`) and sets the `agent-review` status that `gate-merge.sh` requires
+refuses a head no record covers (check `push.review`) and sets the `agent-review` status that `gate-merge.sh` requires
 where ship.config says `agent-review required`; in Harbor and Flow that status is the approval. A record covers up to
 200 changed lines after its commit, so one review, its fixes and one CI cycle is the normal shape. Count the lenses
 against the session's agent ceiling: two waves of at most five.

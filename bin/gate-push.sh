@@ -25,7 +25,7 @@
 # whose output is part of it (`just --show fast-ci`). In-tree inputs are pinned by the sha: verify refuses a tree
 # with uncommitted tracked changes.
 #
-# THE REVIEW COMES FIRST (D-99, check gate.push-review). A push no gate-review record covers is refused before any check
+# THE REVIEW COMES FIRST (D-99, check push.review). A push no gate-review record covers is refused before any check
 # runs, and a pushed head gets the `agent-review` commit status. Off: touch ~/.local/state/harbor/push-review.off.
 #
 # WHY A HAND-WRITTEN RECORD DOES NOT SKIP. The tag is sha256(key, message) under a key at
@@ -234,7 +234,7 @@ passed() {
 # The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
 gate_post_review() { # <sha> <remote>
   [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$1" "$2" \
-    || log_note "[check:gate.push-review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+    || log_note "[check:push.review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
 }
 
 run() {
@@ -249,11 +249,11 @@ run() {
   _s8="$(printf '%s' "$_sha" | cut -c1-12)"
   git diff --quiet HEAD -- 2>/dev/null \
     || die "uncommitted tracked changes: the checks would judge them, not $_s8" "commit them, or plain git push (its hook runs the full checks)"
-  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check gate.push-review; off: the file.
+  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check push.review; off: the file.
   if [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ]; then
     _rvw="$(sh "$HERE/gate-review.sh" check "$_sha")" \
-      || die "[check:gate.push-review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
-    log_ok "[check:gate.push-review] $_rvw"
+      || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
+    log_ok "[check:push.review] $_rvw"
   fi
   # A test the branch deleted, skipped or thinned, decided from the diff (check gate.test-edits): a WARN, never a refusal.
   if [ -f "$HERE/check-test-edits.sh" ]; then sh "$HERE/check-test-edits.sh" || :  # it prints its own WARN or skip line
