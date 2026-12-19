@@ -159,6 +159,7 @@
 /bin/drift-renew-check.sh @VytCepas
 /bin/drift-wall.sh @VytCepas
 /bin/eval-pass-score.sh @VytCepas
+/bin/eval-quality.sh @VytCepas
 /bin/eval-redteam-corpus-run.sh @VytCepas
 /bin/eval-redteam-corpus.sh @VytCepas
 /bin/eval-replay-corpus.sh @VytCepas

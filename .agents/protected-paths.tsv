@@ -191,6 +191,7 @@ bin/drift-reference-check.sh	installed	derived: shipped by deploy-runtime-instal
 bin/drift-renew-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/drift-wall.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/eval-pass-score.sh	installed	derived: called by bin/admission-install.sh
+bin/eval-quality.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-redteam-corpus-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/eval-redteam-corpus.sh	ci-gate	derived: called by .github/workflows/public-ci.yml
 bin/eval-replay-corpus.sh	ci-gate	derived: called by bin/deploy-doctor.sh
