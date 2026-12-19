@@ -43,8 +43,8 @@ failed gate or a refusal. The quality gates never change with the tier.
   fallback. Re-brief the same task on `sonnet` and include the refusal.
 - **Escalate once, with the evidence.** The next tier gets the same brief, plus the failed gate's
   output. Never retry the same tier unchanged.
-- **At most 6 live subagents per session:** the 7th Agent call is denied, and the denial names the
-  live ones, so wait for one or stop the least critical (`context-rules/user/agent-cap.md`). Test suites still run at most 3 at a time, because suites share one machine and contention, not
+- **Concurrency is an operator decision:** no cap on agents running at once (2026-10-13; it was 5).
+  Test suites still run at most 3 at a time, because suites share one machine and contention, not
   agent count, is what slows them.
 - **The hook sees Agent tool calls and Workflow scripts.** In a script it denies an `agent()` whose
   inline options set no `model`; options passed as a variable pass unread, so name the tier in each

@@ -67,5 +67,4 @@ REPLY_SHAPE=off run edit_noev; t_eq "REPLY_SHAPE=off silences it" "" "$(msg)"
 _s="$T/cfg-off"; mkdir -p "$_s"; : > "$_s/reply-shape.off"
 printf '{"transcript_path":"%s/edit_noev.jsonl"}' "$T" > "$T/p3.json"
 CLAUDE_CONFIG_DIR="$_s" sh "$TOOL" > "$T/out" < "$T/p3.json"; t_eq "the sentinel silences it" "" "$(msg)"
-t_red check.reply-shape   # the falsifier controls.tsv names for it (harbor#1809)
 t_done

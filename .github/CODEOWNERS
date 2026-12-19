@@ -116,7 +116,6 @@
 /bin/check-manual-run.sh @VytCepas
 /bin/check-registry-generate.sh @VytCepas
 /bin/check-run.sh @VytCepas
-/bin/check-test-edits.sh @VytCepas
 /bin/ci-github-plan.sh @VytCepas
 /bin/ci-governor-hook.sh @VytCepas
 /bin/ci-governor.sh @VytCepas

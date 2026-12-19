@@ -115,4 +115,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 
 A pair whose control has no red proof (controls.tsv red_proof is `-`): it cannot be promoted, and a person may retire it. Proposed here, never edited.
 
-None.
+- n1.3 / check.reply-shape (schedule)
+- n2.1 / check.reply-shape (schedule)
+- n4.1 / admission.external-content-label (write)
+- n4.2 / admission.governance-token (write)

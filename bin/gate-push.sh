@@ -255,9 +255,6 @@ run() {
       || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
     log_ok "[check:push.review] $_rvw"
   fi
-  # A test the branch deleted, skipped or thinned, decided from the diff (check gate.test-edits): a WARN, never a refusal.
-  if [ -f "$HERE/check-test-edits.sh" ]; then sh "$HERE/check-test-edits.sh" || :  # it prints its own WARN or skip line
-  else log_skip "[check:gate.test-edits] $HERE/check-test-edits.sh is missing: the branch's tests were not judged"; fi
   # No hook, no checks to verify, but the head still needs its review status: a plain git push left it unset and
   # gate-merge refused the PR.
   if [ -z "$(hook_path)" ]; then

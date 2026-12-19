@@ -17,7 +17,7 @@ access-browser	Choose a browser backend, or check what a page does in a browser	
 context-search	Did we already work this out, what did we do last week, find a past session	-
 evals	Design an eval, a pass@k or pass^k study, a judge, a regression suite	-
 first-principles	A problem to rebuild from its fundamental constraints, not by analogy	-
-systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	name the loop that keeps feeding it and reproduce that before trying a second fix
+systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	-
 red-team	Stress-test an idea or plan with adversarial agents before committing	-
 telos	The operator's goals, beliefs and project dependency reports	-
 /atlas	Draw an architecture as a clickable atlas page	-

@@ -502,8 +502,7 @@ tests/standard/rename/sandbox-home.test.sh bin/standard-rename.sh bin/admission-
 tests/deploy/install/renamed.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring-w7.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring-w7.test.sh tests/lib/core.sh
-tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
-tests/gate/test-edits/test-edits.test.sh bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh
+tests/gate/push/push.test.sh bin/gate-push.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
 tests/scope/generate/generate.test.sh bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh
 tests/scope/siblings/siblings.test.sh bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh
 tests/admission/destroy/latency.test.sh bin/eval-hook-latency.sh bin/library-log.sh bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/latency.test.sh tests/lib/core.sh

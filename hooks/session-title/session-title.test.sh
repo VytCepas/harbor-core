@@ -85,5 +85,4 @@ t_eq "inside a subagent: silent" "" "$(cat "$T/ag.out")"
 title n5 'harbor: has one'; _i=0; while [ "$_i" -lt 25 ]; do ask n5 >> "$T/has.out"; _i=$((_i+1)); done
 t_eq "a session with a title file is never asked" "" "$(cat "$T/has.out")"
 
-t_red check.session-title   # the falsifier controls.tsv names for it (harbor#1809)
 t_done

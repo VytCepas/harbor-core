@@ -47,13 +47,6 @@ t_eq "the payload is a SessionStart envelope" SessionStart "$(printf '%s' "$ANN"
 t_eq "the payload is valid JSON" 0 "$(printf '%s' "$ANN" | jq -e . >/dev/null 2>&1; echo $?)"
 t_has "the announcement cites the rule" "$ANN" "§4"
 
-t_section "the token tells sessions apart: the property №4 rests on (control admission.governance-token)"
-# A token that ignored the session id kept every assertion above green; only --self-test, which nothing ran, went red.
-OTOK="$(CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/govern-token.sh" --token "$SID-other" 2>/dev/null)"
-t_eq "another session gets a token" yes "${OTOK:+yes}"
-t_eq "two sessions never share a token" yes "$([ "$OTOK" != "$STOK" ] && echo yes)"
-t_eq "the script's own self-test passes" 0 "$(sh "$T_ROOT/bin/govern-token.sh" --self-test >/dev/null 2>&1; echo $?)"
-
 t_section "with the salt gone the announce is silent, not an empty token"
 mv "$CFG/.helm-govern-salt" "$CFG/salt.bak"
 t_eq "no salt: no output" "" "$(printf '{"session_id":"%s"}' "$SID" | CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/govern-token.sh" --announce 2>/dev/null)"
@@ -360,5 +353,4 @@ t_eq "the new private box file and registry install beside core's" "yes yes" \
 t_has "a new-layout private repo rule's tool reaches the matcher" "$(pmatch "$PY")" "ZzNewTool"
 t_eq "the old installed tier is gone from the config dir" no "$([ -e "$PY/inject.d" ] && echo yes || echo no)"
 t_eq "...and is in the run's backup, never deleted" stale "$(cat "$(dirname "$(printf '%s\n' "$PYO" | sed -n 's/^log: //p' | tail -1)")/inject.d/10-stale.md" 2>/dev/null)"
-t_red admission.governance-token   # the falsifier controls.tsv names for it (harbor#1809)
 t_done

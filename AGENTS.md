@@ -7,12 +7,13 @@ them). Claude Code reads [CLAUDE.md](CLAUDE.md), which imports this file.
 
 ## Start here
 
-- The constitution is already in your context: [policy/constitution.md](policy/constitution.md) is installed as the box `CLAUDE.md` (`harbor constitution`). Edit the source, never the installed copy.
-- A repo carrying `.agents/config.yaml` is governed: its own rules win except the five, and only the guards [contracts/marker.md](contracts/marker.md) lists stand down. The other contracts are indexed in [contracts/README.md](contracts/README.md).
-- Current state is `docs/how-to/handover.md`; counts are generated (`harbor status`). Neither ships in the exported core (`contracts/layers.tsv`).
-- Names come from registers, not taste: `sh bin/lint-name.sh` decides, [standards/naming.md](standards/naming.md) explains.
-- Access cards say how to reach each system and as whom; the format is [contracts/access-card.md](contracts/access-card.md), the cards are private (`$PORT_ROOT/harbor-private/access/`), and `harbor access` reads them.
-- Adopting Harbor in an organisation (three repos, setup order, releases): [docs/how-to/adopt.md](docs/how-to/adopt.md).
+- [policy/constitution.md](policy/constitution.md) — the five rules that never yield; read it before anything else.
+- [README.md](README.md) — what this repo is and how it is laid out.
+- [contracts/README.md](contracts/README.md) — the contracts index. [contracts/marker.md](contracts/marker.md) is the scope marker and the stand-down table.
+- `docs/how-to/handover.md` — current state; `docs/generated/status.md` is generated. Both stay in the development checkout (`contracts/layers.tsv`), so the exported core has neither.
+- [docs/how-to/adopt.md](docs/how-to/adopt.md) — adopting Harbor in an organisation: the three repos, setup order, release flow.
+- [standards/naming.md](standards/naming.md) — naming and conventions; the registers live in `standards/naming/`.
+- [contracts/access-card.md](contracts/access-card.md) — how to reach each system, and as whom: the card format. The cards are private data, in `$PORT_ROOT/harbor-private/access/`.
 
 ## Key rules for agents
 
