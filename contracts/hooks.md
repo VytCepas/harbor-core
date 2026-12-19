@@ -168,6 +168,13 @@ aimed at the one hook whose job is carrying hostile input.
 So the mechanism is a **token**, not a label: `sha256(box salt || session id)`,
 announced once at SessionStart in the trusted prefix and stamped on every note.
 
+**Every Harbor emitter stamps, not only the engine (SPEC item 15).** `annotate-web.sh` stamps its own label line and
+nothing else: the page is read for injection shapes and never copied into the note, so a page that writes a stamp of its
+own changes no byte of it (`tests/admission/baseline/annotate.test.sh`). `session-state.sh` (the context, compact,
+cleanup and review asks) and `context-resolve.sh` (the peers note) stamp theirs, each carrying its registry id
+(`[check:<emitted id>]`, `controls.tsv`) and its class (`[route]` or `[finding]`), as the engine prints `[context:<id>] [<class>]`.
+No salt or no session id means no stamp, never an empty one.
+
 > **Wired in the installer 2026-08-14, and RUN since — re-measured 2026-08-29, the
 > announce is live and its token matches the stamp.** The history below is kept
 > because it is the reason the mechanism is shaped this way, not because it is the
