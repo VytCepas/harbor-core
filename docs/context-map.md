@@ -32,7 +32,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 100 |
 | hook | hooks/ | component | source | living | 50 |
-| skill | skills/ | component | source | living | 74 |
+| skill | skills/ | component | source | living | 75 |
 | fixture | fixtures/ | element | source | living | 454 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 91 |
@@ -71,7 +71,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `registries/` | 1 | 1 | 1 |
 | `relay/` | 4 | 1 | 1 |
 | `runners/` | 2 | 1 | 1 |
-| `skills/` | 74 | 10 | 1 |
+| `skills/` | 75 | 10 | 1 |
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
@@ -88,7 +88,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | admission | control-plane | 28 | 105 | 0 | 7 | 0 | 186 |
 | agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
 | alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
-| audit | control-plane | 10 | 16 | 0 | 27 | 1 | 2 |
+| audit | control-plane | 10 | 16 | 0 | 28 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 4 | 6 | 0 | 1 | 74 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |

@@ -298,7 +298,7 @@ bin/session-cleanup.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-notify.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-react-lib.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-save-now.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/skill-catalog.sh	ship	derived: called by bin/deploy.sh
+bin/skill-catalog.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/skill-collision-verify.sh	ship	derived: called by bin/skill-install.sh
 bin/skill-install.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/standard-catalog.sh	ci-gate	derived: called by bin/deploy-push.sh

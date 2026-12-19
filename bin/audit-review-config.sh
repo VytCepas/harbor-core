@@ -20,6 +20,8 @@ FIXLINE='correct the review: block per docs/how-to/review-config.md, then: sh bi
 
 DEF_TIER=standard; DEF_MAX_INLINE=10; DEF_QUICK_LINES=30
 DEF_LENSES_QUICK=1; DEF_LENSES_STANDARD=4; DEF_LENSES_DEEP=6
+# The lens cap is the briefs on disk, so adding a lens needs no edit here.
+NLENS="$(find "$(dirname "$0")/../skills/audit-review-fanout/lenses" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')"
 DEF_AUTHORS='dependabot[bot]|renovate[bot]'
 DEF_DOCS='docs/*|*.md'
 DEF_GENERATED='*.lock|*-lock.json|docs/generated/*'
@@ -29,7 +31,7 @@ case "${1:-}" in -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;
 
 # Parse the review block of a stream on stdin. Prints `K<TAB>key<TAB>value` (a list item once per item), `L<TAB>key` for a
 # list that is present even when empty, and `E<TAB>reason` for each defect.
-parse() { awk '
+parse() { awk -v nlens="$NLENS" '
   function err(m) { printf "E\t%s\n", m }
   function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
   function uncomment(s,   i) { i = index(s, " #"); if (i) s = substr(s, 1, i - 1); if (substr(s, 1, 1) == "#") s = ""; return trim(s) }
@@ -98,7 +100,7 @@ parse() { awk '
     if (k ~ /^(quick|standard|deep)-lenses$/) {
       if (!isint(v)) err(k ": not an integer: " v)
       else if (v + 0 < 1) err(k ": 0 lenses is refused; no tier is single-agent or empty")
-      else if (v + 0 > 6) err(k ": more than 6; only 6 lenses exist")
+      else if (v + 0 > nlens + 0) err(k ": more than " nlens "; only " nlens " lenses exist")
       else printf "K\t%s\t%d\n", k, v
       next }
     err("unknown key: " k) }
