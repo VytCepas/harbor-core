@@ -233,6 +233,22 @@ t_eq "...and no question while one runs" "" "$(cat "$T/out")"
 t_eq "compact-auto.off: no question" "" "$(cat "$T/out")"
 run ac-off plain '[compact-ok]'; sleep 0.5
 t_eq "...and nothing typed" "" "$(cat "$T/osa.calls")"; rm -f "$ST/compact-auto.off"
+
+t_section "the [compact-ok] ask goes out only where a person can answer, and every note is stamped, id'd and classed (SPEC items 13, 15)"
+printf 'fixture-salt\n' > "$CFG/.helm-govern-salt"
+_tok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$T_ROOT/bin/govern-token.sh" --token ac-att)"
+printf '50\n' > "$ST/ctx/ac-att"; run ac-att plain 'All set.'
+t_has "attended: the ask carries this session's token" "$(cat "$T/out")" "[HARBOR GOVERNANCE $_tok] [check:session.compact-ask] [route] Context is at 50%"
+printf '50\n' > "$ST/ctx/ac-sdk"; payload ac-sdk plain 'All set.' | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_ENTRYPOINT=sdk-cli sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "a headless entrypoint: no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-byp"; payload ac-byp plain 'All set.' | jq -c '. + {permission_mode:"bypassPermissions"}' | CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "an autonomous permission mode (floor_no_human): no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-sub"; payload ac-sub plain 'All set.' | jq -c '. + {transcript_path:"/x/subagents/t.jsonl"}' | CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "a subagent transcript: no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-sdk2"; payload ac-sdk2 plain '[compact-ok]' | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_ENTRYPOINT=sdk-cli sh "$TOOL" > "$T/out" 2>/dev/null
+sleep 0.5; t_eq "...but the agent's own word is still honoured (the floor, not the ask, decides)" 1 "$(grep -c ttys999 "$T/osa.calls" | tr -d ' ')"
+: > "$T/osa.calls"
+rm -f "$CFG/.helm-govern-salt"
 sh "$T_ROOT/bin/session-autocompact.sh" '../x' ttys999
 sh "$T_ROOT/bin/session-autocompact.sh" ac-bad 'ttys1;touch x'
 t_eq "the helper: an unsafe session id or tty runs nothing" "" "$(cat "$T/osa.calls")"
@@ -370,5 +386,5 @@ awk 'BEGIN { s = sprintf("%1000s", "x"); for (i = 0; i < 20000; i++) printf "{\"
 a="$(date +%s)"; run s-big big 'ok'; b="$(date +%s)"
 t_eq "a 20 MB transcript is read through a window: still done within 2 s" yes "$([ $((b - a)) -le 2 ] && [ "$(rec s-big state)" = idle ] && echo yes || echo no)"
 settle  # let the last detached bus append finish before the sandbox is removed
-t_red check.session-state check.event.session-save-now check.session-review   # the falsifier this suite names for them (harbor#1422)
+t_red check.session-state check.event.session-save-now check.session-review check.session-compact-ask check.session-cleanup-ask check.session-save-now   # the falsifier this suite names for them (harbor#1422)
 t_done

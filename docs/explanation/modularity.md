@@ -254,7 +254,8 @@ means the tier.
 ## What the constitution no longer carries
 
 Moved out of `policy/constitution.md` § *Module shape* on 2026-11-01 (harbor#1392),
-when the resident file was cut to 15 KB. The bolded rules stayed.
+when the resident file was cut to 15 KB. The rules themselves are in `AGENTS.md`
+§ *Module shape* since 2026-12-15, with a one-line gist left in the constitution.
 
 - A module earns its seam by hiding complexity, never by existing. Imagine it
   gone: if complexity vanishes it was a pass-through, if it reappears across
