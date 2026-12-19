@@ -1,6 +1,6 @@
 ---
 name: test-strength
-description: Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it guards, watch it go red, restore — then check it stays green on a valid-but-unusual input, because red on a mutant proves discrimination, not correctness. USE WHEN a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence. NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass (`bin/test-suite-run.sh`).
+description: Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it guards, watch it go red, restore — then check it stays green on a valid-but-unusual input, because red on a mutant proves discrimination, not correctness. USE WHEN fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence. NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass (`bin/test-suite-run.sh`).
 disable-model-invocation: true
 owns-content: '\b(prove|test-suite-run)\.sh\b'
 ---
@@ -23,6 +23,24 @@ been checked from one that has not.
 **Invoked-only, deliberately.** The always-on surface is over its ceiling; a
 resident description would be paid in every session to be useful in a few. Reach
 for it by name, or from `skills/README.md`.
+
+## Test first: a fix or a feature starts red
+
+Done looks like this, for a bug fix or new behaviour, before the change is called done (harbor#1811):
+
+- **A test that failed first, for the reported reason.** Written before the code change, run, and red with the
+  failure the bug report or the feature names, not a setup error or a missing file. Its red output is quoted.
+- **The smallest change that turns it green**, then the same test green, quoted beside the red.
+- **The neighbouring suite still green** (`test-suite-run <the suites of the files you touched>`), and any refactor done on green.
+- **No test edited to get there.** Deleting, skipping or loosening a test to reach green is the reward-hacking shape
+  `gate-push` reports as check `gate.test-edits`; if one must change, the PR says why.
+
+Where a test cannot come first (a live system, a vendor sandbox you cannot reach), say which and how the fix was
+proven instead (CONSTITUTION №2 rule 9). The three checks below then prove the new test discriminates.
+
+What carries this: the moment index routes "fix a bug or add behaviour" here before the change. Nothing enforces it:
+a push shows only the end state, so whether the test was red first is not readable from the diff. What is readable
+(a test deleted, skipped or thinned) is check `gate.test-edits`.
 
 ## The three checks, and only the first is the famous one
 

@@ -38,7 +38,7 @@ sibling.
 |---|---|
 | I do not know what exists for this yet | you are reading it — scan the tables below |
 | Start a vague, large or many-part ask | `/grilling` |
-| Cite a green test as evidence, or trust a test you just wrote | `test-strength` |
+| Fix a bug or add behaviour (test first), cite a green test, or trust a test you just wrote | `test-strength` |
 | Which account, which login, what am I allowed to touch | `access-ledger` |
 | Hand work to a helper agent, or pick its model and effort | `agent-routing` |
 | Give an answer that decides something: a number, exists or absent, a recommendation, "done" | `audit-claims` |
@@ -64,6 +64,17 @@ sibling.
 would be destroyed by the next regeneration, which is exactly why the book was
 called unusable as a router. Editing the data fixes that; editing the book does
 not.
+
+**In a repo Yard scaffolded, two skills have a Yard twin** (its workflow plugin; harbor#1811). Inside that repo the
+repo's skill wins on workflow, the constitution's deferral; everywhere else the Harbor skill applies:
+
+| Yard skill | Harbor skill | The difference |
+|---|---|---|
+| `verify-test-strength` | `test-strength` | Yard mutates one module and strengthens its tests until mutants die; Harbor mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
+| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (nine at the standard tier) with a verifier per finding, and `gate-push` requires it |
+
+Two Yard skills only look like twins: `save-memory` writes the repo's own `.agents/memory/`, not the box store
+(`memory <terms>` reads that), and `status` reports the repo's git state and tasks, as `harbor status` does for the box.
 
 ## Slice it — do not read it end to end
 
@@ -238,7 +249,7 @@ does not carry the path sends you back to the top.
 - `member-setup` — `~/.claude/skills/member-setup/SKILL.md` — onboarding a company or colleague, building a setup zip, raising the hub pin.
 - `skill-catalog` — `~/.claude/skills/skill-catalog/SKILL.md` — you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name).
 - `status-suggest-scan` — `~/.claude/skills/status-suggest-scan/SKILL.md` — a person asks what they repeat or what Harbor could take over.
-- `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
+- `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
 - `/atlas` — `~/.claude/commands/atlas.md` — Build or update an architecture atlas from archify specs, into a dated deliverable folder
 - `/context-budget` — `~/.claude/commands/context-budget.md` — What this session costs before the first word, against the ceiling — and what is not counted
 - `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, report the verdict, and stop for a decision

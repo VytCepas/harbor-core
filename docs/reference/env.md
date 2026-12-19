@@ -149,7 +149,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CONTEXT_AGENT` | handoff | none | Set by the injection engine for a run: script to the payload's agent_id (empty outside a subagent); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_BASELINE` | path | none | Overrides the context baseline TSV file that context-budget compares against, instead of the state or registries copy | context |  | tests only |
 | `HARBOR_CONTEXT_BUDGET_NO_PROBE` | switch | `0` | Set to 1 to skip running the SessionStart injector when measuring context cost; that row reports NOT PROBED | context |  | tests only |
-| `HARBOR_CONTEXT_CEILING` | tuning | `40000` | Token ceiling the always-loaded session context is measured against by context-budget.sh; default 40000 | context |  | tests only |
+| `HARBOR_CONTEXT_CEILING` | tuning | `52000` | Byte ceiling the always-loaded session context is measured against by context-budget.sh, for its percentage, headroom and OVER lines only; nothing refuses on it (the regrowth gate is registries/context-baseline.tsv); default 52000 | context |  | tests only |
 | `HARBOR_CONTEXT_COMMAND` | handoff | none | Set by the injection engine for a run: script to the payload's command (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_CONTROLS` | path | none | controls.tsv the injection engine reads each pack mode from; unset means the one beside the engine, a suite points it at a fixture | context |  | tests only |
 | `HARBOR_CONTEXT_CWD` | handoff | none | Set by the injection engine for a run: script to the payload's cwd (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
