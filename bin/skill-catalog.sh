@@ -421,7 +421,7 @@ repo's skill wins on workflow, the constitution's deferral; everywhere else the 
 | Yard skill | Harbor skill | The difference |
 |---|---|---|
 | `verify-test-strength` | `test-strength` | Yard mutates one module and strengthens its tests until mutants die; Harbor mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
-| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (nine at the standard tier) with a verifier per finding, and `gate-push` requires it |
+| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (every lens at the standard tier) with a verifier per finding, and `gate-push` requires it |
 
 Two Yard skills only look like twins: `save-memory` writes the repo's own `.agents/memory/`, not the box store
 (`memory <terms>` reads that), and `status` reports the repo's git state and tasks, as `harbor status` does for the box.
