@@ -1,6 +1,7 @@
 ---
 order: 98
 description: A create command whose new name breaks the naming standard draws a note with the compliant form
+class: finding
 event: PreToolUse
 tool: Bash
 when: always

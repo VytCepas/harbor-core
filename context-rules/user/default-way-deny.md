@@ -1,6 +1,7 @@
 ---
 order: 96
 description: A Write or Edit of the installed copy of a skill, script, hook or hooks block is refused, naming the source path and the install route
+class: route
 event: PreToolUse
 tool: Write|Edit
 when: always

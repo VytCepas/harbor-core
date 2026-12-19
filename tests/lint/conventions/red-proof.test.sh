@@ -393,7 +393,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR/skills"
 # The REAL generator: a router row it cannot read exits 3, and T9 reports a failed generator with the row's line (it exited 1, harbor#1149).
 _rp_fresh; cp "$T_ROOT/bin/skill-catalog.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/deploy-install-lib.sh" "$RP/bin/"
 mkdir -p "$RP/skills/alpha" "$RP/skills/skill-catalog"; printf -- '---\nname: alpha\ndescription: "Alpha. USE WHEN alpha work."\n---\n' > "$RP/skills/alpha/SKILL.md"
-cp "$T_ROOT/skills/skill-catalog/SKILL.md" "$RP/skills/skill-catalog/SKILL.md"; printf 'skill\tsituation\nalpha\tAlpha work\n' > "$RP/contracts/skill-book-router.tsv"
+cp "$T_ROOT/skills/skill-catalog/SKILL.md" "$RP/skills/skill-catalog/SKILL.md"; printf 'skill\tsituation\nalpha\tAlpha work\nskill-catalog\tThe book\n' > "$RP/contracts/skill-book-router.tsv"
 (cd "$RP" && sh bin/skill-catalog.sh >/dev/null 2>&1); _rp_green T9 "the real generator over a book it just wrote"
 printf 'stale\n' >> "$RP/skills/skill-catalog/SKILL.md"; _rp_red T9 "ADVISORY [skill.book-current] skills/skill-catalog/SKILL.md is STALE" "the real generator over a book that differs"
 t_has "...the control for the assertion below: a book that differs is STALE" "$(_rp T9)" "is STALE"
