@@ -68,4 +68,5 @@ _c="$(_ctx '{"tool_name":"Bash","tool_input":{"command":"harbor chrome text"},"t
 t_has "a shape split over two lines is flagged" "$_c" 'INJECTION SHAPE DETECTED'
 t_eq "any other Bash command is not annotated" "" "$(_ann '{"tool_name":"Bash","tool_input":{"command":"ls -la"},"tool_response":{"stdout":"<system>x</system>"}}')"
 t_eq "a command naming harbor but not chrome is not annotated" "" "$(_ann '{"tool_name":"Bash","tool_input":{"command":"harbor verify"},"tool_response":{"stdout":"x"}}')"
+t_red admission.external-content-label   # the falsifier controls.tsv names for it (harbor#1809)
 t_done

@@ -79,6 +79,7 @@ bin/audit-reject-check.sh	command	floor	the weekly live consent-reject check: th
 bin/check-manual-run.sh	command	floor	`harbor run <id>`: run one manual job (contracts/manual-jobs.tsv) and stamp that it ran under cache/manual-runs/.	
 bin/check-registry-generate.sh	command	floor	the one check registry: core docs/reference/checks.md plus the private layer's rows plus every installed pack's rows.	harbor#1149
 bin/check-run.sh	command	floor	the entry of the read-only checks that run from main, by `harbor run <id>` (no longer scheduled, 2026-12-05): one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
+bin/check-test-edits.sh	command	floor	what a pushed branch did to its tests (deleted, skipped, thinned), decided from the diff; gate-push prints its WARN lines (check gate.test-edits).	harbor#1809
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060
 bin/ci-governor-hook.sh	command	floor	a runner job hook: tells bin/ci-governor.sh a job started or finished. host runner: ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file>	harbor#1032
 bin/ci-governor.sh	command	floor	a CPU-core budget that every CI job and local suite run on this Mac goes through.	harbor#1032
