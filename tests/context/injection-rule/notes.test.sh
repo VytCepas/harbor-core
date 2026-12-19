@@ -62,6 +62,7 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
     hooked)  # a committed repo with an origin and a pre-push hook that calls gate-push (gate-push-by-hand fires only here)
              printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$1/.git/hooks/pre-push"; chmod +x "$1/.git/hooks/pre-push"
              ( cd "$1" && git add -A && git commit -q -m fixture && git remote add origin "$1.git" ) >/dev/null 2>&1 ;;
+    uv)      : > "$1/uv.lock" ;;   # a repo whose Python dependencies uv owns (toolchain-owner judges only these)
     naming)  mkdir -p "$1/bin" "$1/standards"   # a repo that carries the naming standard (name-note judges only these)
              cp "$T_ROOT/bin/lint-name.sh" "$T_ROOT/bin/library-log.sh" "$1/bin/"; cp -R "$T_ROOT/standards/naming" "$1/standards/" ;;
   esac

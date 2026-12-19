@@ -35,18 +35,18 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | skills/ | component | source | living | 75 |
 | fixture | fixtures/ | element | source | living | 454 |
 | template | templates/ | component | source | living | 16 |
-| registry | registries/ | component | source | versioned | 92 |
+| registry | registries/ | component | source | versioned | 91 |
 | test | tests/ | component | source | living | 763 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 324 |
+| script | bin/ | component | source | living | 323 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 107 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 348 |
+| (no kind) | - | - | - | - | 351 |
 
 ## Folders
 
@@ -56,10 +56,10 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 328 | 32 | 2 |
+| `bin/` | 327 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 101 | 8 | 1 |
-| `contracts/` | 140 | 16 | 2 |
+| `context-rules/` | 104 | 8 | 1 |
+| `contracts/` | 139 | 15 | 2 |
 | `docs/` | 350 | 26 | 9 |
 | `fixtures/` | 454 | 12 | 1 |
 | `go/` | 24 | 2 | 1 |
@@ -92,11 +92,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 4 | 6 | 0 | 1 | 74 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 23 | 1 | 4 | 1 | 68 |
+| context | control-plane | 6 | 24 | 1 | 4 | 1 | 69 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
-| eval | control-plane | 12 | 10 | 0 | 3 | 0 | 0 |
+| eval | control-plane | 11 | 9 | 0 | 2 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 13 | 0 | 2 |
 | gate | control-plane | 20 | 15 | 0 | 7 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
@@ -388,7 +388,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-hook-latency.sh`
 - `bin/eval-hook-replay.sh`
 - `bin/eval-pass-score.sh`
-- `bin/eval-quality.sh`
 - `bin/eval-redteam-corpus-run.sh`
 - `bin/eval-redteam-corpus.sh`
 - `bin/eval-replay-corpus.sh`
@@ -396,7 +395,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-replay.sh`
 - `bin/eval-suggest-replay.sh`
 - `bin/eval-tally.sh`
-- `contracts/eval-route.tsv`
 - `docs/reference/check-rows/eval-hook-latency.txt`
 - `docs/reference/check-rows/eval-redteam-corpus.txt`
 
@@ -903,7 +901,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `agents/` | 1 |
 | `bin/` | 12 |
 | `commands/` | 2 |
-| `context-rules/` | 81 |
+| `context-rules/` | 84 |
 | `contracts/` | 104 |
 | `docs/` | 137 |
 | `fixtures/` | 272 |

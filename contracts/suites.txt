@@ -166,6 +166,7 @@ tests/context/injection-rule/agent-brief.test.sh
 tests/context/injection-rule/decision-question.test.sh
 tests/context/injection-rule/default-way-route.test.sh
 tests/context/injection-rule/default-way-deny.test.sh
+tests/context/injection-rule/toolchain-owner.test.sh
 tests/context/injection-rule/repo-not-adopted.test.sh
 tests/context/injection-rule/ci-verdict-for-session.test.sh
 tests/context/injection-rule/skill-first-use.test.sh
@@ -644,4 +645,3 @@ tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
 tests/eval/hook-latency/budget.test.sh
-tests/eval/quality/scoring.test.sh

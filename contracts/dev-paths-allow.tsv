@@ -97,6 +97,3 @@ tests/cli/console-fixture.sh	PLAN.md	names the task-plan file convention (contra
 tests/status/statusline/row2.test.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
 tests/status/tasks/tasks.test.sh	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
 tools/ui/sources.ts	PLAN.md	names the task-plan file convention (contracts/task-plan.md) under the deliverables root, not the dev-layer PLAN.md shim; works in the export (harbor#1648)
-bin/eval-quality.sh	*	exits 1 with a message when evals/quality is absent, and the exported core runs without it
-tests/eval/quality/scoring.test.sh	evals/	the bench arm runs only when evals/quality exists; the export has no dev layer and asserts the tool refuses with its reason (harbor#1149)
-.gitignore	evals/	an ignore rule for the quality bench logs and venv; matches nothing in an export without evals/ (harbor#1809)
