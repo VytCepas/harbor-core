@@ -6,6 +6,11 @@
 #   tool in ~/.local/bin is tier cli. An executable that is no tool (contracts/catalog-non-tools.tsv) is not a row.
 #   sh bin/skill-catalog.sh --coverage   the commands and tools section only: exit 1 when a `harbor` verb or a script contracts/cli.md marks Agent-facing has no row in
 #                                     contracts/agent-tools.tsv, or a row names a verb or script that does not exist (harbor#1010); 3 when there is nothing to judge
+#   sh bin/skill-catalog.sh --owners [--live]   the moment index's owner check (drift.index-owners): one OK/NO line per index row, exit 1 on a NO. Bare, it asks this checkout
+#                                     (shim declared, verb, script, skill or command shipped); --live asks this box too (command -v, the config dir)
+#   THE MOMENT INDEX (harbor 1.1): the same run writes docs/agent/INDEX.md (the installed run, <config dir>/INDEX.md), about 5 KB, one row per moment with one
+#                                     owner and one fallback, from contracts/agent-tools.tsv and contracts/skill-book-router.tsv; a row whose fallback is `-` is catalog-only.
+#                                     --check is STALE when either file differs. Commands (commands/) are listed beside skills, and each has a router row.
 #   sh bin/skill-catalog.sh [--check]    the TRACKED book, skills/skill-catalog/SKILL.md: only the skills the export ships (skills/; vendor/skills/ is dev-layer); --check diffs instead of writing (lint T9)
 #   sh bin/skill-catalog.sh install [--check] [--apply] (--live | --dir PATH)
 #   sh bin/skill-catalog.sh install --manifest (--live | --dir PATH)
@@ -78,12 +83,13 @@ ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TAB='	'
 LOCAL_BIN="${HARBOR_SCOPE_LOCAL_BIN:-$HOME/.local/bin}"
 OUT="$ROOT/skills/skill-catalog/SKILL.md"
+OUTIDX="$ROOT/docs/agent/INDEX.md"
 ROUTER="$ROOT/contracts/skill-book-router.tsv"
 AGENTTOOLS="$ROOT/contracts/agent-tools.tsv"
 NONTOOLS="$ROOT/contracts/catalog-non-tools.tsv"
 
 # An unrecognised argument must not fall through to the write branch (`--chekc` once overwrote the file it was asked to verify).
-MODE=tracked; CHECK=0; MANIFEST=0; COVERAGE=0; USAGE=0; JSON=0; DAYS=30
+MODE=tracked; CHECK=0; MANIFEST=0; COVERAGE=0; OWNERS=0; OWN_LIVE=0; USAGE=0; JSON=0; DAYS=30
 if [ "${1:-}" = install ]; then MODE=install; shift
 elif [ "${1:-}" = usage ]; then MODE=install; USAGE=1; shift; fi   # usage reads the installed skills, so it is install-shaped
 il_opt() {
@@ -109,14 +115,15 @@ else
   case "${1:-}" in
     --check) CHECK=1 ;;
     --coverage) COVERAGE=1 ;;
+    --owners) OWNERS=1; if [ "${2:-}" = --live ]; then OWN_LIVE=1; shift; fi ;;
     '') ;;
-    *) printf 'usage: skill-catalog.sh [--check|--coverage] | install [--check|--manifest] [--apply] (--live | --dir PATH)\n' >&2; exit 2 ;;
+    *) printf 'usage: skill-catalog.sh [--check|--coverage|--owners [--live]] | install [--check|--manifest] [--apply] (--live | --dir PATH)\n' >&2; exit 2 ;;
   esac
   [ "$#" -le 1 ] || { printf 'usage: skill-catalog.sh [--check] | install [--check] [--apply] (--live | --dir PATH)\n' >&2; exit 2; }
 fi
 
 # What a book that cannot be generated exits: 3 when --check is asking, because 1 there already means STALE.
-RC_BROKEN=1; [ "$CHECK" -eq 0 ] && [ "$MANIFEST" -eq 0 ] && [ "$COVERAGE" -eq 0 ] || RC_BROKEN=3
+RC_BROKEN=1; [ "$CHECK" -eq 0 ] && [ "$MANIFEST" -eq 0 ] && [ "$COVERAGE" -eq 0 ] && [ "$OWNERS" -eq 0 ] || RC_BROKEN=3
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/skill-catalog.XXXXXX")" || exit 2
 trap 'rm -rf "$WORK"' EXIT INT TERM
@@ -276,6 +283,9 @@ tier_of() {
   else printf box; fi
 }
 
+# tier_of_command </name> — a command tracked in commands/ is core, anything else the box's own.
+tier_of_command() { if [ -f "$ROOT/commands/${1#/}.md" ]; then printf core; else printf box; fi; }
+
 # non_tool <executable name> — is it listed in contracts/catalog-non-tools.tsv (a glob, then why)? Such a name leaves the CLI table.
 non_tool() {
   [ -f "$NONTOOLS" ] || return 1
@@ -306,7 +316,7 @@ list_skills() {
   fi | awk -F'\t' '!seen[$1]++' | sort -t "$TAB" -k1,1
 }
 
-# router_rows — the "Start here" rows as "<skill> TAB <situation>": core's, then the private layer's (install only).
+# router_rows — the "Start here" rows as "R TAB <skill> TAB <situation> TAB <fallback or ->": core's, then the private layer's (install only).
 # A private row for a skill core already routes replaces that row's text in place; any other is appended. A row that
 # cannot be read refuses the whole read (exit 1, nothing printed): skipping it would answer "no route" for a situation
 # that is only mistyped.
@@ -319,26 +329,37 @@ router_rows() {
     FNR == 1 { hdr = 0; stop = 0 }
     { sub(/\r$/, "") }
     /^[ \t]*#/ || /^[ \t]*$/ { next }
-    !hdr { hdr = 1; if ($0 != "skill\tsituation") { bad("the header is not skill, situation"); stop = 1 }; next }
+    !hdr { hdr = 1; if ($0 != "skill\tsituation" && $0 != "skill\tsituation\tfallback") { bad("the header is not skill, situation[, fallback]"); stop = 1 }; next }
     stop { next }
-    NF != 2 { bad("expected 2 columns, got " NF); next }
-    $1 !~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ { bad("the skill is not [A-Za-z0-9][A-Za-z0-9._-]*"); next }
+    NF < 2 || NF > 3 { bad("expected 2 columns, got " NF " (a third, the fallback, is optional)"); next }
+    $1 !~ /^\/?[A-Za-z0-9][A-Za-z0-9._-]*$/ { bad("the skill is not [/]name of [A-Za-z0-9._-]"); next }
     $2 == "" { bad("the situation is empty"); next }
     ($1 SUBSEP FILENAME) in seen { bad("repeats the skill of line " seen[$1, FILENAME]); next }
     { seen[$1, FILENAME] = FNR
       if (!($1 in text)) order[++n] = $1
-      text[$1] = $2 }
-    END { for (i = 1; i <= n; i++) printf "R\t%s\t%s\n", order[i], text[order[i]] }' $_rr_in
+      text[$1] = $2; if (NF == 3) fb[$1] = $3 }
+    END { for (i = 1; i <= n; i++) printf "R\t%s\t%s\t%s\n", order[i], text[order[i]], (order[i] in fb ? fb[order[i]] : "-") }' $_rr_in
 }
 
-# have <skill> — is it in the book being written?
-have() { awk -F'\t' -v s="$1" '$1 == s { f = 1 } END { exit !f }' "$WORK/list"; }
+# list_commands — "/<name> TAB <file>" per slash command, in name order (harbor 1.1). Tracked: commands/. Installed: the config dir's, or the
+# checkout's until a first install has put them there (deploy installs commands before this runs, so the two agree on a box).
+list_commands() {
+  _lc="$ROOT/commands"
+  if [ "$MODE" = install ] && [ -d "$IL_TARGET/commands" ]; then _lc="$IL_TARGET/commands"; fi
+  for _f in "$_lc"/*.md; do
+    [ -f "$_f" ] || continue
+    printf '/%s\t%s\n' "$(basename "$_f" .md)" "$_f"
+  done | sort -t "$TAB" -k1,1
+}
+
+# have <skill-or-/command> — is it in the book being written?
+have() { cat "$WORK/list" "$WORK/cmdlist" | awk -F'\t' -v s="$1" '$1 == s { f = 1 } END { exit !f }'; }
 
 emit() {
   cat <<'HEAD'
 ---
 name: skill-catalog
-description: "The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing and this is the only route to them. USE WHEN you are about to wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name). NOT FOR invoking a skill already in your listing."
+description: "The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing and this is the only route to them. USE WHEN you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name). NOT FOR invoking a skill already in your listing."
 reach: reasoning
 ---
 
@@ -382,7 +403,7 @@ HEAD
   fi
   printf '\n\n| The situation you are actually in | Load |\n|---|---|\n'
   printf '| I do not know what exists for this yet | you are reading it — scan the tables below |\n'
-  while IFS="$TAB" read -r _tag _sk _sit; do
+  while IFS="$TAB" read -r _tag _sk _sit _fb; do
     [ "$_tag" = R ] && have "$_sk" || continue
     printf '| %s | `%s` |\n' "$(cell "$_sit")" "$_sk"
   done < "$WORK/router"
@@ -393,6 +414,17 @@ HEAD
 would be destroyed by the next regeneration, which is exactly why the book was
 called unusable as a router. Editing the data fixes that; editing the book does
 not.
+
+**In a repo Yard scaffolded, two skills have a Yard twin** (its workflow plugin; harbor#1811). Inside that repo the
+repo's skill wins on workflow, the constitution's deferral; everywhere else the Harbor skill applies:
+
+| Yard skill | Harbor skill | The difference |
+|---|---|---|
+| `verify-test-strength` | `test-strength` | Yard mutates one module and strengthens its tests until mutants die; Harbor mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
+| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (nine at the standard tier) with a verifier per finding, and `gate-push` requires it |
+
+Two Yard skills only look like twins: `save-memory` writes the repo's own `.agents/memory/`, not the box store
+(`memory <terms>` reads that), and `status` reports the repo's git state and tasks, as `harbor status` does for the box.
 
 ## Slice it — do not read it end to end
 
@@ -430,6 +462,15 @@ HEAD2
     printf '| `%s` | %s | %s |\n' "$(cell "$n")" "$(tier_of "$n")" "$(describe "$f")"
   done < "$WORK/list"
 
+  if [ -s "$WORK/cmdlist" ]; then
+    printf '\n## Commands — typed by the operator as `/<name>`, readable by you\n\n'
+    printf 'A command is in no skill listing and you cannot invoke it; its file says what it does, and you can Read it.\n\n'
+    printf '| Command | Tier | What it is for | Read |\n|---|---|---|---|\n'
+    while IFS="$TAB" read -r n f; do
+      printf '| `%s` | %s | %s | `%s` |\n' "$(cell "$n")" "$(tier_of_command "$n")" "$(cell "$(clip 140 "$(field "$f" description)")")" "${SHOWN%/skills}/commands/${n#/}.md"
+    done < "$WORK/cmdlist"
+  fi
+
   if [ "$AGENT_ON" -eq 1 ]; then
     cat <<'CMDS'
 
@@ -442,9 +483,9 @@ checkout (`~/port/harbor`) or your worktree of it.
 
 CMDS
     printf '### `harbor` verbs\n\n| Verb | Use when | Run |\n|---|---|---|\n'
-    awk -F'\t' '$1 == "verb" { gsub(/\|/, "\\|"); printf "| `harbor %s` | %s | `%s` |\n", $2, $3, $4 }' "$WORK/agent"
+    awk -F'\t' '$1 == "verb" { gsub(/\|/, "\\|"); printf "| `harbor %s` | %s: %s | `%s` |\n", $2, $3, $4, $5 }' "$WORK/agent"
     printf '\n### `bin/` tools\n\n| Tool | Use when | Run |\n|---|---|---|\n'
-    awk -F'\t' '$1 == "tool" { gsub(/\|/, "\\|"); printf "| `%s` | %s | `%s` |\n", $2, $3, $4 }' "$WORK/agent"
+    awk -F'\t' '$1 == "tool" { gsub(/\|/, "\\|"); printf "| `%s` | %s: %s | `%s` |\n", $2, $3, $4, $5 }' "$WORK/agent"
   fi
 
   cat <<'TOOLS'
@@ -496,9 +537,12 @@ TOOLS
     [ -n "$_t" ] || _t="(no USE WHEN clause — this skill cannot be found by subject)"
     printf -- '- `%s` — `%s` — %s\n' "$n" "$SHOWN/$n/SKILL.md" "$_t"
   done < "$WORK/list"
+  while IFS="$TAB" read -r n f; do
+    printf -- '- `%s` — `%s` — %s\n' "$n" "${SHOWN%/skills}/commands/${n#/}.md" "$(field "$f" description)"
+  done < "$WORK/cmdlist"
   if [ "$AGENT_ON" -eq 1 ]; then
     awk -F'\t' '{ nm = ($1 == "verb") ? "harbor " $2 : $2
-      printf "- `%s` — %s — `%s`\n", nm, $3, $4 }' "$WORK/agent"
+      printf "- `%s` — %s: %s — `%s`\n", nm, $3, $4, $5 }' "$WORK/agent"
   fi
   cat <<'FOOT'
 
@@ -507,8 +551,87 @@ is recoverable from a session.
 FOOT
 }
 
+
+# idx_rows — the moment index's rows as "situation TAB run TAB fallback": the tool and verb rows of agent-tools.tsv in file order, then the
+# router rows (skills and commands in the book being written). A row with fallback `-` is catalog-only. One row per moment: a repeat is a defect.
+idx_rows() {
+  awk -F'\t' '$6 != "-" {
+      run = $5; i = index(run, "; "); if (i > 0) run = substr(run, 1, i - 1)
+      if ($1 == "verb" && substr(run, 1, 7) != "harbor ") run = "harbor " run
+      note = (index($4, "Harbor checkout only") > 0) ? " (Harbor checkout only)" : ""
+      printf "%s\t`%s`%s\t%s\n", $3, run, note, $6 }' "$WORK/agent"
+  while IFS="$TAB" read -r _tag _sk _sit _fb; do
+    [ "$_tag" = R ] && [ "$_fb" != "-" ] && have "$_sk" || continue
+    case "$_sk" in
+      /*) printf '%s\t`%s` (`~/.claude/commands/%s.md`)\t%s\n' "$_sit" "$_sk" "${_sk#/}" "$_fb" ;;
+      *)  printf '%s\t`%s` skill (read `~/.claude/skills/%s/SKILL.md`)\t%s\n' "$_sit" "$_sk" "$_sk" "$_fb" ;;
+    esac
+  done < "$WORK/router"
+}
+
+emit_index() {
+  cat <<'HEAD'
+---
+kind: generated-doc
+owner: harbor#1010
+status: generated
+source: sh bin/skill-catalog.sh
+---
+<!-- generated-by: sh bin/skill-catalog.sh -->
+# Moment index: the one command for each moment
+
+Read this before your first tool call; come back to a row when its moment arrives. Each row names one owner.
+**It does not resolve** when `command -v` fails, the path is absent, or the tool answers that it cannot work here
+("not wired", "not a Harbor checkout"). Then use the row's fallback and say so in one line. Where this repo's own
+AGENTS.md or CLAUDE.md names a tool for the moment, the repo wins; these rows fill what it leaves unsaid.
+Generated from `contracts/agent-tools.tsv` and `contracts/skill-book-router.tsv` by `sh bin/skill-catalog.sh`: do not edit.
+Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own words>'` over it).
+
+| When you are about to… | Run | If it does not resolve |
+|---|---|---|
+HEAD
+  awk -F'\t' '{ m = $1; if (m ~ /^[A-Z][a-z]/) m = tolower(substr(m, 1, 1)) substr(m, 2)
+    gsub(/\|/, "\\|", m); r = $2; gsub(/\|/, "\\|", r); f = $3; gsub(/\|/, "\\|", f)
+    printf "| %s | %s | %s |\n", m, r, f }' "$WORK/idxrows"
+}
+
+# THE OWNER CHECK (harbor 1.1, registered as drift.index-owners): does every moment-index row's owner resolve? One line per row, `OK` or
+# `NO`, then the moment and the test. In the checkout (default) an owner resolves when its shim is declared in contracts/shims.tsv, its
+# `harbor` verb is in bin/harbor's table, its bin/ script exists, or its skill or command is shipped here; a skill only the box ships
+# (casefile, mail-cal) is `--` and not judged. `--live` also asks this box: `command -v` for a PATH name, the config dir for a skill.
+# Exit 1 on any NO, 3 when there is no index to judge. Off switch: remove the controls.tsv row and its tests/skill/catalog/ case.
+owners_check() {
+  _no=0; _n=0
+  _cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  while IFS="$TAB" read -r _k _nm _sit _inv; do
+    _n=$((_n + 1)); _w="${_inv%%[ ;]*}"; case "$_inv" in "<config dir>/bin/"*) _r="${_inv#"<config dir>/bin/"}"; _w="<config dir>/bin/${_r%% *}" ;; esac; _t=''; _ok=1
+    case "$_k" in
+      verb) _t="harbor verb $_nm is in bin/harbor's table"; awk -F'\t' '/^VERBS="/{f=1;next} /^"$/{f=0} f && NF >= 4 { print $1 }' "$ROOT/bin/harbor" | grep -Fxq -- "${_nm%% *}" || _ok=0
+            if [ "$_ok" = 1 ] && [ "$OWN_LIVE" = 1 ]; then command -v harbor >/dev/null 2>&1 || { _ok=0; _t="$_t; harbor is not on PATH"; }; fi ;;
+      tool) case "$_w" in
+              '<config dir>/bin/'*) _t="bin/${_w#<config dir>/bin/} exists"; [ -f "$ROOT/bin/${_w#<config dir>/bin/}" ] || _ok=0
+                if [ "$_ok" = 1 ] && [ "$OWN_LIVE" = 1 ]; then _t="$_t and is installed"; [ -x "$_cfg/bin/${_w#<config dir>/bin/}" ] || _ok=0; fi ;;
+              sh) _t="$_inv names an existing bin script"; _s="${_inv#sh ~/port/harbor/}"; _s="${_s%% *}"; [ -f "$ROOT/$_s" ] || _ok=0 ;;
+              *) _t="$_w is on PATH through contracts/shims.tsv"; awk -F'\t' -v n="$_w" '$1 == n { f = 1 } END { exit !f }' "$ROOT/contracts/shims.tsv" || _ok=0
+                 [ -f "$ROOT/bin/$_nm" ] || _ok=0
+                 if [ "$_ok" = 1 ] && [ "$OWN_LIVE" = 1 ]; then _t="$_t and command -v finds it"; command -v "$_w" >/dev/null 2>&1 || _ok=0; fi ;;
+            esac ;;
+      skill) if [ -d "$ROOT/skills/$_nm" ] || [ -d "$ROOT/vendor/skills/$_nm" ]; then _t="skill $_nm is shipped here"
+               if [ "$OWN_LIVE" = 1 ]; then _t="$_t and installed"; [ -f "$_cfg/skills/$_nm/SKILL.md" ] || _ok=0; fi
+             elif [ "$OWN_LIVE" = 1 ]; then _t="skill $_nm is installed"; [ -f "$_cfg/skills/$_nm/SKILL.md" ] || _ok=0
+             else _t="skill $_nm is the box's, not judged in a checkout"; fi ;;
+      command) _t="command $_nm is shipped here"; [ -f "$ROOT/commands/${_nm#/}.md" ] || _ok=0
+               if [ "$_ok" = 1 ] && [ "$OWN_LIVE" = 1 ]; then _t="$_t and installed"; [ -f "$_cfg/commands/${_nm#/}.md" ] || _ok=0; fi ;;
+    esac
+    if [ "$_ok" = 1 ]; then printf 'OK\t%s\t%s\n' "$_t" "$_sit"; else printf 'NO\t%s\t%s\n' "$_t" "$_sit"; _no=$((_no + 1)); fi
+  done < "$WORK/owners"
+  [ "$_n" -gt 0 ] || { log_fail "the index has no rows to judge"; log_nofix "contracts/agent-tools.tsv, contracts/skill-book-router.tsv"; log_end || :; exit 3; }
+  if [ "$_no" -gt 0 ]; then log_fail "$_no of $_n index owner(s) do not resolve"; log_fix "fix the row in contracts/agent-tools.tsv or contracts/skill-book-router.tsv, or install what it names"; log_end || :; exit 1; fi
+  log_ok "all $_n index owners resolve"; log_end; exit $?
+}
 # The inputs, once: the skills to list, the private CLI contracts (install only) and the router rows to print.
 list_skills > "$WORK/list"
+list_commands > "$WORK/cmdlist"
 
 # ── THE USAGE FEED (harbor#1480) ──────────────────────────────────────────────────────────────────────────
 # Transcripts are read here and nowhere else: grep keeps only the lines that can carry an invocation, jq turns each into
@@ -607,36 +730,59 @@ AGENT_ON=0
 if [ -f "$AGENTTOOLS" ]; then
   AGENT_ON=1
   _cli="$ROOT/contracts/cli.md"; _disp="$ROOT/bin/harbor"
-  : > "$WORK/verbs"; : > "$WORK/marked"
+  : > "$WORK/verbs"; : > "$WORK/marked"; : > "$WORK/shims"
+  [ ! -f "$ROOT/contracts/shims.tsv" ] || awk -F"\t" '$1 !~ /^#/ && $3 ~ /^bin\// { f = $3; sub(/^bin\//, "", f); print f "\t" $1 }' "$ROOT/contracts/shims.tsv" > "$WORK/shims"
   [ ! -f "$_disp" ] || awk -F'\t' '/^VERBS="/{f=1;next} /^"$/{f=0} f && NF >= 4 { print $1 }' "$_disp" > "$WORK/verbs"
   [ ! -f "$_cli" ] || sed -n 's/^| `\([A-Za-z0-9._-][A-Za-z0-9._-]*\)` | \*\*Agent-facing\.\*\*.*/\1/p' "$_cli" > "$WORK/marked"
-  awk -F'\t' -v f="$AGENTTOOLS" -v bin="$ROOT/bin" -v vf="$WORK/verbs" -v mf="$WORK/marked" -v good="$WORK/agent" -v hasverbs="$([ -s "$WORK/verbs" ] && echo 1 || echo 0)" -v hascli="$([ -f "$_cli" ] && echo 1 || echo 0)" '
+  awk -F'\t' -v f="$AGENTTOOLS" -v bin="$ROOT/bin" -v vf="$WORK/verbs" -v mf="$WORK/marked" -v sf="$WORK/shims" -v good="$WORK/agent" -v hasverbs="$([ -s "$WORK/verbs" ] && echo 1 || echo 0)" -v hascli="$([ -f "$_cli" ] && echo 1 || echo 0)" '
     function bad(k, m) { printf "%s\t%s\n", k, m > "/dev/stderr"; nbad++ }
     FILENAME == vf { verbs[$1] = 1; next }
     FILENAME == mf { marked[$1] = 1; next }
+    FILENAME == sf { shim[$1] = $2; next }
     { sub(/\r$/, "") }
     /^[ \t]*#/ || /^[ \t]*$/ { next }
-    !hdr { hdr = 1; if ($0 != "kind\tname\tuse_when\tinvocation") { bad("malformed", f " line " FNR ": the header is not kind, name, use_when, invocation"); stop = 1 }; next }
+    !hdr { hdr = 1; if ($0 != "kind\tname\tsituation\tuse_when\tinvocation\tfallback") { bad("malformed", f " line " FNR ": the header is not kind, name, situation, use_when, invocation, fallback"); stop = 1 }; next }
     stop { next }
-    NF != 4 || $2 == "" || $3 == "" || $4 == "" { bad("malformed", "contracts/agent-tools.tsv line " FNR ": expected kind, name, use_when, invocation (4 non-empty columns)"); next }
+    NF != 6 || $2 == "" || $3 == "" || $4 == "" || $5 == "" || $6 == "" { bad("malformed", "contracts/agent-tools.tsv line " FNR ": expected kind, name, situation, use_when, invocation, fallback (6 non-empty columns; fallback may be -)"); next }
+    $6 != "-" && ($3 in sit) { bad("malformed", "contracts/agent-tools.tsv line " FNR ": the situation `" $3 "` is already the moment of line " sit[$3] "; one row per moment in the index"); next }
     ($1 SUBSEP $2) in seen { bad("malformed", "contracts/agent-tools.tsv line " FNR ": " $1 " " $2 " repeats line " seen[$1, $2]); next }
     $1 != "verb" && $1 != "tool" { bad("malformed", "contracts/agent-tools.tsv line " FNR ": kind " $1 " is not verb or tool"); next }
     { seen[$1, $2] = FNR; k = $1; n = $2
       if (k == "verb") { split(n, a, " "); v = a[1]; rows_verb[v] = 1
         if (n == v) top[v] = 1
         if (hasverbs && !(v in verbs)) { bad("dangling", "contracts/agent-tools.tsv row `harbor " n "`: " v " is not a verb of bin/harbor"); next }
-        if (index($4, "harbor " n) == 0) { bad("dangling", "contracts/agent-tools.tsv row `harbor " n "`: its invocation does not run `harbor " n "`"); next } }
+        if (index($5, "harbor " n) == 0) { bad("dangling", "contracts/agent-tools.tsv row `harbor " n "`: its invocation does not run `harbor " n "`"); next } }
       else { rows_tool[n] = 1
         if (system("test -f \"" bin "/" n "\"") != 0) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: bin/" n " does not exist"); next }
         b = n; sub(/\.sh$/, "", b)
-        if (index($4, b) == 0) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: its invocation does not run " b); next }
+        if (index($5, b) == 0) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: its invocation does not run " b); next }
+        if ((n in shim) && (index($5, "bin/" n) > 0)) { bad("malformed", "contracts/agent-tools.tsv row `" n "`: it is on PATH as `" shim[n] "` (contracts/shims.tsv), so its invocation uses that name, not bin/" n); next }
         if (hascli && !(n in marked)) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: contracts/cli.md does not mark it Agent-facing"); next } }
+      if ($6 != "-") sit[$3] = FNR
       print > good }
     END { for (v in verbs) if (!(v in top)) bad("uncovered", "the harbor verb `" v "` has no row in contracts/agent-tools.tsv")
           for (m in marked) { if (!(m in rows_tool)) bad("uncovered", "`" m "` is marked Agent-facing in contracts/cli.md and has no row in contracts/agent-tools.tsv")
             if (system("test -f \"" bin "/" m "\"") != 0) bad("dangling", "contracts/cli.md marks `" m "` Agent-facing, and bin/" m " does not exist") } }' \
-    "$WORK/verbs" "$WORK/marked" "$AGENTTOOLS" 2> "$WORK/agent.err" || :
+    "$WORK/verbs" "$WORK/marked" "$WORK/shims" "$AGENTTOOLS" 2> "$WORK/agent.err" || :
   sort -u "$WORK/agent.err" >> "$WORK/defects"
+fi
+
+# THE ROUTER'S COVERAGE (harbor 1.1), both ways like the tools': every core skill and every slash command has a situation row in
+# contracts/skill-book-router.tsv, and a row naming a `/command` that commands/ does not hold is dangling. A skill row that names no
+# core skill is not dangling: the box and the packs ship skills this checkout does not.
+if [ -f "$ROUTER" ]; then
+  awk -F'\t' '!/^[ \t]*#/ && !/^[ \t]*$/ && $1 != "skill" { print $1 }' "$ROUTER" > "$WORK/routed"
+  for _d in "$ROOT"/skills/*/; do
+    [ -f "$_d/SKILL.md" ] || continue
+    grep -Fxq -- "$(basename "$_d")" "$WORK/routed" || defect uncovered "the skill \`$(basename "$_d")\` has no situation row in contracts/skill-book-router.tsv"
+  done
+  for _c in "$ROOT"/commands/*.md; do
+    [ -f "$_c" ] || continue
+    grep -Fxq -- "/$(basename "$_c" .md)" "$WORK/routed" || defect uncovered "the command \`/$(basename "$_c" .md)\` has no situation row in contracts/skill-book-router.tsv"
+  done
+  while IFS= read -r _r; do
+    case "$_r" in /*) [ -f "$ROOT/commands/${_r#/}.md" ] || defect dangling "contracts/skill-book-router.tsv row \`$_r\`: commands/${_r#/}.md does not exist" ;; esac
+  done < "$WORK/routed"
 fi
 if [ "$COVERAGE" -eq 1 ]; then
   [ "$AGENT_ON" -eq 1 ] || { log_fail "no contracts/agent-tools.tsv: nothing to judge"; log_nofix "the header of bin/skill-catalog.sh"; log_end || :; exit 3; }
@@ -644,7 +790,7 @@ if [ "$COVERAGE" -eq 1 ]; then
   while IFS="$TAB" read -r _dk _dm; do
     case "$_dk" in uncovered|dangling|malformed) ;; *) continue ;; esac
     _nc=$((_nc + 1)); log_fail "$_dk: $_dm"
-    log_fix "add or correct the row in contracts/agent-tools.tsv (USE WHEN and exact invocation), then: sh bin/skill-catalog.sh"
+    log_fix "add or correct the row in contracts/agent-tools.tsv or contracts/skill-book-router.tsv (situation, USE WHEN, exact invocation, fallback), then: sh bin/skill-catalog.sh"
   done < "$WORK/defects"
   [ "$_nc" -eq 0 ] || { log_end || :; exit 1; }
   log_ok "every harbor verb and every Agent-facing tool has a row, and every row has a verb or script behind it ($(wc -l < "$WORK/agent" | tr -d ' ') rows)"
@@ -658,6 +804,22 @@ if grep -q '^E' "$WORK/router"; then
   log_fix "fix the row it names: contracts/skill-book-router.tsv, or the private layer's skill-book-router.tsv (contracts/private-layer.md)"
   log_end || :; exit "$RC_BROKEN"
 fi
+if [ "$OWNERS" -eq 1 ]; then
+  # a row coverage dropped (its script is gone, its verb unknown) has no owner left to judge: say so, never skip it
+  if [ -s "$WORK/defects" ]; then
+    while IFS="$TAB" read -r _dk _dm; do printf 'NO\t%s: %s\t-\n' "$_dk" "$_dm"; log_fail "$_dk: $_dm"; done < "$WORK/defects"
+    log_fix "sh bin/skill-catalog.sh --coverage names the row to fix"; log_end || :; exit 1
+  fi
+  { awk -F'\t' '$6 != "-" { printf "%s\t%s\t%s\t%s\n", $1, $2, $3, $5 }' "$WORK/agent"
+    while IFS="$TAB" read -r _tag _sk _sit _fb; do
+      [ "$_tag" = R ] && [ "$_fb" != "-" ] || continue
+      case "$_sk" in /*) printf 'command\t%s\t%s\t-\n' "$_sk" "$_sit" ;; *) printf 'skill\t%s\t%s\t-\n' "$_sk" "$_sit" ;; esac
+    done < "$WORK/router"; } > "$WORK/owners"
+  owners_check
+fi
+idx_rows > "$WORK/idxrows"
+awk -F'\t' '{ k = tolower($1); if (k in seen) printf "malformed\tthe moment `%s` is on two index rows (%s and %s): one row per moment\n", $1, seen[k], $2; else seen[k] = $2 }' "$WORK/idxrows" >> "$WORK/defects"
+emit_index > "$WORK/index"
 emit > "$WORK/book"
 _ndef=$(wc -l < "$WORK/defects" | tr -d ' ')
 # The installed book is written with its DEFECTS section and only warns: a box with a broken skill must still deploy. The
@@ -677,26 +839,28 @@ if [ "$MODE" = tracked ]; then
     log_end || :; exit "$RC_BROKEN"
   fi
   if [ "$CHECK" = "1" ]; then
-    if cmp -s "$WORK/book" "$OUT"; then
-      log_ok "current — ${OUT#"$ROOT/"} matches the skills this checkout tracks"; log_end; exit $?
+    if cmp -s "$WORK/book" "$OUT" && cmp -s "$WORK/index" "$OUTIDX"; then
+      log_ok "current — ${OUT#"$ROOT/"} and ${OUTIDX#"$ROOT/"} match the skills, commands and tools this checkout tracks"; log_end; exit $?
     else
       # A truncated diff must say it is truncated: `head -40` alone hid every row past the fortieth and a check came back
       # "absent" for rows that were there. The cap stays; the suppressed count is stated.
       diff "$OUT" "$WORK/book" > "$WORK/diff" 2>/dev/null || true
+      if [ -f "$OUTIDX" ]; then diff "$OUTIDX" "$WORK/index" >> "$WORK/diff" 2>/dev/null || true; else printf '%s is absent\n' "$OUTIDX" >> "$WORK/diff"; fi
       head -40 "$WORK/diff" >&2
       _sb_n=$(wc -l < "$WORK/diff" | tr -d ' ')
       if [ "${_sb_n:-0}" -gt 40 ]; then
         # Name a command that still works after this exits: the temp copy is deleted. The book is tracked, so regenerate and let git show it.
         log_note "$((_sb_n - 40)) more diff line(s) suppressed; for the whole change: sh bin/skill-catalog.sh && git diff -- ${OUT#"$ROOT/"}"
       fi
-      log_fail "STALE — ${OUT#"$ROOT/"} differs from what the skills this checkout tracks generate"
+      log_fail "STALE — ${OUT#"$ROOT/"} or ${OUTIDX#"$ROOT/"} differs from what the skills, commands and tools this checkout tracks generate"
       log_fix "sh bin/skill-catalog.sh"
       log_end; exit 1
     fi
   else
     mkdir -p "$(dirname "$OUT")"
     cp "$WORK/book" "$OUT"
-    log_ok "wrote ${OUT#"$ROOT"/}"
+    [ -d "$ROOT/docs/agent" ] || mkdir -p "${OUTIDX%/*}"; cp "$WORK/index" "$OUTIDX"
+    log_ok "wrote ${OUT#"$ROOT"/} and ${OUTIDX#"$ROOT"/}"
     if [ "$_ndef" -gt 0 ]; then
       defects_fail
       log_end || :; exit 1
@@ -708,11 +872,16 @@ fi
 # ── THE INSTALLED BOOK ──────────────────────────────────────────────────────
 [ "$_ndef" -eq 0 ] || defects_warn
 DEST="$SKILL_DIR/skill-catalog/SKILL.md"
-if [ -f "$DEST" ] && cmp -s "$WORK/book" "$DEST"; then _cur=1; else _cur=0; fi
+IDEST="$IL_TARGET/INDEX.md"
+_bcur=0; _icur=0
+[ -f "$DEST" ] && cmp -s "$WORK/book" "$DEST" && _bcur=1
+[ -f "$IDEST" ] && cmp -s "$WORK/index" "$IDEST" && _icur=1
+if [ "$_bcur" = 1 ] && [ "$_icur" = 1 ]; then _cur=1; else _cur=0; fi
 if [ "$CHECK" = "1" ]; then
   if [ "$_cur" = 1 ]; then log_ok "current — $DEST lists the $(wc -l < "$WORK/list" | tr -d ' ') skill(s) installed in $SKILL_DIR"; log_end; exit $?; fi
   [ ! -f "$DEST" ] || { diff "$DEST" "$WORK/book" 2>/dev/null | head -20 >&2 || :; }
-  log_fail "STALE — $DEST differs from what the skills installed in $SKILL_DIR generate"
+  [ ! -f "$IDEST" ] || { diff "$IDEST" "$WORK/index" 2>/dev/null | head -20 >&2 || :; }
+  log_fail "STALE — $DEST or $IDEST differs from what the skills installed in $SKILL_DIR generate"
   log_fix "sh $IL_SELF install --apply $(il_spell)"
   log_end; exit 1
 fi
@@ -722,7 +891,7 @@ if [ "$IL_APPLY" -eq 0 ]; then
   il_apply_next skills --all
   log_end; exit $?
 fi
-if [ "$_cur" = 0 ]; then
+if [ "$_bcur" = 0 ]; then
   il_backup "$DEST" || { log_end || :; exit 1; }
   mkdir -p "$SKILL_DIR/skill-catalog"
   # A temp beside the destination keeps its mode, and mv replaces it whole: a reader never sees half a book.
@@ -738,6 +907,16 @@ if [ "$_cur" = 0 ]; then
 else
   log_ok "installed book: current"
 fi
-il_manifest_drop skills/skill-catalog; il_manifest skills/skill-catalog
+if [ "$_icur" = 0 ]; then
+  il_backup "$IDEST" || { log_end || :; exit 1; }
+  _itmp="$IDEST.tmp.$$"
+  if ! cat "$WORK/index" > "$_itmp" || ! mv -f "$_itmp" "$IDEST" || ! cmp -s "$WORK/index" "$IDEST"; then
+    rm -f "$_itmp"; log_fail "could not write $IDEST — the pre-run copy is in $IL_BK"; log_nofix "the error above"; log_end || :; exit 1
+  fi
+  log_ok "installed index: written, verified — $IDEST"
+else
+  log_ok "installed index: current"
+fi
+il_manifest_drop skills/skill-catalog INDEX.md; il_manifest skills/skill-catalog INDEX.md
 il_manifest_write || { log_end || :; exit 1; }
 log_end; exit $?

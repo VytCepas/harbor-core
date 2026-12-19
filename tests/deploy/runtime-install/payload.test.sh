@@ -64,6 +64,10 @@ t_has "...and the manifest has a row for the data file" "$(cat "$DR/.harbor-mani
 t_eq "merge-stack ships with what it runs from its own dir, and its union list beside it (ship contract 5b.9, harbor#1060)" "yes yes yes yes" \
   "$(for f in gate-merge-stack.sh gate-merge-stack-resolve.py gate-merge-check.sh; do cmp -s "$T_ROOT/bin/$f" "$DR/bin/$f" && printf 'yes ' || printf 'no '; done
      cmp -s "$T_ROOT/contracts/merge-stack-union.txt" "$DR/bin/merge-stack-union.txt" && echo yes || echo no)"
+_mcs="$(grep -oE 'sh "\$MC_DIR/[a-z-]+\.sh' "$T_ROOT/bin/gate-merge-check.sh" | sed 's#.*/##' | sort -u)"
+t_has "(control) the merge check runs policy-check.sh from its own dir" "$_mcs" "policy-check.sh"
+t_eq "...and every script it runs from there ships, one it tests for with -f aside (#1802 was refused for one that did not)" "" \
+  "$(for f in $_mcs; do [ -f "$DR/bin/$f" ] || grep -v '^ *#' "$T_ROOT/bin/gate-merge-check.sh" | grep -qF -- "[ -f \"\$MC_DIR/$f\" ]" || echo "$f"; done)"
 t_exit "...and harbor's required-checks rows, which it unions with a repo's own (r5 #3)" 0 cmp -s "$T_ROOT/contracts/required-checks.tsv" "$DR/bin/required-checks.tsv"
 rm -f "$CB/contracts/obligation-kinds.tsv"; DN="$T/nodata"; mkdir -p "$DN"; printf '{}' > "$DN/settings.json"
 _o="$(env -u CLAUDE_CONFIG_DIR sh "$CB/bin/deploy-runtime-install.sh" --apply --dir "$DN" 2>&1)"; _c=$?
