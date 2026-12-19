@@ -82,7 +82,6 @@ hand-kept account of direction and status; this table is what exists.
 | [domain-repos-allow.tsv](./domain-repos-allow.tsv) | tsv | domain-repos-allow.tsv (harbor#1273) - core files that may name a workload repo, read by bin/lint-domain.sh --repos. |
 | [domain-terms.tsv](./domain-terms.tsv) | tsv | domain-terms.tsv (harbor#1274, harbor#1149) - the workload vocabulary core must not carry: tools of a workload, not of harbor. |
 | [env.tsv](./env.tsv) | tsv | env.tsv (harbor#1431) — every environment variable harbor reads: its kind, default, meaning and owner. |
-| [eval-route.tsv](./eval-route.tsv) | tsv | eval-route.tsv (harbor#1809) - the task prompts `sh bin/eval-quality.sh route run` runs as headless sessions (Inspect task evals/quality/rou |
 | [event-kinds.tsv](./event-kinds.tsv) | tsv | event-kinds.tsv (harbor#1367) — every kind on the local event bus: its shape, its subject, and the file that emits it. |
 | [event-rules.tsv](./event-rules.tsv) | tsv | event-rules.tsv (harbor#1044) — the `harbor event on` rules Harbor ships as presets. |
 | [family-entries.tsv](./family-entries.tsv) | tsv | family-entries.tsv (harbor#1245) — a file of a family that module.private-use would take for private, declared its public entry. |

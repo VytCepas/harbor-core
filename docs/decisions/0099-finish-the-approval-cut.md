@@ -32,7 +32,7 @@ run during the work, beside it rather than at the end, and before the push, so C
    its own, or says `agent-review required`.
 2. **The browser tools say what D-97 decided:** a live change takes one deliberate call, not a new question.
 3. **The review comes before the push.** `gate-push` refuses a head that no `gate-review` record covers (check
-   `push.review`). A record says the fan-out ran on a commit (Haiku lenses, a Sonnet verifier per finding) and left no
+   `gate.push-review`). A record says the fan-out ran on a commit (Haiku lenses, a Sonnet verifier per finding) and left no
    confirmed finding unfixed. It covers that commit and up to 200 changed lines after it, so the review's fixes and a
    red CI's fix need no second review. A pushed head gets the `agent-review` commit status.
 4. **`agent-review required` in ship.config makes that status the approval.** `gate-merge.sh` refuses an unprotected head without

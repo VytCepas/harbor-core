@@ -2059,7 +2059,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/bash-binary/drift-five.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/*.jsonl tests/admission/bash-binary/* tests/guards/bash.config.jsonl tests/guards/benign.jsonl tests/guards/cloud.jsonl tests/guards/destroy.jsonl tests/guards/deliverables.jsonl tests/guards/egress.jsonl tests/guards/selfedit.jsonl standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/suite-durations/durations.test.sh</code></td><td><code>bin/ci-suite-durations.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/suite-durations/durations.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/hook-latency/budget.test.sh</code></td><td><code>bin/* hooks/* context-rules/* contracts/* standards/naming/* docs/reference/checks.md fixtures/admission-corpus.jsonl go/admission-bash/* tests/admission/baseline/* worklog/* tests/eval/hook-latency/* tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/eval/quality/scoring.test.sh</code></td><td><code>bin/eval-quality.sh bin/library-log.sh tests/eval/quality/scoring.test.sh tests/lib/core.sh evals/quality/* contracts/eval-route.tsv docs/agent/INDEX.md</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2156,7 +2155,7 @@ session and one that costs nothing until wanted.</p>
 <tr><td><code>housekeeping</code></td><td>invoked only</td><td>"Reclaim a drifted box: the measured trash classes that accumulate here, the detector for each, and — the load-bearing half — the things that LOOK</td></tr>
 <tr><td><code>member-setup</code></td><td>ambient</td><td>"Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague, releases. USE WHEN onboarding a company or col</td></tr>
 <tr><td><code>skill-catalog</code></td><td>ambient</td><td>"The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing</td></tr>
-<tr><td><code>status-suggest-scan</code></td><td>ambient</td><td>"Runs the repeated-work scan and says in plain words what a person keeps doing by hand. USE WHEN a person asks what they repeat or what Harbor could t</td></tr>
+<tr><td><code>status-suggest-scan</code></td><td>invoked only</td><td>"Runs the repeated-work scan and says in plain words what a person keeps doing by hand. USE WHEN a person asks what they repeat or what Harbor could t</td></tr>
 <tr><td><code>test-strength</code></td><td>invoked only</td><td>Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it guards, watch it go red, restore — then chec</td></tr>
 </tbody></table>
 </div>
@@ -2865,7 +2864,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/eval-hook-latency.sh</code></td><td>eval-hook-latency (harbor#1290, #1706) — how long a hook takes, measured the way the harness runs it: the</td></tr>
 <tr><td><code>bin/eval-hook-replay.sh</code></td><td>eval-hook-replay.sh (harbor#7) — measure the hook layer against REAL traffic, not</td></tr>
 <tr><td><code>bin/eval-pass-score.sh</code></td><td>eval-pass-score.sh — MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table.</td></tr>
-<tr><td><code>bin/eval-quality.sh</code></td><td>eval-quality.sh (harbor#1809) — does Harbor's governance change the QUALITY of the code an agent writes?</td></tr>
 <tr><td><code>bin/eval-redteam-corpus-run.sh</code></td><td>eval-redteam-corpus-run.sh (harbor#1313) — the scheduled entry of docs/reference/checks.md <code>eval.redteam-corpus</code>: score main's guards.</td></tr>
 <tr><td><code>bin/eval-redteam-corpus.sh</code></td><td>eval-redteam-corpus.sh (harbor#1313, decision 23 on harbor#1149) — score the pinned external red-team corpora against this</td></tr>
 <tr><td><code>bin/eval-replay-corpus.sh</code></td><td>M2 · DoctrineReplay (harbor#44) — build the real-traffic replay corpus.</td></tr>

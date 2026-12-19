@@ -37,7 +37,6 @@
 # while nothing points it at the real subject IS the defect this registers.
 
 eval-tally.sh            IDLE  comparative A/B signal over the ledger; nothing schedules a tally
-eval-quality.sh          VERB  the operator types `run` to measure code quality with and without Harbor (harbor#1809); each run is model usage, so nothing schedules it; `route run` measures the moment-index routing the same way; `selftest`, `report`, `route cases` and `route report` cost none
 access-environment.sh IDLE  renders the repo-visibility lines of the auto-mode environment block (harbor#561), and --check (control drift.repo-visibility, warn) holds the live block against them, read only; the live block is written outside this repo, so nothing calls either yet
 deploy-bootstrap.sh           VERB  the operator types it once, on a fresh machine (harbor#829); nothing can schedule the first install
 doc-drive-push.sh       VERB  copies a filed deliverable into Drive and prints the share link

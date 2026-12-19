@@ -93,7 +93,8 @@ second round runs only when the first round changed a slide's message.
 
 - `lint_deck.py` exits 0 on the delivered deck, and `test_lint_deck.py` exits 0.
 - You viewed every rendered slide image yourself, after the last fix.
-- `<deck>.context.md` sits beside the deck (the `office-context` skill): plan summary, each
+- `<deck>.context.md` sits beside the deck, in the `office-context` skill's format (invoked-only: read its SKILL.md at the
+  path `skill-catalog` lists): plan summary, each
   review finding marked fixed or answered, and the facts with their sources and dates.
 - The folder is handed over as `file://` links. Publish it only when asked.
 

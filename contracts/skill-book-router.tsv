@@ -10,7 +10,7 @@ access-ledger	Which account, which login, what am I allowed to touch	ask the ope
 mail-cal	Draft mail or a message to a person, or read the inbox or calendar	write the text in your answer and say it was not drafted
 agent-routing	Hand work to a helper agent, or pick its model and effort	name the cheapest model that passes the check in the launch
 audit-claims	Give an answer that decides something: a number, exists or absent, a recommendation, "done"	mark each claim verified or not verified, with its source
-audit-review-fanout	Review code before it is pushed or merged	say the diff was not reviewed
+audit-review-fanout	Review code, or check a change for security holes, before it is pushed or merged	the harness's `/security-review` for a security pass; otherwise say the diff was not reviewed
 doc-deliverable-contract	Write for someone outside this session: a reply, a proposal, findings	answer first, then the evidence, short
 casefile	Explain why a number is wrong, or investigate a problem you have not mapped	map every hop and reproduce before naming a cause
 access-browser	Choose a browser backend, or check what a page does in a browser	`curl` for the HTML, and say that is all the claim saw
@@ -32,4 +32,4 @@ doc-workshop-deck	Prepare a live workshop or teaching session with a deck	-
 housekeeping	Clean up a box that has drifted, without deleting what is live	-
 member-setup	Onboard a company or colleague onto Harbor	-
 status-suggest-scan	Find out what a person keeps doing by hand	-
-skill-catalog	Anything not above, or about to write a new script or helper	your habit, said in one line
+skill-catalog	Anything not above, or about to write a new script, helper or module	first name the vetted library that already does it, or the existing controller (a register, a contract, an audit category) that should take it as a config row; a new controller only once a second case exists; write only the thin adapter, and say which you checked
