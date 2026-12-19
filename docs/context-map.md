@@ -33,18 +33,18 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | decision-record | docs/decisions/ | element | source | dated | 100 |
 | hook | hooks/ | component | source | living | 50 |
 | skill | skills/ | component | source | living | 75 |
-| fixture | fixtures/ | element | source | living | 460 |
+| fixture | fixtures/ | element | source | living | 454 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 91 |
-| test | tests/ | component | source | living | 764 |
+| test | tests/ | component | source | living | 763 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 324 |
+| script | bin/ | component | source | living | 323 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 108 |
+| reference | docs/reference/ | component | generated | generated | 107 |
 | explanation | docs/explanation/ | component | source | living | 107 |
 | (no kind) | - | - | - | - | 351 |
 
@@ -56,12 +56,12 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 328 | 32 | 2 |
+| `bin/` | 327 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 104 | 8 | 1 |
 | `contracts/` | 139 | 15 | 2 |
-| `docs/` | 351 | 26 | 9 |
-| `fixtures/` | 460 | 14 | 1 |
+| `docs/` | 350 | 26 | 9 |
+| `fixtures/` | 454 | 12 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
 | `launchd/` | 8 | 5 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 32 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 764 | 30 | 1 |
+| `tests/` | 763 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 104 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -86,23 +86,23 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 21 | 57 | 3 | 6 | 0 | 13 |
 | admission | control-plane | 28 | 105 | 0 | 7 | 0 | 186 |
-| agent | control-plane | 1 | 2 | 0 | 16 | 0 | 0 |
-| alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
-| audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
+| agent | control-plane | 1 | 2 | 0 | 14 | 0 | 0 |
+| alert | observability | 2 | 3 | 0 | 2 | 0 | 0 |
+| audit | control-plane | 10 | 16 | 0 | 28 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 4 | 6 | 0 | 1 | 75 | 0 |
+| check | observability | 4 | 6 | 0 | 1 | 74 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
 | context | control-plane | 6 | 24 | 1 | 4 | 1 | 69 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
 | eval | control-plane | 11 | 9 | 0 | 2 | 0 | 0 |
-| event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
+| event | observability | 3 | 20 | 0 | 13 | 0 | 2 |
 | gate | control-plane | 20 | 15 | 0 | 7 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 1 | 0 | 0 |
-| lint | control-plane | 26 | 80 | 0 | 19 | 3 | 39 |
+| lint | control-plane | 26 | 80 | 0 | 18 | 3 | 39 |
 | member | control-plane | 22 | 95 | 1 | 14 | 7 | 3 |
 | memory | memory-store | 7 | 11 | 1 | 25 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
@@ -208,10 +208,8 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 
 ### alert
 
-- `bin/alert-forward.sh`
 - `bin/alert-notify.sh`
 - `bin/alert-probe.sh`
-- `docs/reference/check-rows/alert-forward.txt`
 - `docs/reference/check-rows/alert-probe.txt`
 - `docs/src/alert.html`
 

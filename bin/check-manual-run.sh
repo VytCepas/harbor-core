@@ -35,7 +35,6 @@ log_init check-manual-run
 
 # id TAB script and its arguments (relative to bin/)
 JOBS="
-alert.forward	alert-forward.sh
 alert.probe	alert-notify.sh
 audit.reject-check-weekly	check-run.sh audit.reject-check-weekly
 audit.triage	audit-triage-run.sh --live --apply

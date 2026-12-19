@@ -82,7 +82,6 @@ tests/admission/normalize/normalize.test.sh
 tests/admission/prod/prod.test.sh
 tests/alert/probe/probe.test.sh
 tests/alert/notify/notify.test.sh
-tests/alert/forward/forward.test.sh
 tests/scope/roots/roots.test.sh
 tests/deploy/launchd-render/launchd-render.test.sh
 tests/deploy/shim-install/shim-install.test.sh
