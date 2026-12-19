@@ -1513,3 +1513,5 @@ rule	1503	route-rename-delete	live	standards/naming/controls.tsv, the id less it
 rule	1504	hold-push	live	standards/naming/controls.tsv, the id less its family
 rule	1505	hold-branch-delete	live	standards/naming/controls.tsv, the id less its family
 rule	1506	hold-draft-discard	live	standards/naming/controls.tsv, the id less its family
+rule	1507	check.gate-test-edits	live	standards/naming/controls.tsv
+rule	1508	gate-test-edits	live	standards/naming/controls.tsv, the id less its family

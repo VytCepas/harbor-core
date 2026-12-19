@@ -1921,7 +1921,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/deploy/install/renamed.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/install/renamed-wiring.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/install/renamed-wiring-w7.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring-w7.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/gate/push/push.test.sh</code></td><td><code>bin/gate-push.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/gate/push/push.test.sh</code></td><td><code>bin/gate-push.sh bin/check-test-edits.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/gate/test-edits/test-edits.test.sh</code></td><td><code>bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/generate/generate.test.sh</code></td><td><code>bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/siblings/siblings.test.sh</code></td><td><code>bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/admission/destroy/latency.test.sh</code></td><td><code>bin/eval-hook-latency.sh bin/library-log.sh bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/latency.test.sh tests/lib/core.sh</code></td></tr>
@@ -2796,6 +2797,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/check-manual-run.sh</code></td><td>check-manual-run.sh (harbor#1437) — <code>harbor run &lt;id&gt;</code>: run one MANUAL job and stamp that it ran (operator decision 2026-12-05, reversing harbor#1437).</td></tr>
 <tr><td><code>bin/check-registry-generate.sh</code></td><td>check-registry-generate.sh (harbor#1149, D-79) - the one check registry: core docs/reference/checks.md plus the private layer's rows</td></tr>
 <tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
+<tr><td><code>bin/check-test-edits.sh</code></td><td>check-test-edits.sh (harbor#1809) — check gate.test-edits: what a branch did to its tests, read off the diff, no model in the loop.</td></tr>
 <tr><td><code>bin/ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>bin/ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>bin/ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>

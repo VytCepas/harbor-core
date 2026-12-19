@@ -8254,7 +8254,7 @@ awk -F'\t' 'FILENAME == ARGV[1] { if ($0 !~ /^#/ && $3 == "check") { k = ($12 !=
   /^## Register/ { on = 1; next } on && /^## / { on = 0 }
   on && /^\| `/ {
     n = split($0, c, "|"); id = c[2]; gsub(/[ `]/, "", id); sc = c[4]; seen[id] = 1
-    f = ""; if (match(sc, /tests\/[A-Za-z0-9_.\/-]+\.test\.sh/)) f = substr(sc, RSTART, RLENGTH)
+    f = ""; if (match(sc, /(tests|hooks)\/[A-Za-z0-9_.\/-]+\.test\.sh/)) f = substr(sc, RSTART, RLENGTH)  # a hook keeps its suite beside it
     if (!(id in ROW)) { print id "\tchecks.md has the check and controls.tsv has no row for it"; next }
     r = (RED[id] == "" ? "-" : RED[id])
     if (f != "" && r != f) print ROW[id] "\tthe schedule cell names the falsifier " f " and red_proof is " r

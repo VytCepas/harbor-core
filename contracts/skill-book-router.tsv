@@ -5,7 +5,7 @@
 # Columns, tab-separated, one header row, a skill once per file. Row order is the table order and the index order. situation is the moment, worded as the job in plain terms (no tab); fallback is what to do when the owner does not resolve, and a `-` keeps the row out of the index (moment index: docs/agent/INDEX.md). Names no client, company or account.
 skill	situation	fallback
 /grilling	Start a vague, large or many-part ask	one numbered question round, recommendation first; nobody to answer: state your defaults and do the reversible part
-test-strength	Cite a green test as evidence, or trust a test you just wrote	break what it guards, watch it go red, restore
+test-strength	Fix a bug or add behaviour (test first), cite a green test, or trust a test you just wrote	write the test first and watch it fail for the reported reason; for an existing test, break what it guards, watch it go red, restore
 access-ledger	Which account, which login, what am I allowed to touch	ask the operator which identity; never type a credential
 mail-cal	Draft mail or a message to a person, or read the inbox or calendar	write the text in your answer and say it was not drafted
 agent-routing	Hand work to a helper agent, or pick its model and effort	name the cheapest model that passes the check in the launch
@@ -17,7 +17,7 @@ access-browser	Choose a browser backend, or check what a page does in a browser	
 context-search	Did we already work this out, what did we do last week, find a past session	-
 evals	Design an eval, a pass@k or pass^k study, a judge, a regression suite	-
 first-principles	A problem to rebuild from its fundamental constraints, not by analogy	-
-systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	-
+systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	name the loop that keeps feeding it and reproduce that before trying a second fix
 red-team	Stress-test an idea or plan with adversarial agents before committing	-
 telos	The operator's goals, beliefs and project dependency reports	-
 /atlas	Draw an architecture as a clickable atlas page	-

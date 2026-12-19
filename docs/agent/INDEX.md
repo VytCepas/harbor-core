@@ -29,8 +29,9 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 | rename or delete a path or an id | `harbor refs <path-or-id>` (Harbor checkout only) | `git grep -n -- '<name>'`; deleting what you did not create is ask-first |
 | change a checkout another session may be using | `worktree new <branch>` | `git worktree add -b <branch> <dir> origin/main` |
 | read an ad or vendor API with a stored key | `harbor access get <vendor> <path> [--query k=v ...]` | not registered: ask the operator; never put a key in a command or a URL |
+| split a file into modules, or decide whether a large file should be split | `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>` | split only along a boundary whose parts each have at least two outside callers; otherwise record the idea and leave the file whole |
 | start a vague, large or many-part ask | `/grilling` (`~/.claude/commands/grilling.md`) | one numbered question round, recommendation first; nobody to answer: state your defaults and do the reversible part |
-| cite a green test as evidence, or trust a test you just wrote | `test-strength` skill (read `~/.claude/skills/test-strength/SKILL.md`) | break what it guards, watch it go red, restore |
+| fix a bug or add behaviour (test first), cite a green test, or trust a test you just wrote | `test-strength` skill (read `~/.claude/skills/test-strength/SKILL.md`) | write the test first and watch it fail for the reported reason; for an existing test, break what it guards, watch it go red, restore |
 | which account, which login, what am I allowed to touch | `access-ledger` skill (read `~/.claude/skills/access-ledger/SKILL.md`) | ask the operator which identity; never type a credential |
 | hand work to a helper agent, or pick its model and effort | `agent-routing` skill (read `~/.claude/skills/agent-routing/SKILL.md`) | name the cheapest model that passes the check in the launch |
 | give an answer that decides something: a number, exists or absent, a recommendation, "done" | `audit-claims` skill (read `~/.claude/skills/audit-claims/SKILL.md`) | mark each claim verified or not verified, with its source |
