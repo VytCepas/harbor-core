@@ -57,7 +57,7 @@ else BASELINE="$ROOT/registries/context-baseline.tsv"; _BL_SEED=1; fi
 
 # Ceiling in bytes. Not the verdict (harbor#183) and no longer another tool's basis (harbor#316): it sets only the percentage and the OVER/headroom line this tool prints.
 # The working backpressure is --check against the baseline. 40,000 came from the 19,381 B non-index surface + 133 pointers at 150 B + ~600 B of structure; memory-store-check.sh now applies that 150-and-600 itself.
-CEIL="${HARBOR_CONTEXT_CEILING:-52000}"  # operator, 2026-12-19 (harbor#1811): the surface spent, recorded rather than cut (E8: size costs money, not accuracy)
+CEIL="${HARBOR_CONTEXT_CEILING:-40000}"
 
 bytes() { [ -f "$1" ] && wc -c < "$1" | tr -d ' ' || echo 0; }
 
