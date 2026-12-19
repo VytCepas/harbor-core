@@ -198,6 +198,7 @@ checkout (`~/port/harbor`) or your worktree of it.
 | `gate-register-derive.sh` | fix a stale protected-paths register: pre-push says the protected-paths register is stale | `sh ~/port/harbor/bin/gate-register-derive.sh --write` |
 | `gate-codeowners.sh` | fix a stale CODEOWNERS file: pre-push says .github/CODEOWNERS is stale | `sh ~/port/harbor/bin/gate-codeowners.sh --write` |
 | `standard-vendor.sh` | fix a stale vendored naming package: pre-push says the vendored naming package differs from the registers | `sh ~/port/harbor/bin/standard-vendor.sh .` |
+| `lint-module-shape.sh` | split a file into modules, or decide whether a large file should be split: you are about to cut one file into several, or someone asks whether a big file is worth splitting | `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>` |
 | `skill-catalog.sh` | regenerate the skill catalog and the index: you added or re-described a skill, a command or an agent-facing tool, and the catalog and docs/agent/INDEX.md must be regenerated | `sh ~/port/harbor/bin/skill-catalog.sh` |
 | `lint-name.sh` | name a file, script, variable, rule or skill: you name a file, script, env var, rule id or skill and want it judged before you commit | `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>` |
 | `lint-name-ratchet.sh` | find out whether a new path or env name is a naming finding: you added a path or an env name and want to know whether it is a new naming finding | `sh ~/port/harbor/bin/lint-name-ratchet.sh` |
@@ -300,6 +301,7 @@ does not carry the path sends you back to the top.
 - `gate-register-derive.sh` — fix a stale protected-paths register: pre-push says the protected-paths register is stale — `sh ~/port/harbor/bin/gate-register-derive.sh --write`
 - `gate-codeowners.sh` — fix a stale CODEOWNERS file: pre-push says .github/CODEOWNERS is stale — `sh ~/port/harbor/bin/gate-codeowners.sh --write`
 - `standard-vendor.sh` — fix a stale vendored naming package: pre-push says the vendored naming package differs from the registers — `sh ~/port/harbor/bin/standard-vendor.sh .`
+- `lint-module-shape.sh` — split a file into modules, or decide whether a large file should be split: you are about to cut one file into several, or someone asks whether a big file is worth splitting — `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>`
 - `skill-catalog.sh` — regenerate the skill catalog and the index: you added or re-described a skill, a command or an agent-facing tool, and the catalog and docs/agent/INDEX.md must be regenerated — `sh ~/port/harbor/bin/skill-catalog.sh`
 - `lint-name.sh` — name a file, script, variable, rule or skill: you name a file, script, env var, rule id or skill and want it judged before you commit — `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>`
 - `lint-name-ratchet.sh` — find out whether a new path or env name is a naming finding: you added a path or an env name and want to know whether it is a new naming finding — `sh ~/port/harbor/bin/lint-name-ratchet.sh`
