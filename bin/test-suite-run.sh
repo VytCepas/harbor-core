@@ -17,6 +17,7 @@
 #   --lint SECS        with --record/--record-from: the seconds shard 1 spends in bin/lint-conventions.sh (kept if omitted)
 #   HARBOR_TEST_SUITE_TIMEOUT  seconds a suite may print nothing before it is cut off (default 900, 0 = none)
 #   HARBOR_TEST_SUITE_HARD_TIMEOUT  seconds in all, however much it prints (default 4 x the above, 0 = none)
+#   HARBOR_TEST_SUITE_RERUN=0  no rerun of red suites (default: each red runs once more and is labelled REAL or FLAKY, harbor#1809)
 #   HARBOR_TEST_SUITE_CACHE=1  a queued suite whose inputs already passed is a `cached` row, not a run (bin/test-suite-cache.sh)
 #
 # WHY LONGEST FIRST. The wall time of a parallel run is set by its tail: a 40 s suite started last
@@ -489,6 +490,44 @@ if [ -f "$WORK/keys" ]; then
   else log_note "cache: $(HARBOR_SCOPE_ROOT="$ROOT" sh "$DIR/test-suite-cache.sh" record "$WORK/keys" "$RES" 2>&1 | head -1)"; fi
 fi
 log_note "$_np passed$_nc, $_nf failed, $_ns stood down, wall ${WALL}s at P=$JOBS — results: $RES${_rk:-}"
+
+# ── the verdict on a red (harbor#1809): a red is re-run once, and the two runs' failing assertions are compared ──
+# Green runs cost nothing. A suite that failed again with the same assertions (none named: the same exit) is REAL;
+# one that passed the second time, or failed on different assertions (none named: a different exit), is FLAKY;
+# a rerun that left no result is unclassified (docs/design/ci-tests-on-this-host.md: a result that
+# flips between identical runs is the machine). The run's exit status stays the first run's: a label, not a pardon.
+# The rerun goes through the same worker, so it takes a ci-governor slot as the first did.
+# HARBOR_TEST_SUITE_RERUN=0 turns it off.
+# A log's failed assertions, minus what varies between identical runs: which time limit tripped, a temp log path.
+_names_of() { grep '^  FAIL: ' "$1" 2>/dev/null | sed 's/^  FAIL: //; s/ timed out: .*$/ timed out/; s/ — its full output is kept at .*$//' | sort -u || :; }
+_listed() { head -n 5 "$1" | tr '\n' '|' | sed 's/|$//; s/|/ | /g'; [ "$(grep -c . "$1")" -le 5 ] || printf ' | ... (%s in all)' "$(grep -c . "$1")"; }
+awk -F '\t' '$1 == "fail"' "$RES" > "$WORK/redo.rows"
+if [ "${HARBOR_TEST_SUITE_RERUN:-1}" != 0 ] && [ -s "$WORK/redo.rows" ]; then
+  cut -f5 "$WORK/redo.rows" > "$WORK/redo"; : > "$WORK/res2"; mkdir -p "$WORK/logs2"
+  log_head "rerun $(grep -c . "$WORK/redo") red suite(s) once"
+  _SR_LOGS="$WORK/logs2" _SR_RES="$WORK/res2" xargs -P "$JOBS" -n 1 sh "$DIR/test-suite-run.sh" --_one < "$WORK/redo" || :
+  while IFS= read -r _s; do
+    [ -n "$_s" ] || continue
+    _lf="$(printf '%s' "$_s" | tr '/' '_').log"
+    _names_of "$WORK/logs/$_lf" > "$WORK/a1"; _names_of "$WORK/logs2/$_lf" > "$WORK/a2"
+    _r1="$(awk -F '\t' -v s="$_s" '$5 == s { print $3; exit }' "$RES")"
+    _v2="$(awk -F '\t' -v s="$_s" '$5 == s { print $1; exit }' "$WORK/res2")"
+    _r2="$(awk -F '\t' -v s="$_s" '$5 == s { print $3; exit }' "$WORK/res2")"
+    comm -12 "$WORK/a1" "$WORK/a2" > "$WORK/shared"; comm -3 "$WORK/a1" "$WORK/a2" | sed 's/^	//' > "$WORK/flipped"
+    if [ -z "$_v2" ]; then log_note "UNCLASSIFIED $_s — the rerun left no result; the red stands"
+    elif [ "$_v2" = pass ]; then
+      if [ -s "$WORK/a1" ]; then log_note "FLAKY $_s — red, then green on the rerun; failed once: $(_listed "$WORK/a1")"
+      else log_note "FLAKY $_s — red (exit $_r1, no assertion line), then green on the rerun"; fi
+    elif [ ! -s "$WORK/flipped" ] && { [ -s "$WORK/shared" ] || [ "$_r1" = "$_r2" ]; }; then
+      if [ -s "$WORK/shared" ]; then log_note "REAL $_s — red twice, failing both runs: $(_listed "$WORK/shared")"
+      else log_note "REAL $_s — red twice, exit $_r1 both times, no assertion line to name"; fi
+    else
+      if [ -s "$WORK/flipped" ]; then log_note "FLAKY $_s — red twice on different assertions; flipped: $(_listed "$WORK/flipped")"
+      else log_note "FLAKY $_s — red twice with different exits ($_r1, then $_r2), no assertion line to name"; fi
+      [ ! -s "$WORK/shared" ] || log_note "  (shared by both runs: $(_listed "$WORK/shared"))"
+    fi
+  done < "$WORK/redo"
+fi
 
 # The tail of each failed suite's log, after the list, so the cause is on the page.
 awk -F '\t' '$1 == "fail" { print $5 }' "$RES" | while IFS= read -r _s; do
