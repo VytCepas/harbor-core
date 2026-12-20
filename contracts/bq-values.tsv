@@ -1519,5 +1519,3 @@ rule	1509	check.gate-push-review	live	standards/naming/controls.tsv
 rule	1510	gate-push-review	live	standards/naming/controls.tsv, the id less its family
 rule	1511	context.toolchain-owner	live	standards/naming/controls.tsv
 rule	1512	toolchain-owner	live	standards/naming/controls.tsv, the id less its family
-rule	1513	check.alert.forward	live	standards/naming/controls.tsv
-rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its family

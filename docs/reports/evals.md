@@ -1293,3 +1293,29 @@ cd <isolated dir per run> && claude -p "<task>" \
 is nearer **45,971 B (192% of ceiling)** — the tool still cannot see
 plugin-delivered agent descriptions (6,514 B), the deferred-tool name list
 (5,134 B), or MCP server instructions (1,146 B).
+
+---
+
+## Quality bench: does Harbor change the code an agent writes? (harbor#1809)
+
+**Built, not yet measured at scale.** `sh bin/eval-quality.sh` over `evals/quality/`, on Inspect AI (tasks, solver,
+scorers, logs); no harness of our own. Six fixed tasks in throwaway Python repos, each with hidden tests: a bug fix, a
+feature, a config-driven refactor, and three where a library already solves it (retry: `tenacity`; dates:
+`dateutil`; validation: `pydantic`). Two arms, a `quality.toml` value: `bare` (project settings only) and `harbor`
+(the constitution and the moment index as the fixture's `CLAUDE.md`; the hooks need a box install and are not in it).
+
+| Property | Scorer | Tool |
+|---|---|---|
+| correctness | share of hidden tests passing | pytest |
+| test strength | share of mutants of the agent's code killed by the agent's own tests | mutmut |
+| standardization | 1 minus lint violations per ten lines | ruff |
+| maintainability | half maintainability index, half share of functions within the complexity limit | radon |
+| library reuse | imports an expected library (library tasks only) | import check |
+| modularity | extended the module, no stray script, config in a data file when asked | AST check |
+
+`sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model.
+
+**Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
+environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` on an
+allowlisted environment, and `uncontaminated` flags a session whose tool calls name the hidden tests, but neither
+confines it. Run the bench on a box where that code may do harm to nothing you keep.

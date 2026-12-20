@@ -1504,7 +1504,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/prod/prod.test.sh</code></td><td><code>bin/* hooks/* tests/admission/prod/prod.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/alert/probe/probe.test.sh</code></td><td><code>bin/* tests/alert/probe/probe.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/alert/notify/notify.test.sh</code></td><td><code>bin/* tests/alert/notify/notify.test.sh tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
-<tr><td><code>tests/alert/forward/forward.test.sh</code></td><td><code>bin/alert-forward.sh bin/library-log.sh bin/check-manual-run.sh contracts/manual-jobs.tsv fixtures/alert-forward/* tests/alert/forward/forward.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/roots/roots.test.sh</code></td><td><code>bin/scope-roots.sh tests/scope/roots/roots.test.sh bin/lint-conventions.sh contracts/roots.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/launchd-render/launchd-render.test.sh</code></td><td><code>bin/deploy-launchd-render.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv launchd/* tests/deploy/launchd-render/launchd-render.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/shim-install/shim-install.test.sh</code></td><td><code>bin/deploy-shim-install.sh tests/deploy/shim-install/shim-install.test.sh bin/scope-roots.sh contracts/shims.tsv contracts/roots.tsv bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh contracts/operator-only.tsv</code></td></tr>
@@ -2062,6 +2061,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/bash-binary/drift-five.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/*.jsonl tests/admission/bash-binary/* tests/guards/bash.config.jsonl tests/guards/benign.jsonl tests/guards/cloud.jsonl tests/guards/destroy.jsonl tests/guards/deliverables.jsonl tests/guards/egress.jsonl tests/guards/selfedit.jsonl standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/suite-durations/durations.test.sh</code></td><td><code>bin/ci-suite-durations.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/suite-durations/durations.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/hook-latency/budget.test.sh</code></td><td><code>bin/* hooks/* context-rules/* contracts/* standards/naming/* docs/reference/checks.md fixtures/admission-corpus.jsonl go/admission-bash/* tests/admission/baseline/* worklog/* tests/eval/hook-latency/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/eval/quality/scoring.test.sh</code></td><td><code>bin/eval-quality.sh bin/library-log.sh tests/eval/quality/scoring.test.sh tests/lib/core.sh evals/quality/* contracts/eval-route.tsv docs/agent/INDEX.md</code></td></tr>
 </tbody></table>
 </div>
 
@@ -2783,7 +2783,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/admission-stop.sh</code></td><td>SG (harbor#291) — the ONE Stop-event gate: the mechanism for №2 Verification, narrowed to what a shell script can decide without judgement (docs/reference/coverage.md recorded "no Stop gate at all").</td></tr>
 <tr><td><code>bin/admission-verify.sh</code></td><td>VERIFY (harbor#3 follow-on) — answer "is the floor actually on?" in one command (harbor#800).</td></tr>
 <tr><td><code>bin/agent-idle-check.sh</code></td><td>agent-idle-check.sh (harbor#1437) — a subagent that is running and has written nothing for an hour (check id agent.idle).</td></tr>
-<tr><td><code>bin/alert-forward.sh</code></td><td>alert-forward.sh (harbor#1809, check alert.forward: the alert-source pilot) — <code>harbor run alert.forward</code>: send the check receipts written since its last run to the alert hub.</td></tr>
 <tr><td><code>bin/alert-notify.sh</code></td><td>pulse-notify (harbor#9 — workstream E, E1) — the edge trigger and the sink.</td></tr>
 <tr><td><code>bin/alert-probe.sh</code></td><td>pulse (harbor#9 — workstream E, E1) — the between-sessions health probe.</td></tr>
 <tr><td><code>bin/annotate-web.sh</code></td><td>B4 (harbor#3) — PostToolUse annotator for attacker-writable content sources.</td></tr>
@@ -2868,6 +2867,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/eval-hook-latency.sh</code></td><td>eval-hook-latency (harbor#1290, #1706) — how long a hook takes, measured the way the harness runs it: the</td></tr>
 <tr><td><code>bin/eval-hook-replay.sh</code></td><td>eval-hook-replay.sh (harbor#7) — measure the hook layer against REAL traffic, not</td></tr>
 <tr><td><code>bin/eval-pass-score.sh</code></td><td>eval-pass-score.sh — MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table.</td></tr>
+<tr><td><code>bin/eval-quality.sh</code></td><td>eval-quality.sh (harbor#1809) — does Harbor's governance change the QUALITY of the code an agent writes?</td></tr>
 <tr><td><code>bin/eval-redteam-corpus-run.sh</code></td><td>eval-redteam-corpus-run.sh (harbor#1313) — the scheduled entry of docs/reference/checks.md <code>eval.redteam-corpus</code>: score main's guards.</td></tr>
 <tr><td><code>bin/eval-redteam-corpus.sh</code></td><td>eval-redteam-corpus.sh (harbor#1313, decision 23 on harbor#1149) — score the pinned external red-team corpora against this</td></tr>
 <tr><td><code>bin/eval-replay-corpus.sh</code></td><td>M2 · DoctrineReplay (harbor#44) — build the real-traffic replay corpus.</td></tr>
