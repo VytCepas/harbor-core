@@ -57,6 +57,7 @@ register.contracts-doc-folders-tsv	register	contracts/doc-folders.tsv	control-pl
 register.contracts-domain-allow-tsv	register	contracts/domain-allow.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-domain-repos-allow-tsv	register	contracts/domain-repos-allow.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-domain-terms-tsv	register	contracts/domain-terms.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+register.contracts-eval-route-tsv	register	contracts/eval-route.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-event-kinds-tsv	register	contracts/event-kinds.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-event-rules-tsv	register	contracts/event-rules.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-fresh-checks-tsv	register	contracts/fresh-checks.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload

@@ -1,6 +1,7 @@
 ---
 order: 71
 description: A read-only Bash call that asks to leave the sandbox is told it runs confined
+class: finding
 event: PreToolUse
 tool: Bash
 when: payload-contains dangerouslyDisableSandbox
