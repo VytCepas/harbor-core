@@ -193,6 +193,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_DRIFT_WALL_RUNNER` | path | none | Executable drift-wall.sh runs to probe the retried-Bash row; unset means the row is unprobed, never a pass | drift |  | tests only |
 | `HARBOR_DRIFT_WALL_USER_SETTINGS` | path | `$HOME/.claude/settings.json` | User settings.json drift-wall.sh judges (default settings.json in the config dir) | drift |  | tests only |
 | `HARBOR_EVAL_NODE` | value | `node` | Name or path of the node binary the red-team corpus eval runs (default node) | eval |  | tests only |
+| `HARBOR_EVAL_PROPS_TABLES` | path | `$ROOT/tests` | Directory of guard tables the red-team property corpus (--props) rewrites (default tests/ in the checkout); its suite hands in a synthetic tree | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_BASELINE` | path | `$ROOT/contracts/redteam-baseline.tsv` | Baseline TSV the red-team eval corpus compares against (default contracts/redteam-baseline.tsv); deploy-push unsets it | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SELF` | handoff | `sh $0` | Command text the red-team corpus names in its fix lines, set by the scheduled runner because its temp clone is gone by then | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SOURCES` | path | `$ROOT/contracts/redteam-sources.tsv` | Table file listing the red-team corpus sources (default contracts/redteam-sources.tsv in the checkout) | eval |  | tests only |
@@ -343,6 +344,9 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_CURL` | test-only | `curl` | curl command used in place of curl by ci-verified and access-browser-hosts-add; tests swap in a fake (default curl) | test |  | tests only |
 | `HARBOR_TEST_EDITS` | switch | none | Set to off to silence check gate.test-edits (bin/check-test-edits.sh) in gate-push; unset means the check runs | gate | check.gate-test-edits | tests only |
 | `HARBOR_TEST_GH` | test-only | `gh` | gh binary the CI scripts call, default gh; tests swap in a fake | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_ACCEPTED` | path | `$ROOT/skills/test-strength/targets/accepted-survivors.tsv` | Table of accepted mutation survivors guard-proof.sh does not count as findings (its suite hands in a fixture) | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_GLOBS` | test-only | `bin/admission-*.sh bin/library-admission.sh go/admission-bash/*` | Case patterns naming the guard files guard-proof.sh proves (its suite points them at a demo target) | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_MODE` | switch | `computed` | Overrides the test.guard-proof mode cell in controls.tsv for one run: block, warn or shadow (shadow runs nothing) | test |  | tests only |
 | `HARBOR_TEST_IN_SUITE` | handoff | none | Set to 1 by status-generate.sh for the suite it runs so a nested status run skips re-running suites (harbor#288) | test |  | tests only |
 | `HARBOR_TEST_NOW` | test-only | `computed` | Fixed epoch seconds used instead of the real clock so time-dependent CI and admission scripts are deterministic in tests | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_BUN` | test-only | none | Set to 1 in the Linux governance job so a suite that needs bun fails instead of skipping when it is missing | test |  | tests only |

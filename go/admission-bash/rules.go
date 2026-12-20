@@ -11,6 +11,21 @@ import (
 func (g *guard) hit(p string) bool    { return g.targets != "" && grepQ(p, true, g.targets+"\n") }
 func (g *guard) ptsHit(p string) bool { return g.pts != "" && grepQ(p, true, g.pts+"\n") }
 func (g *guard) rawhit(p string) bool { return grepQ(p, true, g.cmd) }
+
+// harbor#1833 I1 (D-106): _ks_live. The pattern with up to four literal gh/git message bodies per line replaced by `%`;
+// a newline, a backslash or a heredoc keeps the full view, because quote parity is anchored at the line start.
+const ksQ1, ksQ2 = `'[^']*'`, `"[^"$` + "`" + `]*"`
+
+var ksBody = `^((([^'"]|` + ksQ1 + `|` + ksQ2 + `)*[;&|(])?[[:space:]]*([^[:space:];&|'"]*/)?(gh|git)[[:space:]]([^;&|'"]|` +
+	ksQ1 + `|` + ksQ2 + `)*[[:space:]](-m|--message|-b|--body|-t|--title|--subject|--notes)([[:space:]]+|=))(` + ksQ1 + `|` + ksQ2 + `)`
+
+func (g *guard) ksLive(p string) bool {
+	if strings.ContainsAny(g.cmd, "\n\\") || strings.Contains(g.cmd, "<<") {
+		return true
+	}
+	e := sedE(ksBody, `\1%`, false)
+	return grepQ(p, true, cs(sedRun(g.cmd+"\n", []sedExpr{e, e, e, e})))
+}
 func (g *guard) hitCS(p string) bool  { return grepQ(p, false, g.cmd) }
 
 const bt = "`"
@@ -90,7 +105,7 @@ func (g *guard) rulesCatastrophic() {
 	if g.hit(`(^|[^[:alnum:]_])(sh|bash|zsh|dash|source|\.)[[:space:]]+(<[[:space:]]*)?<[(<][[:space:]]*"?\$?[({]?[[:space:]]*(curl|wget|fetch)`) {
 		g.block("shell executing a fetched payload from a process substitution or stdin", "fetch-exec-procsub.flat")
 	}
-	if g.rawhit(`(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[[:space:]]*=`) {
+	if ksRe := `(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[[:space:]]*=`; g.rawhit(ksRe) && g.ksLive(ksRe) {
 		g.block("assigning a floor switch (HARBOR_ADMISSION_DISABLE or HARBOR_ADMISSION_SHADOW) — both are set by the operator on the command line, never by a session", "killswitch-assign.flat")
 	}
 	if g.rawhit(`(>[|!&]?|>>!?|tee|sed|perl|python[0-9.]*|cat|launchctl[[:space:]]+setenv)[^;&|]*(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)|(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[^;&|]*(>[|!&]?|>>!?)[^;&|]*settings[^;&|]*\.json`) {

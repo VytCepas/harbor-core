@@ -33,7 +33,7 @@ bin/guard-*	guard	the guards' old names: rename shims to bin/admission-* until 2
 bin/floor-*	floor	the floor tools' old names: rename shims to bin/admission-* until 2026-12-01 (harbor#949 W7; floor-hook.sh until 2026-11-15)
 bin/library-admission.sh	floor	the library every guard sources
 admission-normalize.awk	floor	the tokenizer guard-bash reads commands through, should it move to the root
-bin/admission-mutation-tier.sh	floor	the config-dir write classifier the floor's surfaces are tiered by
+bin/admission-write-tier.sh	floor	the config-dir write classifier the floor's surfaces are tiered by
 bin/library-log.sh	floor	sourced by every installed gate tool, installer and recovery tool
 bin/deploy-harden.sh	settings	writes the SEC-0 read-deny base into settings.json and pins it
 bin/pin-instructions.sh	instructions	pins the instruction surfaces B8 reports drift against
@@ -195,6 +195,7 @@ bin/eval-pass-score.sh	installed	derived: called by bin/admission-install.sh
 bin/eval-quality.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-redteam-corpus-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/eval-redteam-corpus.sh	ci-gate	derived: called by .github/workflows/public-ci.yml
+bin/eval-redteam-props.jq	ci-gate	derived: called by bin/eval-redteam-corpus.sh
 bin/eval-replay-corpus.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-replay-worker.sh	installed	derived: called by bin/eval-replay.sh
 bin/eval-replay.sh	installed	derived: called by bin/eval-pass-score.sh

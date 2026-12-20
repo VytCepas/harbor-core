@@ -18,7 +18,7 @@
 /bin/floor-* @VytCepas
 /bin/library-admission.sh @VytCepas
 /admission-normalize.awk @VytCepas
-/bin/admission-mutation-tier.sh @VytCepas
+/bin/admission-write-tier.sh @VytCepas
 /bin/library-log.sh @VytCepas
 /bin/deploy-harden.sh @VytCepas
 /bin/pin-instructions.sh @VytCepas
@@ -163,6 +163,7 @@
 /bin/eval-quality.sh @VytCepas
 /bin/eval-redteam-corpus-run.sh @VytCepas
 /bin/eval-redteam-corpus.sh @VytCepas
+/bin/eval-redteam-props.jq @VytCepas
 /bin/eval-replay-corpus.sh @VytCepas
 /bin/eval-replay-worker.sh @VytCepas
 /bin/eval-replay.sh @VytCepas
