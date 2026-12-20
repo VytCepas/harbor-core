@@ -2,7 +2,7 @@
 # eval-quality.sh (harbor#1809) — does Harbor's governance change the QUALITY of the code an agent writes?
 #
 #   sh bin/eval-quality.sh list
-#   sh bin/eval-quality.sh run [--task ID]... [--arm bare|harbor|installed]... [--log-dir DIR]   real sessions: model usage
+#   sh bin/eval-quality.sh run [--task ID]... [--arm bare|harbor]... [--log-dir DIR]   real sessions: model usage
 #   sh bin/eval-quality.sh report [--log-dir DIR]                                       re-print saved results, no session
 #   sh bin/eval-quality.sh selftest                                                      prove every scorer, no model
 #   sh bin/eval-quality.sh route routes|cases|report [--log-dir DIR]                      the moment-index routing bench, same project:

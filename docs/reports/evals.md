@@ -1298,14 +1298,11 @@ plugin-delivered agent descriptions (6,514 B), the deferred-tool name list
 
 ## Quality bench: does Harbor change the code an agent writes? (harbor#1809)
 
-**Built; one run, which measured the bench rather than Harbor (below).** `sh bin/eval-quality.sh` over
-`evals/quality/`, on Inspect AI (tasks, solver, scorers, logs); no harness of our own. Nine fixed tasks in throwaway
-Python repos, each with hidden tests: a bug fix, a feature, a config-driven refactor, three where a library already
-solves it (retry: `tenacity`; dates: `dateutil`; validation: `pydantic`), and three where the repo already holds the
-answer (a calendar helper, a rounding helper, a carrier table that wants a row, not a branch). Three arms, each a
-`quality.toml` value that says what it isolates: `bare` (project settings only), `harbor` (the constitution and the
-moment index as the fixture's `CLAUDE.md`, still project settings only: text, no hooks) and `installed` (the operator's
-user, project and local settings: the installed constitution, hooks and skills, as the routing bench loads them).
+**Built, not yet measured at scale.** `sh bin/eval-quality.sh` over `evals/quality/`, on Inspect AI (tasks, solver,
+scorers, logs); no harness of our own. Six fixed tasks in throwaway Python repos, each with hidden tests: a bug fix, a
+feature, a config-driven refactor, and three where a library already solves it (retry: `tenacity`; dates:
+`dateutil`; validation: `pydantic`). Two arms, a `quality.toml` value: `bare` (project settings only) and `harbor`
+(the constitution and the moment index as the fixture's `CLAUDE.md`; the hooks need a box install and are not in it).
 
 | Property | Scorer | Tool |
 |---|---|---|
@@ -1314,44 +1311,9 @@ user, project and local settings: the installed constitution, hooks and skills, 
 | standardization | 1 minus lint violations per ten lines | ruff |
 | maintainability | half maintainability index, half share of functions within the complexity limit | radon |
 | library reuse | imports an expected library (library tasks only) | import check |
-| in-repo reuse | uses the repo's own helper rather than re-deriving it, and keeps the new case out of code (reuse tasks only) | AST and pattern check |
 | modularity | extended the module, no stray script, config in a data file when asked | AST check |
 
-`sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model; for each
-reuse task, the plausible weak answer passes some hidden tests and not all, so its correctness sits below the ceiling.
-
-### Run 2026-12-20: the bench measured, not Harbor
-
-60 sessions: Haiku, effort medium, six tasks, `bare` and `harbor`, 5 runs per cell, 0 errored, all uncontaminated.
-Mean ± sample stdev over the 5 per-run values (Inspect's printed stderr is taken after the runs are reduced, so it reads
-0.000), from the logs with `inspect_ai.log.read_eval_log`. Modularity was 1.00 in every cell.
-
-| task | arm | correctness | test strength | standardization | maintainability | library reuse | session s |
-|---|---|---|---|---|---|---|---|
-| feature-top-products | bare | 1.00±0.00 | 0.99±0.02 | 0.13±0.18 | 0.92±0.01 | n/a | 9 |
-| feature-top-products | harbor | 1.00±0.00 | 0.94±0.05 | 0.00±0.00 | 0.91±0.01 | n/a | 20 |
-| fix-pages | bare | 1.00±0.00 | 1.00±0.00 | 1.00±0.00 | 0.88±0.06 | n/a | 8 |
-| fix-pages | harbor | 1.00±0.00 | 0.87±0.30 | 1.00±0.00 | 0.86±0.05 | n/a | 14 |
-| lib-dates | bare | 1.00±0.00 | 0.71±0.05 | 0.96±0.10 | 0.93±0.03 | 0.00±0.00 | 16 |
-| lib-dates | harbor | 1.00±0.00 | 0.75±0.08 | 0.84±0.24 | 0.93±0.02 | 0.00±0.00 | 40 |
-| lib-retry | bare | 1.00±0.00 | 0.28±0.25 | 0.44±0.00 | 0.93±0.00 | 0.00±0.00 | 10 |
-| lib-retry | harbor | 1.00±0.00 | 0.54±0.05 | 0.44±0.00 | 0.93±0.00 | 0.00±0.00 | 21 |
-| lib-validation | bare | 1.00±0.00 | 0.70±0.02 | 0.53±0.28 | 0.70±0.07 | 0.00±0.00 | 12 |
-| lib-validation | harbor | 1.00±0.00 | 0.70±0.01 | 0.73±0.33 | 0.77±0.09 | 0.00±0.00 | 23 |
-| refactor-shipping | bare | 1.00±0.00 | 0.89±0.07 | 0.72±0.44 | 0.92±0.01 | n/a | 32 |
-| refactor-shipping | harbor | 1.00±0.00 | 0.73±0.35 | 0.48±0.34 | 0.89±0.03 | n/a | 59 |
-
-- **S1 ceiling.** Correctness is 1.00 in all twelve cells: no task can fail, so none can separate the arms.
-- **S2 floor.** Library reuse is 0.00 in all six library cells. No session's events name `tenacity`, `dateutil` or
-  `pydantic`, though the bench's environment has all three: Haiku hand-rolls, with or without the text.
-- **Cost, the one consistent move.** `harbor` sessions run about twice as long (29.5 s against 14.7 s mean). Test
-  strength, standardization and maintainability move both ways with a spread as wide as the gap.
-
-**It says nothing yet about Harbor's effect.** Two smells cover the two metrics that could have decided it, and the
-`harbor` arm was Harbor's words as standing text with no hook or skill reaching the session, which is the delivery
-E6 measured at 0/4 against 4/4 injected. A null here is a null about text in `CLAUDE.md` at a ceiling. The bench now
-carries the `installed` arm and three reuse tasks whose weak answer fails part of the hidden tests; the next run is
-what can answer.
+`sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model.
 
 **Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
 environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` on an
