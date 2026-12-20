@@ -1523,3 +1523,7 @@ rule	1513	check.alert.forward	live	standards/naming/controls.tsv
 rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its family
 rule	1515	context.library-first	live	standards/naming/controls.tsv
 rule	1516	library-first	live	standards/naming/controls.tsv, the id less its family
+rule	1517	context.route-module-shape	live	standards/naming/controls.tsv
+rule	1518	route-module-shape	live	standards/naming/controls.tsv, the id less its family
+rule	1519	context.route-check-before-done	live	standards/naming/controls.tsv
+rule	1520	route-check-before-done	live	standards/naming/controls.tsv, the id less its family
