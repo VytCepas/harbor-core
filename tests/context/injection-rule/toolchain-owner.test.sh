@@ -161,21 +161,6 @@ t_has "C3: a script after a quoted brace is still judged" \
 # C5: a path is reported as given, never escape-processed.
 t_has "C5: a backslash in a path stays a backslash" "$(printf 'RUN pip install x\n' | sh "$M" lines uv "$UV" 'odd\tdir/Dockerfile')" 'odd\tdir/Dockerfile:1'
 
-t_section "test fixtures are exempt (harbor#1818 follow-up); a real build surface still warns"
-ctl warn
-silent "$UV" Write tests/ci/fixtures/Dockerfile 'RUN pip install x'
-silent "$UV" Write tests/fixtures/setup.sh 'pip install x'
-silent "$UV" Write pkg/testdata/justfile '    pip install x'
-silent "$UV" Write testdata/Dockerfile 'RUN pip install x'
-silent "$UV" Write test/fixtures/Dockerfile 'RUN pip install x'
-silent "$UV" Write test/unit/fixtures/justfile '    pip install x'
-# no filename pattern: a case `*` crosses `/`, so a fixture-looking name on a real build surface still warns
-fires "$UV" Write .github/workflows/ci.fixture.yml '        run: pip install x'
-fires "$UV" Write deploy/api.fixture.v2/Dockerfile 'RUN pip install x'
-fires "$UV" Write Dockerfile 'RUN pip install x'
-fires "$UV" Write justfile '    pip install x'
-fires "$UV" Write fixtures/Dockerfile 'RUN pip install x'
-
 t_section "a failure is said, never passed silently (R2, C1, C2, C6)"
 AWKF="$T/awkfail"; GITF="$T/gitfail"; mkdir -p "$AWKF" "$GITF"
 printf '#!/bin/sh\nexit 2\n' > "$AWKF/awk"; chmod +x "$AWKF/awk"

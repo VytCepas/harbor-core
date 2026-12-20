@@ -18,7 +18,6 @@ Born warn (a note naming the uv or bun form); a person promotes the controls.tsv
 into a refusal. once: never, because each such line is its own miss.
 The matcher is toolchain-match.sh beside this file: one matcher, so the write-time note and yard's repo gate cannot
 disagree. Yard owns the canonical copy and the repo-wide gate; this pack is the write-time half only.
-Test fixtures are exempt: a `fixtures/` directory anywhere under `tests/` or `test/`, and a `testdata/` directory anywhere. They hold sample build files, not the repo's build. A bare top-level `fixtures/` and any filename pattern (such as `*.fixture.yml`) are not exempt.
 Falsifier: tests/context/injection-rule/toolchain-owner.test.sh (a `RUN pip install` written to a Dockerfile of a repo with
 uv.lock fires; the same line where no owner is declared, or as `uv pip install`, is silent).
 Off switch: the row's mode cell to shadow; retire: delete this file and its two scripts, the controls.tsv row, then
