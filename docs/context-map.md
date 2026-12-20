@@ -28,7 +28,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | Kind | Folder | Level | Layer | Lifecycle | Files |
 |---|---|---|---|---|---|
 | policy | policy/ | system | source | living | 3 |
-| standard | standards/ | system | source | versioned | 32 |
+| standard | standards/ | system | source | versioned | 33 |
 | contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 100 |
 | hook | hooks/ | component | source | living | 50 |
@@ -46,7 +46,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | how-to | docs/how-to/ | component | source | living | 7 |
 | reference | docs/reference/ | component | generated | generated | 108 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 354 |
+| (no kind) | - | - | - | - | 355 |
 
 ## Folders
 
@@ -72,12 +72,12 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `relay/` | 4 | 1 | 1 |
 | `runners/` | 2 | 1 | 1 |
 | `skills/` | 75 | 10 | 1 |
-| `standards/` | 32 | 1 | 1 |
+| `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
 | `tests/` | 766 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
-| `vendor/` | 104 | 1 | 1 |
+| `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
 
 ## Families
@@ -111,7 +111,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 12 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 1 | 18 |
-| standard | policy-function | 18 | 29 | 132 | 10 | 14 | 65 |
+| standard | policy-function | 18 | 29 | 133 | 10 | 14 | 65 |
 | status | observability | 17 | 48 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
@@ -815,6 +815,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/standard-script-uncalled.txt`
 - `docs/reference/check-rows/standard-seam-fresh.txt`
 - `docs/reference/check-rows/standard-vendor-scaffolder-fresh.txt`
+- `standards/code-design.md`
 - `standards/knowledge-base.md`
 - `standards/modularity.md`
 - `standards/naming.md`
@@ -923,7 +924,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `templates/` | 11 |
 | `tests/` | 28 |
 | `tools/` | 31 |
-| `vendor/` | 104 |
+| `vendor/` | 105 |
 | `worklog/` | 1 |
 
 ## Top-level layout
