@@ -123,15 +123,18 @@ bin_swap() { # json on stdin → json with the admission-bash rows pointing at t
     else . end'
 }
 
-# The floor hook wiring: event, matcher, guard. <onfail> is `block` for a veto (P13E-2: padding a payload until the guard is slow was a way past every rule); il_merge_hook sets it on a hook already wired too.
+# The floor hook wiring: event, matcher, guard, on failure. `block` for a veto (P13E-2: padding a payload until the guard is slow was a way past every rule); il_merge_hook sets it on a hook already wired too.
 
 # onFailure needs Claude Code 2.1.295 or later: il_onfailure decides, HARBOR_ADMISSION_ONFAILURE=1|0 overriding it.
 ONFAIL="$(il_onfailure)"
 
-# WIRING TABLE (harbor#766), one row per hook: <event>;<matcher>;<argv after /bin/sh>;<opt-in>;<also wired by>. A bare name in the argv is a file in <dir>/bin. The dry run and the apply both wire from it and admission-remove.sh reads it to decide what to strip, so the three cannot drift.
+# WIRING TABLE (harbor#766), one row per hook: <event>;<matcher>;<argv after /bin/sh>;<opt-in>;<also wired by>;<on failure>. A bare name in the argv is a file in <dir>/bin. The dry run and the apply both wire from it and admission-remove.sh reads it to decide what to strip, so the three cannot drift.
+# <on failure> (D-100, harbor#1833) is each PreToolUse row's own polarity, rendered as onFailure: `block` when the hook
+# cannot start, crashes or times out, or `continue`. Never the event's: a row that leaves it empty refuses the install.
+# Every other event leaves it empty (Stop and async hooks ignore the key; a PostToolUse block would feed stderr back).
 floor_hooks() { cat <<'ROWS'
-PreToolUse;Bash;admission-hook.sh admission-bash.sh
-PreToolUse;Bash|Write|Edit|MultiEdit;admission-hook.sh admission-egress.sh
+PreToolUse;Bash;admission-hook.sh admission-bash.sh;;;block
+PreToolUse;Bash|Write|Edit|MultiEdit;admission-hook.sh admission-egress.sh;;;block
 # THE OTHER HALF OF guard-egress. It carries dedicated payload branches for
 # mcp__* (FO-10), Task/Agent (FO-11), WebFetch/WebSearch (CRED-09/FO-17) and
 # NotebookEdit (FO-09) — and NONE of them could ever run, because the installer
@@ -139,41 +142,44 @@ PreToolUse;Bash|Write|Edit|MultiEdit;admission-hook.sh admission-egress.sh
 # code in the deployed configuration; the suite never noticed because its wiring
 # assertions only checked the pairs the installer already wired (pass 11,
 # P11-W1, critical). The matcher is a regex, so `mcp__.*` covers every server.
-PreToolUse;mcp__.*|Task|Agent|WebFetch|WebSearch|NotebookEdit;admission-hook.sh admission-egress.sh
-PreToolUse;Write|Edit|MultiEdit;admission-hook.sh admission-self-edit.sh
+PreToolUse;mcp__.*|Task|Agent|WebFetch|WebSearch|NotebookEdit;admission-hook.sh admission-egress.sh;;;block
+PreToolUse;Write|Edit|MultiEdit;admission-hook.sh admission-self-edit.sh;;;block
 # guard-cloud (harbor#194) and guard-destroy (harbor#201) — ASK/DENY gates for
-# destructive cloud ops and local work destruction. Wired WITHOUT admission-hook.sh,
-# like context-resolve/floor-observe: they are the WARNING layer, fail-OPEN by
-# design, and emit a PreToolUse JSON decision on stdout (exit 0). Routing them
-# through the fail-CLOSED wrapper would deny ALL Bash if one ever crashed — the
-# §2.11 disaster for a guard whose whole point is to be tolerable. Deliberately
-# NOT added to guard-integrity's required set, so a missing copy cannot brick a
-# session; they stay write-protected by guard-selfedit either way.
-PreToolUse;Bash;admission-cloud.sh
-PreToolUse;Bash;admission-destroy.sh
+# destructive cloud ops and local work destruction. Wired WITHOUT admission-hook.sh:
+# their own faults are silence (every path exits 0 with a JSON decision or nothing),
+# where the wrapper would turn any fault in the body into a deny of ALL Bash. But a
+# hook that cannot start or times out is a veto that did not run, so onFailure is
+# block (P13E-2, D-100): a missing copy refuses Bash until the deploy restores it,
+# rather than passing destructive ops unjudged. Not in guard-integrity's required
+# set; write-protected by guard-selfedit either way.
+PreToolUse;Bash;admission-cloud.sh;;;block
+PreToolUse;Bash;admission-destroy.sh;;;block
 # guard-ask (harbor#1545): a permissions.ask match gets a PreToolUse ask, and a deny in auto mode, where a hook ask reaches the classifier;
-# auto mode was measured running ask-matched calls unprompted. Standalone and fail-OPEN, as guard-destroy.
-PreToolUse;Bash;admission-ask.sh
-PreToolUse;mcp__.*;admission-ask.sh
+# auto mode was measured running ask-matched calls unprompted. Standalone as guard-destroy: its body's faults are silence, a hook that
+# cannot run blocks (D-100).
+PreToolUse;Bash;admission-ask.sh;;;block
+PreToolUse;mcp__.*;admission-ask.sh;;;block
 # D-98: the `Edit(<path>)` ask rules, on every tool that writes a file. floor-deny keeps workflow files in deny until this row is wired.
-PreToolUse;Write|Edit|MultiEdit|NotebookEdit;admission-ask.sh
-# guard-deliverables — the FILING gate. Same standalone, fail-OPEN wiring and
-# the same reason: it denies a NEW loose .html/.md/.pdf in $HOME, Desktop,
-# Documents or Downloads and names ~/Deliverables/<date>-<slug>/ instead. A
-# tidiness rule must never be able to fail CLOSED and stop a session writing
-# code, so it stays out of admission-hook.sh and out of B6's minimum set.
+PreToolUse;Write|Edit|MultiEdit|NotebookEdit;admission-ask.sh;;;block
+# guard-deliverables — the FILING gate. Standalone and fail-OPEN end to end: its
+# rows (here and under Monitor) are the floor's only ones wired onFailure continue (D-100). It denies a NEW loose
+# .html/.md/.pdf in $HOME, Desktop, Documents or Downloads and names
+# ~/Deliverables/<date>-<slug>/ instead. A tidiness rule must never be able to fail
+# CLOSED and stop a session writing code, so it stays out of admission-hook.sh and
+# out of B6's minimum set.
 # ONE matcher covering BOTH ways a document gets written — the file tools, which
 # carry a path, and Bash, where the path is inside a redirect. Wiring it as two
 # entries under two matchers is what a first cut did and WIRE-1 rejected it: the
 # same command twice under PreToolUse is a duplicate, tolerated only for
 # guard-egress, which genuinely needs disjoint matcher sets. One entry, one
 # alternation, no exception to maintain.
-PreToolUse;Bash|Write|Edit|MultiEdit;admission-deliverables.sh
-# govern-hook --box (harbor#516) — the merge backstop, box-level. Standalone and
-# fail-OPEN like guard-cloud: a refusal is a JSON deny on stdout and every fault
-# exits 0 in silence. Box-level because the repo pack reaches only sessions
-# launched in the repo, and none of 19 merges in 30 days was.
-PreToolUse;Bash;govern-hook.sh --box
+PreToolUse;Bash|Write|Edit|MultiEdit;admission-deliverables.sh;;;continue
+# govern-hook --box (harbor#516) — the merge backstop, box-level. Standalone like
+# guard-cloud: a refusal is a JSON deny on stdout and every fault in its body exits 0
+# in silence, while a hook that cannot start or times out blocks (D-100): the merge
+# backstop that did not run is not a pass. Box-level because the repo pack reaches
+# only sessions launched in the repo, and none of 19 merges in 30 days was.
+PreToolUse;Bash;govern-hook.sh --box;;;block
 # guard-apiroute — Claude Code's own API route. Standalone and fail-OPEN like
 # guard-deliverables, for the opposite reason: it never vetoes a call, it REPAIRS a
 # settings file afterwards and says so. PostToolUse because the write it exists for
@@ -184,16 +190,16 @@ PostToolUse;Bash|Write|Edit|MultiEdit;admission-api-route.sh
 SessionStart;;admission-api-route.sh
 # Pass 14 E-4: Monitor runs tool_input.command in the Bash shell and no guard saw it. Its own
 # matcher rather than `Bash|Monitor`, so a box already wired under `Bash` does not run each guard twice.
-PreToolUse;Monitor;admission-hook.sh admission-bash.sh
-PreToolUse;Monitor;admission-hook.sh admission-egress.sh
-PreToolUse;Monitor;admission-cloud.sh
-PreToolUse;Monitor;admission-destroy.sh
-PreToolUse;Monitor;admission-ask.sh
-PreToolUse;Monitor;admission-deliverables.sh
-PreToolUse;Monitor;govern-hook.sh --box
+PreToolUse;Monitor;admission-hook.sh admission-bash.sh;;;block
+PreToolUse;Monitor;admission-hook.sh admission-egress.sh;;;block
+PreToolUse;Monitor;admission-cloud.sh;;;block
+PreToolUse;Monitor;admission-destroy.sh;;;block
+PreToolUse;Monitor;admission-ask.sh;;;block
+PreToolUse;Monitor;admission-deliverables.sh;;;continue
+PreToolUse;Monitor;govern-hook.sh --box;;;block
 # harbor#1313 L6: Grep returns file contents, and Read deny binds only the directory it searches. Its own
 # matcher, as Monitor's, so a box already wired keeps one entry per selector.
-PreToolUse;Grep;admission-hook.sh admission-egress.sh
+PreToolUse;Grep;admission-hook.sh admission-egress.sh;;;block
 PostToolUse;WebFetch|WebSearch|ToolSearch|mcp__.*;admission-hook.sh --advisory annotate-web.sh
 # harbor#1768: `harbor chrome` run through Bash returns page text too; annotate-web labels it only for that command.
 PostToolUse;Bash;admission-hook.sh --advisory annotate-web.sh
@@ -247,7 +253,7 @@ _hook_cmd() { # <argv> → the command string wired for it
 }
 # Merge every row this run installs into $NEW. Opt-in rows are in the DRY RUN too, so its hooks diff shows the Stop gate and B6 (harbor#275). A `case`, never `[ ... ] && ...`: under set -eu that leaves $? = 1.
 wire_floor() {
-  while IFS=';' read -r _ev _m _argv _opt _co; do
+  while IFS=';' read -r _ev _m _argv _opt _co _onf; do
     case "$_ev" in ''|'#'*) continue ;; esac
     case "$_opt" in
       '') ;;
@@ -257,7 +263,13 @@ wire_floor() {
             log_nofix "bin/admission-install.sh floor_hooks — every opt-in column is empty, b6 or stop"
             log_end; exit 1 ;;
     esac
-    _of=''; [ "$_ev" != PreToolUse ] || _of="$ONFAIL"   # every PreToolUse row is a veto
+    case "$_ev:$_onf" in
+      PreToolUse:block|PreToolUse:continue) _of=''; [ -z "$ONFAIL" ] || _of="$_onf" ;;
+      PreToolUse:*|*:?*) log_fail "row '$_ev;$_m;$_argv' of admission-install.sh's wiring table has on-failure '$_onf'"
+            log_nofix "bin/admission-install.sh floor_hooks: a PreToolUse row says block or continue, every other row says nothing (D-100)"
+            log_end; exit 1 ;;
+      *) _of='' ;;
+    esac
     if [ "$BIN_OK" -eq 1 ] && [ "$_argv" = 'admission-hook.sh admission-bash.sh' ]; then _argv='admission-hook.sh admission-bash'; fi
     NEW="$(printf '%s' "$NEW" | il_merge_hook /dev/stdin "$_ev" "$_m" "$(_hook_cmd "$_argv")" "$_of")"
   done <<EOF

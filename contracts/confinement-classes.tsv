@@ -13,8 +13,8 @@
 #
 # COLUMNS  class <TAB> kind <TAB> treatment <TAB> where
 class	kind	treatment	where
-readonly	route	the note on the call itself says this verb runs confined, so the flag is dropped	context-rules/user/confinement-read-escape.md
-vcs	allow	github.com and api.github.com are on the host list; gh, git and gcx read the token the access hook mints before the call	contracts/confinement-hosts.txt hooks/access-confinement
+readonly	route	every read verb runs confined (probed: cat, grep, sed -n, head, ls, find, wc, stat, diff, awk, file); the note on an escaping call says so and the flag is dropped, and under confinement_strict the flag no longer exists (harbor/D-100)	context-rules/user/confinement-read-escape.md
+vcs	allow	github.com and api.github.com are on the host list; gh, git and gcx read the token the access hook mints before the call; probed confined (harbor/D-100): git fetch, ls-remote on a private repo, status, add, commit and gh api, pr and run. Not confined by design: a write to .git/config (push -u, upstream tracking) and a checkout writing a deny-write path; the merge tool is the excluded row under strict	contracts/confinement-hosts.txt hooks/access-confinement contracts/confinement-excluded.txt
 cloud	accepted	workload hosts are the private layer's rows (#555 decision 11); a host that escapes repeatedly in the week earns one	contracts/confinement-hosts.txt
 container	accepted	the container runtime socket sits outside the write zone; the call is counted, not opened	contracts/confinement-paths.txt
 script	accepted	a script's class is what it runs; the run is counted and the script that escapes repeatedly is classed by its verb	contracts/confinement-classes.tsv

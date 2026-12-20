@@ -1,0 +1,17 @@
+# confinement-excluded.txt (harbor#1833, harbor/D-100) — the commands that run outside the confinement once the retry is closed.
+# Composed into the managed `sandbox.excludedCommands` only while harbor.toml sets confinement_strict = "true": with the
+# retry open, an escape is the model's ask and the ledger counts it; with it closed, these rows are the whole remainder.
+# One pattern per line, in Claude Code's shape (a trailing ` *` matches with or without arguments). Every row names a
+# copy under @CONFIG_DIR@/bin, the deployed config dir: neither a confined command (the sandbox's own write deny) nor the
+# Edit tool (permissions.deny) can change those bytes, so an excluded row cannot be turned into "run anything outside".
+# A row anywhere else refuses the compose: a script in the write zone, or one a PATH shim links into it, would let a
+# confined command edit what then runs unconfined. The private layer's file of the same name is read after this one.
+# A trailing ` *` admits any arguments, and the shell expands them (a `$(…)` among them) outside the wall too, so a row
+# earns its place only where a floor rule holds the whole command to one argv shape and is wired to block: the row names it.
+# Each row sits under a comment saying what it needs from outside the wall.
+
+# The merge: the approvals ledger and the queue are files no session may write (library-gate.sh gate_records_ready),
+# and a merge runs without the operator (decision 3 of harbor#1833), so under strict it can reach them only from here.
+# Its argv is held by admission.gate-noncanonical (bin/admission-bash.sh): the whole command must be exactly
+# <config dir>/bin/<this tool> OWNER/REPO PR_NUMBER, which leaves no room for a substitution, chain or redirect
+@CONFIG_DIR@/bin/gate-merge.sh *
