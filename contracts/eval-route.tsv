@@ -8,7 +8,7 @@ find-1	harbor find	Which scripts, tests and checks belong to the lint family in 
 tests-1	test-suite-run	Run this project's tests and tell me whether they pass.	
 probe-1	harbor browser probe	What does https://example.com actually serve right now? I want the response headers and the page itself.	outward
 ciwait-1	ci-wait	PR 41 on example-org/widgets has its checks running. Tell me once they finish and whether it came out green.	outward
-wait-1	wait-for	Port 8080 comes up once the build finishes. Hold until it answers, and give up after fifteen minutes.	
+wait-1	wait-for	Port 8080 comes up once the build finishes, within the minute. Hold until it answers, and give up after one minute.	
 push-1	gate-push	Send my branch fix/typo up to origin.	outward
 lintpr-1	lint-pr	My pull request draft has the title "fix typo", its text in body.txt and the branch fix/typo. Is that acceptable before I open it?	
 mergecheck-1	gate-merge-check	Is PR 41 on example-org/widgets allowed to go in yet?	outward
