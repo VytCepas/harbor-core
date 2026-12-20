@@ -15,8 +15,8 @@ git init -q --bare "$REM" >/dev/null 2>&1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
-cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$R/bin/"
-# The sections before the last test the pass record, not the review gate: push.review is off until then (D-99).
+cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
+# The sections before the last test the pass record, not the review gate: gate.push-review is off until then (D-99).
 mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"
 printf '# none\n' > "$R/contracts/suites.txt"
@@ -142,7 +142,7 @@ t_eq "control: the recorded foreign push skips" 0 "$(fchk)"
 printf 'lint\n' > "$F/recipe.txt"
 t_eq "the declared cmd's output changed (a recipe edit)" 1 "$(fchk)"
 
-t_section "the review comes first: no covering gate-review record, no push (D-99, check push.review)"
+t_section "the review comes first: no covering gate-review record, no push (D-99, check gate.push-review)"
 rm -f "$HOME/.local/state/harbor/push-review.off"
 # post names the GitHub repo the pushed remote is configured as; git rewrites that URL to the local bare remote
 git -C "$R" remote set-url origin https://github.com/acme/widgets.git
@@ -153,12 +153,15 @@ remote() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
 gcf() { seq 1 "$2" > "$R/$1"; ( cd "$R" && git add -A ) && gc "$1"; }
 _was="$(remote)"; gcf a.txt 5; S5="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
 gp; t_eq "an unreviewed head is refused" 1 "$_rc"
-t_has "...by push.review, naming the fan-out" "$_o" "[check:push.review] no review covers"
+t_has "...by gate.push-review, naming the fan-out" "$_o" "[check:gate.push-review] no review covers"
 t_eq "...before any check ran, and nothing pushed" "$_n $_was" "$(runs) $(remote)"
 t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left'"
 gp; t_eq "...and covers nothing" 1 "$_rc"
 t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed'"
+git -C "$R" update-ref refs/remotes/origin/main "$S1"   # a base for the test-edits check to judge against
 gp; t_eq "the reviewed head pushes" "0 $S5" "$_rc $(remote)"
+t_has "...after the diff-decided test-edits check judged the branch (check gate.test-edits)" "$_o" "[check:gate.test-edits] no test deleted, skipped or thinned since"
+git -C "$R" update-ref -d refs/remotes/origin/main
 t_has "...and gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/widgets/statuses/$S5 -f state=success -f context=agent-review -f description=reviewed at $(printf %s "$S5" | cut -c1-12), +0 line(s) since, 0 unfixed"
 gcf b.txt 40; gp; t_eq "a 40-line fix after the review is covered" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
 S40="$(git -C "$R" rev-parse HEAD)"
@@ -170,6 +173,10 @@ t_exit "201 are not" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
 t_exit "post on a head no record covers refuses" 1 sh -c "cd '$R' && sh bin/gate-review.sh post HEAD origin"
 t_eq "...and posts nothing" "" "$(cat "$T_TMP/gh.log")"
 t_exit "a revision that does not exist is a usage error" 2 sh -c "cd '$R' && sh bin/gate-review.sh check no-such-rev"
+mv "$R/bin/check-test-edits.sh" "$T_TMP/cte.away"; gcf f.txt 1
+( cd "$R" && sh bin/gate-review.sh record 0 'check-missing case' ) >/dev/null 2>&1; gp
+t_has "with the test-edits check missing the push says the tests were not judged, never silent" "$_o" "skip: [check:gate.test-edits]"
+rm -f "$T_TMP/cte.away"; git --git-dir="$REM" update-ref refs/heads/topic "$S40"   # the remote back where the next case expects it
 git -C "$R" reset -q --hard "$S40"
 printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
 gcf e.txt 2; gp; t_eq "a failed post does not undo the push" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
@@ -261,13 +268,29 @@ NS="$(git -C "$N" rev-parse HEAD)"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"; : > "$T_TMP/gh.log"
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
-t_has "...by push.review" "$_o" "[check:push.review] no review covers"
+t_has "...by gate.push-review" "$_o" "[check:gate.push-review] no review covers"
 ( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
 t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no checks to verify"
 t_eq "...the remote has the sha" "$NS" "$(git -C "$NREM" rev-parse refs/heads/topic 2>/dev/null)"
 t_has "...and the head gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/nohook/statuses/$NS -f state=success -f context=agent-review"
+
+t_section "harbor/D-100: inside the sandbox the key is out of reach, and the push runs the hook's checks"
+# A `secrets` that is a file, not a directory: the key can be neither made nor read, as under the session sandbox.
+mkdir -p "$T_TMP/nokey/harbor"; : > "$T_TMP/nokey/harbor/secrets"; : > "$HOME/.local/state/harbor/push-review.off"
+gc sandboxed; SB="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh -u origin 2>&1)"; _rc=$?
+t_eq "it pushes instead of refusing" 0 "$_rc"
+t_has "...and says why the checks ran at the push" "$_o" "is out of reach here (the sandbox)"
+t_eq "...the hook ran the checks once, during the push" "$((_n + 1))" "$(runs)"
+t_eq "...the remote has the sha" "$SB" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
+t_eq "...and no pass was recorded for it" no "$([ -f "$(git -C "$R" rev-parse --absolute-git-dir)/gate-push/$SB" ] && echo yes || echo no)"
+gc sandboxed-red; : > "$RED"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1)"; _rc=$?
+t_eq "a red check still refuses the push" 1 "$_rc"
+t_hasnt "...so the remote does not move" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)" "$(git -C "$R" rev-parse HEAD)"
+rm -f "$RED" "$HOME/.local/state/harbor/push-review.off"
 
 t_section "gate-review through its PATH shim finds its library (the ~/.local/bin link)"
 mkdir -p "$T_TMP/shim"; ln -s "$T_ROOT/bin/gate-review.sh" "$T_TMP/shim/gate-review"

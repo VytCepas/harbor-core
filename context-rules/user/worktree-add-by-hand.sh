@@ -30,13 +30,15 @@ HIT="$(printf '%s\n' "$CMD" | tr ';&|(){}' '\n\n\n\n\n\n\n' | awk '
 # The main checkout is the common git dir's parent: derived, never a path written here.
 GC="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
 WT=''; [ -z "$GC" ] || WT="${GC%/.git}/bin/worktree.sh"
-[ -f "$WT" ] || WT="$HOME/port/harbor/bin/worktree.sh"
-[ -f "$WT" ] || WT='<harbor checkout>/bin/worktree.sh'
+[ -f "$WT" ] || WT="${PORT_ROOT:-$HOME/port}/harbor/bin/worktree.sh"
+# The PATH name works from any directory (contracts/shims.tsv, SPEC item 9); the checkout's script is the fallback, and with neither there is no command to name.
+if command -v worktree >/dev/null 2>&1; then WTC='worktree'
+else [ -f "$WT" ] || exit 0; WTC="sh $WT"; fi
 
 # A single-quoted format: lint admission.no-dirname reads an unquoted `sh $WT` as a hook running worktree.sh.
-printf '%s\n' 'Add a worktree with `sh '"$WT"' new <branch>`, not by hand: it branches off origin/main, puts the tree under
+printf '%s\n' 'Add a worktree with `'"$WTC"' new <branch>`, not by hand: it branches off origin/main, puts the tree under
 $PORT_ROOT/.worktrees/<repo>/, links the memory store of the new tree and checks the branch name. A bare `git worktree add`
 inside the Claude sandbox fails halfway (`.git/config` and `.git/worktrees` are read-only there), leaving a branch
 with no upstream and no tree, and was the common way to start one here (1,059 direct calls, 113 failed halfway, in 14 days).
-`worktree.sh new` writes the same paths, so run it with the sandbox disabled. In a repo other than harbor, prefix
+`new` writes the same paths, so run it with the sandbox disabled. In a repo other than harbor, prefix
 `HARBOR_SCOPE_ROOT=<repo root>`; it never touches the main checkout.'
