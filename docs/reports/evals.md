@@ -1315,10 +1315,6 @@ feature, a config-driven refactor, and three where a library already solves it (
 
 `sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model.
 
-Its rows go through `smell.py` like every other study's: `sh bin/eval-quality.sh report --log-dir DIR --rows rows.json`,
-then `python3 evals/context/tools/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
-checks against the `[smell]` thresholds in `quality.toml`; cost and tool counts stay empty when a log did not record them.
-
 **Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
 environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` on an
 allowlisted environment, and `uncontaminated` flags a session whose tool calls name the hidden tests, but neither

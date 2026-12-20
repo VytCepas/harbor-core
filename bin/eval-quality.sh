@@ -3,7 +3,7 @@
 #
 #   sh bin/eval-quality.sh list
 #   sh bin/eval-quality.sh run [--task ID]... [--arm bare|harbor]... [--log-dir DIR]   real sessions: model usage
-#   sh bin/eval-quality.sh report [--log-dir DIR] [--rows FILE]                          re-print saved results, no session; --rows: smell.py rows
+#   sh bin/eval-quality.sh report [--log-dir DIR]                                       re-print saved results, no session
 #   sh bin/eval-quality.sh selftest                                                      prove every scorer, no model
 #   sh bin/eval-quality.sh route routes|cases|report [--log-dir DIR]                      the moment-index routing bench, same project:
 #   sh bin/eval-quality.sh route run [--only ID]... [--include-outward] [--limit N] [--model M] [--effort E]  does a real session take the index's route?
