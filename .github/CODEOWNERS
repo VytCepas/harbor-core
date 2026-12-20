@@ -36,6 +36,7 @@
 /hooks/failure-observe/failure-observe.sh @VytCepas
 /hooks/memory-harvest/memory-harvest.sh @VytCepas
 /hooks/ticket-note/ticket-note.sh @VytCepas
+/hooks/reply-handover/reply-handover.sh @VytCepas
 /hooks/reply-shape/reply-shape.sh @VytCepas
 /hooks/session-subagent-check/session-subagent-check.sh @VytCepas
 /hooks/session-state/session-state.sh @VytCepas
