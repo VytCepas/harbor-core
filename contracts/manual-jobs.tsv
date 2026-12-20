@@ -18,6 +18,7 @@
 #   cadence  how long after its last run it becomes due: <N>h or <N>d
 #   command  exactly `harbor run <id>`; what that runs is the table inside bin/check-manual-run.sh, held equal to this file by tests/check/manual/run.test.sh
 #   why      one line: what it is and what it measured
+alert.forward	1d	harbor run alert.forward	0.31 CPU-s, 55 MB as a dry run (2026-12-19, uv plus the forwarder, three runs); the live send adds one gcloud token call and one HTTPS call per result, not measured; forwards the changed check receipts to the alert hub (shadow pilot)
 alert.probe	1d	harbor run alert.probe	1.7 CPU-s, 22 MB; the alert probe reads every alert source each run
 audit.reject-check-weekly	7d	harbor run audit.reject-check-weekly	1.0 CPU-s, 100 MB; walks the collection audit's reject check; over the 64 MB line
 audit.triage	1d	harbor run audit.triage	6.7 CPU-s, 35 MB; judges the whole guard-decision ledger
