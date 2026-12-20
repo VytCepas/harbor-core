@@ -136,7 +136,7 @@ tests/status/statusline/cadence.test.sh bin/access.sh bin/ci-github-plan.sh bin/
 tests/status/statusline/row2.test.sh bin/access.sh bin/ci-github-plan.sh bin/ci-governor-hook.sh bin/ci-governor.sh bin/ci-runner-switch.sh bin/ci-runners-fleet-lib.sh bin/ci-runners-github-lib.sh bin/ci-runners-provision-lib.sh bin/ci-runners-watch-lib.sh bin/ci-runners.sh bin/event-bus.sh bin/library-hub.sh bin/library-log.sh bin/scope-roots.sh bin/secret bin/status-fleet-glyph.sh bin/status-tasks.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh
 tests/status/statusline/subagent.test.sh bin/status-fleet-glyph.sh bin/status-subagent-glyph.sh tests/hooks/statusline* tests/status/statusline/* tests/lib/core.sh
 tests/worktree/worktree/worktree.test.sh bin/* tests/worktree/worktree/worktree.test.sh tests/lib/core.sh
-tests/gate/merge-check/merge-check.test.sh bin/ci-lost-job.sh bin/gate-merge-check.sh bin/gate-required-generate.sh bin/library-log.sh bin/policy-check.sh tests/gate/merge-check/merge-check.test.sh tests/lib/core.sh tests/gate/merge-check/stub.sh
+tests/gate/merge-check/merge-check.test.sh bin/ci-lost-job.sh bin/gate-merge-check.sh bin/gate-required-generate.sh bin/library-log.sh bin/policy-check.sh tests/gate/merge-check/merge-check.test.sh tests/lib/core.sh
 tests/deploy/hooks/env.test.sh hooks/* bin/ci-governor.sh bin/library-log.sh tests/deploy/hooks/env.test.sh tests/lib/core.sh
 tests/deploy/install-stamp/install-stamp.test.sh tests/deploy/install-stamp/install-stamp.test.sh bin/* tests/lib/core.sh
 tests/deploy/install/exec.test.sh tests/deploy/install/exec.test.sh bin/deploy-install-lib.sh bin/library-log.sh tests/lib/core.sh
@@ -169,7 +169,6 @@ tests/context/injection-rule/skill-first-use.test.sh hooks/injection-rule/inject
 tests/context/injection-rule/name-note.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/lint-name.sh bin/library-log.sh standards/naming/* context-rules/* tests/context/injection-rule/name-note.test.sh tests/lib/core.sh bin/standard-register.sh
 tests/context/injection-rule/once-context.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/* tests/context/injection-rule/once-context.test.sh tests/context/injection-rule/note-size.sh tests/lib/core.sh
 hooks/ticket-note/ticket-note.test.sh hooks/ticket-note/ticket-note.sh hooks/ticket-note/ticket-note.test.sh tests/lib/core.sh
-hooks/reply-handover/reply-handover.test.sh hooks/reply-handover/reply-handover.sh hooks/reply-handover/reply-handover.test.sh tests/lib/core.sh
 hooks/reply-shape/reply-shape.test.sh hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh
 tests/session/subagent/check.test.sh hooks/session-subagent-check/session-subagent-check.sh tests/session/subagent/check.test.sh tests/lib/core.sh
 tests/session/agents/registry.test.sh contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh
