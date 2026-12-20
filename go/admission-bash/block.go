@@ -65,6 +65,9 @@ func (g *guard) block(msg, rs string) {
 		g.shadowed = true
 		return
 	}
+	if rt := bashRoute(rule); rt != "" {
+		msg += ": " + rt
+	}
 	if fbv == "warn" {
 		fmt.Fprintf(&g.stderr, "HELM FLOOR [%s:%s]: WARN — %s\n", guardName, rule, msg)
 		if stamp != "" {
@@ -79,12 +82,7 @@ func (g *guard) block(msg, rs string) {
 	} else {
 		fmt.Fprintf(&g.stderr, "HELM FLOOR [%s]: BLOCKED — %s\n", guardName, msg)
 	}
-	switch g.tool {
-	case "Write", "Edit", "MultiEdit", "NotebookEdit":
-		g.stderr.WriteString("(if this refusal is wrong: the operator can make this one edit themselves, in their own editor or terminal, which is not a tool call, so no guard sees it; the rule id above is what to report)\n")
-	default:
-		g.stderr.WriteString("(if this refusal is wrong: the operator can run this one command as \"! <command>\" at the prompt, which is not a tool call, so no guard sees it; the rule id above is what to report)\n")
-	}
+	g.stderr.WriteString(g.footnote())
 	if stamp != "" {
 		g.stderr.WriteString(stamp + "\n")
 	}
