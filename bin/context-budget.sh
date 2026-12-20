@@ -271,16 +271,13 @@ else
   printf '%-46s %8s  %s\n' "SessionStart injection" 0 "NOT PROBED — no injector, or HARBOR_CONTEXT_BUDGET_NO_PROBE=1"
 fi
 
-# ── what L2 and D WILL add: projected, counted separately ──
-# Not spent yet (nothing injects TELOS or IDENTITY; the telos skill loads on invocation): counting them as live pushed X3 from 96% to 133% over bytes no session pays. The ceiling binds what is SPENT; the projection is printed beside it.
-proj=0
-projn=0
+# ── the operator corpus: listed, never counted ──
+# TELOS, GOALS, BELIEFS and IDENTITY load on demand through the telos moment-index row, never at session start (harbor/D-101), so no projection of an injection is printed.
 for p in "$CFG/MEMORY/TELOS/TELOS.md" "$CFG/MEMORY/TELOS/GOALS.md" \
          "$CFG/MEMORY/TELOS/BELIEFS.md" "$CFG/IDENTITY.md" "$CFG/MEMORY/IDENTITY.md"; do
   if [ -f "$p" ]; then
     _b="$(bytes "$p")"
-    printf '%-46s %8s  %s\n' "${p#$HOME/}" "$_b" "projected — nothing injects it today"
-    proj=$(( proj + _b )); projn=$(( projn + 1 ))
+    printf '%-46s %8s  %s\n' "${p#$HOME/}" "$_b" "on demand — never injected (harbor/D-101)"
   fi
 done
 
@@ -386,7 +383,6 @@ printf '%-46s %8s  ceiling %s — an allowance basis, NOT a surface bound (harbo
   "SPENT EVERY SESSION" "$total" "$CEIL"
 printf '%-46s %8s  %s\n' "WORST CASE (largest store, any cwd)" "$worst" "$worst_where"
 # No row for the index allowance (harbor#316): memory-store-check.sh derives its own (pointers x 150 + 600), so a row describing another tool's formula would be a stale copy.
-[ "$projn" -gt 0 ] && printf '%-46s %8s  %s\n' "PROJECTED if D lands (memory injection)" "$(( worst + proj ))" "$projn file(s)"
 printf '\n'
 
 # The verdict is the WORST CASE (harbor#243): $total depended on the invoking directory, and lint X3 runs from the cheapest one.
@@ -400,13 +396,7 @@ if [ "$worst" -gt "$CEIL" ]; then
 fi
 echo "${pct}% of ceiling, $(( CEIL - worst )) bytes of headroom, worst case in: $worst_where"
 [ "$worst" -ne "$total" ] && echo "This cwd costs $total (${lpct}%)."
-if [ "$projn" -gt 0 ]; then
-  ppct=$(( (worst + proj) * 100 / CEIL ))
-  echo "Projected ${ppct}% once memory injection lands — that is the wall upstream"
-  echo "built this ceiling for, and $projn file(s) are already written and waiting."
-  [ "$ppct" -gt 100 ] && echo "The projection is ALREADY over. Decide before D lands, not after."
-fi
 if [ "$pct" -gt 75 ]; then
-  echo "Above 75% on the SPENT line alone, before injection."
+  echo "Above 75% on the SPENT line alone."
 fi
 exit 0
