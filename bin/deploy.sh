@@ -325,16 +325,9 @@ _checkout() {
       else
         _ab="$(_git rev-list --left-right --count "HEAD...origin/$BASE" 2>/dev/null || printf '? ?')"
         _ahead="${_ab%%[[:space:]]*}"; _behind="${_ab##*[[:space:]]}"
-        # Only behind, on the base, clean, applying: deploy fast-forwards itself (a handed-over run used to die on "behind N").
-        if [ "$IL_APPLY" -eq 1 ] && [ "$_ahead" = 0 ] && [ "$_behind" != 0 ] \
-           && [ "$_br" = "$BASE" ] && [ -z "$_dirty" ] \
-           && _git merge --ff-only --quiet "origin/$BASE" 2>"$WORK/ff.err"; then
-          log_ok "fast-forwarded $ROOT from $(printf %.9s "$_head") to $(_git rev-parse --short=9 HEAD) (was behind origin/$BASE by $_behind)"
-        else
-          if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
-          else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
-          _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
-        fi
+        if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
+        else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
+        _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
       fi
     else
       _bad "cannot fetch origin/$BASE, so what is merged cannot be confirmed: $(head -1 "$WORK/fetch.err")" \
