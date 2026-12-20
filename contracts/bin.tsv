@@ -235,6 +235,7 @@ bin/policy-resolve.sh	command	floor	one config order: flag, then env, then repo 
 bin/prod-guard-ambient.sh	command	floor	the ambient shim that runs yard's prod_guard.py from the operator's PATH on every command	harbor#56
 bin/prod-guard-install.sh	command	floor	install prod_guard AMBIENTLY, which nothing currently does.	harbor#56
 bin/proposal.sh	command	floor	self-improvement packets a human ingests.	harbor#44
+bin/proposal-propose.sh	command	floor	the manual job proposal.propose: guard-ledger observations as proposal packets.	harbor#1833
 bin/scope-layers.sh	command	floor	reads contracts/layers.tsv: which paths are core (exported) and which stay dev. scope-layers.sh --check red on a tracked path	harbor#1149
 bin/scope-managed-folders.sh	command	floor	the Edit deny rows for the main folders, written to the root-owned managed-settings.json.	harbor#1442
 bin/scope-managed-mods.sh	command	floor	MANAGED MODS LOCKDOWN (harbor#1022, #603 stage 0) — the root-owned managed-settings.json that refuses user mods. sudo	harbor#1022

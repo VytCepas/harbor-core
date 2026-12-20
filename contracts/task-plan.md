@@ -27,6 +27,10 @@ created: 2026-11-29
 ## Scope
 - Purpose (the decision this feeds): …
 
+## Validation
+- `sh tests/x/x.test.sh` → x.test: N passed, 0 failed
+- `sh bin/x.sh --report` → the count the scope round agreed
+
 ## Checklist
 - [x] Scope round answered and recorded above
 - [ ] …
@@ -36,6 +40,12 @@ created: 2026-11-29
   field holds a percentage that could drift from the boxes.
 - **A malformed plan is named, never shown as 0/0.** It is malformed when the frontmatter does not close, when `title` is
   empty, when `status` is outside the three values, or when it has no checklist line. `list` prints the reason and exits 1.
+- **Done is agreed before the work, as rows** (harbor#1833, harbor/D-104). `## Validation` holds one row per outcome, written at scope
+  time: a list item with the command in backticks, then `→` (or `->`), then what it must print. A plan created on or after
+  2026-12-21 with no such row is malformed; the template's placeholder row does not count. `status-tasks.sh validation <PLAN.md>`
+  prints the rows, one `command<TAB>expected` line each. The `audit` role (`contracts/agents.tsv`) takes these rows as its input,
+  never the author's summary, and `gate-review record --plan <PLAN.md> --evidence <file>` refuses a record whose evidence file
+  does not carry every row's command. Nothing runs a row for you: running a command from the plan it judges is DE-54's shape.
 - **The session closes its own plan.** It ticks boxes as the work moves and sets `status: done` when it delivers. A plan left
   `active` stays on the panel. That is the signal, not noise.
 
@@ -46,3 +56,4 @@ created: 2026-11-29
 | `harbor ui` → Work → Task plans | `status-tasks.sh list --json` | every active plan, newest first, and every malformed one |
 | statusline, PLACE row | `status-tasks.sh token <session_id>` | this session's newest active plan only; dropped on the narrow tier |
 | a person or a session | `status-tasks.sh list [--all]` | the same rows as text |
+| the audit role, `gate-review record --plan` | `status-tasks.sh validation <PLAN.md>` | the Validation rows, command then expected outcome |
