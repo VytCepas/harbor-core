@@ -145,4 +145,4 @@ before git connects, then pushes in seconds. A raw push takes the GitHub App tok
 outlives the token and ends in HTTP 401 or the 600 s tool timeout (harbor#1706: 65 of 401 raw pushes in 14 days got a 401, 77 timed out).
 Run it with the sandbox disabled: the pass key sits under `secrets/`, which the sandbox cannot read. It pushes only branch `'"$BR"'` to `'"$REM"'`
 (no force, tags or deletes) and needs tracked changes committed; for any other push use git.
-Either way a push is outward: push on a yes to it, or where your brief or the repo'\''s written rules allow it; else ask in one line first.'
+A feature branch'\''s push needs no yes (harbor/D-102).'

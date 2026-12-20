@@ -23,6 +23,12 @@ t_eq "@DELIVERABLES@ falls back to ~/Deliverables" '~/Deliverables' "$(q "$CORE"
 t_has "a repo's .git/hooks is write-denied anywhere in the zone" "$(q "$CORE" '.filesystem.denyWrite[]')" "$_rp/**/.git/hooks"
 t_has "the system CA bundle is read-allowed" "$(q "$CORE" '.filesystem.allowRead[]')" "/etc/ssl/cert.pem"
 t_eq "no @token survives composition" "" "$(printf '%s' "$CORE" | grep -o '@[A-Z_]*@' || :)"
+# harbor/D-102: the merge and approval gates write their ledger under the config dir, which the zone never opens, so they
+# run excluded by their exact installed path (an exclusion holds only for a whole, unchained command: gate-noncanonical).
+_cf="$(cd -P "$CLAUDE_CONFIG_DIR" && pwd)"
+t_eq "the two gate tools are excluded by their exact installed path, and nothing else" "$_cf/bin/gate-approve.sh *|$_cf/bin/gate-merge.sh *" \
+  "$(q "$CORE" '.excludedCommands | join("|")')"
+t_eq "...and a member box, which runs neither gate, gets no exclusion" null "$(HARBOR_DEPLOY_CONFINEMENT_OS=Darwin sh "$INST" --member --compose 2>/dev/null | jq -r '.excludedCommands')"
 printf '# why: a workload API\napi.example.com\ngithub.com\n' > "$PRIV/confinement-hosts.txt"
 printf 'write ~/.config/example\nread /opt/example/cacert.pem\n' > "$PRIV/confinement-paths.txt"
 WITH="$(cmp_ "$PRIV")"

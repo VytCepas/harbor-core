@@ -103,6 +103,7 @@ deg.2/judgment	deg.2	judgment	-	-	-	-	judgment	-
 pre.3/context.index-first	pre.3	session	warn	context.index-first	2026-12-15	-	session	-
 ops.13/context.hold-push	ops.13	session	warn	context.hold-push	2026-12-15	-	session	-
 ops.14/context.hold-branch-delete	ops.14	session	warn	context.hold-branch-delete	2026-12-15	-	session	-
-ops.14/context.hold-draft-discard	ops.14	session	warn	context.hold-draft-discard	2026-12-15	-	session	-
+ops.14/context.hold-draft-discard	ops.14	session	block	context.hold-draft-discard	2026-12-20	VytCepas	session	-
+ops.14/context.hold-memory-delete	ops.14	session	block	context.hold-memory-delete	2026-12-20	VytCepas	session	-
 ops.15/judgment	ops.15	judgment	-	-	-	-	judgment	-
 ops.16/judgment	ops.16	judgment	-	-	-	-	judgment	-

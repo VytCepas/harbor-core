@@ -22,6 +22,7 @@
 # On Linux the install refuses unless bubblewrap can start as the operator: with failIfUnavailable a box that
 # cannot run it would refuse every session (#1297 round 5: stock Ubuntu 24.04 needs an AppArmor profile).
 # platform: enableWeakerNetworkIsolation is written on Darwin only; gh's Go TLS fails without it (#1297 round 3).
+# excludedCommands holds only the merge and approval gates (harbor/D-102), by their installed path.
 # allowLocalBinding is written false on purpose: on, it opens the operator's logged-in Chrome to every confined command;
 # sessions reach Chrome through the harbor_chrome MCP server instead (harbor#1301, contracts/browser-routing.md row 4).
 # Target: macOS /Library/Application Support/ClaudeCode/, Linux and WSL /etc/claude-code/. HARBOR_SCOPE_MANAGED_SETTINGS
@@ -76,13 +77,23 @@ compose() {
   else _strict="$(conf_on confinement_strict)" && _cred="$(conf_on confinement_credentials)" || return 1; fi
   { rows "$_hf"; [ -z "$_xh" ] || rows "$_xh"; } | sed 's/^/host /' > "$_T/rows"
   { rows "$_pf"; [ -z "$_xp" ] || rows "$_xp"; } | sed -e "s|@PORT_ROOT@|$_port|g" -e "s|@DELIVERABLES@|$_del|g" >> "$_T/rows"
-  jq -R -s --arg os "$_os" --argjson strict "$_strict" --argjson cred "$_cred" '
+  # harbor/D-102: the merge and approval gates write their ledger under the config dir, which this zone never opens, so they
+  # run excluded, by the exact path their allow and ask rules name. An exclusion holds only for a whole unchained command, the
+  # one form admission-bash's gate-noncanonical lets them run in. A member box runs neither gate.
+  _gx=''
+  if [ "${CONFINE_MEMBER:-0}" = 0 ]; then
+    _gc="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; [ ! -d "$_gc" ] || _gc="$(CDPATH= cd -P -- "$_gc" && pwd)"
+    _gx="$_gc/bin/gate-approve.sh *
+$_gc/bin/gate-merge.sh *"
+  fi
+  jq -R -s --arg os "$_os" --argjson strict "$_strict" --argjson cred "$_cred" --arg gx "$_gx" '
     [split("\n")[] | select(length > 0) | capture("^(?<k>[a-z-]+) (?<v>.*)$")] as $r
     | def of($k): [$r[] | select(.k == $k) | .v] | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
     {enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: ($strict | not),
      network: {allowManagedDomainsOnly: true, allowLocalBinding: false, allowedDomains: of("host")},
      filesystem: {allowWrite: of("write"), denyWrite: of("deny-write"), allowRead: of("read")}}
     + (if $cred then {credentials: {files: [of("secret")[] | {path: ., mode: "deny"}]}} else {} end)
+    + (if $gx == "" then {} else {excludedCommands: ($gx | split("\n"))} end)
     + (if $os == "Darwin" then {enableWeakerNetworkIsolation: true} else {} end)' "$_T/rows"
 }
 # marker_body -> the marker's lines on stdout; 1 when harbor.toml cannot be read

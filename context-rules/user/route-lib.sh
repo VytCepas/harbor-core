@@ -12,6 +12,8 @@
 #                      `sh <checkout>/<rel>`; fail (print nothing) when neither resolves, so the pack stays silent
 #   hl_other <script>  0 iff the sibling pack script would speak for this same payload (one note per call, not two)
 #   hl_no_human        0 iff nobody can answer a prompt in this run
+#   hl_question_yes    0 iff the operator answered "Yes" to an AskUserQuestion quoting this exact command, under 30 min ago,
+#                      and no run of that command has completed since: the yes an asked hold takes, one run per yes (harbor/D-102)
 #   hl_route <id> <text>   print the note, or the hold, as the registry row decides: the pack prints the deny sentinel
 #                      and the engine downgrades it to a note while the controls.tsv row is warn or shadow. The script
 #                      never decides its own mode.
@@ -97,6 +99,37 @@ hl_no_human() {
   case "${HL_TP:-}" in */subagents/*) return 0 ;; esac
   case "${HL_AT:-}" in *subagent*|*workflow*) return 0 ;; esac
   return 1
+}
+
+# The reading bin/admission-ask.sh's ask_approved gives a command (harbor#1545, harbor/D-97): Claude Code writes the answer from the
+# operator's own pick, so the model cannot give it; a sidechain record is not the operator's; a completed run of the same
+# command spends the yes, so the identical retry is held again (DE-44). The quoted command must stand as whole words: a yes to
+# 'rm a.md.bak' is not a yes to 'rm a.md'. Any fault reads as no yes.
+hl_question_yes() {
+  hl_more
+  [ -n "${HL_TP:-}" ] && [ -f "$HL_TP" ] && [ -n "${HL_CMD:-}" ] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  _qy="$(jq -nRr --arg c "$HL_CMD" '
+    def norm: tostring | gsub("\\s+"; " ");
+    def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
+    def yes: norm | ascii_downcase | ltrimstr(" ") | startswith("yes");
+    def words: gsub("[`\"\u0027?]"; " ") | norm;   # quoting marks around the command are not part of it
+    (" " + ($c | words) + " ") as $cn
+    | reduce (inputs | fromjson? // empty | objects) as $r ({uses: {}, ok: false};
+        if $r.type == "assistant" then
+          reduce ($r.message.content[]? | objects | select(.type == "tool_use")) as $u (.; .uses[$u.id // ""] = {name: $u.name, input: $u.input})
+        elif $r.type == "user" and $r.isSidechain != true then
+          reduce ($r.message.content[]? | objects | select(.type == "tool_result")) as $t (.;
+            .uses[$t.tool_use_id // ""] as $u
+            | if $u == null then .
+              elif $u.name == "AskUserQuestion" then
+                reduce (($r.toolUseResult.answers? // {}) | objects | to_entries[]) as $a (.;
+                  if ($a.value | yes) and ((" " + ($a.key | words) + " ") | contains($cn)) and fresh($r.timestamp) then .ok = true else . end)
+              elif $u.name == "Bash" and ($u.input.command // "") == $c then .ok = false
+              else . end)
+        else . end)
+    | .ok' "$HL_TP" 2>/dev/null)" || return 1
+  [ "$_qy" = true ]
 }
 
 # <id> <text>: the text is written once and reads right as a note (warn) and as a hold (block).

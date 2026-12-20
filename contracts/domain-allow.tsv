@@ -135,3 +135,8 @@ tests/admission/verbs/registers.test.sh	meta-ads	suite: proves a retired pack as
 docs/decisions/0097-approvals-cut-to-yes-no.md	gads	decision record: names the exact ask rules the operator retired (harbor/D-97)
 contracts/browser-tracker.txt	*	the blank lane's block list: harbor chrome must know a tracker's host to refuse it, as a guard must know a command (harbor#1768, operator 2026-12-10)
 tests/access/browser/tracker.test.sh	*	the block list's fixtures: each tracker host is the one the block must act on (harbor#1768)
+contracts/verbs/cloud.md	bq	security floor: the register names the prod-data delete the operator keeps, so its ask rule can refuse it (harbor/D-102)
+contracts/verbs/cloud.md	bigquery	security floor: the register names the prod-data delete the operator keeps, so its ask rule can refuse it (harbor/D-102)
+tests/admission/ask/ask.test.sh	bq	guard/floor test corpus: the command or tool name is the fixture the guard must act on
+tests/admission/verbs/registers.test.sh	bq	suite: proves the prod-data delete asks derive from contracts/verbs/cloud.md (harbor/D-102)
+docs/decisions/0102-dev-flow-runs-unattended.md	bq	decision record: names the exact ask rules the operator kept (harbor/D-102)
