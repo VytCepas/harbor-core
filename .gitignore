@@ -58,3 +58,7 @@ __pycache__/
 
 # harbor ui (tools/ui): installed by `bun install` there, never committed
 tools/ui/node_modules/
+
+# the quality bench (harbor#1809): its eval logs hold full session events, and its venv is built by uv
+/evals/quality/logs/
+/evals/quality/.venv/
