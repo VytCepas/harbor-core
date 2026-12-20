@@ -27,7 +27,6 @@ hooks/session-title/session-title.sh	protocol	Claude Code UserPromptSubmit hook,
 hooks/access-confinement/access-confinement.sh	protocol	Claude Code PreToolUse hook: prints nothing on any path; it writes the confinement token cache (harbor#1298)
 hooks/session-verdicts/session-verdicts.sh	protocol	Claude Code SessionStart hook: systemMessage JSON
 bin/status-subagent-glyph.sh	protocol	Claude Code subagentStatusLine: one row per live subagent
-hooks/reply-handover/reply-handover.sh	protocol	Claude Code Stop hook: decision:block JSON
 hooks/reply-shape/reply-shape.sh	protocol	Claude Code Stop hook: systemMessage JSON
 hooks/session-subagent-check/session-subagent-check.sh	protocol	Claude Code SubagentStop hook: systemMessage JSON
 hooks/ticket-note/ticket-note.sh	protocol	Claude Code Stop hook: systemMessage JSON

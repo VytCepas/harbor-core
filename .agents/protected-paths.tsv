@@ -51,7 +51,6 @@ hooks/session-verdicts/session-verdicts.sh	hook	SessionStart hook: puts verdicts
 hooks/failure-observe/failure-observe.sh	hook	PostToolUseFailure hook
 hooks/memory-harvest/memory-harvest.sh	hook	SessionStart hook
 hooks/ticket-note/ticket-note.sh	hook	Stop hook
-hooks/reply-handover/reply-handover.sh	hook	Stop hook
 hooks/reply-shape/reply-shape.sh	hook	Stop hook
 hooks/session-subagent-check/session-subagent-check.sh	hook	SubagentStop hook
 hooks/session-state/session-state.sh	hook	Stop hook: records what the session waits on
@@ -101,6 +100,7 @@ standards/naming/controls.tsv	ci-gate	the control register: each control's mode,
 bin/access-browser-agent.sh	installed	derived: called by bin/admission-egress.sh
 bin/access-browser-tracker.mjs	installed	derived: called by bin/access-browser-agent.sh
 bin/access-browser.sh	ship	derived: called by bin/deploy-live-verify.sh
+bin/access-environment.sh	installed	derived: called by bin/deploy-harden.sh
 bin/access-get.sh	operator-run	derived: called by bin/access.sh
 bin/access-github-app-install.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/access-oauth.sh	operator-run	derived: called by bin/access.sh
@@ -270,7 +270,7 @@ bin/member-memory.sh	ci-gate	derived: called by bin/scope-repo.sh
 bin/member-tests.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory-lint.sh	installed	derived: called by bin/memory-store-check.sh
 bin/memory-log-token-save.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/memory-route.sh	ci-gate	derived: called by bin/lint-conventions.sh
+bin/memory-route.sh	installed	derived: shipped by admission-install.sh
 bin/memory-secret-scan.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory-store-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory.sh	operator-run	derived: linked into ~/.local/bin as memory by contracts/shims.tsv
@@ -331,7 +331,7 @@ bin/test-suite-cache.sh	operator-run	derived: called by bin/test-suite-run.sh
 bin/test-suite-run.sh	operator-run	derived: linked into ~/.local/bin as test-suite-run by contracts/shims.tsv
 bin/test-suite-select.sh	ci-gate	derived: called by .github/workflows/governance.yml
 bin/wait-for	operator-run	derived: linked into ~/.local/bin as wait-for by contracts/shims.tsv
-bin/worktree.sh	operator-run	derived: linked into ~/.local/bin as worktree by contracts/shims.tsv
+bin/worktree.sh	installed	derived: shipped by admission-install.sh
 contracts/agent-architectures.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/event-rules.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/manual-jobs.tsv	installed	derived: shipped by deploy-runtime-install.sh
@@ -353,7 +353,6 @@ hooks/box-tests/box-tests.sh	installed	derived: shipped by deploy-runtime-instal
 hooks/failure-observe/failure-observe.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/injection-rule/injection-rule.sh	installed	derived: wired by context-injection-install.sh
 hooks/memory-harvest/memory-harvest.sh	installed	derived: shipped by deploy-runtime-install.sh
-hooks/reply-handover/reply-handover.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/reply-shape/reply-shape.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/session-state/session-state.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/session-subagent-check/session-subagent-check.sh	installed	derived: shipped by deploy-runtime-install.sh
