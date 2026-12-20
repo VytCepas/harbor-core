@@ -1,6 +1,7 @@
 ---
 order: 66
 description: Logged-in browser work goes through harbor chrome first
+class: route
 event: PreToolUse
 tool: mcp__claude-in-chrome__.*
 when: always
