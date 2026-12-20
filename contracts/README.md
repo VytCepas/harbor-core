@@ -66,7 +66,6 @@ hand-kept account of direction and status; this table is what exists.
 | [cli.md.tmpl](./cli.md.tmpl) | tmpl | harbor` — the L0 command surface (CLI-1, harbor#42) |
 | [confinement-classes.tsv](./confinement-classes.tsv) | tsv | confinement-classes.tsv (harbor#1441, #555 decision 10 (a)) — every class of Bash call that asks to leave the sandbox, and |
 | [confinement-coverage.tsv](./confinement-coverage.tsv) | tsv | confinement-coverage.tsv (harbor#1300, #555 P3) — for every admission rule in standards/naming/controls.tsv, |
-| [confinement-excluded.txt](./confinement-excluded.txt) | txt | confinement-excluded.txt (harbor#1833, harbor/D-100) — the commands that run outside the confinement once the retry is closed. |
 | [confinement-hosts.txt](./confinement-hosts.txt) | txt | confinement-hosts.txt (harbor#1298, #555) — the hosts a confined shell command may reach, core's half. |
 | [confinement-mcp.tsv](./confinement-mcp.tsv) | tsv | confinement-mcp.tsv (harbor#1442, #1440) — every LOCAL (stdio) MCP server, and how it holds the main-files invariant. |
 | [confinement-paths.txt](./confinement-paths.txt) | txt | confinement-paths.txt (harbor#1298, #555) — what a confined shell command may write and read, core's half. |

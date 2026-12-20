@@ -461,21 +461,14 @@ _of_pre() { jq -r '[.hooks.PreToolUse[]?.hooks[]? | (.onFailure // "none")] | un
 _of_rest() { jq -r '[.hooks | to_entries[] | select(.key != "PreToolUse") | .value[]?.hooks[]? | (.onFailure // "none")] | unique | join(",")' "$1/settings.json"; }
 OF1="$TMP/onfail-on"; mkcfg "$OF1" "$PERM"
 HARBOR_ADMISSION_ONFAILURE=1 fi_run admission-install.sh "$OF1" --apply >/dev/null 2>&1 || true
-# R5 (harbor#1833, D-100): the polarity is each row's own, never the event's. A veto blocks when it cannot run; the
-# filing gate is a tidiness rule that must never stop a session writing code, so it continues.
-_of_cmd() { jq -r --arg c "$2" '[.hooks.PreToolUse[]?.hooks[]? | select(.command | endswith($c)) | (.onFailure // "none")] | unique | join(",")' "$1/settings.json"; }
-t_eq "OF1 every PreToolUse hook carries an explicit onFailure" block,continue "$(_of_pre "$OF1")"
-t_eq "OF1 the fail-closed wrapper's vetoes block" block "$(_of_cmd "$OF1" admission-egress.sh)"
-t_eq "OF1 guard-cloud, a veto with its own fail-open body, blocks when it cannot run" block "$(_of_cmd "$OF1" admission-cloud.sh)"
-t_eq "OF1 the merge backstop blocks when it cannot run" block "$(_of_cmd "$OF1" 'govern-hook.sh --box')"
-t_eq "OF1 the filing gate continues, as its comment says" continue "$(_of_cmd "$OF1" admission-deliverables.sh)"
+t_eq "OF1 every PreToolUse veto carries onFailure block" block "$(_of_pre "$OF1")"
 t_eq "OF1 ...and no other event does" none "$(_of_rest "$OF1")"
 OF2="$TMP/onfail-off"; mkcfg "$OF2" "$PERM"
 HARBOR_ADMISSION_ONFAILURE=0 fi_run admission-install.sh "$OF2" --apply >/dev/null 2>&1 || true
 t_eq "OF2 a client too old for the key gets none" none "$(_of_pre "$OF2")"
 _of2n="$(jq '[.hooks.PreToolUse[]?.hooks[]?] | length' "$OF2/settings.json")"
 HARBOR_ADMISSION_ONFAILURE=1 fi_run admission-install.sh "$OF2" --apply >/dev/null 2>&1 || true
-t_eq "OF3 a re-install sets it on hooks already wired" block,continue "$(_of_pre "$OF2")"
+t_eq "OF3 a re-install sets it on hooks already wired" block "$(_of_pre "$OF2")"
 t_eq "OF3 ...without wiring any of them twice" "$_of2n" "$(jq '[.hooks.PreToolUse[]?.hooks[]?] | length' "$OF2/settings.json")"
 # rename-1331 (W7): the retired name (built from parts: the name lint reads tokens) is no longer read. Subshells, because
 # macOS /bin/sh keeps a prefix assignment to a function after it returns. 1 and 0 both, so a box with or without claude on PATH discriminates.

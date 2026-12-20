@@ -81,15 +81,6 @@ PROG="$DANGEROUS"'
   | .env = ((.env // {}) + ($ENVK | map({(.): "1"}) | add))
 '
 NEW="$(jq --argjson DENY "$DENY" --argjson ENVK "$ENV_KEYS" --argjson LOCK "$LOCKFILE_ALLOW" "$PROG" "$S")"
-# THE AUTO-MODE ENVIRONMENT (harbor#1833, D-100): the facts the classifier reads about this box, rendered from the repo
-# registry and the private layer (access-environment.sh --environment). Before this the block was whatever Claude Code's
-# first auto-mode run wrote from where it started, and here that described the home directory as a repo with no remote.
-# A render that fails (no registry) keeps the block there is: an empty or partial one would tell the classifier less.
-AMENV="$(sh "$HERE/access-environment.sh" --environment 2>/dev/null)" \
-  && printf '%s' "$AMENV" | jq -e 'type == "array" and length > 0 and all(type == "string")' >/dev/null 2>&1 || AMENV=''
-if [ -n "$AMENV" ]; then
-  NEW="$(printf '%s' "$NEW" | jq --argjson e "$AMENV" '.autoMode = ((.autoMode // {}) + {environment: $e})')"
-fi
 
 if [ "$IL_APPLY" -eq 1 ]; then log_head "apply to $S"; else log_head "plan for $S (dry run: nothing is written)"; fi
 _rm="$(jq -r --argjson LOCK "$LOCKFILE_ALLOW" "$DANGEROUS"' (.permissions.allow // [])[] | strings | select(dangerous)' "$S" || :)"
@@ -120,10 +111,6 @@ EOF
 else
   log_ok "every SEC-0 env key is present ($(printf '%s' "$ENV_KEYS" | jq length))"
 fi
-if [ -z "$AMENV" ]; then log_warn "autoMode.environment: kept as it is (access-environment.sh --environment rendered nothing: no repo registry?)"
-  log_fix "sh $HERE/access-environment.sh --environment"
-elif [ "$(jq -c '.autoMode.environment // null' "$S")" = "$(printf '%s' "$AMENV" | jq -c .)" ]; then log_ok "autoMode.environment matches a fresh render ($(printf '%s' "$AMENV" | jq length) lines)"
-else log_note "autoMode.environment to write: $(printf '%s' "$AMENV" | jq length) lines from the repo registry and the private layer (harbor#1833)"; fi
 if [ "$(jq -S . "$S")" = "$(printf '%s' "$NEW" | jq -S .)" ]; then log_ok "settings.json is already hardened: nothing would change"
 else log_note "settings.json would change as listed above"; fi
 

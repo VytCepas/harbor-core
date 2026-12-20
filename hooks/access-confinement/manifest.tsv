@@ -5,7 +5,6 @@
 key	value
 engine	access-confinement
 installer	runtime-install
-on-failure	continue
 wire	PreToolUse	Bash	30
 senses	a Bash call about to run inside the confinement
 acts-on	the confined command's GitHub App and gcx token cache

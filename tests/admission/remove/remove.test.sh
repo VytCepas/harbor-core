@@ -129,7 +129,7 @@ _urows="$(awk '/^floor_hooks\(\)/ { f = 1; next } f && /^ROWS$/ { exit } f && !/
 t_eq "UNINSTALL-3 the wiring table parses non-empty" yes "$([ -n "$_urows" ] && echo yes || echo no)"
 t_eq "UNINSTALL-3 runtime-install wired hooks in the fixture" true "$(jq -r '(.hooks // {}) | length > 0' "$_urt/settings.json")"
 _uboth=""; _umark=""; _urtp="$(phys "$_urt")"  # the installer wires the physical target
-while IFS=';' read -r _ev _m _argv _opt _co _onf; do
+while IFS=';' read -r _ev _m _argv _opt _co; do
   _c="/bin/sh"; for _t in $_argv; do case "$_t" in -*) _c="$_c $_t" ;; *) _c="$_c $_urtp/bin/$_t" ;; esac; done
   jq -e --arg e "$_ev" --arg c "$_c" '[.hooks[$e][]?.hooks[]?.command] | index($c)' "$_urt/settings.json" >/dev/null 2>&1 \
     && _uboth="$_uboth $_ev:${_argv##* }"
@@ -138,12 +138,6 @@ done <<EOF
 $_urows
 EOF
 t_eq "UNINSTALL-3 the rows runtime-install wires on its own are the rows marked runtime-install" "$_umark" "$_uboth"
-# harbor/D-100: the on-failure column ends every PreToolUse row; read into the co-owner field it made each one look
-# co-owned, so with runtime-install on the box admission-remove matched none of them by argv.
-_rjf="$(sed -n '/^_rows_json() {/,/^}/p' "$SRC/admission-remove.sh")"
-_rjn="$(ROWS="$_urows" RT_HERE=1 sh -c "$_rjf"'
-_rows_json' | jq '[.[] | select(.ev == "PreToolUse")] | length')"
-t_eq "UNINSTALL-3 with runtime-install on the box, every PreToolUse row is still the floor's to strip" "$(printf '%s\n' "$_urows" | grep -c '^PreToolUse;')" "$_rjn"
 
 t_section "UNINSTALL-4 (harbor#815): a partial uninstall drops only the rows of what moved; a reinstall writes them back"
 _up="$TMP/uninstall-partial"; mkcfg "$_up" "$PERM"; fi_run admission-install.sh "$_up" --apply >/dev/null 2>&1

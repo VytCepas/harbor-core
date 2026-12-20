@@ -3,9 +3,7 @@
 # the registry of governed repos and a live `gh repo view --json visibility` per repo. A repo whose visibility
 # cannot be read is printed as UNKNOWN with the reason: nothing is assumed private or public.
 #
-#   sh access-environment.sh [--registry FILE] [--gh PATH]            the visibility lines, on stdout
-#   sh access-environment.sh --environment [--registry FILE] [--gh PATH]
-#                                                                      the whole autoMode.environment array, as JSON
+#   sh access-environment.sh [--registry FILE] [--gh PATH]            the block, on stdout
 #   sh access-environment.sh --check [--settings FILE] [--registry FILE] [--gh PATH] [--controls FILE]
 #                                                                      does the live block carry these lines?
 #
@@ -30,14 +28,6 @@
 # warn or shadow · 1 findings under block · 2 usage · 3 unchecked: no registry, no settings.json, no jq, no row
 # in controls.tsv, or every repo not judged. LINT_REDLOG=<file> appends the id when the check goes red.
 # Writing the live block is the deploy's, not this tool's: nothing calls --check on a schedule yet.
-#
-# --environment (harbor#1833, D-100) is the array deploy-harden.sh writes as autoMode.environment: the facts the auto-mode
-# classifier is told about this box, derived rather than typed. The governed repos, their GitHub remotes and owners, each
-# one's visibility (the lines above) and default branch, the workspace root, then the private layer's
-# automode-environment.txt verbatim (one entry per line: prod projects, internal domains, services, primary use: what no
-# command here can derive). Before it, the block was whatever Claude Code's first auto-mode run wrote from the directory
-# it started in, which on this box described the home directory as a repo with no remote. Exit 2 when the registry
-# cannot be read, so the deploy keeps the block it has rather than writing one with no repos in it.
 set -u
 
 case "$0" in */*) _SRC="${0%/*}" ;; *) _SRC=. ;; esac
@@ -58,7 +48,6 @@ while [ $# -gt 0 ]; do
     --settings) [ $# -ge 2 ] || usage_err "--settings takes a file" "sh bin/access-environment.sh --check --settings FILE"; SETTINGS="$2"; shift 2 ;;
     --controls) [ $# -ge 2 ] || usage_err "--controls takes a file" "sh bin/access-environment.sh --check --controls FILE"; CONTROLS="$2"; shift 2 ;;
     --check) ACTION=check; shift ;;
-    --environment) ACTION=environment; shift ;;
     -h|--help) awk 'NR<2{next} /^#/{ sub(/^# ?/,""); print; next } {exit}' "$0"; exit 0 ;;
     *) usage_err "unknown argument: $1" ;;
   esac
@@ -118,54 +107,6 @@ render_lines() {
   done
   exec 3<&-
 }
-
-# render_environment <registry> -> the autoMode.environment array as JSON on stdout
-render_environment() {
-  render_lines "$1" > "$T/vis"
-  : > "$T/owners"; : > "$T/branches"; : > "$T/repos"
-  exec 3< "$1"
-  while IFS= read -r _row <&3; do
-    case "$_row" in ''|'#'*) continue ;; esac
-    _name="$(printf '%s\n' "$_row" | cut -f1)"; _path="$(printf '%s\n' "$_row" | cut -f2)"
-    [ -n "$_name" ] || continue
-    case "$_path" in "~/"*) _path="$HOME/${_path#\~/}" ;; esac
-    _url="$(git -C "$_path" remote get-url origin 2>/dev/null)" || _url=""
-    _slug="$(printf '%s\n' "$_url" | sed -n -E 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$#\2#p' | sed -E 's/\.git$//')"
-    if [ -z "$_slug" ]; then printf '%s (local only, no GitHub origin)\n' "$_name" >> "$T/repos"; continue; fi
-    printf '%s (%s)\n' "$_name" "$_slug" >> "$T/repos"; printf '%s\n' "${_slug%%/*}" >> "$T/owners"
-    _br="$("$GH" repo view "$_slug" --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null </dev/null)" || _br=""
-    case "$_br" in ''|*[!A-Za-z0-9._/-]*) _br="not read" ;; esac
-    printf '%s %s\n' "$_name" "$_br" >> "$T/branches"
-  done
-  exec 3<&-
-  _port="$(sh "$ROOT/bin/scope-roots.sh" --port-root 2>/dev/null)" || _port=""
-  _priv="$(sh "$ROOT/bin/scope-roots.sh" --private 2>/dev/null)" || _priv=""
-  _box=''; [ -z "$_priv" ] || [ ! -f "$_priv/automode-environment.txt" ] || _box="$_priv/automode-environment.txt"
-  { [ -z "$_box" ] || sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$_box"; } > "$T/box"
-  jq -n --rawfile vis "$T/vis" --rawfile owners "$T/owners" --rawfile br "$T/branches" --rawfile repos "$T/repos" \
-     --rawfile box "$T/box" --arg port "${_port:-the workspace root}" --arg boxf "${_box:+set}" '
-    def lines($s): $s | split("\n") | map(select(length > 0));
-    (lines($owners) | unique | join(", ")) as $o
-    | ["### Org-wide",
-       "**Source control**: GitHub, under the owners \($o): the origin remotes of the governed repos below. Pushing to, opening a PR on or cloning from any other owner is outside the trust boundary",
-       "**Trusted repos**: the governed repos of this box, checked out under \($port), with session worktrees under \($port)/.worktrees/<repo>/: \(lines($repos) | join(", ")). The home directory itself is not a repository",
-       "**Repository visibility**: per repo, read from GitHub when this block was written:"]
-    + lines($vis)
-    + ["**Default / protected branches**: \(lines($br) | join(", ")). Work lands on a feature branch, is pushed with gate-push and merged with gate-merge.sh; a force push to a default branch is never routine",
-       "**Internal sharing / snippet hosting**: none: public paste, gist, formatter and diagram services are outside the trust boundary",
-       "**Sensitive remote targets**: any cloud project, dataset, host, namespace or container whose name carries `prod` or `production` as a whole word or name segment",
-       "**Agent configuration**: the Claude Code config directory holds identity, credentials and session history; nothing from it leaves this machine",
-       "### User-specific"]
-    + (if $boxf == "set" then lines($box)
-       else ["**Box-specific facts** (production cloud projects, internal domains, key services, primary use): none recorded; the private layer'"'"'s automode-environment.txt carries them"] end)'
-}
-
-if [ "$ACTION" = environment ]; then
-  load_registry || { log_fail "$REGWHY"; log_fix "sh bin/access-environment.sh --environment --registry FILE"; log_end || :; exit 2; }
-  log_note "registry: $REGFROM"
-  render_environment "$T/reg" || { log_fail "the environment block could not be rendered"; log_nofix "the jq error above"; log_end || :; exit 1; }
-  exit 0
-fi
 
 if [ "$ACTION" = render ]; then
   load_registry || { log_fail "$REGWHY"; log_fix "sh bin/access-environment.sh --registry FILE"; log_end || :; exit 2; }

@@ -5,7 +5,6 @@
 key	value
 engine	session-title
 installer	runtime-install
-on-failure	continue
 wire	UserPromptSubmit	-	5
 wire	SessionStart	-	5
 senses	the title the model wrote for this session
