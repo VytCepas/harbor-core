@@ -33,7 +33,16 @@
 # GitHub reports BLOCKED with fewer approvals on its head than the rule needs is refused before GitHub refuses it
 # (harbor#1701, #1704).
 set -eu
-MC_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
+_self="$0"; LINKED=0
+while [ -L "$_self" ]; do
+  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
+  LINKED=1
+  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
+  _self="$_sl"
+done
+case "$_self" in */*) MC_DIR="${_self%/*}" ;; *) MC_DIR=. ;; esac
+MC_DIR="$(CDPATH= cd -- "$MC_DIR" && pwd)"
 # The log goes to stderr, where the refusals always went (contracts/logging.md, LOG1).
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
@@ -80,7 +89,7 @@ command -v gh >/dev/null 2>&1 || { echo "merge-check: gh is not installed" >&2; 
 
 # HARBOR_SCOPE_REPO is owner/name here but a PATH in bin/drift-renew-check.sh. A path 404s the protection endpoint
 # and reads as "no rule", a confident wrong answer, so the shape is validated (one slash, no leading slash, no
-# whitespace) rather than renamed. Falls back to this script's own checkout: /harbor-merge runs from any cwd.
+# whitespace) rather than renamed. Run by its path it falls back to this script's own checkout: /harbor-merge runs from any cwd.
 repo() {
   if [ -n "${HARBOR_SCOPE_REPO:-}" ]; then
     case "${HARBOR_SCOPE_REPO:-}" in
@@ -97,7 +106,8 @@ repo() {
     return 0
   fi
   _r="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
-  [ -n "$_r" ] || _r="$(cd "$(dirname -- "$0")/.." 2>/dev/null && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
+  # through the PATH link the caller may stand in any repo: a PR number is never looked up in Harbor because the cwd has no GitHub repo
+  [ -n "$_r" ] || [ "$LINKED" = 1 ] || _r="$(cd "$MC_DIR/.." 2>/dev/null && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || printf '')"
   printf '%s' "$_r"
 }
 
@@ -280,7 +290,7 @@ fi
 # THE AMENDMENT GATE (harbor#1026). A PR that changes a constitutional clause (its row or its prose) is merged only with the
 # `amendment:approved` label, which an agent cannot apply (the disposition-label refusal, harbor#855). --force does not lift it:
 # an override of a red check is a person's call recorded in the commit; an amendment is the person's approval itself.
-AMEND_REFUSE=""
+AMEND_REFUSE=""; AMEND_FIX="the operator applies the label amendment:approved after reading the diff; --force does not lift this"
 # GitHub refuses a diff over 300 files (HTTP 406); the files API lists up to 3000, and a list at that cap may be cut short.
 pr_files() {
   gh pr diff "$PR" --repo "$R" --name-only 2>/dev/null && return 0
@@ -307,8 +317,12 @@ if _afiles="$(pr_files)"; then
     done
     if [ "$_aok" -eq 0 ]; then
       AMEND_REFUSE="the PR changes policy/ and its base or head could not be read, so whether a constitutional clause changed is unknown"
-    elif _aout="$(sh "$MC_DIR/policy-check.sh" --amends "$_atmp/base" "$_atmp/head" 2>&1)"; then
+    elif _arc=0; _aout="$(sh "$MC_DIR/policy-check.sh" --amends "$_atmp/base" "$_atmp/head" 2>&1)" || _arc=$?; [ "$_arc" -eq 0 ]; then
       :
+    elif [ "$_arc" -ne 1 ] || ! printf '%s\n' "$_aout" | grep -qF '[policy.amendment]'; then
+      # A differing clause is exit 1 AND a named finding (bash exits 1 on a failed source too); anything else judged nothing, so no label answers it.
+      AMEND_REFUSE="the amendment check did not run (policy-check.sh exited $_arc), so whether a constitutional clause changed is unknown"
+      AMEND_FIX="harbor deploy --apply --live   # from a terminal: it installs policy-check.sh and library-log.sh beside this tool"
     elif ! printf '%s\n' "$_alab" | grep -qx 'amendment:approved'; then
       AMEND_REFUSE="the PR amends a constitutional clause and carries no amendment:approved label (a person applies it): $(printf '%s' "$_aout" | grep 'WARN:' | sed 's/.*\] //' | paste -sd';' - )"
     fi
@@ -320,7 +334,7 @@ fi
 
 if [ -n "$AMEND_REFUSE" ]; then
   log_fail "REFUSED  $AMEND_REFUSE"
-  log_fix "the operator applies the label amendment:approved after reading the diff; --force does not lift this"
+  log_fix "$AMEND_FIX"
   log_end || :
   exit 1
 fi
@@ -414,6 +428,6 @@ set -- "$PR" --repo "$R" "--$STRATEGY"
 gh pr merge "$@"
 # Reached only when gh merged (set -e), so say so on the bus: rule event.merge-cleanup needs pr.merged, and its other
 # producer, status-obligations, is a manual job since 2026-12-05 (#1689). emit always exits 0 (D-96).
-case "$0" in */*) _here="${0%/*}" ;; *) _here=. ;; esac
+_here="$MC_DIR"
 [ -f "$_here/event-bus.sh" ] && sh "$_here/event-bus.sh" emit pr.merged "$R#$PR" --src gate-merge-check --repo "${R#*/}" >/dev/null 2>&1
 exit 0
