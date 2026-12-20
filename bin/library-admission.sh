@@ -484,18 +484,37 @@ floor_log_decision() { # <guard> <verdict> <rule.shape>
     esac
   fi
 
-  # THE CONFINEMENT FIELD, `c` (harbor#1298, #555): a closed enum. `off` while no confinement is installed (deploy-confinement.sh writes the marker), `unconfined` when the call asked for the unsandboxed retry, `confined` otherwise, `-` for a non-Bash tool. Read by admission-observe-report.sh --confinement.
+  # THE CONFINEMENT FIELD, `c` (harbor#1298, #555): a closed enum. `off` while no confinement is installed (deploy-confinement.sh writes the marker), `unconfined` when the call asked for the unsandboxed retry, `excluded` when an excludedCommands row the marker lists covers it (harbor/D-100: a named route, not an escape), `confined` otherwise, `-` for a non-Bash tool. Read by admission-observe-report.sh --confinement.
   _oc=-
   if [ "$_ot" = Bash ]; then
-    _oc=off
+    _oc=off; _omk=''
     _om="${HARBOR_SCOPE_MANAGED_SETTINGS:-}"   # the old name is read until 2026-11-15 (harbor#1097)
-    if [ -n "$_om" ]; then [ ! -f "${_om%/*}/harbor-confinement" ] || _oc=confined
+    if [ -n "$_om" ]; then [ ! -f "${_om%/*}/harbor-confinement" ] || _omk="${_om%/*}/harbor-confinement"
     # W4: the /mnt/c row is the WSL marker, if the managed tree stays there.
-    elif [ -f '/Library/Application Support/ClaudeCode/harbor-confinement' ] || [ -f /etc/claude-code/harbor-confinement ] \
-        || [ -f '/mnt/c/Program Files/ClaudeCode/harbor-confinement' ]; then _oc=confined
+    else
+      for _omc in '/Library/Application Support/ClaudeCode/harbor-confinement' /etc/claude-code/harbor-confinement \
+          '/mnt/c/Program Files/ClaudeCode/harbor-confinement'; do
+        [ ! -f "$_omc" ] || { _omk="$_omc"; break; }
+      done
     fi
+    [ -z "$_omk" ] || _oc=confined
     if [ "$_oc" = confined ]; then
       case "${FLOOR_IN:-}" in *'"dangerouslyDisableSandbox":true'*|*'"dangerouslyDisableSandbox": true'*) _oc=unconfined ;; esac
+    fi
+    # An excluded row covers a call only in the shape Claude Code takes out of the sandbox: one command, no substitution,
+    # chain, pipe or redirect. `<p> *` matches <p> alone or <p> and arguments; a row with no wildcard matches exactly.
+    if [ "$_oc" = confined ]; then
+      _oxs="${FLOOR_OBS_SUBJECT:-}"
+      case "$_oxs" in *[\;\&\|\<\>\`\$\(\)]*|*"
+"*) ;; *)
+        while IFS= read -r _oxl; do
+          case "$_oxl" in exclude=*) _oxp="${_oxl#exclude=}" ;; *) continue ;; esac
+          case "$_oxp" in
+            *' *') _oxb="${_oxp% \*}"; case "$_oxs" in "$_oxb"|"$_oxb "*) _oc=excluded; break ;; esac ;;
+            *) [ "$_oxs" != "$_oxp" ] || { _oc=excluded; break; } ;;
+          esac
+        done < "$_omk" 2>/dev/null ;;
+      esac
     fi
   fi
 

@@ -37,7 +37,6 @@
 # while nothing points it at the real subject IS the defect this registers.
 
 eval-tally.sh            IDLE  comparative A/B signal over the ledger; nothing schedules a tally
-access-environment.sh IDLE  renders the repo-visibility lines of the auto-mode environment block (harbor#561), and --check (control drift.repo-visibility, warn) holds the live block against them, read only; the live block is written outside this repo, so nothing calls either yet
 deploy-bootstrap.sh           VERB  the operator types it once, on a fresh machine (harbor#829); nothing can schedule the first install
 doc-drive-push.sh       VERB  copies a filed deliverable into Drive and prints the share link
 admission-deny-hash.sh           IDLE  M7 leak filter over the operator's own private values — asserts, unrun
@@ -52,6 +51,7 @@ idea                VERB  appends one idea to the memory store, typed by a perso
 doc-isa-index.sh           VERB  regenerates the slug -> repo -> PR -> ADR pointer table on request
 scope-marker-backfill.sh     VERB  declares the detect-and-defer boundary across the installed base
 memory.sh              VERB  the L0 memory front door; `harbor memory` and hand invocation
+lint-module-shape.sh        IDLE  answers the two questions AGENTS.md "Module shape" asks — and its own header stated a count that went stale for exactly this reason
 admission-mutation-tier.sh       IDLE  classifies a path by what writing there costs; asserts, unrun
 lint-port-paths.sh          IDLE  the harbor#619 move gate (docs/reference/checks.md `lint.port-paths`): typed by hand, and run as its gate by remove-bridges.sh, which lives in the Deliverables folder outside every surface C8 scans; nothing schedules it, so a new pre-move literal shows only when someone runs it
 drift-port-root.sh          IDLE  the harbor#966 workspace drift check (docs/reference/checks.md `drift.port-root`): typed by hand, because the tree under PORT_ROOT is box state and a lint rule on it would be red in CI for a reason no commit can fix; nothing schedules it

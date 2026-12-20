@@ -6,7 +6,7 @@
 . "$T_ROOT/tests/checks/lint-fixture.sh"
 T="$(CDPATH= cd -P -- "$T_TMP" && pwd -P)"
 M="$T/mini"; mkdir -p "$M/bin" "$M/contracts" "$M/standards/naming"
-cp "$T_ROOT"/bin/*.sh "$T_ROOT/bin/harbor" "$M/bin/"; cp "$T_ROOT"/contracts/roots.tsv "$T_ROOT"/contracts/systems.tsv "$M/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$M/standards/naming/"
+cp "$T_ROOT"/bin/*.sh "$T_ROOT/bin/harbor" "$M/bin/"; cp "$T_ROOT"/contracts/roots.tsv "$T_ROOT"/contracts/systems.tsv "$M/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$M/standards/naming/"; cp "$T_ROOT"/standards/*.md "$M/standards/"
 
 t_section "standard.kit-complete: a register with no kit row is red, its row green"
 t_hasnt "the real registers: no advisory" "$(lint1 standard.kit-complete "$M")" "ADVISORY"

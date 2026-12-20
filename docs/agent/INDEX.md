@@ -27,7 +27,7 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 | ask whether a PR may merge | `gate-merge-check <pr>` | `gh pr checks <pr>` once, and say the gate was not run |
 | merge a PR (run alone as the whole command, sandbox off) | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` | never `gh pr merge`; hand the merge to the operator |
 | rename or delete a path or an id | `harbor refs <path-or-id>` (Harbor checkout only) | `git grep -n -- '<name>'`; deleting what you did not create is ask-first |
-| change a checkout another session may be using | `worktree new <branch>` | `git worktree add -b <branch> <dir> origin/main` |
+| change a checkout another session may be using | `<config dir>/bin/worktree.sh new <branch>` | `worktree new <branch>` (the checkout's copy) |
 | read an ad or vendor API with a stored key | `harbor access get <vendor> <path> [--query k=v ...]` | not registered: ask the operator; never put a key in a command or a URL |
 | split a file into modules, or decide whether a large file should be split | `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>` | split only along a boundary whose parts each have at least two outside callers; otherwise record the idea and leave the file whole |
 | start a vague, large or many-part ask | `/grilling` (`~/.claude/commands/grilling.md`) | one numbered question round, recommendation first; nobody to answer: state your defaults and do the reversible part |
