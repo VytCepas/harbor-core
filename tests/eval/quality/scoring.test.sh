@@ -11,7 +11,7 @@ if [ ! -d "$T_ROOT/evals/quality" ]; then
 fi
 # uv is a required tool (deploy-doctor probes it; CI installs it with setup-uv): absent is a red, never a silent green.
 command -v uv >/dev/null 2>&1 || { t_eq "uv is on PATH, so the bench can run" present absent; t_done; exit 1; }
-t_section "every scorer, the tasks and the arms"
+t_section "the six scorers, the tasks and the arm switch"
 out="$(sh "$T_ROOT/bin/eval-quality.sh" selftest 2>&1)"; rc=$?
 t_eq "pytest passes" 0 "$rc"
 t_has "it ran the scorers" "$out" "passed"
