@@ -16,7 +16,7 @@ layer is manual the same way, and its row is in the layer's own `manual-jobs.tsv
 cell for an id in either file.
 
 One row per check. **A check that is not here is not built** — the constitution
-rule this file exists for is in `CLAUDE.md` under "Fix the system, not your
+rule this file exists for is in `AGENTS.md` under "Fix the system, not your
 notes".
 
 Every check stamps its output `[check:<id>]`, so an alert resolves to its row
@@ -247,7 +247,8 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | session.reply-shape | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.subagent-stop | inherits: the SubagentStop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.approve | inherits: the operator's click | no schedule of its own on this box: it runs where its host runs | the register row's own |
-| push.review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.push-review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.test-edits | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.repo-drift | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run gate.repo-drift`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.gate.repo-drift` and `rm ~/Library/LaunchAgents/com.harbor.gate.repo-drift.plist` |
 | drift.renew-check | inherits: `status.fleet-snapshot` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | lint.port-paths | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -259,6 +260,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | memory.secret-scan | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run memory.secret-scan`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.memory.secret-scan` and `rm ~/Library/LaunchAgents/com.harbor.memory.secret-scan.plist` |
 | policy.enforcement-report | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | drift.repo-visibility | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| drift.index-owners | inherits: a terminal in the harbor checkout, and `harbor lint` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | ci.release-names | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run ci.release-names`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.ci.release-names` and `rm ~/Library/LaunchAgents/com.harbor.ci.release-names.plist` |
 | deploy.live-verify | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | test.fleet | inherits: a terminal (fleet) | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -292,6 +294,10 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | event.fleet-snapshot | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | event.alerting | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.review | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.compact-ask | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.cleanup-ask | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.save-now | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.peers | inherits: `bin/context-resolve.sh` (the SessionStart hook) | no schedule of its own: a hook wired in settings.json, it runs wherever a session starts | the register row's own |
 | session.state | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.title | inherits: the UserPromptSubmit and SessionStart hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | event.session-notify | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |

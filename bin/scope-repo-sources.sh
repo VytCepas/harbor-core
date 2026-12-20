@@ -10,7 +10,8 @@
 #                                       fleet.yaml names is not in it; the private layer is never a registry row (contracts/pack.md), so never in it.
 #
 # THE FOUR: the private layer's repos.tsv (the registry, the one source), the box tier's projects.tsv (generated from it by
-# scope-repos-generate.sh), yard markers (the scaffolder's legacy marker file under <repo>/.claude/, named once by the floor library) and fleet discovery (the fleet CLI's `projects`).
+# scope-repos-generate.sh), yard markers (what floor_in_repo finds at the repo, contracts/marker.md; the scaffolder's legacy
+# marker file under <repo>/.claude/, named once by the floor library, still counts) and fleet discovery (the fleet CLI's `projects`).
 # A governed registry row is expected in all four (projects.tsv only when it carries `covers`); an ungoverned row, and anything the
 # registry lacks, is expected in the registry alone. Exit 3, never a green, when there is no registry or no governed row.
 # The fleet CLI is HARBOR_SCOPE_FLEET_CONTROLLER_BIN; absent or failing, the fleet column is unchecked and says so.
@@ -53,7 +54,14 @@ PROJ_OK=0; [ -n "${_pf:-}" ] && [ -f "${_pf:-/nonexistent}" ] && PROJ_OK=1
 _mk="$(sed -n 's/^FLOOR_SCAFFOLDER_MARKER_LEGACY="\(.*\)"$/\1/p' "$SRC/library-admission.sh" 2>/dev/null | head -1)"
 { awk -F'\t' '{ print $2 }' "$W/rows"
   for _d in "$PR"/*/; do [ -d "$_d" ] && { _b="${_d%/}"; printf '%s\n' "${_b##*/}"; }; done
-} | sort -u | while IFS= read -r _p; do [ -f "$PR/$_p/.claude/$_mk" ] && printf '%s\n' "$_p"; done > "$W/marker"
+} | sort -u | while IFS= read -r _p; do
+  # The marker is what floor_in_repo finds AT the repo (contracts/marker.md, rule M1), ambient included; the legacy file
+  # under .claude/ still counts. Only the legacy file was read, so yard and flow, marked by .agents/config.yaml, read "missing".
+  _at="$( CLAUDE_PROJECT_DIR="$PR/$_p"; . "$SRC/library-admission.sh" 2>/dev/null || exit 0
+          floor_in_repo >/dev/null 2>&1; printf '%s' "${HARBOR_ADMISSION_MARKER_DIR:-}" )"
+  _rp="$(CDPATH= cd -P -- "$PR/$_p" 2>/dev/null && pwd -P)" || _rp=""
+  { [ -n "$_at" ] && [ "$_at" = "$_rp" ]; } || [ -f "$PR/$_p/.claude/$_mk" ] && printf '%s\n' "$_p"
+done > "$W/marker"
 
 # the disk: every git checkout at depth 1 of the workspace root (--not-adopted only, where it stands in for fleet's root scan)
 : > "$W/disk"
