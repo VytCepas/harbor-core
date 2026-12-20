@@ -51,11 +51,20 @@ case "$CMD" in
   *SECONDS=*)   exit 0 ;;
 esac
 
-# A poll loop needs a sleep. No sleep, no note.
-case "$CMD" in *sleep*) ;; *) exit 0 ;; esac
+# A QUOTED WORD IS DATA, AND A FILE NAME IS NOT A COMMAND. The word `sleep` inside a filename or a quoted string once drew this note on a `for` loop
+# (SPEC item 18). Quoted text is blanked, then a poll loop needs `sleep <n>` as a word of its own (`sleep "$N"` keeps its opening quote).
+CODE="$(printf '%s\n' "$CMD" | awk '
+  { out = ""; n = length($0)
+    for (i = 1; i <= n; i++) { c = substr($0, i, 1)
+      if (q == "" && c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[ \t;]/)) break
+      if (q == "") { out = out c; if (c == "\"" || c == "\047") q = c }
+      else { if (c == "\\" && q == "\"") { out = out "  "; i++; continue }
+             if (c == q) { out = out c; q = "" } else out = out " " } }
+    print out }')"
+printf '%s\n' "$CODE" | grep -Eq '(^|[;&|(){}/[:space:]])sleep[[:space:]]+[0-9$."]' || exit 0
 
 # An UNBOUNDED loop keyword, in command position.
-KIND="$(printf '%s\n' "$CMD" | awk '
+KIND="$(printf '%s\n' "$CODE" | awk '
   {
     line = $0
     if (match(line, /(^|[;&|(){}[:space:]])until[[:space:]]/)) { print "until"; exit }
