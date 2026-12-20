@@ -29,6 +29,9 @@ case "$*" in
   "repo view exampleorg/"*" --json visibility --jq .visibility")
     _r="${3#exampleorg/}"
     [ -f "$0.ans.$_r" ] && { cat "$0.ans.$_r"; exit 0; } ;;
+  "repo view exampleorg/"*" --json defaultBranchRef --jq .defaultBranchRef.name")
+    _r="${3#exampleorg/}"
+    [ -f "$0.ans.$_r" ] && { echo main; exit 0; } ;;
 esac
 echo "gh: could not resolve repository" >&2; exit 1
 STUB
@@ -248,6 +251,29 @@ BEFORE="$(cksum < "$FX/s-green.json")$(cksum < "$FX/s-today.json")"
 chk "$FX/s-green.json"; chk "$FX/s-today.json"
 t_eq "settings.json is byte-identical after a green and a red check" "$BEFORE" "$(cksum < "$FX/s-green.json")$(cksum < "$FX/s-today.json")"
 t_has "--help shows the usage block, not only the first paragraph" "$(sh "$TOOL" --help)" "sh access-environment.sh --check"
+
+t_section "--environment: the whole classifier block, from the registry and the private layer (D-100, harbor#1833)"
+envrun "$PRIV" --environment --gh "$GH"
+t_eq "exits 0" 0 "$ERC"
+ENVJ="$(cat "$FX/e.out")"; ENVL="$(printf '%s' "$ENVJ" | jq -r '.[]' 2>/dev/null)"
+t_eq "it is one JSON array of lines" array "$(printf '%s' "$ENVJ" | jq -r type 2>/dev/null)"
+t_has "the visibility lines --check reads are entries of it" "$ENVL" "- wspub (exampleorg/pubrepo): PUBLIC"
+t_has "the remotes' owners are the source-control boundary" "$ENVL" "**Source control**: GitHub, under the owners exampleorg:"
+t_has "each repo's default branch is named" "$ENVL" "wspub main, wspriv main"
+t_has "the workspace root is named, and the home directory is not called a repo" "$ENVL" "checked out under $WS, with session worktrees"
+t_hasnt "nothing says a repo has no remote configured" "$ENVL" "no remote configured"
+t_has "with no automode-environment.txt, the box facts are said to be missing" "$ENVL" "none recorded"
+printf '# a comment\n**Primary use**: fixture work\n\n' > "$PRIV/automode-environment.txt"
+envrun "$PRIV" --environment --gh "$GH"
+t_has "the private layer's lines follow verbatim" "$(jq -r '.[-1]' "$FX/e.out")" "**Primary use**: fixture work"
+t_hasnt "...without its comments" "$(jq -r '.[]' "$FX/e.out")" "a comment"
+rm -f "$PRIV/automode-environment.txt"
+printf '{"autoMode":{"environment":%s}}\n' "$ENVJ" > "$FX/s-env.json"
+envrun "$PRIV" --check --settings "$FX/s-env.json" --gh "$GH"
+t_eq "the block it writes passes drift.repo-visibility" 0 "$ERC"
+t_has "...with every repo matched" "$(cat "$FX/e.err")" "visibility lines match a fresh render"
+envrun "$FX/no-private-layer" --environment --gh "$GH"
+t_eq "no registry: exit 2, so the deploy keeps the block it has" 2 "$ERC"
 
 t_red drift.repo-visibility   # the falsifier this suite names for them (harbor#1422)
 t_done
