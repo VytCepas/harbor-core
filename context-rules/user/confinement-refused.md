@@ -1,6 +1,7 @@
 ---
 order: 70
 description: Names the treatment for each kind of sandbox refusal at the moment it happens
+class: route
 event: PostToolUse
 tool: Bash
 when: always

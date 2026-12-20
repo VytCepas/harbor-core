@@ -1,12 +1,35 @@
-# skill-book-router.tsv (harbor#1149) - the "Start here" table of the skill catalog (bin/skill-catalog.sh): a situation and the skill that owns it.
+# skill-book-router.tsv (harbor#1149) - the "Start here" table of the skill catalog (bin/skill-catalog.sh) and the skill and command rows of the moment index: a plain situation and what owns it.
 # A row is printed only when its skill is in the book being written, so the tracked book never routes to a skill this repo does not ship.
-# Rows for skills a pack ships are not here: the private layer's skill-book-router.tsv (contracts/private-layer.md) appends them, or replaces the text of a row here in place.
-# Columns, tab-separated, one header row, a skill once per file. Row order is the table order. Names no client, company or account.
-skill	situation
-access-ledger	Which account, which login, what am I allowed to touch
-context-search	Did we already work this out, what did we do last week, find a past session
-evals	Design an eval, a pass@k or pass^k study, a judge, a regression suite
-first-principles	A problem to rebuild from its fundamental constraints, not by analogy
-systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back
-red-team	Stress-test an idea or plan with adversarial agents before committing
-telos	The operator's goals, beliefs and project dependency reports
+# Every command in commands/ and every skill in skills/ has a row (skill-catalog.sh --coverage). A command is written with its slash, `/grilling`.
+# Rows for skills a pack ships are not here: the private layer's skill-book-router.tsv (contracts/private-layer.md) appends them, or replaces the text of a row here in place; it may keep the 2-column form.
+# Columns, tab-separated, one header row, a skill once per file. Row order is the table order and the index order. situation is the moment, worded as the job in plain terms (no tab); fallback is what to do when the owner does not resolve, and a `-` keeps the row out of the index (moment index: docs/agent/INDEX.md). Names no client, company or account.
+skill	situation	fallback
+/grilling	Start a vague, large or many-part ask	one numbered question round, recommendation first; nobody to answer: state your defaults and do the reversible part
+test-strength	Fix a bug or add behaviour (test first), cite a green test, or trust a test you just wrote	write the test first and watch it fail for the reported reason; for an existing test, break what it guards, watch it go red, restore
+access-ledger	Which account, which login, what am I allowed to touch	ask the operator which identity; never type a credential
+mail-cal	Draft mail or a message to a person, or read the inbox or calendar	write the text in your answer and say it was not drafted
+agent-routing	Hand work to a helper agent, or pick its model and effort	name the cheapest model that passes the check in the launch
+audit-claims	Give an answer that decides something: a number, exists or absent, a recommendation, "done"	mark each claim verified or not verified, with its source
+audit-review-fanout	Review code, or check a change for security holes, before it is pushed or merged	the harness's `/security-review` for a security pass; otherwise say the diff was not reviewed
+doc-deliverable-contract	Write for someone outside this session: a reply, a proposal, findings	answer first, then the evidence, short
+casefile	Explain why a number is wrong, or investigate a problem you have not mapped	map every hop and reproduce before naming a cause
+access-browser	Choose a browser backend, or check what a page does in a browser	`curl` for the HTML, and say that is all the claim saw
+context-search	Did we already work this out, what did we do last week, find a past session	-
+evals	Design an eval, a pass@k or pass^k study, a judge, a regression suite	-
+first-principles	A problem to rebuild from its fundamental constraints, not by analogy	-
+systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	name the loop that keeps feeding it and reproduce that before trying a second fix
+red-team	Stress-test an idea or plan with adversarial agents before committing	-
+telos	The operator's goals, beliefs and project dependency reports	-
+/atlas	Draw an architecture as a clickable atlas page	-
+/context-budget	See what this session costs before the first word, against the ceiling	-
+/gate-merge	Check a PR against the merge backstop and stop for a decision	-
+/skill-catalog	See everything installed, its tier, and whether the box drifted from the repo	-
+doc-atlas	Present an architecture or module structure to a person as a page	-
+doc-knowledge-base	Design or restructure a wiki or shared memory store people browse and agents search	-
+doc-learning-artifact	Build a study page, course notes or onboarding material	-
+doc-lithuanian-prose	Write or edit Lithuanian text a person will read	-
+doc-workshop-deck	Prepare a live workshop or teaching session with a deck	-
+housekeeping	Clean up a box that has drifted, without deleting what is live	-
+member-setup	Onboard a company or colleague onto Harbor	-
+status-suggest-scan	Find out what a person keeps doing by hand	-
+skill-catalog	Anything not above, or about to write a new script, helper or module	first name the vetted library that already does it, or the existing controller (a register, a contract, an audit category) that should take it as a config row; a new controller only once a second case exists; write only the thin adapter, and say which you checked
