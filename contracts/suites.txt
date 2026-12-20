@@ -286,7 +286,6 @@ tests/test/suite-run/suite-run.test.sh
 tests/ci/governor/governor.test.sh
 tests/ci/governor/ladder.test.sh
 tests/ci/governor/liveness.test.sh
-hooks/reply-handover/reply-handover.test.sh
 hooks/reply-shape/reply-shape.test.sh
 tests/session/subagent/check.test.sh
 tests/session/agents/registry.test.sh

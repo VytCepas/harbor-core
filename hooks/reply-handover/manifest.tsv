@@ -1,9 +1,0 @@
-# reply-handover.sh (harbor#1809) — Stop hook that BLOCKS once per turn (decision:block, guarded by stop_hook_active) when the final reply hands the operator commands the agent can run or that are the wrong route. Same off
-key	value
-engine	reply-handover
-installer	runtime-install
-wire	Stop	-	-
-senses	the turn's final reply and the tools it ran
-acts-on	the turn: a Stop block, once, so the agent runs the command or shows its refusal
-findings	a reply that hands the operator commands in fenced blocks or ! lines which the turn did not try, or a wrong route
-closer	the agent
