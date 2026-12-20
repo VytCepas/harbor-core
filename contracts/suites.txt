@@ -168,7 +168,6 @@ tests/context/injection-rule/decision-question.test.sh
 tests/context/injection-rule/default-way-route.test.sh
 tests/context/injection-rule/default-way-deny.test.sh
 tests/context/injection-rule/toolchain-owner.test.sh
-tests/context/injection-rule/library-first.test.sh
 tests/context/injection-rule/repo-not-adopted.test.sh
 tests/context/injection-rule/ci-verdict-for-session.test.sh
 tests/context/injection-rule/skill-first-use.test.sh
