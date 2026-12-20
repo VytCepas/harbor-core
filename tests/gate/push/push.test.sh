@@ -276,6 +276,22 @@ t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no 
 t_eq "...the remote has the sha" "$NS" "$(git -C "$NREM" rev-parse refs/heads/topic 2>/dev/null)"
 t_has "...and the head gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/nohook/statuses/$NS -f state=success -f context=agent-review"
 
+t_section "harbor/D-100: inside the sandbox the key is out of reach, and the push runs the hook's checks"
+# A `secrets` that is a file, not a directory: the key can be neither made nor read, as under the session sandbox.
+mkdir -p "$T_TMP/nokey/harbor"; : > "$T_TMP/nokey/harbor/secrets"; : > "$HOME/.local/state/harbor/push-review.off"
+gc sandboxed; SB="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh -u origin 2>&1)"; _rc=$?
+t_eq "it pushes instead of refusing" 0 "$_rc"
+t_has "...and says why the checks ran at the push" "$_o" "is out of reach here (the sandbox)"
+t_eq "...the hook ran the checks once, during the push" "$((_n + 1))" "$(runs)"
+t_eq "...the remote has the sha" "$SB" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
+t_eq "...and no pass was recorded for it" no "$([ -f "$(git -C "$R" rev-parse --absolute-git-dir)/gate-push/$SB" ] && echo yes || echo no)"
+gc sandboxed-red; : > "$RED"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1)"; _rc=$?
+t_eq "a red check still refuses the push" 1 "$_rc"
+t_hasnt "...so the remote does not move" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)" "$(git -C "$R" rev-parse HEAD)"
+rm -f "$RED" "$HOME/.local/state/harbor/push-review.off"
+
 t_section "gate-review through its PATH shim finds its library (the ~/.local/bin link)"
 mkdir -p "$T_TMP/shim"; ln -s "$T_ROOT/bin/gate-review.sh" "$T_TMP/shim/gate-review"
 _o="$("$T_TMP/shim/gate-review" 2>&1)"; _rc=$?

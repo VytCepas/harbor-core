@@ -832,7 +832,7 @@ already had in mind.</p>
 <tr><td>box</td><td><code>hold-push.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains push</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>index-first.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>large-tool-result.md</code></td><td><code>PostToolUse</code></td><td><code>always</code></td><td>session</td></tr>
-<tr><td>box</td><td><code>library-first.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|await|strptime|d{4}|isinstance|typeof</code></td><td>match</td></tr>
+<tr><td>box</td><td><code>library-first.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|await|strptime|d{4}|isinstance|not is_|not _is_|typeof</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>lithuanian-prose.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains ą|č|ę|ė|į|š|ų|ū|ž|Ą|Č|Ę|Ė|Į|Š|Ų|Ū|Ž|\u01</code></td><td>context</td></tr>
 <tr><td>box</td><td><code>long-wait-process-exists.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|wait</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>name-note-create.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>match</td></tr>
@@ -1436,7 +1436,7 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-97</code></td><td>Approvals stay only for Harbor and the Flow repos, and every approval left is a plain Yes/No</td><td>accepted</td><td>2026-12-07</td><td>-</td></tr>
 <tr><td><code>D-98</code></td><td>An agent's edit of a workflow file is a Yes/No question, not a refusal</td><td>accepted</td><td>2026-12-08</td><td>-</td></tr>
 <tr><td><code>D-99</code></td><td>The review fan-out before the push is the approval, in Harbor and the pipeline repos too</td><td>accepted</td><td>2026-12-09</td><td>-</td></tr>
-<tr><td><code>D-105</code></td><td>A comment is a short why with an issue ref; a comment that excuses a workaround is a finding</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
+<tr><td><code>D-100</code></td><td>Git, gh and reads run confined; strict names its remainder; every hook states its failure polarity</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>

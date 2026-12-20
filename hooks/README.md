@@ -29,6 +29,10 @@ closer	nobody
   `wire` is `event`, `matcher` (`-` for every tool or source, `@derived` when the
   payload's installer computes it), `timeout` in seconds (`-` for the harness default) and, optionally, `async`: the
   harness runs it in the background and does not wait, so it can neither block nor answer the turn. One row per binding.
+- `on-failure` is `block` or `continue`: what the harness does with the call when the hook cannot start, crashes or times
+  out (rendered as `onFailure`). Required once an engine is bound, not async, to `PreToolUse`, `PermissionRequest`,
+  `UserPromptSubmit` or `UserPromptExpansion`, and refused otherwise, so the polarity is the engine's decision and never
+  the event's default (D-100).
 - `senses`, `acts-on`, `findings` and `closer` are the engine's place in its control loop (`closer nobody` marks an
   open loop).
 - `#` lines are comments: the why of a binding (its event, its timeout) sits above the rows it explains.

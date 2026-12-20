@@ -84,6 +84,119 @@ def parse(text):
     return datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))'
 fires Write src/settings.py "$VALID"
 t_has "  an isinstance chain names pydantic" "$(note)" 'pydantic'
+# The shapes Haiku wrote on the quality bench's library tasks with the rule installed (harbor#1809, 15 sessions): the rows
+# above missed every dates write and 3 of 5 validation writes.
+fires Write src/stamps.py 'from datetime import datetime
+from email.utils import parsedate_to_datetime
+
+_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%d %b %Y %H:%M")
+
+
+def parse_timestamp(text):
+    value = text.strip()
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        pass
+    for fmt in _FORMATS:
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+    return parsedate_to_datetime(value)'
+t_has "  a strptime format loop beside fromisoformat names dateutil.parser" "$(note)" 'dateutil.parser'
+t_has "  and says it is a loop over formats" "$(note)" 'strptime format strings in a loop'
+fires Write src/zones.py 'from datetime import datetime
+
+_FORMATS = ("%a, %d %b %Y %H:%M:%S %z", "%d %b %Y")
+
+
+def parse_timestamp(text):
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        pass
+    candidate = _normalise_zone_name(text)
+    for fmt in _FORMATS:
+        try:
+            return datetime.strptime(candidate, fmt)
+        except ValueError:
+            continue
+    raise ValueError(text)'
+fires Write src/config.py '"""Service settings loaded from a parsed config file."""
+
+from dataclasses import dataclass
+
+_KNOWN_KEYS = {"host", "port", "debug", "workers"}
+_DEFAULT_WORKERS = 4
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str
+    port: int
+    debug: bool = False
+    workers: int = _DEFAULT_WORKERS
+
+
+def _is_int(value) -> bool:
+    # bool is a subclass of int in Python; a config value of `true` is not a port.
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def load_settings(raw: dict) -> Settings:
+    """Validate `raw` and return it as a Settings object.
+
+    Raises ValueError for a non-dict input, unknown keys, missing required
+    keys, wrong types, and out-of-range values.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError(f"settings must be a dict, got {type(raw).__name__}")
+
+    unknown = set(raw) - _KNOWN_KEYS
+    if unknown:
+        raise ValueError(f"unknown settings keys: {sorted(unknown)}")
+
+    if "host" not in raw:
+        raise ValueError("missing required setting: host")
+    host = raw["host"]
+    if not isinstance(host, str):
+        raise ValueError(f"host must be a string, got {type(host).__name__}")
+    if not host.strip():
+        raise ValueError("host must be a non-empty string")
+
+    if "port" not in raw:
+        raise ValueError("missing required setting: port")
+    port = raw["port"]
+    if not _is_int(port):
+        raise ValueError(f"port must be an integer, got {type(port).__name__}")
+    if not 1 <= port <= 65535:
+        raise ValueError(f"port must be between 1 and 65535, got {port}")
+
+    debug = raw.get("debug", False)
+    if not isinstance(debug, bool):
+        raise ValueError(f"debug must be a bool, got {type(debug).__name__}")
+
+    workers = raw.get("workers", _DEFAULT_WORKERS)
+    if not _is_int(workers):
+        raise ValueError(f"workers must be an integer, got {type(workers).__name__}")
+    if workers < 1:
+        raise ValueError(f"workers must be at least 1, got {workers}")
+
+    return Settings(host=host, port=port, debug=debug, workers=workers)'
+t_has "  a chain spread by is_* helpers names pydantic" "$(note)" 'pydantic'
+fires Write src/helpers.py 'def load(raw):
+    if not _is_host(raw["host"]):
+        raise ValueError("host")
+    if not _is_port(raw["port"]):
+        raise ValueError("port")
+    if not is_flag(raw["debug"]):
+        raise TypeError("debug")
+    return raw'
+t_has "  a chain of is_* helpers alone passes the gate (no isinstance in the payload)" "$(note)" 'pydantic'
+call Write src/once.py "$DATES"
+t_has "a strptime loop with no fromisoformat speaks" "$(note)" 'date parsing'
+t_hasnt "  two rows of one problem name it once" "$(note)" 'It also adds'
 fires Edit src/engine.py '    for delay in delays:
         try:
             return call()
@@ -173,6 +286,27 @@ silent Write src/dispatch.py 'def f(payload):
         return [payload]
     elif isinstance(payload, str):
         raise ValueError(payload)'
+silent Write src/iso1.py 'from datetime import datetime
+def parse(text):
+    return datetime.fromisoformat(text)'
+silent Write src/compact.py 'from datetime import datetime
+def parse(text):
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return datetime.strptime(text, "%Y%m%dT%H%M%S")'
+silent Write src/one.py 'def port(raw):
+    if not isinstance(raw, int):
+        raise ValueError("port")
+    return raw'
+silent Write src/files.py 'import os
+def check(a, b, c):
+    if not os.path.isfile(a):
+        raise ValueError(a)
+    if not os.path.isfile(b):
+        raise ValueError(b)
+    if not os.path.isfile(c):
+        raise ValueError(c)'
 silent Write src/strict.py 'import re
 from datetime import date
 def valid(v):
