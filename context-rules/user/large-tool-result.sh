@@ -71,11 +71,11 @@ KB=$(( BYTES / 1024 ))
 # is. Each of these is the narrowing that tool actually offers.
 case "$TOOL" in
   Read)
-    FIX="pass offset/limit and read the part you need — Read averages 181 KB per call on this box, the worst of any tool per call" ;;
+    FIX="pass offset/limit and read the part you need" ;;
   Bash)
     FIX="bound the output at the source (head, tail, sed -n, grep -c, --limit) rather than letting the whole thing into context" ;;
   mcp__claude-in-chrome__browser_batch)
-    FIX="fewer actions per batch, or get_page_text instead of read_page — this tool is 43.2 MB over 498 calls on this box, the largest single consumer of context here" ;;
+    FIX="fewer actions per batch, or get_page_text instead of read_page" ;;
   mcp__claude-in-chrome__*)
     FIX="narrow the selector or the region, and prefer a text read over a full page read" ;;
   Grep|Glob)
@@ -86,8 +86,9 @@ case "$TOOL" in
     FIX="ask for less, or hand the reading to a subagent" ;;
 esac
 
+# NO BILLING FIGURE IN THE NOTE (SPEC item 13): spend is the operator's, and a box's totals are not the model's to act on; the measurements stay in this header.
 # THE NOTE DOES NOT ARGUE FOR THE THRESHOLD, it reports it. The derivation is in
 # this header, where it costs nothing at runtime, and quoting it in the note would
 # be a claim that goes false the moment HARBOR_CONTEXT_RESULT_BYTES is overridden.
-printf '%s returned %s KB, over this box'"'"'s %s KB result threshold. It sits in the prefix now and is re-read on every later call in the session — cache reads are 58%% of this account'"'"'s bill, at 176:1 against output tokens. Next call: %s. For a read-heavy task as a whole, a subagent returns the conclusion instead of the corpus (~200:1 measured). Once per session.\n' \
+printf '%s returned %s KB, over this box'"'"'s %s KB result threshold. It sits in the prefix now and is re-read on every later call in the session. Next call: %s. For a read-heavy task as a whole, a subagent returns the conclusion instead of the corpus (~200:1 measured). Once per session.\n' \
   "${TOOL:-a tool}" "$KB" "$(( LIMIT / 1024 ))" "$FIX"
