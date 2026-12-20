@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # proposal (harbor#44 follow-through) — self-improvement packets a human ingests.
 #
-#   sh proposal.sh new <slug> --falsifier <text> [--from <range> | --patch <file>] [--evidence -|<file>]
+#   sh proposal.sh new <slug> --falsifier <text> [--from <range>] [--evidence -|<file>]
 #   sh proposal.sh list
 #   sh proposal.sh show <slug>
 #   sh proposal.sh review <slug> --as <name> [--refuted --reason <text>]
@@ -18,9 +18,7 @@
 # ignores verdicts for a different digest, so a reviewed directory cannot be swapped afterwards.
 # The tier is computed from the patch, never declared; floor-adjacent paths need `--floor` on top of `--apply`.
 # This file and its suite are unpatchable from a packet, at `new` and at `apply`, with no override.
-# --patch <file> takes a diff the caller built without touching the tree (bin/proposal-propose.sh, the manual job
-# proposal.propose, harbor#1833): it must apply cleanly here and passes the same machinery and floor gates.
-# No hook or launchd job runs it: generating and reviewing may be automated, ingesting is the human act.
+# It is wired to nothing (no hook, no launchd job): generating and reviewing may be automated, ingesting is the human act.
 # Removed notes: docs/explanation/code-cases/bin-proposal.md
 set -u
 
@@ -85,12 +83,11 @@ new)
   [ $# -ge 1 ] || usage
   SLUG="$1"; shift
   case "$SLUG" in *[!abcdefghijklmnopqrstuvwxyz0-9-]*|"") die "slug must be kebab-case: $SLUG" 2 "$_H" ;; esac
-  FALS=""; FROM=""; EV=""; PATCH=""
+  FALS=""; FROM=""; EV=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --falsifier) shift; FALS="${1:-}" ;;
       --from)      shift; FROM="${1:-}" ;;
-      --patch)     shift; PATCH="${1:-}"; [ -n "$PATCH" ] || die "--patch needs a file" 2 "$_H" ;;
       --evidence)  shift; EV="${1:-}" ;;
       *) die "unknown flag for new: $1" 2 "$_H" ;;
     esac
@@ -98,17 +95,11 @@ new)
   done
   [ -n "$FALS" ] || die "--falsifier is required: name what would show this change is wrong" 2 "sh bin/proposal.sh new $SLUG --falsifier \"<what would show this change is wrong>\""
   [ -d "$STORE/$SLUG" ] && die "packet exists: $SLUG" 1 "sh bin/proposal.sh show $SLUG"
-  [ -z "$PATCH" ] || [ -z "$FROM" ] || die "--patch and --from are two sources for one patch: give one" 2 "$_H"
-  if [ -n "$PATCH" ]; then
-    [ -f "$PATCH" ] && [ -s "$PATCH" ] || die "no such patch file, or it is empty: $PATCH" 1 "sh bin/proposal.sh new $SLUG --falsifier <text> --patch <a non-empty diff>"
-    case "$PATCH" in /*) ;; *) PATCH="$(pwd -P)/$PATCH" ;; esac   # git -C reads a relative path from $ROOT, not from here
-    git -C "$ROOT" apply --check "$PATCH" 2>/dev/null || die "the patch does not apply cleanly to $ROOT" 1 "git -C $ROOT apply --check $PATCH"
-  fi
   P="$STORE/$SLUG"
   mkdir -p "$P/reviews" || die "cannot create $P" 1
   # Untracked files are REFUSED, not silently dropped: `git diff HEAD` omits added files, so a packet read as
   # "the change" while missing part of it. `git add -N` makes the intent explicit.
-  if [ -z "$FROM" ] && [ -z "$PATCH" ]; then
+  if [ -z "$FROM" ]; then
     _unt="$(git -C "$ROOT" ls-files --others --exclude-standard -- ':!proposals' 2>/dev/null)"
     if [ -n "$_unt" ]; then
       rm -rf "$P"
@@ -116,8 +107,7 @@ new)
       die "the patch would omit these untracked files" 1 "git add -N <files>   # or pass --from <range>"
     fi
   fi
-  if [ -n "$PATCH" ]; then cat "$PATCH" > "$P/patch.diff"
-  elif [ -n "$FROM" ]; then git -C "$ROOT" diff "$FROM" > "$P/patch.diff" 2>/dev/null
+  if [ -n "$FROM" ]; then git -C "$ROOT" diff "$FROM" > "$P/patch.diff" 2>/dev/null
   else                    git -C "$ROOT" diff HEAD  > "$P/patch.diff" 2>/dev/null; fi
   [ -s "$P/patch.diff" ] || { rm -rf "$P"; die "empty diff — a packet with no change is a claim with nothing to check" 1 "make the change, then sh bin/proposal.sh new $SLUG --falsifier <text>"; }
   if [ -n "$(touches_machinery "$P/patch.diff")" ]; then

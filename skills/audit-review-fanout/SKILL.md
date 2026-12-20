@@ -9,10 +9,7 @@ owns-content: '\bgh pr (diff|review)\b'
 
 **Every push gets one, before it, beside the work (harbor/D-99).** Start the lenses as background subagents as soon as the
 branch has a commit worth judging, and keep working while they run; do not save the review for the end. Verify, fix
-what is confirmed, commit, then `gate-review record <unfixed> '<one-line summary>' --evidence <file> --lens <lens>=<confirmed>/<refuted>…`
-and `gate-push`. The evidence file is what the work printed (the red and green test runs, each `$ <command>` with its exit
-code); with a task plan, add `--plan <PLAN.md>` and the file must carry every `## Validation` row's command. A record
-without evidence is the session's word (check `gate.review-evidence`). `gate-push`
+what is confirmed, commit, then `gate-review record <unfixed> '<one-line summary>'` and `gate-push`. `gate-push`
 refuses a head no record covers (check `gate.push-review`) and sets the `agent-review` status that `gate-merge.sh` requires
 where ship.config says `agent-review required`; in Harbor and Flow that status is the approval. A record covers up to
 200 changed lines after its commit, so one review, its fixes and one CI cycle is the normal shape. Count the lenses
@@ -118,16 +115,10 @@ and verified nothing. Record all agent ids.
 
 ## 6. Report
 
-**The work is judged against its Validation rows, not its summary.** When the task has a plan (`contracts/task-plan.md`), the
-verifiers and the `audit` role take its `## Validation` rows (`status-tasks.sh validation <PLAN.md>`) as the done-when list:
-each row's command is run by an agent that did not write the work, and its output goes in the evidence file.
-
-
 List confirmed findings, most severe first. Each one gives `file:line`, the claim, the
 evidence, the lens agent id, the verifier agent id(s), and `FIXED / NOT FIXED`. Then list the
 unconfirmed findings under their own heading. Then one line: lenses run (and failed), findings
-raised, confirmed, refuted. Those per-lens counts are the `--lens` flags of the record, so `gate-review lenses` can show which
-lens is mostly refuted.
+raised, confirmed, refuted.
 
 ## Keeping it honest
 

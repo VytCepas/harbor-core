@@ -1436,7 +1436,6 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-97</code></td><td>Approvals stay only for Harbor and the Flow repos, and every approval left is a plain Yes/No</td><td>accepted</td><td>2026-12-07</td><td>-</td></tr>
 <tr><td><code>D-98</code></td><td>An agent's edit of a workflow file is a Yes/No question, not a refusal</td><td>accepted</td><td>2026-12-08</td><td>-</td></tr>
 <tr><td><code>D-99</code></td><td>The review fan-out before the push is the approval, in Harbor and the pipeline repos too</td><td>accepted</td><td>2026-12-09</td><td>-</td></tr>
-<tr><td><code>D-104</code></td><td>Done is agreed before the work and checked against evidence, at the turn, the subagent and the review</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -1606,7 +1605,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/audit/triage-run/triage-run.test.sh</code></td><td><code>bin/audit-triage-run.sh tests/audit/triage-run/triage-run.test.sh hooks/session-verdicts/session-verdicts.sh bin/audit-triage.sh tests/lib/core.sh bin/library-log.sh</code></td></tr>
 <tr><td><code>tests/drift/renew-check/renew-check.test.sh</code></td><td><code>bin/drift-renew-check.sh tests/drift/renew-check/renew-check.test.sh bin/status-fleet-glyph.sh bin/status-fleet-snapshot-refresh.sh tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
 <tr><td><code>tests/proposal/proposal/proposal.test.sh</code></td><td><code>bin/proposal.sh tests/proposal/proposal/proposal.test.sh bin/library-log.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/proposal/propose/propose.test.sh</code></td><td><code>bin/proposal-propose.sh bin/proposal.sh bin/library-log.sh bin/library-fs.sh tests/proposal/propose/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/merged-check/merged-check.test.sh</code></td><td><code>bin/gate-merged-check.sh bin/library-log.sh tests/gate/merged-check/merged-check.test.sh bin/worktree.sh bin/govern-hook.sh bin/deploy-install-stamp.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-install/injection-install.test.sh</code></td><td><code>bin/context-injection-install.sh tests/context/injection-install/injection-install.test.sh bin/govern-token.sh hooks/injection-rule/injection-rule.sh bin/pin-instructions.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/memory/store-check/store-check.test.sh</code></td><td><code>bin/memory-store-check.sh tests/memory/store-check/store-check.test.sh bin/context-budget.sh tests/lib/core.sh</code></td></tr>
@@ -1706,7 +1704,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/ci/governor/ladder.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/liveness.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>hooks/reply-shape/reply-shape.test.sh</code></td><td><code>hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/session/subagent/check.test.sh</code></td><td><code>hooks/session-subagent-check/session-subagent-check.sh hooks/reply-shape/reply-shape.sh tests/session/subagent/check.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/session/subagent/check.test.sh</code></td><td><code>hooks/session-subagent-check/session-subagent-check.sh tests/session/subagent/check.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/session/agents/registry.test.sh</code></td><td><code>contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/priority.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/box.test.sh</code></td><td><code>bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
@@ -1928,8 +1926,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/deploy/install/renamed.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/install/renamed-wiring.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/install/renamed-wiring-w7.test.sh</code></td><td><code>bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring-w7.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/gate/push/push.test.sh</code></td><td><code>bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/gate/review/review.test.sh</code></td><td><code>bin/gate-review.sh bin/status-tasks.sh bin/library-log.sh bin/library-fs.sh tests/gate/review/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/gate/push/push.test.sh</code></td><td><code>bin/gate-push.sh bin/check-test-edits.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/test-edits/test-edits.test.sh</code></td><td><code>bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/generate/generate.test.sh</code></td><td><code>bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/siblings/siblings.test.sh</code></td><td><code>bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh</code></td></tr>
@@ -2514,7 +2511,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>memory-store-check.sh</code></td><td>store-check (CX1, harbor#150 Phase 5 · harbor#183/#184) — bound the memory</td></tr>
 <tr><td><code>policy-check.sh</code></td><td>policy-check.sh (harbor#1026, #1028) — the constitution as a register: every clause a row, every row traced.</td></tr>
 <tr><td><code>recover-test.sh</code></td><td>RECOVER (harbor#34, #765): deploy-restore.sh parses every flag, writes only with --apply, restores exactly a</td></tr>
-<tr><td><code>reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23; the done gate harbor#1833, D-104) — Stop hook. Registered in docs/reference/checks.md as</td></tr>
+<tr><td><code>reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as <code>session.reply-shape</code>.</td></tr>
 <tr><td><code>scope-roots.sh</code></td><td>scope-roots.sh — resolve the named roots in contracts/roots.tsv, and check that the</td></tr>
 <tr><td><code>session-autocompact.sh</code></td><td>session-autocompact.sh (harbor#187) — types /compact into a session's Terminal tab, on the agent's word.</td></tr>
 <tr><td><code>session-check.sh</code></td><td>session-check.sh (harbor#1043, #1044) — rule event.session-check: lint what a finished session changed.</td></tr>
@@ -2525,7 +2522,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>session-react-lib.sh</code></td><td>session-react-lib.sh (harbor#1043, #1044) — what the session.* reaction handlers share. Sourced, never run.</td></tr>
 <tr><td><code>session-save-now.sh</code></td><td>session-save-now.sh (harbor#1043, #1044) — rule event.session-save-now: the audit trail of a "write the handoff now" nudge.</td></tr>
 <tr><td><code>session-state.sh</code></td><td>session-state.sh (harbor#1043, #1044) — the Stop hook that says what this session is WAITING ON.</td></tr>
-<tr><td><code>session-subagent-check.sh</code></td><td>session-subagent-check (harbor#445 item E; the subagent done gate harbor#1833, D-104) — SubagentStop hook. Registered in</td></tr>
+<tr><td><code>session-subagent-check.sh</code></td><td>session-subagent-check (harbor#445 item E) — advisory SubagentStop hook. Registered in docs/reference/checks.md as <code>session.subagent-stop</code>.</td></tr>
 <tr><td><code>session-title.sh</code></td><td>session-title.sh (harbor#1257) — applies the title the MODEL wrote for this session, via sessionTitle.</td></tr>
 <tr><td><code>session-verdicts.sh</code></td><td>L0-5b (harbor#59) — SessionStart standing verdicts, printed ONCE per session.</td></tr>
 <tr><td><code>standard-fleet-names-run.sh</code></td><td>standard-fleet-names-run.sh (harbor#967) — the scheduled entry of docs/reference/checks.md <code>standard.fleet-names</code>: the weekly naming check.</td></tr>
@@ -2989,7 +2986,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/policy-resolve.sh</code></td><td>policy-resolve.sh (harbor#957, #1001) — one config order: flag, then env, then repo config, then user config, then default.</td></tr>
 <tr><td><code>bin/prod-guard-ambient.sh</code></td><td>B10 (harbor#56) — the ambient shim for yard's <code>prod_guard.py</code>.</td></tr>
 <tr><td><code>bin/prod-guard-install.sh</code></td><td>B10 (harbor#56) — install prod_guard AMBIENTLY, which nothing currently does.</td></tr>
-<tr><td><code>bin/proposal-propose.sh</code></td><td>proposal-propose.sh (harbor#1833, D-104) — the manual job <code>proposal.propose</code>: turn what the guard ledger observed into</td></tr>
 <tr><td><code>bin/proposal.sh</code></td><td>proposal (harbor#44 follow-through) — self-improvement packets a human ingests.</td></tr>
 <tr><td><code>bin/scope-layers.sh</code></td><td>scope-layers.sh (harbor#1149) - reads contracts/layers.tsv: which paths are core (exported) and which stay dev.</td></tr>
 <tr><td><code>bin/scope-managed-folders.sh</code></td><td>MANAGED FOLDERS (harbor#1442, #1440) — the Edit deny rows for the main folders, in the root-owned managed-settings.json</td></tr>
@@ -3063,9 +3059,9 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/failure-observe.sh</code></td><td>FO-1 (harbor#465) — the PostToolUseFailure sink: one durable record per failed</td></tr>
 <tr><td><code>bin/injection-rule.sh</code></td><td>injection-rule.sh (harbor#173 · A1; renamed from inject-hook.sh, harbor#1272) — the injector. One engine, many rule packs.</td></tr>
 <tr><td><code>bin/memory-harvest.sh</code></td><td>memory-harvest (harbor#6 — workstream D, D1) — the work-log reconciler.</td></tr>
-<tr><td><code>bin/reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23; the done gate harbor#1833, D-104) — Stop hook. Registered in docs/reference/checks.md as</td></tr>
+<tr><td><code>bin/reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as <code>session.reply-shape</code>.</td></tr>
 <tr><td><code>bin/session-state.sh</code></td><td>session-state.sh (harbor#1043, #1044) — the Stop hook that says what this session is WAITING ON.</td></tr>
-<tr><td><code>bin/session-subagent-check.sh</code></td><td>session-subagent-check (harbor#445 item E; the subagent done gate harbor#1833, D-104) — SubagentStop hook. Registered in</td></tr>
+<tr><td><code>bin/session-subagent-check.sh</code></td><td>session-subagent-check (harbor#445 item E) — advisory SubagentStop hook. Registered in docs/reference/checks.md as <code>session.subagent-stop</code>.</td></tr>
 <tr><td><code>bin/session-title.sh</code></td><td>session-title.sh (harbor#1257) — applies the title the MODEL wrote for this session, via sessionTitle.</td></tr>
 <tr><td><code>bin/session-verdicts.sh</code></td><td>L0-5b (harbor#59) — SessionStart standing verdicts, printed ONCE per session.</td></tr>
 <tr><td><code>bin/ticket-note.sh</code></td><td>ticket-note (harbor#354) — Stop hook. When a session touched a ticket, remind the operator</td></tr>

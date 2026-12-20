@@ -18,7 +18,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | commit | 0 | 0 | 1 |
 | pr | 0 | 3 | 5 |
 | merge | 0 | 0 | 0 |
-| schedule | 0 | 7 | 0 |
+| schedule | 0 | 6 | 0 |
 | deploy | 0 | 0 | 0 |
 
 ## Judgment share per strength

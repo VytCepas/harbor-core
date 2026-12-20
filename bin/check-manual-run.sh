@@ -52,7 +52,6 @@ housekeeping.clean	housekeeping-clean.sh --record --live
 lint.findings	lint-findings-run.sh
 lint.rule-health	check-run.sh lint.rule-health
 memory.secret-scan	memory-secret-scan.sh
-proposal.propose	proposal-propose.sh
 standard.coverage	check-run.sh standard.coverage
 standard.fleet-names	standard-fleet-names-run.sh
 standard.label-registered	check-run.sh standard.label-registered

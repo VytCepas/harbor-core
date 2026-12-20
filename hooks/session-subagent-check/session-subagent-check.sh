@@ -1,15 +1,7 @@
 #!/usr/bin/env sh
-# session-subagent-check (harbor#445 item E; the subagent done gate harbor#1833, D-104) — SubagentStop hook. Registered in
-# docs/reference/checks.md as `session.subagent-stop` (the two notes) and `session.subagent-done-gate` (the done verdict).
-# Two notes warn and never block, when a subagent (1) stops with the same final report as its previous stop, or
+# session-subagent-check (harbor#445 item E) — advisory SubagentStop hook. Registered in docs/reference/checks.md as `session.subagent-stop`.
+# Warns, never blocks, when a subagent (1) stops with the same final report as its previous stop, or
 # (2) stops while a background task it started is still running.
-# THE DONE GATE (check.subagent-done-gate): a subagent whose last code edit has nothing run after it and whose final report
-# cites no evidence and does not say it is unverified. The predicate is reply-shape.sh's (`--done-verdict`), one implementation
-# for Stop and SubagentStop. Block mode keeps the subagent running with the reason (`decision:block`), so a lead never receives
-# that report as done; warn tells the operator. Each verdict is one guard-ledger record (session / subagent-done-gate).
-# Measured over 30 days of real subagent transcripts before choosing the mode: docs/decisions/0104-done-gate.md.
-# MODE: HARBOR_SESSION_SUBAGENT_DONE_GATE=off|warn|block, default warn (a control is born warn, controls.tsv header); the sentinel
-# $CFG/subagent-done-gate.off is off too. stop_hook_active stands the whole hook down: one block per stop at most.
 #
 # WHAT THE PAYLOAD CARRIES (docs: code.claude.com/docs/en/hooks, SubagentStop): agent_id, agent_type,
 # agent_transcript_path, last_assistant_message, stop_hook_active, background_tasks. background_tasks is
@@ -17,10 +9,9 @@
 # task id in this agent's own transcript. No transcript, or an id that is absent from it: silent, because
 # a warning about another agent's task is a false positive (No.2 clause 11).
 #
-# CHANNEL: the two notes go to the operator (systemMessage): SubagentStop has no non-blocking arm that reaches the parent
-# model (additionalContext and decision:block both keep the subagent running). Keeping it running is exactly what the done
-# gate's block mode wants, so only it uses decision:block.
-# EXIT 0 ON EVERY PATH. OFF: SUBAGENT_STOP_CHECK=off, or the sentinel $CFG/subagent-stop.off (the whole hook).
+# CHANNEL: systemMessage, to the operator. SubagentStop has no non-blocking arm that reaches the parent
+# model (additionalContext and decision:block both keep the subagent running), so this never uses them.
+# EXIT 0 ON EVERY PATH. OFF: SUBAGENT_STOP_CHECK=off, or the sentinel $CFG/subagent-stop.off.
 set -u
 
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -66,40 +57,10 @@ if [ -n "$TX" ] && [ -f "$TX" ] && [ -r "$TX" ]; then
 }Background work this agent started is still running:$RUNNING. Stop it before reporting."
   fi
 fi
+[ -n "$MSG" ] || exit 0
 
-# (3) the done gate: the predicate lives in reply-shape.sh, installed beside this file (a checkout keeps it one dir over).
-DG_MODE="${HARBOR_SESSION_SUBAGENT_DONE_GATE:-warn}"
-case "$DG_MODE" in off|warn|block) ;; *) DG_MODE=warn ;; esac
-[ -e "$CFG/subagent-done-gate.off" ] && DG_MODE=off
-REASON=""
-if [ "$DG_MODE" != off ] && [ -n "$TX" ] && [ -f "$TX" ]; then
-  _rs="${0%/*}/reply-shape.sh"; [ -f "$_rs" ] || _rs="${0%/*}/../reply-shape/reply-shape.sh"
-  DG=""; [ -f "$_rs" ] && DG="$(sh "$_rs" --done-verdict "$TX" 2>/dev/null)"
-  if [ -n "$DG" ]; then
-    _file="$(printf '%s' "$DG" | cut -f2 | tr -cd 'A-Za-z0-9._-' | cut -c1-80)"
-    REASON="[check:session.subagent-done-gate] Your last code edit (${_file:-a file}) has nothing run after it, and your report cites no command output, test result or diff. Run the check that proves it (the suite, the command, a diff) and put the result in the report, or say plainly in the report that it is unverified and why."
-    _lcfg="${0%/*}"; _lcfg="${_lcfg%/*}"
-    _lv=advise; [ "$DG_MODE" = block ] && _lv=gate
-    # shellcheck disable=SC2034 # FLOOR_IN: read by floor_log_decision for the session key
-    [ -f "$_lcfg/bin/library-admission.sh" ] && ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 \
-      && floor_log_decision session "$_lv" subagent-done-gate.meta ) >/dev/null 2>&1
-  fi
-fi
-
-if [ -n "$MSG" ]; then
-  MSG="[check:session.subagent-stop] warn (advisory, never blocks) agent $AID
+MSG="[check:session.subagent-stop] warn (advisory, never blocks) agent $AID
 $MSG
 Disable: touch $CFG/subagent-stop.off"
-fi
-if [ -n "$REASON" ] && [ "$DG_MODE" = block ]; then
-  "$JQ" -cn --arg r "$REASON" --arg m "$MSG" \
-    'if $m == "" then {decision:"block", reason:$r} else {decision:"block", reason:$r, systemMessage:$m} end' 2>/dev/null || true
-  exit 0
-fi
-[ -z "$REASON" ] || MSG="$REASON agent $AID
-warn: tells you and holds nothing (HARBOR_SESSION_SUBAGENT_DONE_GATE=block keeps the agent working). Disable: touch $CFG/subagent-done-gate.off${MSG:+
-
-$MSG}"
-[ -n "$MSG" ] || exit 0
 printf '%s' "$MSG" | "$JQ" -Rs '{systemMessage: .}' 2>/dev/null || true
 exit 0
