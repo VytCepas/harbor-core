@@ -1703,6 +1703,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/ci/governor/governor.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/ladder.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/liveness.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>hooks/reply-handover/reply-handover.test.sh</code></td><td><code>hooks/reply-handover/reply-handover.sh hooks/reply-handover/reply-handover.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>hooks/reply-shape/reply-shape.test.sh</code></td><td><code>hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/session/subagent/check.test.sh</code></td><td><code>hooks/session-subagent-check/session-subagent-check.sh tests/session/subagent/check.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/session/agents/registry.test.sh</code></td><td><code>contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh</code></td></tr>
@@ -2511,6 +2512,7 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>memory-store-check.sh</code></td><td>store-check (CX1, harbor#150 Phase 5 · harbor#183/#184) — bound the memory</td></tr>
 <tr><td><code>policy-check.sh</code></td><td>policy-check.sh (harbor#1026, #1028) — the constitution as a register: every clause a row, every row traced.</td></tr>
 <tr><td><code>recover-test.sh</code></td><td>RECOVER (harbor#34, #765): deploy-restore.sh parses every flag, writes only with --apply, restores exactly a</td></tr>
+<tr><td><code>reply-handover.sh</code></td><td>reply-handover (harbor#1809) — Stop hook, registered in docs/reference/checks.md as <code>session.reply-handover</code>. BLOCKS a turn whose</td></tr>
 <tr><td><code>reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as <code>session.reply-shape</code>.</td></tr>
 <tr><td><code>scope-roots.sh</code></td><td>scope-roots.sh — resolve the named roots in contracts/roots.tsv, and check that the</td></tr>
 <tr><td><code>session-autocompact.sh</code></td><td>session-autocompact.sh (harbor#187) — types /compact into a session's Terminal tab, on the agent's word.</td></tr>
@@ -3059,6 +3061,7 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/failure-observe.sh</code></td><td>FO-1 (harbor#465) — the PostToolUseFailure sink: one durable record per failed</td></tr>
 <tr><td><code>bin/injection-rule.sh</code></td><td>injection-rule.sh (harbor#173 · A1; renamed from inject-hook.sh, harbor#1272) — the injector. One engine, many rule packs.</td></tr>
 <tr><td><code>bin/memory-harvest.sh</code></td><td>memory-harvest (harbor#6 — workstream D, D1) — the work-log reconciler.</td></tr>
+<tr><td><code>bin/reply-handover.sh</code></td><td>reply-handover (harbor#1809) — Stop hook, registered in docs/reference/checks.md as <code>session.reply-handover</code>. BLOCKS a turn whose</td></tr>
 <tr><td><code>bin/reply-shape.sh</code></td><td>reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as <code>session.reply-shape</code>.</td></tr>
 <tr><td><code>bin/session-state.sh</code></td><td>session-state.sh (harbor#1043, #1044) — the Stop hook that says what this session is WAITING ON.</td></tr>
 <tr><td><code>bin/session-subagent-check.sh</code></td><td>session-subagent-check (harbor#445 item E) — advisory SubagentStop hook. Registered in docs/reference/checks.md as <code>session.subagent-stop</code>.</td></tr>

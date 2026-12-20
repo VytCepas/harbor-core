@@ -169,6 +169,7 @@ tests/context/injection-rule/skill-first-use.test.sh hooks/injection-rule/inject
 tests/context/injection-rule/name-note.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/lint-name.sh bin/library-log.sh standards/naming/* context-rules/* tests/context/injection-rule/name-note.test.sh tests/lib/core.sh bin/standard-register.sh
 tests/context/injection-rule/once-context.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/* tests/context/injection-rule/once-context.test.sh tests/context/injection-rule/note-size.sh tests/lib/core.sh
 hooks/ticket-note/ticket-note.test.sh hooks/ticket-note/ticket-note.sh hooks/ticket-note/ticket-note.test.sh tests/lib/core.sh
+hooks/reply-handover/reply-handover.test.sh hooks/reply-handover/reply-handover.sh hooks/reply-handover/reply-handover.test.sh tests/lib/core.sh
 hooks/reply-shape/reply-shape.test.sh hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh
 tests/session/subagent/check.test.sh hooks/session-subagent-check/session-subagent-check.sh tests/session/subagent/check.test.sh tests/lib/core.sh
 tests/session/agents/registry.test.sh contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh

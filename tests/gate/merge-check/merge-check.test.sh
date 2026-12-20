@@ -27,6 +27,8 @@ case "\$1 \$2" in
                 if [ -n "\$_o" ] && [ -n "\$_n" ]; then
                   case "\$_tail" in
                     rules/branches/*) cat "$RULES" 2>/dev/null && exit 0; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+                    rulesets/*) _id="\${_tail#rulesets/}"; [ -f "$T_TMP/ruleset.\$_id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+                                _m="\$(cat "$T_TMP/ruleset.\$_id")"; printf '%s main-rules\n' "\$_m"; exit 0 ;;
                     branches/*) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
                     check-runs/*/annotations) cat "$ANNOT" 2>/dev/null; exit 0 ;;
                     pulls/*/files) [ -f "$T_TMP/files.fail" ] && { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
@@ -425,7 +427,8 @@ printf '%s' "$CODEOWNER" > "$RULES"
 state BLOCKED '[]'
 t_eq "green checks, a code-owner rule, BLOCKED and no review: refused (#1698 passed here)" 1 "$(rc 156)"
 t_has "...naming the rule" "$(mc 156)" "requires a code-owner review"
-t_has "...and the approve command" "$(mc 156)" "gh pr review 156 -R VytCepas/harbor --approve"
+t_has "...and the one-time fix, never a per-PR approve command to paste" "$(mc 156)" "add the harbor-claude App as a bypass actor"
+t_eq "...no approve command (the line above is the control: the output is captured)" 0 "$(mc 156 | grep -c 'gh pr review')"
 t_eq "--force does not lift it" 1 "$(rc --merge 156 --force)"
 t_eq "...and nothing was merged" 0 "$(merges)"
 state BLOCKED '[{"state":"APPROVED","commit":{"oid":"h1"}}]'
@@ -488,6 +491,49 @@ rows "$REDROW"; state BLOCKED '[]'
 t_has "a red check and the review rule are both reported" "$(mc 156)" "security-floor suite"
 t_has "...the review refusal too" "$(mc 156)" "requires a code-owner review"
 rm -f "$RULES" "$PRMETA"; : > "$PRFILES"
+
+t_section "the review gate: a rule the merging identity may bypass is no refusal; it merges with --admin, head pinned"
+rows "$GREEN"; prot "$PROTECTED" 0; printf 'bin/x.sh\n' > "$PRFILES"
+printf '%s' '[{"type":"pull_request","ruleset_id":7,"parameters":{"required_approving_review_count":1,"require_code_owner_review":false}}]' > "$RULES"
+H40=1111111111111111111111111111111111111111
+state BLOCKED '[]'
+printf 'always' > "$T_TMP/ruleset.7"
+t_eq "bypass always, BLOCKED, no review: passes" 0 "$(rc 156)"
+t_has "...saying the review was bypassed, and by which ruleset" "$(mc 156)" "review rule bypassed"
+t_has "...naming the ruleset and mode" "$(mc 156)" "7(always)"
+mc --merge 156 --match-head-commit "$H40" >/dev/null
+t_eq "--merge with the head pinned merges" 1 "$(merges)"
+t_has "...with --admin, as gh needs on BLOCKED" "$(glog)" "--admin"
+t_has "...and the pin passed through" "$(glog)" "--match-head-commit $H40"
+t_eq "--merge with no pin refuses" 1 "$(rc --merge 156)"
+t_eq "...and merges nothing" 0 "$(merges)"
+state CLEAN '[]'; mc --merge 156 --match-head-commit "$H40" >/dev/null
+t_hasnt "not BLOCKED: no --admin, even when bypass is allowed" "$(glog)" "--admin"
+state BLOCKED '[]'
+printf 'pull_requests_only' > "$T_TMP/ruleset.7"
+t_eq "bypass pull_requests_only (a PR merge): passes" 0 "$(rc 156)"
+printf 'never' > "$T_TMP/ruleset.7"
+t_eq "bypass never: refused" 1 "$(rc 156)"
+t_has "...naming the ruleset it cannot bypass" "$(mc 156)" "cannot bypass ruleset 7 'main-rules' (bypass: never)"
+mc --merge 156 --match-head-commit "$H40" >/dev/null
+t_eq "...and nothing merged" 0 "$(merges)"
+rm -f "$T_TMP/ruleset.7"
+t_eq "a ruleset that cannot be read: refused (unread is not a bypass)" 1 "$(rc 156)"
+printf 'always' > "$T_TMP/ruleset.7"; printf 'never' > "$T_TMP/ruleset.8"
+printf '%s' '[{"type":"pull_request","ruleset_id":7,"parameters":{"required_approving_review_count":1}},{"type":"pull_request","ruleset_id":8,"parameters":{"require_code_owner_review":true}}]' > "$RULES"
+t_eq "two rulesets, one bypassable and one not: refused" 1 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","ruleset_id":7,"parameters":{"required_approving_review_count":1}},{"type":"pull_request","ruleset_id":8,"parameters":{"required_approving_review_count":0,"require_code_owner_review":false}}]' > "$RULES"
+t_eq "a ruleset that asks no review is not consulted: passes" 0 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","ruleset_id":7,"parameters":{"required_approving_review_count":1}},{"type":"pull_request","parameters":{"required_approving_review_count":1}}]' > "$RULES"
+t_eq "a review rule with no ruleset id is unread, not bypassed, beside a bypassable one: refused" 1 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","parameters":{"required_approving_review_count":1}}]' > "$RULES"
+t_eq "...and alone: refused" 1 "$(rc 156)"
+printf '%s' '[{"type":"pull_request","ruleset_id":7,"parameters":{"required_approving_review_count":1}}]' > "$RULES"
+state BLOCKED '[{"state":"APPROVED","author":{"login":"a"},"commit":{"oid":"h1"}}]'
+mc --merge 156 --match-head-commit "$H40" >/dev/null
+t_eq "approvals met but BLOCKED by something else: still merges attempted" 1 "$(merges)"
+t_hasnt "...and without --admin: the review is not what blocks" "$(glog)" "--admin"
+rm -f "$RULES" "$PRMETA" "$T_TMP/ruleset.7" "$T_TMP/ruleset.8"; : > "$PRFILES"
 
 t_section "through the PATH link, a PR number is never looked up in Harbor because the cwd has no GitHub repo"
 FR="$T_TMP/plain"; mkdir -p "$FR" "$T_TMP/nogh"; ln -s "$MC" "$FR/gate-merge-check"
