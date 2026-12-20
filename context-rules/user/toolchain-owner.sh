@@ -34,6 +34,10 @@ fi
 DP="$(cd "${d:-/}" 2>/dev/null && pwd -P)" || alarm "cannot resolve the directory of $F"
 REL="${DP}${F#"$d"}"; REL="${REL#"$TOP"/}"
 case "$REL" in /*) exit 0 ;; esac
+# Test fixtures hold sample build files on purpose, not this repo's build (operator decision, harbor#1818 follow-up): a fixtures/
+# dir under tests/ or test/, a testdata/ dir anywhere. No bare fixtures/ (real files in some repos) and no filename pattern:
+# a case `*` crosses `/`, so *.fixture.* also exempted real workflows like .github/workflows/x.fixture.yml.
+case "$REL" in tests/fixtures/*|tests/*/fixtures/*|test/fixtures/*|test/*/fixtures/*|testdata/*|*/testdata/*) exit 0 ;; esac
 sh "$M" surface "$REL"; _rc=$?
 case "$_rc" in 0) ;; 1) exit 0 ;; *) alarm "the matcher's surface verb failed (exit $_rc)" ;; esac
 OWN="$(sh "$M" owners "$TOP" 2>/dev/null)" || alarm "the matcher could not read the owners of $TOP"
