@@ -1302,9 +1302,15 @@ plugin-delivered agent descriptions (6,514 B), the deferred-tool name list
 `evals/quality/`, on Inspect AI (tasks, solver, scorers, logs); no harness of our own. Nine fixed tasks in throwaway
 Python repos, each with hidden tests: a bug fix, a feature, a config-driven refactor, three where a library already
 solves it (retry: `tenacity`; dates: `dateutil`; validation: `pydantic`), and three where the repo already holds the
-answer (a calendar helper, a rounding helper, a carrier table that wants a row, not a branch). Three arms, each a
-`quality.toml` value that says what it isolates: `bare` (project settings only), `harbor` (the constitution and the
-moment index as the fixture's `CLAUDE.md`, still project settings only: text, no hooks) and `installed` (the operator's
+answer (a calendar helper, a rounding helper, a carrier table that wants a row, not a branch). Four more are hard: each
+spans two modules and hides edge cases a hasty answer misses, because Haiku solved the first nine at the ceiling:
+reminders across clock changes (`zoneinfo`), an all-or-nothing, retry-safe ledger batch (reuse `Ledger.post`), cursor
+paging under ties and new arrivals (reuse the sort key and cursor codec), and Unicode slugs that stay unique
+(`unicodedata`). Each task's `reference/` and `weak/` answers sit beside its fixture and are never copied. Calibrated
+on 2026-12-20 (bare arm, 3 runs, two rounds, the second adding a caller the prompt does not name): correctness 1.00 in
+all 24 sessions, so they do not yet break the ceiling at Haiku either; the weak answers score 0.40 to 0.54. Three
+arms, each a `quality.toml` value that says what it isolates: `bare` (project settings only), `harbor` (the
+constitution and the moment index as the fixture's `CLAUDE.md`, still project settings only: text, no hooks) and `installed` (the operator's
 user, project and local settings: the installed constitution, hooks and skills, as the routing bench loads them).
 
 | Property | Scorer | Tool |
@@ -1319,6 +1325,7 @@ user, project and local settings: the installed constitution, hooks and skills, 
 
 `sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model; for each
 reuse task, the plausible weak answer passes some hidden tests and not all, so its correctness sits below the ceiling.
+For each hard task it also proves the untouched fixture fails the hidden tests and the reference passes them all.
 
 ### Run 2026-12-20: the bench measured, not Harbor
 
@@ -1352,6 +1359,15 @@ Mean ± sample stdev over the 5 per-run values (Inspect's printed stderr is take
 E6 measured at 0/4 against 4/4 injected. A null here is a null about text in `CLAUDE.md` at a ceiling. The bench now
 carries the `installed` arm and three reuse tasks whose weak answer fails part of the hidden tests; the next run is
 what can answer.
+
+**Calibration of the hard tasks, and the decision (2026-12-20).** Bare Haiku scored correctness 1.00 in all 24 sessions of
+the four hard tasks over two rounds (`~/Deliverables/2026-12-20-harbor-quality-bench-calibration/README.md`),
+while their weak answers score 0.40 to 0.54 on the same hidden tests, so the grader discriminates and the model does
+not write the weak answer. Library reuse is what separates: the standard-library tasks (`zoneinfo`, `unicodedata`) were
+reused 24 of 24, the installed third-party ones were 0 in every arm of run 2. Operator decision: correctness is a pass
+gate, not the comparison. `report` shows each arm's share of samples at or above `[smell] pass_correctness` with a FAIL
+marker, then compares arms on library reuse (split into tasks that have a standard-library answer and tasks that need an
+installed package), in-repo reuse, standardization, maintainability, modularity and test strength, as mean ± stdev and n.
 
 Its rows go through `smell.py` like every other study's: `sh bin/eval-quality.sh report --log-dir DIR --rows rows.json`,
 then `python3 evals/context/tools/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
