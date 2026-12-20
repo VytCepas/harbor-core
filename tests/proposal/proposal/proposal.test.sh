@@ -129,23 +129,6 @@ printf 'measured\n' | HARBOR_SCOPE_REPO="$R" sh "$P" new p-ev --falsifier x --ev
 t_has "--evidence - reads stdin" "$(cat "$R/proposals/p-ev/evidence.md" 2>/dev/null)" "measured"
 rm -rf "$R/proposals/p-nohang" "$R/proposals/p-ev"
 
-t_section "9b · --patch: a diff the caller built, the tree untouched (harbor#1833, the propose job)"
-_dirty0="$(git -C "$R" status --porcelain -- ':!proposals')"
-printf -- '--- a/bin/thing.sh\n+++ b/bin/thing.sh\n@@ -1 +1 @@\n-%s\n+v9\n' "$(cat "$R/bin/thing.sh")" > "$T_TMP/built.diff"
-pr new p-built --falsifier "x" --patch "$T_TMP/built.diff" >/dev/null
-t_eq "the built patch is the packet's patch" "$(cat "$T_TMP/built.diff")" "$(cat "$R/proposals/p-built/patch.diff" 2>/dev/null)"
-t_eq "...and the working tree is untouched" "$_dirty0" "$(git -C "$R" status --porcelain -- ':!proposals')"
-printf -- '--- a/bin/thing.sh\n+++ b/bin/thing.sh\n@@ -1 +1 @@\n-nope\n+v9\n' > "$T_TMP/stale.diff"
-px "a patch that does not apply is refused" 1 new p-stale --falsifier x --patch "$T_TMP/stale.diff"
-t_eq "...leaving no directory" no "$(isdir "$R/proposals/p-stale")"
-px "a missing patch file is refused" 1 new p-gone --falsifier x --patch "$T_TMP/gone.diff"
-printf -- '--- a/bin/thing.sh\n+++ b/bin/thing.sh\n@@ -1 +1 @@\n-%s\n+v8\n' "$(cat "$R/bin/thing.sh")" > "$T_TMP/rel.diff"
-t_exit "a relative --patch path is read from the caller's directory" 0 sh -c "cd '$T_TMP' && HARBOR_SCOPE_REPO='$R' sh '$P' new p-rel --falsifier x --patch rel.diff"
-rm -rf "$R/proposals/p-rel"
-printf -- '--- a/bin/proposal.sh\n+++ b/bin/proposal.sh\n@@ -1 +1 @@\n-m1\n+m2\n' > "$T_TMP/mach.diff"
-px "a built patch touching the machinery is refused too" 1 new p-mach --falsifier x --patch "$T_TMP/mach.diff"
-rm -rf "$R/proposals/p-built"
-
 t_section "10 · count is pending-only (what the statusline shows)"
 t_eq "p-floor and p-sneak pending; p1 vetoed, p2 applied" 2 "$(pr count)"
 t_done

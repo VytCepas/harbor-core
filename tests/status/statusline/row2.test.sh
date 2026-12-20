@@ -462,7 +462,7 @@ t_section "the session's task plan on PLACE (harbor#1648)"
 # Red proof 2026-11-29: ROW2 built without TASKTOK turned the first line red; removing the narrow-tier skip turned the third red.
 # The session match itself is proved in tests/status/tasks/tasks.test.sh.
 TR="$TMP/tasks"; mkdir -p "$TR/2026-11-29-flow-dlt"
-printf -- '---\nkind: task-plan\ntitle: Flow DLT\nstatus: active\nsession: sess-task-1\ncreated: 2026-11-29\n---\n- [x] a\n- [ ] b\n- [ ] c\n' > "$TR/2026-11-29-flow-dlt/PLAN.md"
+printf -- '---\nkind: task-plan\ntitle: Flow DLT\nstatus: active\nsession: sess-task-1\n---\n- [x] a\n- [ ] b\n- [ ] c\n' > "$TR/2026-11-29-flow-dlt/PLAN.md"
 pin "$CFG"
 tr2() { printf '%s' "$1" | CLAUDE_CONFIG_DIR="$CFG" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_STATUS_TASKS_ROOT="$TR" \
           HARBOR_STATUS_GLYPH_COLS="${2:-0}" "$SH" "$SRC/status-fleet-glyph.sh" 2>/dev/null | plain | sed -n 2p; }

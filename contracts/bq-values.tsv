@@ -1523,13 +1523,4 @@ rule	1513	check.alert.forward	live	standards/naming/controls.tsv
 rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its family
 rule	1515	context.library-first	live	standards/naming/controls.tsv
 rule	1516	library-first	live	standards/naming/controls.tsv, the id less its family
-rule	1517	check.done-gate	live	standards/naming/controls.tsv
-rule	1518	check.subagent-done-gate	live	standards/naming/controls.tsv
-rule	1519	check.gate-review-evidence	live	standards/naming/controls.tsv
-rule	1520	check.proposal-propose	live	standards/naming/controls.tsv
-rule	1521	done-gate	live	standards/naming/controls.tsv, the id less its family
-rule	1522	subagent-done-gate	live	standards/naming/controls.tsv, the id less its family
-rule	1523	gate-review-evidence	live	standards/naming/controls.tsv, the id less its family
-rule	1524	proposal-propose	live	standards/naming/controls.tsv, the id less its family
-rule	1525	admission.done-gate	live	floor_member_report: admission.<token>
-rule	1526	admission.subagent-done-gate	live	floor_member_report: admission.<token>
+confinement	1517	excluded	live	floor_log_decision c (- is na)
