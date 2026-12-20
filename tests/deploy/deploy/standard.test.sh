@@ -297,6 +297,45 @@ fixture xrnotgit; STUB_PI="$T/pi"; export STUB_PI; xrepo "$STUB_PI" install
 run '' --live
 t_has "a clone that is not a git checkout is said so, not passed silently" "$(out)" "  note: yard: $STUB_PI is not a git checkout, so its sync with origin/main was not checked"
 
+t_section "--apply fast-forwards a checkout that is only behind main; every other out-of-sync state is still refused"
+hadvance() { rm -rf "$T/other"; git clone -q "$T/origin.git" "$T/other" && printf 'merged %s\n' "$1" > "$T/other/m-$1.txt"
+  git -C "$T/other" add -A && git -C "$T/other" -c user.name=t -c user.email=t@t commit -qm "m-$1" && git -C "$T/other" push -q origin main; }
+fixture ffbehind; hadvance 1; hadvance 2; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run 'y\nn\n' --apply --live
+NEW="$(git -C "$REPO" rev-parse HEAD)"
+t_has "...and says so with the old and new sha" "$(out)" "fast-forwarded $REPO from $(printf %.9s "$OLD") to $(git -C "$REPO" rev-parse --short=9 HEAD) (was behind origin/main by 2)"
+t_hasnt "...with no preflight failure" "$(out)" "PREFLIGHT FAILED"
+t_eq "...and the checkout is at origin/main" "$(git -C "$T/origin.git" rev-parse main)" "$NEW"
+fixture ffdry; hadvance 1; OLD="$(git -C "$REPO" rev-parse HEAD)"; run '' --live
+t_eq "a dry run does not move the checkout, and still says behind" 1 "$RC"
+t_has "...naming it" "$(out)" "not in sync with origin/main (ahead 0, behind 1)"
+t_eq "...and the checkout is where it was" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffdirty; hadvance 1; printf 'x\n' >> "$REPO/bin/deploy.sh"; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "behind with a dirty tree: refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 0, behind 1)"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffdiv; printf 'l\n' > "$REPO/l.txt"; git -C "$REPO" add -A; git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm l; hadvance 1
+OLD="$(git -C "$REPO" rev-parse HEAD)"; run '' --apply --live
+t_eq "ahead 1 and behind 1 (diverged): refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 1, behind 1)"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffahead; printf 'l\n' > "$REPO/l.txt"; git -C "$REPO" add -A; git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm l
+run '' --apply --live
+t_eq "ahead only: refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 1, behind 0)"
+fixture ffbranch; hadvance 1; git -C "$REPO" switch -q -c feat/x; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "behind but not on main: refused" 1 "$RC"
+t_has "...naming the branch" "$(out)" "on 'feat/x', not main"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+t_hasnt "...and no fast-forward" "$(out)" "fast-forwarded"
+fixture fffetch; hadvance 1; git -C "$REPO" remote set-url origin "$T/unreachable.git"; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "a failed fetch: refused" 1 "$RC"
+t_has "...as cannot fetch" "$(out)" "cannot fetch origin/main"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+
 t_section "a child's apply-time refusal becomes deploy's own FAIL and fix lines (harbor#736)"
 xrfail2() { fixture "$1"; STUB_PI="$T/pi"; STUB_PO="$T/po"; export STUB_PI STUB_PO; xrepo "$STUB_PI" install; xrepo "$STUB_PO" install; echo 1 > "$STUB_PO/.rc.apply"; }
 fixture xrctl; STUB_FAIL=admission-install.sh:apply; export STUB_FAIL; run 'y\nn\n' --apply --live; unset STUB_FAIL
