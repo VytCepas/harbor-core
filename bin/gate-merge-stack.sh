@@ -302,44 +302,6 @@ sync() {
   PUSHED="$(git -C "$_w" rev-parse HEAD)"
 }
 
-# A pinned PR whose branch is BEHIND its base (strict required checks: every merge before it put it behind) is brought up to date,
-# never handed back (return 3: the new head is not that, a needs-rebase). `gh pr update-branch` merges the base INTO the head (no force push, no rewrite, the App token can), and the
-# new head is judged and merged like any other: the pin moves to it only when it is exactly <the pinned head> + a merge of the
-# default branch. A conflict makes update-branch fail, and that refuses with GitHub's reason. Sets NEWPIN on success.
-# The review carries forward by construction: the PR's own change is untouched, so an `agent-review` success on the old head
-# (D-99) is posted on the new one, said in the log; the new head's CI judges the combination. No such status, nothing posted.
-NEWPIN=''
-catch_up() { # <pr> <pin> — a PR on its pinned head that is BEHIND is updated, and NEWPIN is the head to judge
-  NEWPIN=''; _i=0
-  while :; do _ms="$(st "$1" mergeStateStatus)"; [ "$_ms" = UNKNOWN ] && [ "$_i" -lt 6 ] || break; _i=$((_i + 1)); sleep 5; done
-  [ "$_ms" = BEHIND ] || return 0
-  _b="$(st "$1" headRefName)"
-  log_note "#$1 is BEHIND $DEF: updating its branch (a merge of $DEF into it; no force push)"
-  _ue="$(gh pr update-branch "$1" -R "$R" 2>&1)" || die "#$1: GitHub could not bring it up to date with $DEF (a conflict, or a branch it may not write): $_ue" "resolve it on the PR branch with a new commit, then re-run: harbor merge-stack merge $PLAN"
-  _i=0; until [ "$(st "$1" headRefOid)" != "$2" ]; do   # update-branch answers 202 before the head moves
-    _i=$((_i + 1)); [ "$_i" -le 36 ] || die "#$1: its head never moved off $2 after update-branch" "gh pr view $1 -R $R --json headRefOid"; sleep 5; done
-  _n="$(st "$1" headRefOid)"
-  git -C "$H" fetch -q origin "+refs/heads/$_b:refs/remotes/origin/$_b" "+refs/heads/$DEF:refs/remotes/origin/$DEF" || die "#$1: cannot fetch $_b to check the updated head" "git -C $H fetch origin $_b"
-  # exactly two parents: the head that was judged, then a commit of the default branch
-  _par="$(git -C "$H" rev-list --parents -n 1 "$_n" 2>/dev/null | cut -d' ' -f2-)"; _p1="${_par%% *}"; _p2="${_par#* }"
-  # ...and its tree is what merging them gives (git merge-tree, 2.38+): parents alone would let extra content ride in under the review
-  _mt="$(git -C "$H" merge-tree --write-tree "$2" "$_p2" 2>/dev/null || :)"
-  { [ "$_p1" = "$2" ] && [ "$_p2" != "$_par" ] && [ "${_p2#* }" = "$_p2" ] && git -C "$H" merge-base --is-ancestor "$_p2" "origin/$DEF" &&
-    [ -n "$_mt" ] && [ "$_mt" = "$(git -C "$H" rev-parse "$_n^{tree}")" ]; } ||
-    { NEEDS=1; log_warn "needs-rebase #$1: its head moved to $_n, which is not $2 plus a merge of $DEF; it is not judged"
-      log_fix "re-classify #$1 and pin its new head, then re-run: harbor merge-stack merge $PLAN"; return 3; }
-  log_ok "#$1 updated: $2 -> $_n (the old head plus a merge of $DEF)"
-  # an unreadable status is not "no review": it stops, never merges the new head unreviewed
-  _st="$(gh api "repos/$R/commits/$2/statuses?per_page=100")" || die "#$1: cannot read the statuses of $2 to carry agent-review" "gh api repos/$R/commits/$2/statuses, then re-run: harbor merge-stack merge $PLAN"
-  _rv="$(printf '%s' "$_st" | jq -r '[.[] | select(.context == "agent-review")] | first | .state // empty')" || die "#$1: the statuses of $2 are not JSON" "gh api repos/$R/commits/$2/statuses"
-  if [ "$_rv" = success ]; then
-    gh api -X POST "repos/$R/statuses/$_n" -f state=success -f context=agent-review -f description="carried from $(printf '%.12s' "$2"): the head plus a merge of $DEF" >/dev/null ||
-      die "#$1: could not carry agent-review to $_n" "the caller needs statuses: write on $R; then re-run: harbor merge-stack merge $PLAN"
-    log_note "agent-review carried from $2 to $_n: the PR's own change is untouched by a merge of $DEF"
-  fi
-  NEWPIN="$_n"
-}
-
 cmd_merge() {
   RCTMP="$(mktemp "${TMPDIR:-/tmp}/harbor.XXXXXX")"; trap 'rm -f "$RCTMP" "$RCTMP.all" "$RCTMP.core"' EXIT
   checks_snapshot
@@ -349,7 +311,6 @@ cmd_merge() {
     _pin="$(pin_of "$p")"
     if [ -n "$_pin" ] && ! head_is "$p" "$_pin"; then needs_rebase "$p" "$_pin"; continue; fi
     PUSHED=""; GREEN_N=0; [ -n "$_pin" ] || sync "$p"
-    if [ -n "$_pin" ]; then catch_up "$p" "$_pin" || continue; [ -z "$NEWPIN" ] || { _pin="$NEWPIN"; PUSHED="$NEWPIN"; }; fi
     log_head "merge #$p"; green "$p"
     if [ -n "$_pin" ] && [ "$JUDGED" != "$_pin" ]; then needs_rebase "$p" "$_pin"; continue; fi
     # --match-head-commit: gh refuses if the head moved after the run was judged, so a push in between cannot land.

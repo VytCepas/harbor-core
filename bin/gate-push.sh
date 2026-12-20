@@ -267,9 +267,19 @@ run() {
     gate_post_review "$_sha" "$_remote"
     log_end; return
   fi
-  make_key && read_key >/dev/null \
-    || die "unchecked — the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ cannot be made or read here, so nothing was judged" \
-           "run this outside the session sandbox: that boundary is what makes a recorded pass unforgeable" 3
+  # INSIDE THE SANDBOX (harbor/D-100): the key is out of reach, so no pass is recorded and nothing skips. The push runs
+  # the pre-push hook's own checks (its default set, or HARBOR_GATE_PREPUSH_FULL=1's), the same the dry run would. A repo's .git/config is write-denied there,
+  # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. The cost: a pre-push that
+  # outlives the hook-minted token ends in an HTTP 401, and the run is repeated.
+  if ! { make_key && read_key >/dev/null; }; then
+    log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
+    git push "$_remote" "$_ref" || die "the push of $_s8 failed: the pre-push checks above refused it, or the push itself did" "fix the red above, commit, run gate-push again"
+    log_ok "pushed $_s8 to $_remote (checked by the hook during the push)"
+    [ -z "$_u" ] || git branch --set-upstream-to="$_remote/$_br" >/dev/null 2>&1 \
+      || log_note "no upstream set for $_br: this checkout's .git/config is not writable here"
+    gate_post_review "$_sha" "$_remote"
+    log_end; return
+  fi
   _fp1="$(fingerprint)"
   _cap="$(mktemp "${TMPDIR:-/tmp}/gate-push.XXXXXX")" || exit 2
   trap 'rm -f "$_cap"' EXIT

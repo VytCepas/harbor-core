@@ -420,29 +420,32 @@ show_escape_classes() {
 show_confinement() {
   log_head "confinement escape rate (harbor#555 decision 10a)"
   echo "  Bash calls that asked to run outside the sandbox, over all calls while it was installed."
-  _cf="$(jq -r 'select(.g=="bash" and .t=="Bash" and (.c=="confined" or .c=="unconfined" or .c=="off"))|"\(.ts[0:10])\t\(.c)"' < "$RECF" 2>/dev/null)" || _cf=""
+  # `excluded` (harbor/D-100): a call an excludedCommands row took outside, a named route and not an escape. It counts in
+  # the calls, never in the escapes, so the stop line measures only the retry.
+  _cf="$(jq -r 'select(.g=="bash" and .t=="Bash" and (.c=="confined" or .c=="unconfined" or .c=="excluded" or .c=="off"))|"\(.ts[0:10])\t\(.c)"' < "$RECF" 2>/dev/null)" || _cf=""
   if [ -z "$_cf" ]; then
     echo "  (no Bash record carries the confinement field yet: written before harbor#1298, or no session since)"
     return
   fi
-  case "$_cf" in *confined*) ;; *)
+  case "$_cf" in *confined*|*excluded*) ;; *)
     printf '  (%s Bash call(s), none with the confinement installed)\n' "$(printf '%s\n' "$_cf" | grep -c .)"; return ;;
   esac
-  echo "  day (UTC)     confined  unconfined  rate"
+  echo "  day (UTC)     confined  excluded  unconfined  rate"
   printf '%s\n' "$_cf" | awk -F'\t' '
     { d[$1] = 1; n[$1 FS $2]++ }
     END {
       for (k in d) {
-        c = n[k FS "confined"] + 0; u = n[k FS "unconfined"] + 0
-        if (c + u > 0) printf "  %s  %8d  %10d  %4.1f%%\n", k, c, u, 100 * u / (c + u)
+        c = n[k FS "confined"] + 0; e = n[k FS "excluded"] + 0; u = n[k FS "unconfined"] + 0
+        if (c + e + u > 0) printf "  %s  %8d  %8d  %10d  %4.1f%%\n", k, c, e, u, 100 * u / (c + e + u)
       }
     }' | sort
   printf '%s\n' "$_cf" | awk -F'\t' -v stop="$CONF_STOP" '
     { t[$2]++ }
     END {
-      c = t["confined"] + 0; u = t["unconfined"] + 0; if (c + u == 0) exit
+      c = t["confined"] + t["excluded"]; u = t["unconfined"] + 0; if (c + u == 0) exit
       r = 100 * u / (c + u)
       printf "  all days: %d of %d (%.1f%%) against the %d%% stop line: %s\n", u, c + u, r, stop, (r > stop ? "OVER, so P3 does not ship" : "under")
+      if (t["excluded"]) printf "  %d of them ran outside by an excludedCommands row (contracts/confinement-excluded.txt): routes, not escapes\n", t["excluded"]
       if (t["off"]) printf "  %d Bash call(s) ran with no confinement installed and sit out of the rate\n", t["off"]
     }'
   show_escape_classes

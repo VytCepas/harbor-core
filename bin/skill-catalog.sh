@@ -756,7 +756,8 @@ if [ -f "$AGENTTOOLS" ]; then
         if (system("test -f \"" bin "/" n "\"") != 0) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: bin/" n " does not exist"); next }
         b = n; sub(/\.sh$/, "", b)
         if (index($5, b) == 0) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: its invocation does not run " b); next }
-        if ((n in shim) && (index($5, "bin/" n) > 0)) { bad("malformed", "contracts/agent-tools.tsv row `" n "`: it is on PATH as `" shim[n] "` (contracts/shims.tsv), so its invocation uses that name, not bin/" n); next }
+        # A deployed config-dir copy is named by its path on purpose: an excludedCommands row matches that text (harbor/D-100).
+        if ((n in shim) && (index($5, "bin/" n) > 0) && (index($5, "<config dir>/bin/" n) == 0)) { bad("malformed", "contracts/agent-tools.tsv row `" n "`: it is on PATH as `" shim[n] "` (contracts/shims.tsv), so its invocation uses that name, not bin/" n); next }
         if (hascli && !(n in marked)) { bad("dangling", "contracts/agent-tools.tsv row `" n "`: contracts/cli.md does not mark it Agent-facing"); next } }
       if ($6 != "-") sit[$3] = FNR
       print > good }

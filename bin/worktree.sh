@@ -55,8 +55,15 @@ while [ -L "$_self" ]; do
 done
 case "$_self" in */*) DIR="${_self%/*}" ;; *) DIR=. ;; esac
 DIR="$(CDPATH= cd -- "$DIR" && pwd)"
+# THE DEPLOYED COPY (harbor/D-100): the one in a config dir (it holds .harbor-manifest) is what confinement_strict runs
+# outside the sandbox, as an excludedCommands row (contracts/confinement-excluded.txt). It acts on the working
+# directory's repo, and `new` starts only from the commit origin serves for the base branch (a repo with no origin is
+# refused), so a ref a confined command rewrote cannot pick what gets checked out; it takes one name. What it writes: the new tree under $PORT_ROOT/.worktrees/<repo>/<branch>,
+# the branch ref and git's worktree records in that repo, and the memory store links memory-route.sh makes; it runs no
+# git hook. retire and gc remove only this repo's worktrees, under their own refusals.
+INSTALLED=0; [ ! -f "$DIR/../.harbor-manifest" ] || INSTALLED=1
 if [ -n "${HARBOR_SCOPE_ROOT:-}" ]; then ROOT="$HARBOR_SCOPE_ROOT"
-elif [ "$LINKED" = 1 ]; then ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+elif [ "$LINKED" = 1 ] || [ "$INSTALLED" = 1 ]; then ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
 else ROOT="$(CDPATH= cd -- "$DIR/.." && pwd)"; fi
 # THE REPO'S NAME COMES FROM ITS MAIN WORKTREE (harbor#1149), never from $ROOT: run from inside a worktree,
 # $ROOT is that worktree and its basename would nest the new tree under .worktrees/<repo>-wt-<x>/.
@@ -87,7 +94,7 @@ for a in ${@+"$@"}; do
     --quick) QUICK=1 ;;
     -h|--help) usage; exit 0 ;;
     -*) printf 'worktree: unknown flag: %s\n' "$a" >&2; exit 2 ;;
-    *)  ARG="$a" ;;
+    *)  [ -z "$ARG" ] || { printf 'worktree: one name only, got %s and %s\n' "$ARG" "$a" >&2; exit 2; }; ARG="$a" ;;
   esac
 done
 # A retire path names its own repo: without this, a worktree of another repo read "not a worktree of
@@ -299,7 +306,22 @@ ROWS
       -*|*..*|/*|*' '*) echo "worktree: refusing branch name: $ARG" >&2; exit 2 ;;
       *[!a-zA-Z0-9._/-]*) echo "worktree: branch name has characters outside [A-Za-z0-9._/-]: $ARG" >&2; exit 2 ;;
     esac
-    git -C "$ROOT" rev-parse --verify -q "$BASE" >/dev/null 2>&1 \
+    _start="$BASE"
+    if [ "$INSTALLED" = 1 ]; then
+      # The base as the remote serves it, read from the network rather than a local ref, then fetched by that sha. Every
+      # local ref is writable from inside the sandbox, so a repo with no origin has no base this copy may trust: it refuses,
+      # and the checkout's own copy, which runs confined, is the way there.
+      git -C "$ROOT" remote get-url origin >/dev/null 2>&1 \
+        || { printf 'worktree: %s has no origin, so there is no base to verify outside the sandbox: run `worktree new %s` (it runs confined)\n' "$REPO_NAME" "$ARG" >&2; exit 1; }
+      _bb="${BASE#origin/}"
+      _start="$(git -C "$ROOT" ls-remote origin "refs/heads/$_bb" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+      case "$_start" in *[!0123456789abcdef]*|'') _start='' ;; esac
+      case "$_start" in ???????*) ;; *)
+        printf 'worktree: origin serves no %s, so there is no verified base to start from\n' "$_bb" >&2; exit 1 ;; esac
+      git -C "$ROOT" fetch -q origin "refs/heads/$_bb" >/dev/null 2>&1 && git -C "$ROOT" cat-file -e "$_start^{commit}" 2>/dev/null \
+        || { printf 'worktree: could not fetch %s at %s from origin\n' "$_bb" "$_start" >&2; exit 1; }
+    fi
+    git -C "$ROOT" rev-parse --verify -q "$_start" >/dev/null 2>&1 \
       || { printf 'worktree: %s does not exist here — fetch first\n' "$BASE" >&2; exit 1; }
     git -C "$ROOT" rev-parse --verify -q "refs/heads/$ARG" >/dev/null 2>&1 \
       && { printf 'worktree: branch already exists: %s\n' "$ARG" >&2; exit 1; }
@@ -312,7 +334,11 @@ ROWS
     # The branch is checked against the naming standard before it exists (harbor#978); advisory, never a refusal.
     _nc="$(sh "$DIR/lint-name.sh" --check branch "$ARG" 2>&1)" \
       || log_warn "branch name: $(printf '%s\n' "$_nc" | grep -E '^ +(FAIL|WARN):' | head -1)"
-    git -C "$ROOT" worktree add -b "$ARG" "$_dest" "$BASE"
+    # The deployed copy fills the tree with read-tree, which runs no hook: a post-checkout hook in the global git config
+    # can point into the write zone, and this run is outside the wall. memory-route.sh below does what that hook is for.
+    if [ "$INSTALLED" = 1 ]; then git -C "$ROOT" worktree add --no-checkout --no-track -b "$ARG" "$_dest" "$(git -C "$ROOT" rev-parse "$_start")" \
+      && git -C "$_dest" read-tree -mu HEAD
+    else git -C "$ROOT" worktree add -b "$ARG" "$_dest" "$BASE"; fi
     # BORN WITH THE MEMORY STORE (harbor#589). The store is keyed by the session's cwd, so a fresh
     # worktree starts blind. The repo's own routing, memory-route.sh --apply, discovers the new tree
     # through `git worktree list`: one mechanism, not a second linker here. --live only when the
