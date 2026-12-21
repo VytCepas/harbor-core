@@ -32,6 +32,7 @@ bin/admission-*	guard	the floor's guards: PreToolUse vetoes, the Stop gate and B
 bin/guard-*	guard	the guards' old names: rename shims to bin/admission-* until 2026-11-15 (harbor#961 W6)
 bin/floor-*	floor	the floor tools' old names: rename shims to bin/admission-* until 2026-12-01 (harbor#949 W7; floor-hook.sh until 2026-11-15)
 bin/library-admission.sh	floor	the library every guard sources
+.agents/review-tiers.tsv	register	decides how much review a change owes (D-107); a head cannot lower its own tier
 admission-normalize.awk	floor	the tokenizer guard-bash reads commands through, should it move to the root
 bin/admission-mutation-tier.sh	floor	the config-dir write classifier the floor's surfaces are tiered by
 bin/library-log.sh	floor	sourced by every installed gate tool, installer and recovery tool
@@ -142,6 +143,7 @@ bin/check-manual-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/check-registry-generate.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/check-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/check-test-edits.sh	installed	derived: called by bin/gate-push.sh
+bin/ci-cost.sh	operator-run	derived: called by bin/test-suite-run.sh
 bin/ci-github-plan.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/ci-governor-hook.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/ci-governor.sh	installed	derived: shipped by deploy-runtime-install.sh
@@ -321,6 +323,7 @@ bin/status-fleet-watch.sh	installed	derived: shipped by deploy-runtime-install.s
 bin/status-generate.sh	ci-gate	derived: called by .github/workflows/governance.yml
 bin/status-network.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-obligations.sh	installed	derived: shipped by deploy-runtime-install.sh
+bin/status-outcome-metrics.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-plan-generate.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/status-subagent-glyph.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-suggest.sh	installed	derived: shipped by deploy-runtime-install.sh
