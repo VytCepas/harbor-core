@@ -12,5 +12,9 @@ HIT="$(hl_segs | awk -F'\t' '{ n = split($2, a, " ")
 [ -n "$HIT" ] || exit 0
 L="$(hl_tool lint-pr bin/lint-pr.sh)" || exit 0
 
-WHO="A feature branch's PR needs no yes (harbor/D-102)."   # attended or not
+if hl_no_human; then
+  WHO="Opening a PR is outward: only if your brief or this repo's written rules say you may."
+else
+  WHO="Opening a PR is outward: only on the operator's yes, your brief or this repo's written rules."
+fi
 hl_route route-pr-open "Judge the PR first: \`$L --title <t> --body-file <f> --branch <b>\`. Body: short labelled lines (What / Touches / Breaks / Tested / Merge), no AI trailer. $WHO"
