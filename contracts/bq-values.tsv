@@ -1524,5 +1524,3 @@ rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its fami
 rule	1515	context.library-first	live	standards/naming/controls.tsv
 rule	1516	library-first	live	standards/naming/controls.tsv, the id less its family
 confinement	1517	excluded	live	floor_log_decision c (- is na)
-rule	1518	lint.comment-excuse	live	standards/naming/controls.tsv
-rule	1519	comment-excuse	live	standards/naming/controls.tsv, the id less its family
