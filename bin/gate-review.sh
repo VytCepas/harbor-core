@@ -3,9 +3,13 @@
 # gate-merge.sh, in a repo whose ship.config says `agent-review required`, refuses an unprotected head with no
 # `agent-review` status and lands a protected one on it.
 #
-#   gate-review record <unfixed> <summary>   audit-review-fanout ran on HEAD (committed); <unfixed> = confirmed
+#   gate-review record <unfixed> <summary> [--evidence <file>] [--plan <PLAN.md>] [--lens <lens>=<confirmed>/<refuted>]...
+#                                            audit-review-fanout ran on HEAD (committed); <unfixed> = confirmed
 #                                            findings left unfixed, which must be 0 for the record to cover anything
+#   gate-review lenses                       per lens, from this repo's log: lens, runs, confirmed, refuted
 #   gate-review check [<rev>]                exit 0 when a record covers <rev> (default HEAD); stdout says which
+#   gate-review tier [<rev>]                 the review tier of <rev>'s change against the default branch: `TIER TAB operator|product|docs
+#                                            TAB lenses TAB risk` (D-107). docs needs no lens, product one, operator the full fan-out
 #   gate-review post [<rev>] [<remote>]      set the `agent-review` commit status on <rev> from that record, in the
 #                                            GitHub repo <remote> (default origin) is configured as
 #
@@ -13,8 +17,21 @@
 # deleted, so fixing what the review found, or a red CI, needs no second review; a larger change does. A record for a
 # commit already on the default branch covers nothing, and `record` prunes records over 30 days old. The record is
 # the session's own word, as the review is: it guards the quality of what lands, never containment (D-99).
+# EVIDENCE (harbor#1833, D-104; check gate.review-evidence). --evidence <file> binds the record to what the work printed: the
+# file must hold a command line (`$ <command>`) with its exit code, or a suite verdict (`N passed, M failed`); prose is refused.
+# Its copy (the first 256 KiB) sits beside the record as <sha>.evidence; the record keeps that copy's sha256 and the file's
+# red/green verdict counts.
+# --plan <PLAN.md> holds the evidence to the task's `## Validation` rows (contracts/task-plan.md): every row's command must
+# appear in it, so the work is judged against what was agreed before it, not the summary. Nothing here runs a row (DE-54).
+# No --evidence: HARBOR_GATE_REVIEW_EVIDENCE=warn (the default; a control is born warn) records with a WARN, block refuses,
+# off is silent.
+# LENSES. --lens <lens>=<confirmed>/<refuted>, once per lens that ran, appends to <git-common-dir>/gate-review-lenses.tsv
+# (at, sha, lens, confirmed, refuted); `lenses` sums it, so a lens that is mostly refuted can be seen and pruned.
 # MAIN'S LINES ARE NOT THE CHANGE (harbor#1278): counted from the reviewed commit with main merged in, so a clean
 # `git merge origin/main` is 0; an own edit or a conflict resolved by hand still counts.
+# TIERS (harbor#1833, D-107). A change whose every path is a docs row of .agents/review-tiers.tsv (read from the default branch, so a head
+# cannot lower its own tier) needs no record: `check` passes and `post` sets the status with that reason. Off: touch
+# ~/.local/state/harbor/review-tier.off (every change then needs its record, as before). No operator step is added or implied.
 # Exit 0 ok, 1 not covered or refused, 2 usage.
 set -u
 # HERE is the real bin/: the ~/.local/bin/gate-review shim is a symlink, and library-log.sh sits beside the target.
@@ -27,10 +44,22 @@ HERE="$(dirname "$_self")"
 LOG_FD=2   # stdout carries only check's answer
 . "$HERE/library-log.sh"
 log_init gate-review
+. "$HERE/library-gate.sh"
 DELTA=200
-usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 # refuse <what> <fix> [exit]
 refuse() { log_fail "$1"; log_fix "$2"; log_end || :; exit "${3:-1}"; }
+EVMODE="${HARBOR_GATE_REVIEW_EVIDENCE:-warn}"
+case "$EVMODE" in off|warn|block) ;; *) EVMODE=warn ;; esac
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | awk '{print $1}'; }
+# evidence_shape <file> → "red=N green=M" when the file holds a command with its exit code or a suite verdict; 1 when not.
+evidence_shape() {
+  awk '
+    /^\$ [^ ]/ { cmd = 1 }
+    /(^|[^a-z])(exit( code| status)?|rc) ?[:=]? ?[0-9]+/ { if (cmd) ex = 1 }
+    match($0, /[0-9]+ passed, [0-9]+ failed/) { v = substr($0, RSTART, RLENGTH); sub(/^.* passed, /, "", v); if (v + 0 > 0) red++; else green++ }
+    END { if (!ex && red + green == 0) exit 1; printf "red=%d green=%d", red, green }' "$1"
+}
 FIX="spawn audit-review-fanout's lenses on the branch in the background, keep working, fix what its verifiers confirm, commit, then: gate-review record 0 '<summary>'"
 
 store() {
@@ -65,16 +94,30 @@ cover() {
     [ -f "$_f" ] || continue
     _r="${_f##*/}"
     case "$_r" in *[!0123456789abcdef]*|'') continue ;; esac
-    IFS="$(printf '\t')" read -r _v _at _un _sum < "$_f" 2>/dev/null || continue
-    [ "$_v" = v1 ] && [ "$_un" = 0 ] || continue
+    IFS="$(printf '\t')" read -r _v _at _un _sum _ev _rest < "$_f" 2>/dev/null || continue
+    case "$_v" in v1|v2) ;; *) continue ;; esac
+    [ "$_un" = 0 ] || continue
     [ "$_r" = "$1" ] || git merge-base --is-ancestor "$_r" "$1" 2>/dev/null || continue
     [ -z "$_bs" ] || ! git merge-base --is-ancestor "$_r" "$_bs" 2>/dev/null || continue
     _n="$(since "$_r" "$1" "$_bs")"
     [ "$_n" -le "$DELTA" ] || continue
-    if [ -z "$_bn" ] || [ "$_n" -lt "$_bn" ]; then _best="$_r"; _bn="$_n"; _bsum="$_sum"; fi
+    if [ -z "$_bn" ] || [ "$_n" -lt "$_bn" ]; then _best="$_r"; _bn="$_n"; _bsum="$_sum"; _bev="${_ev%% *}"; fi
   done
   [ -n "$_best" ] || return 1
-  printf '%s %s %s\n' "$_best" "$_bn" "$_bsum"
+  printf '%s %s %s %s\n' "$_best" "$_bn" "${_bev:--}" "$_bsum"
+}
+# tier <sha> → the TIER line for the change from the default branch to <sha>; empty when it cannot be judged or the switch is off
+tier() {
+  [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/review-tier.off" ] || return 0
+  _tb="$(base)"; [ -n "$_tb" ] || return 0
+  _tm="$(git merge-base "$1" "$_tb" 2>/dev/null)" || return 0
+  _tr="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
+  GATE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/gate-review.XXXXXX")" || return 0
+  git diff --no-renames --name-only "$_tm" "$1" -- >"$GATE_TMP/changed" 2>/dev/null || { rm -rf "$GATE_TMP"; return 0; }
+  # an empty change list is unjudgeable, never "docs only": nothing is exempted on a failed diff
+  [ -s "$GATE_TMP/changed" ] || { rm -rf "$GATE_TMP"; return 0; }
+  gate_review_tier "$_tr" "$_tb" <"$GATE_TMP/changed" 2>/dev/null
+  _trc=$?; rm -rf "$GATE_TMP"; return "$_trc"
 }
 # rev <rev> → its commit sha; the caller exits 2 when there is none (an exit here would end only the substitution)
 rev() { git rev-parse -q --verify "${1:-HEAD}^{commit}" 2>/dev/null; }
@@ -84,31 +127,87 @@ cmd="${1:-}"; [ $# -gt 0 ] && shift
 case "$cmd" in
   record)
     [ $# -ge 2 ] || usage
-    _un="$1"; shift; _sum="$(printf '%s' "$*" | tr '\t\n' '  ' | cut -c1-200)"
+    _un="$1"; shift
+    _evf=""; _plan=""; _lenses=""; _words=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --evidence) [ $# -ge 2 ] || usage; _evf="$2"; shift 2 ;;
+        --plan)     [ $# -ge 2 ] || usage; _plan="$2"; shift 2 ;;
+        --lens)     [ $# -ge 2 ] || usage
+                    printf '%s' "$2" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}=[0-9]{1,4}/[0-9]{1,4}$' || usage
+                    _lenses="${_lenses:+$_lenses,}$2"; shift 2 ;;
+        *)          _words="${_words:+$_words }$1"; shift ;;
+      esac
+    done
+    _sum="$(printf '%s' "$_words" | tr '\t\n' '  ' | cut -c1-200)"
     case "$_un" in ''|*[!0-9]*) usage ;; esac
     [ -n "$_sum" ] || usage
+    [ -z "$_plan" ] || [ -n "$_evf" ] || usage
     _s="$(rev HEAD)" || refuse "no commit to record a review of" "git commit, then gate-review record again" 2
     git diff --quiet HEAD -- 2>/dev/null || refuse "uncommitted tracked changes: a record is bound to a commit" "commit what the review judged, then gate-review record again"
     _st="$(store)" || refuse "not inside a git repository" "cd <repo>" 2
+    _evsha="-"; _evshape=""
+    if [ -n "$_evf" ]; then
+      [ -f "$_evf" ] && [ -r "$_evf" ] || refuse "no readable evidence file at $_evf" "save the commands and their output to a file, then --evidence <file>"
+      _evshape="$(evidence_shape "$_evf")" || refuse "[check:gate.review-evidence] $_evf holds no command with its exit code and no suite verdict: prose is the session's word, not evidence" \
+        "put each check in the file as '\$ <command>' followed by its output and 'exit <code>', or the suite's 'N passed, M failed' line"
+      if [ -n "$_plan" ]; then
+        _rows="$(sh "$HERE/status-tasks.sh" validation "$_plan" 2>/dev/null)" || refuse "no Validation rows in $_plan" "sh $HERE/status-tasks.sh validation $_plan"
+        _miss="$(printf '%s\n' "$_rows" | cut -f1 | while IFS= read -r _c; do
+          [ -n "$_c" ] && ! grep -qF -- "$_c" "$_evf" && printf '%s; ' "$_c"; done)"
+        [ -z "$_miss" ] || refuse "[check:gate.review-evidence] the evidence does not carry these Validation rows of $_plan: $_miss" \
+          "run each row's command, add it and its output to $_evf, then record again"
+      fi
+      _evsha="$(head -c 262144 "$_evf" | sha256)"   # the digest of the stored copy, capped at 256 KiB like it
+    elif [ "$EVMODE" = block ]; then
+      refuse "[check:gate.review-evidence] no --evidence: a record that is only the session's word is refused here (HARBOR_GATE_REVIEW_EVIDENCE=block)" \
+        "gate-review record $_un '<summary>' --evidence <file with the red and green test output, or each command and its exit code>"
+    elif [ "$EVMODE" = warn ]; then
+      log_warn "[check:gate.review-evidence] no --evidence: this record is the session's word. Next time pass --evidence <file> (red and green test output, or the command and its exit code). Off: HARBOR_GATE_REVIEW_EVIDENCE=off"
+    fi
     mkdir -p "$_st" || refuse "could not create $_st" "ls -ld $(dirname "$_st")"
-    printf 'v1\t%s\t%s\t%s\n' "$(date +%s)" "$_un" "$_sum" > "$_st/$_s.tmp.$$" && mv "$_st/$_s.tmp.$$" "$_st/$_s" \
-      || refuse "could not write the record under $_st" "ls -ld $_st"
+    _now="$(date +%s)"
+    [ -z "$_evf" ] || { head -c 262144 "$_evf" > "$_st/$_s.evidence.tmp.$$" && mv "$_st/$_s.evidence.tmp.$$" "$_st/$_s.evidence"; } \
+      || refuse "could not copy the evidence under $_st" "ls -ld $_st"
+    # Still tagged v1: the two new cells ride after the summary, so a gate-push or gate-merge still running the
+    # previous gate-review (installed before a deploy) reads the record as before instead of refusing every push.
+    printf 'v1\t%s\t%s\t%s\t%s\t%s\n' "$_now" "$_un" "$_sum" "$_evsha${_evshape:+ $_evshape}" "${_lenses:--}" > "$_st/$_s.tmp.$$" \
+      && mv "$_st/$_s.tmp.$$" "$_st/$_s" || refuse "could not write the record under $_st" "ls -ld $_st"
+    if [ -n "$_lenses" ]; then
+      printf '%s\n' "$_lenses" | tr ',' '\n' | awk -F'[=/]' -v at="$_now" -v s="$_s" '{ printf "%s\t%s\t%s\t%s\t%s\n", at, s, $1, $2, $3 }' \
+        >> "${_st%/*}/gate-review-lenses.tsv" 2>/dev/null || log_warn "could not append the lens counts to ${_st%/*}/gate-review-lenses.tsv"
+    fi
     find "$_st" -type f -mtime +30 -exec rm -f {} + 2>/dev/null || :
     [ "$_un" = 0 ] || refuse "recorded $_un confirmed finding(s) left unfixed on $(s12 "$_s"): this record covers no push or merge" \
       "fix them, commit, then gate-review record 0 '<summary>'"
-    log_ok "recorded: $(s12 "$_s") reviewed, nothing confirmed left unfixed" ;;
+    log_ok "recorded: $(s12 "$_s") reviewed, nothing confirmed left unfixed${_evf:+, evidence $(s12 "$_evsha") ($_evshape)}" ;;
+  tier)
+    _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review tier <rev>" 2
+    _t="$(tier "$_s")"; [ -n "$_t" ] || refuse "cannot judge the tier of $(s12 "$_s")" "git fetch origin; the default branch must be known"
+    printf '%s\n' "$_t" ;;
+  lenses)
+    _st="$(store)" || refuse "not inside a git repository" "cd <repo>" 2
+    _lf="${_st%/*}/gate-review-lenses.tsv"
+    [ -s "$_lf" ] || { log_note "no lens counts yet: gate-review record ... --lens <lens>=<confirmed>/<refuted>"; log_end; exit 0; }
+    printf 'lens\truns\tconfirmed\trefuted\n'
+    awk -F'\t' 'NF >= 5 { r[$3]++; c[$3] += $4; f[$3] += $5 } END { for (l in r) printf "%s\t%d\t%d\t%d\n", l, r[l], c[l], f[l] }' "$_lf" | sort ;;
   check)
     _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review check <rev>" 2
+    case "$(tier "$_s")" in *"docs$(printf '\t')0"*) printf 'docs only: no review needed\n'; log_ok "[check:gate.push-review] $(s12 "$_s") changes docs only, so no review covers it or needs to (off: touch ~/.local/state/harbor/review-tier.off)"; log_end; exit 0 ;; esac
     _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s")" "$FIX"
     set -f; set -- $_c; set +f
     printf 'reviewed at %s, %s line(s) changed since\n' "$(s12 "$1")" "$2"
-    log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1")" ;;
+    if [ "$3" = - ]; then log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), no evidence (the session's word)"
+    else log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), evidence $(s12 "$3")"; fi ;;
   post)
     _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review post <rev> [<remote>]" 2
-    _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s"): nothing posted" "$FIX"
     _rm="${2:-origin}"
-    set -f; set -- $_c; set +f
-    _d="$(printf 'reviewed at %s, +%s line(s) since, 0 unfixed' "$(s12 "$1")" "$2")"
+    case "$(tier "$_s")" in
+      *"docs$(printf '\t')0"*) _d="docs only: no review needed (tier docs, risk low)" ;;
+      *) _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s"): nothing posted" "$FIX"
+         set -f; set -- $_c; set +f
+         _d="$(printf 'reviewed at %s, +%s line(s) since, 0 unfixed' "$(s12 "$1")" "$2")" ;;
+    esac
     _slug="$(slug_of_url "$(git config --get "remote.$_rm.url" 2>/dev/null)")"
     slug_valid "$_slug" || refuse "remote '$_rm' is not a GitHub repo: nothing posted" "git remote -v"
     gh api -X POST "repos/$_slug/statuses/$_s" -f state=success -f context=agent-review -f description="$_d" >/dev/null \

@@ -25,7 +25,7 @@
 # whose output is part of it (`just --show fast-ci`). In-tree inputs are pinned by the sha: verify refuses a tree
 # with uncommitted tracked changes.
 #
-# THE REVIEW COMES FIRST (D-99, check push.review). A push no gate-review record covers is refused before any check
+# THE REVIEW COMES FIRST (D-99, check gate.push-review). A push no gate-review record covers is refused before any check
 # runs, and a pushed head gets the `agent-review` commit status. Off: touch ~/.local/state/harbor/push-review.off.
 #
 # WHY A HAND-WRITTEN RECORD DOES NOT SKIP. The tag is sha256(key, message) under a key at
@@ -234,10 +234,41 @@ passed() {
 # The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
 gate_post_review() { # <sha> <remote>
   [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$1" "$2" \
-    || log_note "[check:push.review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+    || log_note "[check:gate.push-review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+}
+
+# login_left <remote> -> the minutes left on the login git will use for it, found as git-credential.sh finds it; empty = not
+# known. Line 1 of the cached file is the expiry; the token under it is never read.
+login_left() {
+  _lc="${HARBOR_ACCESS_CONFINEMENT_CACHE:-$HOME/.cache/harbor/confinement}"
+  _lo="$(git config --get "remote.$1.url" 2>/dev/null)" || _lo=
+  case "$_lo" in *github.com[:/]*) _lo="${_lo#*github.com[:/]}"; _lo="${_lo%%/*}" ;; *) return 0 ;; esac
+  _la="$(awk -F'\t' -v o="$_lo" 'tolower($1) == tolower(o) { print $2; exit }' "$_lc/orgs.tsv" 2>/dev/null)" || _la=
+  _lx=; { read -r _lx < "$_lc/gh-${_la:-VytCepas}"; } 2>/dev/null || :
+  case "$_lx" in ''|*[!0-9]*) ;; *) echo $(( (_lx - $(date +%s)) / 60 )) ;; esac
+}
+
+# The open PR's body against the pushed diff (harbor#1847), after the push so a slow gh can never hold it. Advisory, and
+# silent when gh, an OPEN PR, a Touches line (another repo's PR may not use the labels) or lint-pr is missing.
+gate_lint_pr() { # <branch>
+  [ -f "$HERE/lint-pr.sh" ] || return 0
+  _pb="$(gh pr view "$1" --json body,state --jq 'select(.state=="OPEN").body' 2>/dev/null)" || return 0
+  printf '%s\n' "$_pb" | grep -q '^\*\*Touches:\*\*' || return 0
+  _pf="$(mktemp "${TMPDIR:-/tmp}/gate-push-pr.XXXXXX")"
+  git diff --name-only 'origin/main...HEAD' > "$_pf" 2>/dev/null  # a failed diff leaves the list empty, which lint-pr does not judge
+  printf '%s\n' "$_pb" | sh "$HERE/lint-pr.sh" --body-file - --files "$_pf" || :
+  rm -f "$_pf"
 }
 
 run() {
+  # --queued <epoch> <sha>:<branch>: this script's own second start, in the CPU slot it queued for at <epoch>. Every check
+  # runs again, and only on the commit and branch that queued.
+  _q=''; _qh=''
+  if [ "${1:-}" = --queued ]; then
+    _q="${2:-}"; _qh="${3:-}"
+    case "$_q" in ''|*[!0-9]*) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+    case "$_qh" in *:?*) shift 3 ;; *) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+  fi
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
   _top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree" "cd <repo> && sh bin/gate-push.sh" 2
@@ -247,26 +278,52 @@ run() {
   _ref="refs/heads/$_br:refs/heads/$_br"
   _sha="$(git rev-parse HEAD)"
   _s8="$(printf '%s' "$_sha" | cut -c1-12)"
+  [ -z "$_q" ] || [ "$_qh" = "$_sha:$_br" ] \
+    || die "this checkout moved to $_br at $_s8 while ${_qh#*:} was queued: nothing was pushed" "git switch ${_qh#*:}, then gate-push again"
   git diff --quiet HEAD -- 2>/dev/null \
     || die "uncommitted tracked changes: the checks would judge them, not $_s8" "commit them, or plain git push (its hook runs the full checks)"
-  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check push.review; off: the file.
+  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check gate.push-review; off: the file.
   if [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ]; then
     _rvw="$(sh "$HERE/gate-review.sh" check "$_sha")" \
-      || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
-    log_ok "[check:push.review] $_rvw"
+      || die "[check:gate.push-review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
+    log_ok "[check:gate.push-review] $_rvw"
   fi
+  # A test the branch deleted, skipped or thinned, decided from the diff (check gate.test-edits): a WARN, never a refusal.
+  if [ -f "$HERE/check-test-edits.sh" ]; then sh "$HERE/check-test-edits.sh" || :  # it prints its own WARN or skip line
+  else log_skip "[check:gate.test-edits] $HERE/check-test-edits.sh is missing: the branch's tests were not judged"; fi
   # No hook, no checks to verify, but the head still needs its review status: a plain git push left it unset and
   # gate-merge refused the PR.
   if [ -z "$(hook_path)" ]; then
     log_note "no pre-push hook here: no checks to verify, pushing $_s8"
     git push $_u "$_remote" "$_ref" || die "the push of $_s8 failed" "sh bin/gate-push.sh $_u $_remote"
     log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
     log_end; return
   fi
-  make_key && read_key >/dev/null \
-    || die "unchecked — the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ cannot be made or read here, so nothing was judged" \
-           "run this outside the session sandbox: that boundary is what makes a recorded pass unforgeable" 3
+  # INSIDE THE SANDBOX (harbor/D-100): the key is out of reach, so no pass is recorded and nothing skips. The push runs
+  # the pre-push hook's own checks (its default set, or HARBOR_GATE_PREPUSH_FULL=1's), the same the dry run would. A repo's .git/config is write-denied there,
+  # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. A hook that queues each
+  # check through ci-governor could wait once per check, all on the one token git read when it connected: one slot around the
+  # push makes that a single wait (harbor#1865). A hook that never queues gets no slot. The token has 55+ minutes left when the
+  # command starts (hooks/access-confinement) and cannot be renewed inside it. The checks took 27 and 38 minutes on 2026-12-21,
+  # so a queue that left under 30 stops before them. Checks that alone outlive the login still end in an HTTP 401.
+  if ! { make_key && read_key >/dev/null; }; then
+    log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
+    if [ -z "$_q" ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
+      log_note "taking one CPU slot before git connects"
+      exec sh "$HERE/ci-governor.sh" run -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
+    fi
+    if [ -n "$_q" ] && [ $(( $(date +%s) - _q )) -ge 300 ]; then
+      _ll="$(login_left "$_remote")"
+      [ "${_ll:-30}" -ge 30 ] || die "the CPU queue used up the login ($_ll min left), so git was not started and nothing was pushed" "run gate-push again now, as is: a new command gets a new login"
+    fi
+    git push "$_remote" "$_ref" || die "the push of $_s8 failed: the pre-push checks above refused it, or the push itself did" "fix the red above, commit, run gate-push again; no check red and HTTP 401 above: the login expired, run gate-push again as is"
+    log_ok "pushed $_s8 to $_remote (checked by the hook during the push)"
+    [ -z "$_u" ] || git branch --set-upstream-to="$_remote/$_br" >/dev/null 2>&1 \
+      || log_note "no upstream set for $_br: this checkout's .git/config is not writable here"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
+    log_end; return
+  fi
   _fp1="$(fingerprint)"
   _cap="$(mktemp "${TMPDIR:-/tmp}/gate-push.XXXXXX")" || exit 2
   trap 'rm -f "$_cap"' EXIT
@@ -294,7 +351,7 @@ run() {
   find "$_st" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
   log_ok "pass recorded for $_s8; pushing (the hook skips what just ran)"
   if git push $_u "$_remote" "$_ref"; then log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
   else log_fail "the push of $_s8 failed after a recorded pass"; log_fix "sh bin/gate-push.sh $_u $_remote (the pass still covers this push for ${TTL}s)"; fi
   log_end
 }

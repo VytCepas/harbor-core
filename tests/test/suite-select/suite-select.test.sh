@@ -323,4 +323,10 @@ t_has "a dash suite left behind by a move" "$(printf 'tests/old/x-test.sh\n' >> 
 t_has "an empty dash list" "$(printf '# none\n' > "$RG/contracts/suites-dash.txt"; reg_findings "$RG")" \
   "dash: contracts/suites-dash.txt is missing or names no suite"
 t_red ci.suites   # the falsifier this suite names for them (harbor#1422)
+
+t_section "outside a Harbor checkout it cannot judge: exit 3 naming the repo's runner, never a verdict (harbor 1.1)"
+NF="$T_TMP/notharbor"; mkdir -p "$NF"
+t_eq "--list in a repo with no declarations exits 3" 3 "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" --list >/dev/null 2>&1; echo $?)"
+t_has "...and names test-suite-run, which runs the repo's own runner" "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" --list 2>&1)" 'test-suite-run runs this repo'
+t_eq "a suite name is not answered 'must run' there either" 3 "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" tests/x.test.sh >/dev/null 2>&1; echo $?)"
 t_done
