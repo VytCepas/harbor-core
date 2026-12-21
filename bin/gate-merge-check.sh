@@ -31,9 +31,7 @@
 # non-required check was red. --required-only keeps the narrow "what blocks" question.
 # A ruleset's review rule is read from the rules endpoint, which an App token can read where protection 403s: a PR
 # GitHub reports BLOCKED with fewer approvals on its head than the rule needs is refused before GitHub refuses it
-# (harbor#1701, #1704). A ruleset's current_user_can_bypass is read too: when the merging identity may bypass every
-# review-demanding ruleset (always or pull_requests_only), too few approvals is no refusal and the merge uses the
-# admin path, only with --match-head-commit (harbor#1809).
+# (harbor#1701, #1704).
 set -eu
 # $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
 _self="$0"; LINKED=0
@@ -361,27 +359,6 @@ _rneed="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request"
 _rmin="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | (.parameters // {})
   | [(.required_approving_review_count // 0), (if .require_code_owner_review == true then 1 else 0 end)] | max] | max // 0' 2>/dev/null || printf '')"
 case "$_rmin" in ''|*[!0-9]*) _rmin=1 ;; esac
-# BYPASS: the merging identity may be a bypass actor on every ruleset that wants the review (the harbor-claude App on
-# Harbor's and Flow's, where the agent review is the approval, D-99). Then the review is no refusal: the merge goes
-# with --admin (gh refuses BLOCKED client-side), the head pinned. Unread or `never` on any one keeps the refusal.
-REVIEW_BYPASS=0; ADMIN_NEEDED=0; _rnobyp=""
-if [ -n "$_rneed" ]; then
-  _rids="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | select((.parameters.require_code_owner_review // false) == true
-    or (.parameters.required_approving_review_count // 0) > 0) | .ruleset_id | select(. != null)] | unique | .[]' 2>/dev/null || printf '')"
-  _rbyp=""
-  for _rid in $_rids; do
-    _rmode="$(gh api "repos/$R/rulesets/$_rid" --jq '"\(.current_user_can_bypass // "unread") \(.name // "")"' 2>/dev/null || printf 'unread')"
-    case "${_rmode%% *}" in
-      always|pull_requests_only) _rbyp="$_rbyp ${_rid}(${_rmode%% *})" ;;
-      *) _rnobyp="ruleset $_rid '${_rmode#* }' (bypass: ${_rmode%% *})"; break ;;
-    esac
-  done
-  # A review-demanding rule whose ruleset id is missing was never read: that is no bypass (fail closed).
-  _rnoid="$(printf '%s' "$_rrules" | jq -r '[.[]? | select(.type == "pull_request") | select((.parameters.require_code_owner_review // false) == true
-    or (.parameters.required_approving_review_count // 0) > 0) | select(.ruleset_id == null)] | length' 2>/dev/null || printf '1')"
-  [ "$_rnoid" = 0 ] || _rnobyp="a review rule with no ruleset id (unread)"
-  [ -n "$_rids" ] && [ -z "$_rnobyp" ] && REVIEW_BYPASS=1
-fi
 if [ -n "$_rneed" ]; then
   # GitHub computes the state lazily: the first read answers UNKNOWN, a later one the verdict (measured on #1697).
   _rtry=0
@@ -398,13 +375,8 @@ if [ -n "$_rneed" ]; then
     | group_by(.author.login // "") | map(last) | map(select(.state == "APPROVED" and .commit.oid == $h)) | length' 2>/dev/null || printf '')"
   case "$_rappr" in ''|*[!0-9]*) _rappr=0 ;; esac
   case "$_rstate" in
-    BLOCKED) if [ "$_rappr" -ge "$_rmin" ]; then :
-      elif [ "$REVIEW_BYPASS" -eq 1 ]; then
-        ADMIN_NEEDED=1
-        REVIEW_NOTE="review rule bypassed: $R's ruleset on $BRANCH requires $_rneed, #$PR has $_rappr approval(s), and this identity may bypass it:$_rbyp"
-      else
-        REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has $_rappr approval(s) on its head: GitHub reports it BLOCKED and will refuse the merge${_rnobyp:+; this identity cannot bypass $_rnobyp}"
-      fi ;;
+    BLOCKED) [ "$_rappr" -ge "$_rmin" ] \
+      || REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has $_rappr approval(s) on its head: GitHub reports it BLOCKED and will refuse the merge" ;;
     ''|UNKNOWN) REVIEW_NOTE="review gate skipped: $R's ruleset on $BRANCH requires $_rneed, but GitHub's merge state for #$PR was still ${_rstate:-unreadable} after $_rtry read(s)" ;;
   esac
 fi
@@ -419,7 +391,7 @@ fi
 [ -z "$REVIEW_NOTE" ] || log_note "$REVIEW_NOTE"
 if [ -n "$REVIEW_REFUSE" ]; then
   log_fail "REFUSED  $REVIEW_REFUSE"
-  log_fix "once per repo: add the harbor-claude App as a bypass actor on that ruleset (Settings → Rules), then re-run this same command; --force does not lift this"
+  log_fix "approve it as yourself, on the PR page or from a terminal outside Claude Code (gh in a session, \`!\` included, is the App, whose approval is no code-owner review): gh pr review $PR -R $R --approve; --force does not lift this"
   log_end || :
   exit 1
 fi
@@ -453,15 +425,6 @@ set -- "$PR" --repo "$R" "--$STRATEGY"
 [ -n "$SUBJECT" ] && set -- "$@" --subject "$SUBJECT"
 [ -n "$MATCH" ]   && set -- "$@" --match-head-commit "$MATCH"
 [ -n "$BODY" ]    && set -- "$@" --body "$BODY"
-# A bypassed review rule leaves GitHub's state BLOCKED, which gh refuses client-side without --admin; the server still
-# enforces every rule this identity cannot bypass. Only with the head pinned, so the bypass covers one exact commit.
-# --admin only when the approval shortfall is what blocks, and never over a refused verdict (--force): it would lift every
-# rule this identity may bypass, not just the review.
-if [ "$ADMIN_NEEDED" -eq 1 ] && [ "$VERDICT" = pass ]; then
-  [ -n "$MATCH" ] || { log_fail "a bypassed review needs --match-head-commit <sha>: nothing is merged"; log_fix "re-run with --match-head-commit <the PR head sha> (gate-merge-stack passes it)"; log_end || :; exit 1; }
-  printf '  review: bypassed (head pinned at %s)\n' "$MATCH" >&2
-  set -- "$@" --admin
-fi
 gh pr merge "$@"
 # Reached only when gh merged (set -e), so say so on the bus: rule event.merge-cleanup needs pr.merged, and its other
 # producer, status-obligations, is a manual job since 2026-12-05 (#1689). emit always exits 0 (D-96).
