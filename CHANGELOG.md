@@ -13,12 +13,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- The constitution carries only what no guard, hook or skill reaches at the moment of use: 2,771 to 1,499 words, bold
-  only on clause leads, no all-caps tier label (D-101). The rules for changing Harbor load from Harbor's `AGENTS.md`.
-- Push, merge and branch or worktree cleanup need no operator question in the constitution's asking rules; deleting
-  production data, the operator's written content or memory, and a Harbor deploy, are still asked.
-- TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
-
 ## [1.1.0] - 2026-12-15
 
 How Harbor reaches a model: the route now arrives at the moment of the call, in any repo. No pack or member laptop has to

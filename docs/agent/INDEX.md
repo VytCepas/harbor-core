@@ -22,11 +22,11 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 | fetch a client site or a live page | `harbor browser probe <url>` | `curl`, and say the claim saw the server's HTML only |
 | wait for a PR's CI | `ci-wait <owner/repo>#<n> --timeout 1800` | one `gh pr checks <n> --watch` in the background; never a sleep loop |
 | wait for anything else: a port, a build, a sync, a deploy | `wait-for -t 900 -i 30 -n <label> -- <predicate command>` | your own background job or agent: no wait, the harness wakes you |
-| push a branch (no operator question needed) | `gate-push -u <remote> <branch>` | it says "not wired": `git push -u <remote> <branch>` |
-| open a PR: judge its title, body and branch first | `lint-pr --title <t> --body-file <f> --branch <b>` | the repo's PR template; a short labelled body; no AI-attribution trailer |
+| push a branch (outward: ask first unless a yes, your brief or the repo's written rules allow it) | `gate-push -u <remote> <branch>` | it says "not wired": `git push -u <remote> <branch>` |
+| open a PR (outward, same test): judge its title, body and branch first | `lint-pr --title <t> --body-file <f> --branch <b>` | the repo's PR template; a short labelled body; no AI-attribution trailer |
 | ask whether a PR may merge | `gate-merge-check <pr>` | `gh pr checks <pr>` once, and say the gate was not run |
-| merge a PR (run alone as the whole command, sandbox off) | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` | never `gh pr merge`; leave the PR open and say the merge gate did not resolve here |
-| rename or delete a path or an id | `harbor refs <path-or-id>` (Harbor checkout only) | `git grep -n -- '<name>'`; deleting production data, the operator's written content or memory is ask-first |
+| merge a PR (run alone as the whole command, sandbox off) | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` | never `gh pr merge`; hand the merge to the operator |
+| rename or delete a path or an id | `harbor refs <path-or-id>` (Harbor checkout only) | `git grep -n -- '<name>'`; deleting what you did not create is ask-first |
 | change a checkout another session may be using | `<config dir>/bin/worktree.sh new <branch>` | `worktree new <branch>` (the checkout's copy) |
 | read an ad or vendor API with a stored key | `harbor access get <vendor> <path> [--query k=v ...]` | not registered: ask the operator; never put a key in a command or a URL |
 | split a file into modules, or decide whether a large file should be split | `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>` | split only along a boundary whose parts each have at least two outside callers; otherwise record the idea and leave the file whole |

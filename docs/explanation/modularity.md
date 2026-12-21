@@ -240,7 +240,7 @@ Recorded because each is a plausible next proposal, and
 
 The word carries two unrelated senses in this repo and both are load-bearing:
 
-- **Mutation testing** — verification rule 10 (docs/explanation/verification-expanded.md, carried by the test-strength skill): break the thing a test
+- **Mutation testing** — policy/constitution.md §№2 rule 10: break the thing a test
   guards, watch it go red, restore.
 - **Mutation tier** — `bin/admission-mutation-tier.sh`: what *writing* to a path lets an
   agent do to the floor.

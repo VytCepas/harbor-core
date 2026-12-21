@@ -19,7 +19,7 @@ evals	Design an eval, a pass@k or pass^k study, a judge, a regression suite	-
 first-principles	A problem to rebuild from its fundamental constraints, not by analogy	-
 systems-thinking	The obvious fix failed or made it worse, the problem keeps coming back	name the loop that keeps feeding it and reproduce that before trying a second fix
 red-team	Stress-test an idea or plan with adversarial agents before committing	-
-telos	Need the operator's goals, beliefs, mission or identity to decide or word something	read TELOS.md, GOALS.md and BELIEFS.md under MEMORY/TELOS/ and MEMORY/IDENTITY.md in the config dir; nothing loads them at session start
+telos	The operator's goals, beliefs and project dependency reports	-
 /atlas	Draw an architecture as a clickable atlas page	-
 /context-budget	See what this session costs before the first word, against the ceiling	-
 /gate-merge	Check a PR against the merge backstop and stop for a decision	-

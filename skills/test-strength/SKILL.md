@@ -14,7 +14,7 @@ owns-content: '\b(prove|test-suite-run)\.sh\b'
 > `~/.claude/skills/test-strength/` (harbor#462) — this skill's own pointer to
 > the prove-targets contract handed the reader nothing.
 
-Verification rule 10 (docs/explanation/verification-expanded.md; this skill carries it since harbor/D-101) says a test that cannot fail is worse than no test.
+policy/constitution.md §№2 rule 10 says a test that cannot fail is worse than no test.
 This is the procedure that discharges it, and the reason it exists as a file is
 that the rule had no mechanism: measured 2026-08-27, **2 of 44 `bin/*-test.sh`
 suites plant a violation at all**, and nothing distinguishes a suite that has
@@ -36,7 +36,7 @@ Done looks like this, for a bug fix or new behaviour, before the change is calle
   `gate-push` reports as check `gate.test-edits`; if one must change, the PR says why.
 
 Where a test cannot come first (a live system, a vendor sandbox you cannot reach), say which and how the fix was
-proven instead (CONSTITUTION №2 rule 7). The three checks below then prove the new test discriminates.
+proven instead (CONSTITUTION №2 rule 9). The three checks below then prove the new test discriminates.
 
 What carries this: the moment index routes "fix a bug or add behaviour" here before the change. Nothing enforces it:
 a push shows only the end state, so whether the test was red first is not readable from the diff. What is readable
@@ -57,7 +57,7 @@ case: the 48-character label against a 48-character cap, the quoted string, the
 diacritic, the empty-but-lawful list. This is the check a mutant sweep can never
 generate, because mutants are derived from the thing under test — so an
 over-broad rule that refuses everything passes check 1 perfectly and fails here.
-policy/constitution.md §№2 rule 8 is the consequence: a rule that blocks ordinary work
+policy/constitution.md §№2 rule 11 is the consequence: a rule that blocks ordinary work
 gets switched off, and a switched-off guard protects nothing.
 
 **3 · A gate that reports ZERO gets an *eligible* planted violation.** A zero is
