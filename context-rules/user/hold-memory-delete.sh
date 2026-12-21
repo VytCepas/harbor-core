@@ -48,5 +48,5 @@ if hl_no_human; then
   hl_route hold-memory-delete "hold-memory-delete: this removes a memory file, which only the operator removes, and nobody can say yes in this run. Leave it; report hold-memory-delete with the command."
 else
   hl_question_yes && exit 0
-  hl_route hold-memory-delete "hold-memory-delete: this removes a memory file, which only the operator removes. Ask the operator with AskUserQuestion, with exactly the whole command between backticks; a plain \"Yes\", or a picked option starting \"Yes\" with no condition (but, not, only, if), lets that exact call through once (30 min). To retire a rule, edit the file instead."
+  hl_route hold-memory-delete "hold-memory-delete: this removes a memory file, which only the operator removes. Ask the operator with AskUserQuestion, with exactly the whole command between backticks; an answer starting \"Yes\" lets that exact call through once (30 min). To retire a rule, edit the file instead."
 fi

@@ -46,7 +46,6 @@ ci.release-names	check-run.sh ci.release-names
 ci.runner-switch	ci-runner-switch.sh
 ci.runner-tidy	ci-runners.sh tidy --apply
 ci.runners	ci-runners.sh tick
-eval.guard-sample	eval-guard-sample.sh --report
 eval.redteam-corpus	eval-redteam-corpus-run.sh
 gate.repo-drift	check-run.sh gate.repo-drift
 housekeeping.clean	housekeeping-clean.sh --record --live

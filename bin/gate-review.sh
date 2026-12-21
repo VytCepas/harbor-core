@@ -41,7 +41,6 @@ while [ -L "$_self" ]; do
   case "$_sl" in /*) _self="$_sl" ;; *) _self="$(dirname "$_self")/$_sl" ;; esac
 done
 HERE="$(dirname "$_self")"
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2   # stdout carries only check's answer
 . "$HERE/library-log.sh"
 log_init gate-review

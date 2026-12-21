@@ -32,19 +32,19 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 108 |
 | hook | hooks/ | component | source | living | 53 |
-| skill | skills/ | component | source | living | 79 |
+| skill | skills/ | component | source | living | 77 |
 | fixture | fixtures/ | element | source | living | 463 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
-| test | tests/ | component | source | living | 779 |
+| test | tests/ | component | source | living | 778 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 331 |
+| script | bin/ | component | source | living | 329 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 119 |
+| reference | docs/reference/ | component | generated | generated | 118 |
 | explanation | docs/explanation/ | component | source | living | 107 |
 | (no kind) | - | - | - | - | 364 |
 
@@ -56,11 +56,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 5 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 335 | 32 | 2 |
+| `bin/` | 333 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 115 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 371 | 27 | 9 |
+| `docs/` | 370 | 27 | 9 |
 | `fixtures/` | 463 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
@@ -71,11 +71,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `registries/` | 1 | 1 | 1 |
 | `relay/` | 4 | 1 | 1 |
 | `runners/` | 2 | 1 | 1 |
-| `skills/` | 79 | 10 | 1 |
+| `skills/` | 77 | 10 | 1 |
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 779 | 30 | 1 |
+| `tests/` | 778 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -90,13 +90,13 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 5 | 6 | 0 | 1 | 83 | 0 |
+| check | observability | 5 | 6 | 0 | 1 | 82 | 0 |
 | ci | coordination | 20 | 53 | 2 | 23 | 1 | 7 |
 | context | control-plane | 6 | 28 | 1 | 4 | 1 | 74 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
-| eval | control-plane | 15 | 12 | 0 | 4 | 0 | 0 |
+| eval | control-plane | 13 | 11 | 0 | 3 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
 | gate | control-plane | 20 | 18 | 0 | 8 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
@@ -113,7 +113,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
 | standard | policy-function | 18 | 29 | 141 | 10 | 14 | 65 |
 | status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
-| test | control-plane | 4 | 5 | 2 | 13 | 1 | 15 |
+| test | control-plane | 4 | 5 | 2 | 11 | 1 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
 
 ## Per family
@@ -390,8 +390,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 ### eval
 
 - `bin/eval-git-verbs-probe.sh`
-- `bin/eval-guard-sample.py`
-- `bin/eval-guard-sample.sh`
 - `bin/eval-hook-latency.sh`
 - `bin/eval-hook-replay.sh`
 - `bin/eval-pass-score.sh`
@@ -405,7 +403,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-suggest-replay.sh`
 - `bin/eval-tally.sh`
 - `contracts/eval-route.tsv`
-- `docs/reference/check-rows/eval-guard-sample.txt`
 - `docs/reference/check-rows/eval-hook-latency.txt`
 - `docs/reference/check-rows/eval-redteam-corpus.txt`
 

@@ -9,7 +9,6 @@ HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 . "$HERE/library-hub.sh"
 . "$HERE/library-log.sh"
 . "$HERE/library-board.sh"
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 log_init hub-approval
 

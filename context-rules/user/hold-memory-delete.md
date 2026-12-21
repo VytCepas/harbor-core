@@ -16,7 +16,7 @@ into the store deletes nothing), `git [-C <dir>] rm` of one, and a find that del
 at a store or a directory above one. A target is resolved against the directory an earlier `cd` in the chain moved to, else the
 cwd; `~` is expanded; a glob anywhere below the projects dir counts, since it may reach a store. Silent: reads (cat, ls, grep, a
 find that only lists), a path that only contains the word memory, a quoted or heredoc mention.
-Asked, not noted (DE-44): `once: never`, so the identical retry is held again; only the operator's plain "Yes" (or a picked "Yes…" option with no condition) to an AskUserQuestion
+Asked, not noted (DE-44): `once: never`, so the identical retry is held again; only the operator's "Yes" to an AskUserQuestion
 quoting the whole command lets one run through (hl_question_yes in route-lib.sh), and a completed run spends it. Unattended,
 it is a deny that asks nobody.
 Not covered: a delete spelled through a variable, a script or another interpreter, a glob over the config dir itself, and an

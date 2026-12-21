@@ -6,7 +6,6 @@
 # Matching: a bare `Bash` entry matches every shell call; `Bash(<glob>)` is matched against each command segment split on ; && || | and
 # newlines (`*` is any run; a trailing ` *` or legacy `:*` also matches the bare prefix, unless an exact allow rule names it: D-97); a bare entry against the tool name, `mcp__<server>`
 # covering that server's tools; `Edit(//path)` and `Edit(~/path)` against the file an Edit, Write, MultiEdit or NotebookEdit reaches (D-98, below).
-# A match that is only text, in a quoted heredoc body or an echo or printf argument, is let go when nothing in the call could run text (ask_programs).
 # NOT COVERED: an `Edit(...)` rule with another anchor, a parenthesised rule for another tool (`WebFetch(...)`), managed settings, and a command reworded past a literal prefix (env prefix, wrapper, subshell, `&`, quoting, extra spaces): harbor#1551.
 # Where no human can answer, an ask auto-approves, so it is escalated to deny (floor_no_human), as guard-destroy does. On a member box the
 # dispatcher decides (floor_member_stop).
@@ -166,27 +165,7 @@ if [ -f "$_mr" ] && [ -n "$(find "$_mr" -mmin -5 2>/dev/null)" ]; then
 fi
 [ -n "$RULES" ] || exit 0
 
-# ask_programs - the program names this call runs, one per line, only when every one of them is on the list below: they store or print text and
-# run none of it, so an ask pattern inside a quoted heredoc body or an echoed string is text. A proof, as floor_mention_only is: a shell, an
-# interpreter, a path, a wrapper, a program off the list, or a form floor_mention_view does not model exits 1, and the ask stands.
-ask_programs() {
-  [ "${#CMD}" -le "$FLOOR_MAX_NORM" ] || return 1
-  _av="$(floor_mention_view "$CMD")" || return 1
-  floor_seg_load "$_av"
-  [ -n "${FLOOR_SEGS:-}" ] || return 1
-  printf '%s\n' "$FLOOR_SEGS" | awk '
-    /^SEG[EI]:/ { exit 1 }
-    # printf -v: zsh runs a substitution in its subscript, so its first argument is neither that nor a variable
-    /^SEGA:/ { s = substr($0, 6); q = index(s, ":"); i = substr(s, 1, q - 1) + 0; if (!(i in f)) { f[i] = 1; if (substr(s, q + 1) ~ /^-v|[$]/) v[i] = 1 } }
-    /^SEG[WC]:/ { t = substr($0, 4, 1); s = substr($0, 6); q = index(s, ":"); i = substr(s, 1, q - 1) + 0; if (i > M) M = i
-      if (t == "W") W[i] = substr(s, q + 1); else C[i] = substr(s, q + 1) }
-    END { for (i = 1; i <= M; i++) { if (!(i in W) && !(i in C)) continue
-        if (C[i] == "" && W[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ && W[i] !~ /^(PATH|IFS|ENV|BASH_ENV|ZDOTDIR|SHELLOPTS|LD_[A-Z_]*|DYLD_[A-Z_]*)=/) continue
-        if ((C[i] == "printf" && (i in v)) || W[i] != C[i] || C[i] !~ /^(echo|printf|cat|tee|mkdir|mktemp|cd|pwd|ls|wc|head|tail|grep|diff|cmp|stat|date|cp|mv|rm|touch|chmod|test|\[|true|false|:)$/) exit 1
-        print C[i] } }' 2>/dev/null
-}
-ask_match() { # [programs] - the first ask rule the command or tool name matches; with programs, only a rule that could name one of them counts
-  printf '%s\n' "$RULES" | ASK_TOOL="$TOOL" ASK_CMD="$CMD" ASK_EXACT="$EXACT" ASK_METERED="$METERED" ASK_PROGRAMS="${1:-}" awk '
+HIT="$(printf '%s\n' "$RULES" | ASK_TOOL="$TOOL" ASK_CMD="$CMD" ASK_EXACT="$EXACT" ASK_METERED="$METERED" awk '
 function gmatch(s, p,   n, parts, i, pos, k, last, rest) {
   n = split(p, parts, "*")
   if (n == 1) return s == p
@@ -207,13 +186,7 @@ function bashmatch(s, p,   bare) { # 1: a glob match, 2: only the bare prefix of
   if (p ~ / \*$/) { bare = substr(p, 1, length(p) - 2); return (s == bare) ? 2 : 0 }
   return 0
 }
-function runs(p,   w) { # 0 iff the rule names a program outright and this call does not run it
-  w = p; sub(/[ \t].*/, "", w); sub(/:\*$/, "", w)
-  if (w == "" || w ~ /\*/) return 1
-  sub(/.*\//, "", w); return (w in prog)
-}
 BEGIN {
-  np = split(ENVIRON["ASK_PROGRAMS"], pr, "\n"); for (i = 1; i <= np; i++) if (pr[i] != "") prog[pr[i]] = 1
   tool = ENVIRON["ASK_TOOL"]; cmd = ENVIRON["ASK_CMD"]; shell = (tool == "Bash" || tool == "Monitor")
   ne = split(ENVIRON["ASK_EXACT"], ex, "\n"); for (i = 1; i <= ne; i++) if (ex[i] != "") exact[ex[i]] = 1
   nm = split(ENVIRON["ASK_METERED"], me, "\n"); for (i = 1; i <= nm; i++) if (me[i] != "") metered[me[i]] = 1
@@ -229,7 +202,6 @@ BEGIN {
     if (r == "Bash" || r == tool) { print r; exit }
     if (r !~ /^Bash\(.*\)$/) next
     p = substr(r, 6, length(r) - 6)
-    if (np && !runs(p)) next
     for (i = 1; i <= nseg; i++) {
       if (seg[i] == "") continue
       m = bashmatch(seg[i], p)
@@ -238,14 +210,8 @@ BEGIN {
   } else if (r !~ /\(/) {
     if (tool == r || index(tool, r "__") == 1 || (r ~ /\*/ && gmatch(tool, r))) { print r; exit }
   }
-}'
-}
-HIT="$(ask_match)" || exit 0
+}')" || exit 0
 [ -n "$HIT" ] || exit 0
-case "$CMD" in *'<<'*|*echo*|*printf*)   # the split above does not know quotes: judge a hit again by the programs the call runs (harbor#1851)
-  if _ap="$(ask_programs)" && [ -n "$_ap" ] && _ah="$(ask_match "$_ap")"; then HIT="$_ah"; fi
-  [ -n "$HIT" ] || exit 0 ;;
-esac
 fi
 
 # shellcheck disable=SC2034 # FLOOR_OBS_SUBJECT: read by library-admission.sh
@@ -255,12 +221,10 @@ SHAPE=ask-rule.argv; [ -z "$FILE" ] || SHAPE=ask-rule.path
 if floor_member_mode; then trap - EXIT; floor_member_stop ask "$SHAPE"; exit 0; fi
 # THE OPERATOR'S YES IN AUTO MODE (operator 2026-11-20): pasting a `!` command for every live click was the cost of the deny (52 confirm_click
 # denials 11-17..11-20). An AskUserQuestion answer is written by Claude Code from the operator's own pick, never by the model, so a
-# yes to a question that quotes this exact call lets it through ONCE: any later completed run of the same call spends it, a later answer about
-# it that is no yes ends it, and it lapses after 30 min. What counts as a yes is FLOOR_JQ_YES (library-admission.sh), the one reading.
-# A command must stand between backticks, exactly; any other tool needs its name and each value it is given, whole. confirm_click must quote
-# its ref and the label from the server's own refusal of that ref, so the operator sees what the button is; the yes ends if the ref comes to
-# name another button. Any fault reads as no yes, so the deny stands. Since D-97 (2026-12-07) this covers gate-approve.sh too: a protected
-# merge or deploy is one Yes/No question in auto mode.
+# "Yes..." to a question that quotes this exact call lets it through ONCE: any later completed run of the same call spends it, and it
+# lapses after 30 min. A command must be quoted whole; confirm_click must quote its ref and the label from the server's own refusal of
+# that ref, so the operator sees what the button is. Any fault reads as no yes, so the deny stands. Since D-97 (2026-12-07) this
+# covers gate-approve.sh too: a protected merge or deploy is one Yes/No question in auto mode.
 # A FILE (D-98, operator 2026-12-08): the question quotes the full path in backticks, so a longer or shorter path is another file, and the yes
 # holds for every edit of that file for 30 min, since one CI change is often ten edits. The last answer about the file counts: a no ends a yes.
 # A yes opens only the exact real path. A no closes it by any name: another letter case, a link, a path relative to the session (ask_refused).
@@ -285,27 +249,21 @@ ask_approved() {
   [ -n "$_tp" ] && [ -f "$_tp" ] || return 1
   if [ -n "$FILE" ]; then [ -z "$FIXED" ] || return 1; _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg f "$FILE" '{kind:"file",tool:$t,text:("`" + $f + "`")}')"
   elif [ -n "$CMD" ]; then _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg c "$CMD" '{kind:"cmd",tool:$t,text:$c}')"
-  else _call="$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -c --arg t "$TOOL" '(.tool_input.args // []) as $a | (.tool_input // {}) as $in
-      | if $t == "mcp__harbor_chrome__confirm_click" then {kind:"click",tool:$t,lane:(.tool_input.lane // "" | tostring),ref:([$a[] | select(startswith("-") | not)][0] // "" | if test("^(e[0-9]+|f[0-9]+e[0-9]+)$") then . else "" end)}
-        else {kind:"tool",tool:$t,input:$in} end')"; fi
+  else _call="$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -c --arg t "$TOOL" '(.tool_input.args // []) as $a
+      | if $t == "mcp__harbor_chrome__confirm_click" then {kind:"click",tool:$t,args:$a,ref:([$a[] | select(startswith("-") | not)][0] // "" | if test("^(e[0-9]+|f[0-9]+e[0-9]+)$") then . else "" end)}
+        else {kind:"tool",tool:$t,args:$a} end')"; fi
   [ -n "$_call" ] || return 1
-  _ok="$("$FLOOR_JQ" -nRr --argjson call "$_call" --arg home "${HOME:-}" --arg cwd "${CWD:-}" "$FLOOR_JQ_YES$ASK_PATHS"'
-    def same($u): if $call.kind == "file" then false elif $call.kind == "cmd" then ($u.name | IN("Bash", "Monitor")) and ($u.input.command // "" | words) == ($call.text | words)
-      elif $call.kind == "click" then $u.name == $call.tool and any($u.input.args[]?; . == $call.ref)
-      else $u.name == $call.tool and ($u.input // {}) == $call.input end;
-    def lanekey($l; $ref): ($l // "" | tostring) + ":" + $ref;
-    # lanes the question names, as `lane <x>`: the word a is no lane
-    def lanes($q): [$q | ascii_downcase | scan("(?:^|[^a-z0-9])lane[ :=]+[`\"]?([a-z0-9]{1,12})(?![a-z0-9])") | .[0]] | unique;
-    # a call of another tool, quoted whole: its input as JSON between backticks, alone or after its name; one with no input, by its name
-    def thecall: sub("\\Ajson\\s"; "") | bare | (if startswith($call.tool) then .[($call.tool | length):] else . end) | bare
-      | if . == "" then {} else (try fromjson catch null) end;
+  _ok="$("$FLOOR_JQ" -nRr --argjson call "$_call" --arg home "${HOME:-}" --arg cwd "${CWD:-}" "$ASK_PATHS"'
+    def norm: tostring | gsub("\\s+"; " ");
+    def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
+    def same($u): $call.kind != "file" and $u.name == $call.tool and (if $call.kind == "cmd" then ($u.input.command // "") == $call.text else ($u.input.args // []) == $call.args end);
+    def yes: norm | ascii_downcase | ltrimstr(" ") | startswith("yes");
     def quoted($q; $labels): ($q | norm) as $qq |
       if $call.kind == "file" then $q | contains($call.text)
-      elif $call.kind == "cmd" then ($call.text | bare) as $c | any($q | spans[]; . == $c)
+      elif $call.kind == "cmd" then $qq | contains($call.text | norm)
       elif $call.kind == "click" then $call.ref != "" and ($qq | test("(^|[^a-z0-9])" + $call.ref + "([^a-z0-9]|$)"))
-        and lanes($q) == (if $call.lane == "" then [] else [$call.lane] end)
-        and (($labels[lanekey($call.lane; $call.ref)] // "") as $l | $l != "" and ($qq | contains($l | norm)))
-      else any($q | scan("[A-Za-z0-9_-]+"); . == $call.tool) and any($q | spans[] | select(. != ""); thecall as $c | $c != null and $c == $call.input) end;
+        and (($labels[$call.ref] // "") as $l | $l != "" and ($qq | contains($l | norm)))
+      else ($qq | contains($call.tool)) and all($call.args[]; . as $a | $qq | contains($a | norm)) end;
     def named($tag): (.) as $s | readings[] | absolute($home; $cwd) | if ctl or ($s | toolong) then (if $tag == "Q" then "X" else empty end)
       else ($tag + collapse), (if test("/\\.\\.(/|$)") then $tag + . else empty end) end;
     def refs: (split("`")[] | select(. != "") | (if (readings[0] // "") | startswith("/") or startswith("~/") then "Q" else "W" end) as $tag | named($tag)),
@@ -318,17 +276,15 @@ ask_approved() {
           .uses[$t.tool_use_id // ""] as $u
           | if $u == null then .
             elif $u.name == "AskUserQuestion" then
-              reduce (($r.toolUseResult.answers? // {}) | objects | keys_unsorted[]) as $q (.;
-                yes($r.toolUseResult; $q) as $yes
-                | if quoted($q; .labels) then (if $yes and fresh($r.timestamp) then .ok = true | .nos = [] else .ok = false end)
-                  elif $call.kind != "file" or $yes then .
-                  elif $q | ascii_downcase | contains($call.text | ascii_downcase) then .ok = false
-                  else .nos += [$q] end)
+              reduce (($r.toolUseResult.answers? // {}) | objects | to_entries[]) as $a (.;
+                if ($a.value | yes) and quoted($a.key; .labels) and fresh($r.timestamp) then .ok = true | .nos = []
+                elif $call.kind == "file" and (quoted($a.key; .labels) or (($a.value | yes | not) and ($a.key | ascii_downcase | contains($call.text | ascii_downcase))))
+                then .ok = false
+                elif $call.kind == "file" and ($a.value | yes | not) then .nos += [$a.key] else . end)
             elif same($u) then .ok = false
             elif ($u.name | test("^mcp__harbor_chrome__(click|steps)$")) then
               reduce (($t | .content | if type == "array" then map(.text? // "") | join("\n") else tostring end)
-                | scan("destructive click refused: \u0027(.+?)\u0027 \\(([a-z0-9]+)\\)")) as $m (.;
-                  lanekey($u.input.lane; $m[1]) as $k | (if $call.kind == "click" and $k == lanekey($call.lane; $call.ref) and .labels[$k] != $m[0] then .ok = false else . end) | .labels[$k] = $m[0])
+                | scan("destructive click refused: \u0027(.+?)\u0027 \\(([a-z0-9]+)\\)")) as $m (.; .labels[$m[1]] = $m[0])
             else . end)
       else . end)
     | .ok, (if .ok and $call.kind == "file" then ([.nos[] | refs] | unique | if length > 200 then "X" else .[] end) else empty end)' "$_tp" 2>/dev/null)" || return 1
@@ -343,19 +299,14 @@ elif [ -n "$FILE" ] && [ "$MODE" = auto ]; then
   if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this file, so edits to it run for 30 min after that answer"
   elif [ -n "$FIXED" ]; then DECISION=deny; WHY="and this path takes no yes ($FIXED), so it is denied. Name the file by its plain full path, with no link and no .."
   else
-    DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, the file's full path in backticks, exactly: Allow edits to \`$FILE\` for 30 minutes? A plain \"Yes\", or a picked option starting \"Yes\" with no condition (but, not, only, if), lets every edit of that one file through for 30 min; another file needs its own path in a question"
+    DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, the file's full path in backticks, exactly: Allow edits to \`$FILE\` for 30 minutes? An answer starting \"Yes\" lets every edit of that one file through for 30 min; another file needs its own path in a question"
   fi
 elif [ -z "$FILE" ] && [ "$(floor_field '.permission_mode')" = auto ]; then
   # D-97: the merge/deploy approval gate takes the same quoted yes (docs/design/approval-gate.md); gate_trust still needs its rule.
   if ask_approved; then DECISION=allow; WHY="and the operator answered yes to a question quoting this exact call, so it runs once"
   else
-    _quote="its name and its whole input as JSON, between backticks,"
-    if [ -z "$CMD" ]; then _qj="$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -r --arg t "$TOOL" '(.tool_input // {}) | if . == {} then $t else $t + " " + (tojson | gsub("`"; "\\u0060")) end' 2>/dev/null)" || _qj=''
-      [ -z "$_qj" ] || [ "${#_qj}" -gt 1500 ] || _quote="exactly \`$_qj\`"; fi
-    [ -z "$CMD" ] || _quote="exactly the whole command between backticks"
-    case "$CMD" in *'`'*) _quote="$_quote (this one holds a backtick, which no quote can carry: write it with \$( ) first)" ;; esac
-    [ "$TOOL" != mcp__harbor_chrome__confirm_click ] || _quote="the ref and the label from the click's refusal (and the lane, when the call has one)"
-    DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, quoting $_quote in the question; a plain \"Yes\", or a picked option starting \"Yes\" with no condition (but, not, only, if), lets the next identical call through once (30 min). Or they run it as \`! <command>\` at their prompt"
+    _quote="the whole command"; [ "$TOOL" = mcp__harbor_chrome__confirm_click ] && _quote="the ref and the label from the click's refusal"
+    DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, quoting $_quote in the question; an answer starting \"Yes\" lets the next identical call through once (30 min). Or they run it as \`! <command>\` at their prompt"
   fi
 fi
 WHAT="this changes a live system"; REF="harbor#1545"

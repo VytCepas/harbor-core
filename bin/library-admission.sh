@@ -124,36 +124,22 @@ floor_no_human() {
   return 1
 }
 
-# FLOOR_JQ_YES - the jq defs that read an AskUserQuestion answer as the operator's yes, shared with bin/admission-ask.sh so that the two never differ.
-# yes(result; question): a bare "Yes", picked or typed; or an answer equal to a label that question offered, which starts with "Yes" and holds no
-# word of condition or negation. The label decides, not the free text: typed words can carry a condition in any language, and of 245 real
-# answers starting "yes" (30 days to 2026-12-21) all 245 were an offered label. The word list is for the labels, which the model writes
-# ("Yes, but keep npm"). A note the operator added beside the pick is a condition too.
-# spans: the texts between backticks, blanks at their ends dropped and nothing else: a line break or a blank inside quotes changes a command.
-# words: for matching a completed run only, looser on purpose, so that a respaced run still spends the yes.
-# shellcheck disable=SC2016 # $names: jq's own
-FLOOR_JQ_YES='def norm: tostring | gsub("\\s+"; " ");
-  def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
-  def bare: sub("\\A\\s+"; "") | sub("\\s+\\z"; "");
-  def spans: split("`") | [range(1; length - 1; 2) as $i | .[$i] | bare];
-  def words: tostring | gsub("[`\"\u0027?]"; " ") | norm | bare;
-  def conditional: test("(\\A|[^a-z])(but|not|no|nor|none|never|cannot|dont|without|except|excluding|unless|until|till|if|when|while|after|before|only|instead|rather|other|another|first|later|wait|hold (it|this|that|them|off|on|for)|i([\u0027\u2019]ll| will) (run|do|handle|make|send|push|merge|deploy)|provided|assuming|as (soon|long)|once\\s+(i|we|you|it|its|the|that|this|they|ci|tests?|all|everything))([^a-z]|\\z)|n[\u0027\u2019]t([^a-z]|\\z)");
-  def yes($res; $q): $res.answers[$q] as $a | if ($a | type) != "string" then false else ($a | ascii_downcase) as $l
-    | ([$res.annotations | objects | .[$q] | objects | .notes | select(. != null and . != [] and (tostring | test("\\S")))] | length == 0)
-      and (($l | test("\\A\\s*yes[.!\\s]*\\z"))
-        or (($l | test("\\A\\s*yes(?![\\w/])")) and ($l | conditional | not)
-          and any($res.questions | arrays | .[] | objects | select(.question == $q) | .options | arrays | .[] | objects; .label == $a))) end;'
-
-# floor_question_yes <transcript> <command> - exit 0 iff the operator answered yes (FLOOR_JQ_YES) to an AskUserQuestion with exactly <command>
-# between backticks (a yes to a longer command is no yes to its shorter form), under 30 min ago, and nothing has ended it since: a completed
-# run of that command, or a later answer about it that is no yes. It is the one-run yes an asked hold or a guard's auto-mode ask takes (harbor/D-102). Claude Code writes the answer from the operator's own pick, so the model cannot
+# floor_question_yes <transcript> <command> - exit 0 iff the operator answered "Yes" to an AskUserQuestion with exactly <command>
+# between backticks (whitespace aside: a yes to a longer command is no yes to its shorter form), under 30 min ago, and no run of that exact command has completed since: the one-run yes an asked hold or a
+# guard's auto-mode ask takes (harbor/D-102). Claude Code writes the answer from the operator's own pick, so the model cannot
 # give it; a sidechain record is not the operator's; a completed run spends it, so the identical retry is held again (DE-44).
-# The same reading as bin/admission-ask.sh's ask_approved. A command holding a backtick cannot be quoted so. Any fault reads as no yes.
+# Stricter than bin/admission-ask.sh's ask_approved. A command holding a backtick cannot be quoted so. Any fault reads as no yes.
 floor_question_yes() {
   [ -n "${1:-}" ] && [ -f "$1" ] && [ -n "${2:-}" ] || return 1
   # shellcheck disable=SC2016 # $names: jq's own
-  _fqy="$("$FLOOR_JQ" -nRr --arg c "$2" "$FLOOR_JQ_YES"'
-    ($c | words) as $cn | ($c | bare) as $cb
+  _fqy="$("$FLOOR_JQ" -nRr --arg c "$2" '
+    def norm: tostring | gsub("\\s+"; " ");
+    def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
+    def yes: norm | ascii_downcase | ltrimstr(" ") | startswith("yes");
+    def words: gsub("[`\"\u0027?]"; " ") | norm;
+    def bare: norm | sub("^ "; "") | sub(" $"; "");
+    def quoted: split("`") | [range(1; length - 1; 2) as $i | .[$i] | bare];
+    (" " + ($c | words) + " ") as $cn | ($c | bare) as $cb
     | reduce (inputs | fromjson? // empty | objects) as $r ({uses: {}, ok: false};
         if $r.type == "assistant" then
           reduce ($r.message.content[]? | objects | select(.type == "tool_use")) as $u (.; .uses[$u.id // ""] = {name: $u.name, input: $u.input})
@@ -162,9 +148,9 @@ floor_question_yes() {
             .uses[$t.tool_use_id // ""] as $u
             | if $u == null then .
               elif $u.name == "AskUserQuestion" then
-                reduce (($r.toolUseResult.answers? // {}) | objects | keys_unsorted[]) as $q (.;
-                  if any($q | spans[]; . == $cb) then .ok = (yes($r.toolUseResult; $q) and fresh($r.timestamp)) else . end)
-              elif ($u.name | IN("Bash", "Monitor")) and ($u.input.command // "" | words) == $cn then .ok = false
+                reduce (($r.toolUseResult.answers? // {}) | objects | to_entries[]) as $a (.;
+                  if ($a.value | yes) and ($a.key | quoted | index($cb) != null) and fresh($r.timestamp) then .ok = true else . end)
+              elif $u.name == "Bash" and (" " + ($u.input.command // "" | words) + " ") == $cn then .ok = false
               else . end)
         else . end)
     | .ok' "$1" 2>/dev/null)" || return 1

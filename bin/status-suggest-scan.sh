@@ -50,11 +50,9 @@ HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)" || HERE=''
 LOG_FD=2
 . "$HERE/library-log.sh"; log_init status-suggest-scan
 . "$HERE/deploy-install-lib.sh"
-# shellcheck disable=SC2034 # IL_LOG: read by deploy-install-lib.sh
 IL_LOG=0   # a read-only reporter keeps no run log: no file
 
 JSON=0; DAYS=14
-# shellcheck disable=SC2034 # IL_TAKE: read by deploy-install-lib.sh
 il_opt() {
   case "$1" in
     --json) JSON=1; IL_TAKE=1 ;;

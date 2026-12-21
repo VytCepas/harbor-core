@@ -143,6 +143,6 @@ fi
 printf '%s\n' 'This repo'\''s pre-push hook calls `gate-push`, so push with `'"$RUN"'` instead of a raw `git push`: it runs the checks
 before git connects, then pushes in seconds. A raw push takes the GitHub App token at connect and runs the hook after, so a long hook
 outlives the token and ends in HTTP 401 or the 600 s tool timeout (harbor#1706: 65 of 401 raw pushes in 14 days got a 401, 77 timed out).
-Run it as printed, inside the sandbox: the pass key sits under `secrets/`, which the sandbox cannot read, so the push runs the full checks and sets no upstream (harbor/D-100). It pushes only branch `'"$BR"'` to `'"$REM"'`
+Run it with the sandbox disabled: the pass key sits under `secrets/`, which the sandbox cannot read. It pushes only branch `'"$BR"'` to `'"$REM"'`
 (no force, tags or deletes) and needs tracked changes committed; for any other push use git.
 A feature branch'\''s push needs no yes (harbor/D-102).'

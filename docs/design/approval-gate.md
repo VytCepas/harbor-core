@@ -18,11 +18,7 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
 4. The approval is a **click** in Claude Code's own permission dialog, in the terminal or in Remote Control, or, in
    auto mode, the operator's **"Yes"** to an AskUserQuestion that quotes the exact `gate-approve.sh` call (D-97,
    2026-12-07). It is never a command the operator types, and the agent cannot give it: Claude Code writes the answer
-   from the operator's own pick. The command stands between backticks, exactly; a longer or shorter one is another
-   command. A "Yes" is the bare word, or an offered option picked as it stands that starts with "Yes" and carries no
-   condition or negation ("Yes, run it once"; not "Yes, but …"). Anything else typed is no yes, and a later answer
-   about the same command that is no yes ends the earlier one. `FLOOR_JQ_YES` in `bin/library-admission.sh` is the
-   one reading of this, for every ask rule, the cloud guard and the asked holds.
+   from the operator's own pick.
 
 5. Where ship.config names an `approver`, that person's GitHub approval of the exact head is the approval too, and
    `gate-merge.sh` lands the protected PR on it (D-99, 2026-12-09). A deploy still takes the click or the "Yes".

@@ -29,6 +29,7 @@ set -u
 LOG_FD=2; . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-log.sh"; log_init memory-route
 . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-fs.sh"   # fs_session_key, the harness's key (harbor#966)
 
+_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 # A path with a newline or a tab cannot be a target: the target list is one tab-separated line per tree, so it would split into phantom targets (and --apply would make store directories for them). Skipped, and said on stderr.
 _NL="
 "; _TAB="$(printf '\t')"
@@ -36,7 +37,7 @@ _odd_path() { # <path>: 0 when it holds a newline or a tab
   case "$1" in *"$_NL"*|*"$_TAB"*) log_warn "skipped a tree whose path holds a newline or a tab (not routed)"; return 0 ;; esac
   return 1
 }
-# `path_phys` without the subshell fork, for the loops that resolve hundreds of paths: sets _PV to what `path_phys` prints. `cd -P` leaves $PWD physical; the shell goes back to where it was.
+# `_phys` without the subshell fork, for the loops that resolve hundreds of paths: sets _PV to what `_phys` prints. `cd -P` leaves $PWD physical; the shell goes back to where it was.
 _physv() { # <dir>
   _pvo=$PWD
   if CDPATH= cd -P -- "$1" 2>/dev/null; then _PV=$PWD; cd -- "$_pvo" 2>/dev/null || :; else _PV=$1; fi
@@ -94,7 +95,7 @@ receipt() { _oifs=$IFS; IFS='
   set +f; IFS=$_oifs; }
 
 # The write needs an explicit --live for the live dir (lint D2): reading defaults to the live config dir, writing must not inherit that. Resolved paths, not strings: `--dir ~/.claude/` or a symlinked route is the live dir by another spelling (D2's header records a pass that stripped every hook that way).
-if [ "$APPLY" = 1 ] && [ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
+if [ "$APPLY" = 1 ] && [ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
   log_fail "refusing to write $LIVE_DIR without an explicit --live"; log_fix "sh $0 --live --apply"; log_end || :
   exit 2
 fi
@@ -123,7 +124,7 @@ fi
 STORE_ROOT="$CFG/projects"
 # Physical on both sides: Claude Code keys off the resolved path (scratchpad silos are `-private-tmp-...` because /tmp is a symlink), so taking $HOME raw works only while no path above it is a link.
 [ "$STATUS" = 0 ] || status_init memory.route "$CFG" || exit 3
-HOME_KEY="$(key_for "$(path_phys "$HOME")")"
+HOME_KEY="$(key_for "$(_phys "$HOME")")"
 HOME_STORE="$STORE_ROOT/$HOME_KEY/memory"
 
 # ── stand down loudly, never quietly green ──────────────────────────────────
@@ -208,7 +209,7 @@ done < "$REGISTRY" | sort -u -t"$(printf '\t')" -k2,2 > "$TARGETS"
 # The workspace root is a door too (harbor#619): sessions launch from ${PORT_ROOT:-$HOME/port}, which is not a repo, so no registry row names it; its store was an empty directory the harness made, every session there loaded no memory, and this check was green. Empty PORT_ROOT is unset (contracts/port-root.md); a missing root is skipped.
 _pr="${PORT_ROOT:-$HOME/port}"
 if [ -d "$_pr" ]; then
-  _pr="$(path_phys "$_pr")"
+  _pr="$(_phys "$_pr")"
   # The WHOLE field, never a prefix: every repo lives under this root.
   awk -F'\t' -v p="$_pr" '$2 == p { f = 1 } END { exit !f }' "$TARGETS" ||
     printf 'port-root\t%s\n' "$_pr" >> "$TARGETS"

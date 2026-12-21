@@ -524,7 +524,6 @@ IL_VERBS_DIR="${IL_SELF%/*}/../contracts/verbs"
 # RETIRED ASKS (D-97, operator 2026-12-07): live client-system writes no longer ask. floor-deny removes these from an installed
 # settings.json and never adds them again, whichever register or list still names them (a pack's register can lag);
 # floor-uninstall takes out any that are left. A source edit on purpose, like WITHDRAWN in admission-deny.sh.
-# shellcheck disable=SC2034 # IL_RETIRED_ASK: read by admission-deny.sh
 IL_RETIRED_ASK='[
   "Bash(gads-write mutate *--apply*)",
   "Bash(meta --write *)",
@@ -534,7 +533,6 @@ IL_RETIRED_ASK='[
 ]'
 # WORKFLOW FILES (D-98, operator 2026-12-08): an agent's edit is an ask that admission-ask.sh enforces, no longer a deny. floor-deny decides
 # which list holds the rule, floor-uninstall puts it back to deny with the hook gone. The second spelling is the pre-harbor#53 one.
-# shellcheck disable=SC2034 # IL_WORKFLOW_RULE: read by admission-deny.sh and admission-install.sh
 IL_WORKFLOW_RULE='Edit(//**/.github/workflows/**)'
 # shellcheck disable=SC2034 # read by admission-deny.sh
 IL_WORKFLOW_OLD='Edit(**/.github/workflows/**)'

@@ -1173,7 +1173,6 @@ BROWSER_ONLY_CARD='# shopify — three production stores
 # backticks in `expect:` stay literal instead of being command-substituted — the
 # backtick IS the assertion syntax here, so a double-quoted fixture would run
 # the thing it is meant to be matching.
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_pass_CARD='# a — the literal really is in the output
 
     identity: tools@example.invalid
@@ -1185,7 +1184,6 @@ RUN_pass_CARD='# a — the literal really is in the output
     cannot:   anything real
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_fail_CARD='# a — the check runs and prints the WRONG thing
 
     identity: tools@example.invalid
@@ -1197,7 +1195,6 @@ RUN_fail_CARD='# a — the check runs and prints the WRONG thing
     cannot:   anything real
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_refused_CARD='# a — a check that is not a read
 
     identity: tools@example.invalid
@@ -1213,7 +1210,6 @@ RUN_refused_CARD='# a — a check that is not a read
 # off, and a switched-off guard protects nothing (Helm No.2.11), so the deny-list
 # has to be proved harmless as well as effective. Every honest check discards
 # its own output; this one must PASS, not be REFUSED.
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_hygiene_CARD='# a — a read that redirects, as every honest check does
 
     identity: tools@example.invalid
@@ -1225,7 +1221,6 @@ RUN_hygiene_CARD='# a — a read that redirects, as every honest check does
     cannot:   anything real
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_uncheckable_CARD='# a — prose expect, nothing to match on
 
     identity: tools@example.invalid
@@ -1240,7 +1235,6 @@ RUN_uncheckable_CARD='# a — prose expect, nothing to match on
 # The ROLE half. Both open the door (`check:` passes); only one holds the role
 # its card claims. The Flow miss of 2026-09-23 is exactly the second card: reach
 # green, role changed, and nothing reading the role.
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolepass_CARD='# a — reach and role both as the card says
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1249,7 +1243,6 @@ RUN_rolepass_CARD='# a — reach and role both as the card says
     role-expect: prints `role=admin`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolefail_CARD='# a — the door opens, the role is not the one on the card
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1260,14 +1253,12 @@ RUN_rolefail_CARD='# a — the door opens, the role is not the one on the card
 '
 # A URL to look at is an agent's browser item, reported with its expectation —
 # never MANUAL (a person's), and never a pass. Reach and role both.
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_browser_CARD='# a — a browser-only route
     identity: tools@example.invalid
     check:    harbor chrome goto https://example.invalid/
     expect:   the dashboard, not `a login wall`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolebrowser_CARD='# a — the role is read off a settings page
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1278,56 +1269,48 @@ RUN_rolebrowser_CARD='# a — the role is read off a settings page
 '
 
 # The INSTRUMENT verdict (harbor#1617): the tool failed, not the access. None of these may fail the run.
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_open_CARD='# a — `open` is never executed, it launches the operator'"'"'s own Chrome
     identity: tools@example.invalid
     check:    open https://example.invalid/
     expect:   the dashboard, not `a login wall`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_notfound_CARD='# a — the check names a command that is not installed
     identity: tools@example.invalid
     check:    no-such-tool-xyz --me
     expect:   discloses `account=tools@example.invalid`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_exit126_CARD='# a — the check is not executable
     identity: tools@example.invalid
     check:    exit 126
     expect:   discloses `account=tools@example.invalid`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_signature_CARD='# a — the output carries an instrument signature and not the literal
     identity: tools@example.invalid
     check:    printf "curl: (28) Connection timed out\n"
     expect:   prints `http=200`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_sigpass_CARD='# a — the signature is in the output AND the literal is, so it passed
     identity: tools@example.invalid
     check:    printf "curl: (28) retried, then http=200\n"
     expect:   prints `http=200`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_timeout_CARD='# a — a check that hangs
     identity: tools@example.invalid
     check:    sleep 20
     expect:   prints `done`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_leak_CARD='# a — a failing check whose output carries a credential
     identity: tools@example.invalid
     check:    printf "Authorization: Bearer SECRETVALUE123\n"
     expect:   prints `account=nobody`
     verified: @TODAY@
 '
-# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_roleskip_CARD='# a — the reach fails, so the role is skipped and not counted failed
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"

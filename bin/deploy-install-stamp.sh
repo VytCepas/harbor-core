@@ -57,6 +57,7 @@ done
 [ -n "$MODE" ] || { usage; exit 0; }
 [ -n "$DIR" ]  || { echo "install-stamp: needs a config dir" >&2; exit 2; }
 
+_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 STAMP="$DIR/$STAMP_NAME"
 _short() { printf '%s' "$1" | cut -c1-8; }
 _q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }         # always quoted
@@ -64,7 +65,7 @@ _qn() { case "$1" in *[!A-Za-z0-9_./:=@%+,-]*|'') _q "$1" ;; *) printf '%s' "$1"
 # How the installers spell this dir back (the install standard): --live for $HOME/.claude, else --dir.
 LIVE="$HOME/.claude"
 _target_spelling() {
-  if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(path_phys "$DIR")")"; fi
+  if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(_phys "$DIR")")"; fi
 }
 
 # ── the recorded state ──────────────────────────────────────────────────────
@@ -193,7 +194,7 @@ EOF
     # this script has none, so it will never fire here — but this writes into a
     # config dir, which is precisely what D2 exists to gate. Resolved paths, and
     # a flag set by the arg loop rather than $1 (harbor#52).
-    if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE_DIR")" ] && [ "$LIVE_OK" -eq 0 ]; then
+    if [ "$(_phys "$DIR")" = "$(_phys "$LIVE_DIR")" ] && [ "$LIVE_OK" -eq 0 ]; then
       log_fail "refusing to write the live config dir $DIR without an explicit --live"
       log_fix "sh $(_qn "$SRC/deploy-install-stamp.sh") --write $(_q "$DIR") $WHO --live"
       log_end; exit 1

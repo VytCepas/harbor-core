@@ -278,7 +278,7 @@ if [ "$DECISION" = ask ] && [ "$(floor_field '.permission_mode')" = auto ]; then
         exit 0
       fi
       DECISION=deny
-      _YESNOTE=" In auto mode an ask reaches the classifier, not the operator, so it is denied: ask the operator with AskUserQuestion, with exactly the whole command between backticks; a plain \"Yes\", or a picked option starting \"Yes\" with no condition (but, not, only, if), lets that exact call through once, for 30 min (harbor/D-102)." ;;
+      _YESNOTE=" In auto mode an ask reaches the classifier, not the operator, so it is denied: ask the operator with AskUserQuestion, with exactly the whole command between backticks; an answer starting \"Yes\" lets that exact call through once, for 30 min (harbor/D-102)." ;;
   esac
 fi
 # PER SHAPE: the argv tail ("Reads are never gated") is FALSE for the degraded block, where the tokenizer cannot see the verb.

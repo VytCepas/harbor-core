@@ -22,10 +22,7 @@ ROOT="$(CDPATH='' cd -- "$HERE/.." && pwd)"
 . "$HERE/library-log.sh"
 . "$HERE/library-hub.sh"
 log_init member-install
-# shellcheck disable=SC2034 # MEMBER_MANAGED_LIB: read by member-managed.sh
-MEMBER_MANAGED_LIB=1; . "$HERE/member-managed.sh"
-# shellcheck disable=SC2034 # MEMBER_MANAGED_LIB: read by member-managed.sh
-MEMBER_MANAGED_LIB=0
+MEMBER_MANAGED_LIB=1; . "$HERE/member-managed.sh"; MEMBER_MANAGED_LIB=0
 log_init member-install
 
 TOKEN_REF=hub-token

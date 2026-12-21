@@ -12,7 +12,7 @@
 #   sh prove.sh --self-test          the portable self-proof
 #
 #   --file <p.target>  --only ID[,ID]  --json  --keep  --require-scanners
-#   --bounded          stop at PROVE_BUDGET seconds of wall clock and name what was left unproved (exit 4)
+#   --bounded          PROVE_BUDGET binds a named target as it does --all and --lane
 #   --live-triggers    opt in to subject-kind trigger-routing: REAL claude
 #                      sessions, real money, minutes of wall clock. Excluded
 #                      from --all and --lane without it, and COULD-NOT-LOOK
@@ -54,7 +54,7 @@
 #     lists are built with find, because a NEGATIVE rested on ugrep may mean it
 #     declined to look rather than that nothing was there.
 #   - There is no `timeout`. A checker that hangs hangs forever, which is why
-#     the `floor` target fires a few table rows, not a whole suite.
+#     the `floor` target points at floor-equiv rather than floor-test.
 #   - `set -e` is NOT set. This engine runs commands that are SUPPOSED to fail —
 #     that is the measurement — and under `set -e` a failing command
 #     substitution aborts the script, making every fallback dead code.
@@ -86,9 +86,7 @@ JSON=0
 REQUIRE_SCANNERS=0
 LIVE_TRIGGERS=0
 ONLY=""
-BUDGETED=0        # 1 when the selection was --all/--lane, so the estimated cost must fit the budget
-BOUNDED=0         # 1 under --bounded: the budget is a deadline, and the run in flight is cut at it
-OOT=0             # 1 once a bounded target passed its deadline
+BUDGETED=0        # 1 when the selection was --all/--lane or --bounded, so the budget binds
 GRC=0
 WORKROOT=""
 CHK_PID=""        # the checker run in flight, so a signal can kill its tree
@@ -475,11 +473,6 @@ m_shell_span() { # mode seed want kind
             continue
           }
         }
-        # Nor is a quoted string with under two bars, and it is skipped before the count, so desc names the site apply cuts.
-        if (kind == "alt") {
-          tmp = tok
-          if (gsub(/[|]/, "|", tmp) < 2) { out = out pre tok; continue }
-        }
         cnt++
         if (cnt == want) {
           if (mode == "desc") { printf "line %d %s\n", FNR, tok; exit }
@@ -493,8 +486,13 @@ m_shell_span() { # mode seed want kind
           else if (kind == "neg")   tok = substr(tok, 1, 1) substr(tok, 3)
           else if (kind == "alt") {
             inner = substr(tok, 2, length(tok) - 2)
-            sub(/[|][^|]*$/, "", inner); tok = sq inner sq
+            tmp = inner; np = gsub(/[|]/, "|", tmp)
+            if (np >= 2) { sub(/[|][^|]*$/, "", inner); tok = sq inner sq }
+            else cnt--
           }
+        } else if (kind == "alt") {
+          tmp = tok; np = gsub(/[|]/, "|", tmp)
+          if (np < 2) cnt--
         }
         out = out pre tok
       }
@@ -1173,8 +1171,6 @@ RUN_TO_SECS="$PROVE_RUN_TIMEOUT"
 # POSIX, so it is TESTED once here and the loop falls back to whole seconds when
 # it is refused rather than spinning hot on an error.
 if sleep 0.05 2>/dev/null; then _NAP=0.05; _NAPS=20; else _NAP=1; _NAPS=1; fi
-# The deadline of a bounded run (harbor#1852): PROVE_BUDGET seconds after its target started.
-_late() { [ "$BOUNDED" = 1 ] && [ $(($(date +%s) - T_START)) -ge "$PROVE_BUDGET" ] && OOT=1; }
 _run_checker() { # $1 = log tag ; $2 = command (default: the target's checker-cmd)
   RUNS=$((RUNS + 1))
   RUN_TIMED_OUT=0
@@ -1194,7 +1190,7 @@ _run_checker() { # $1 = log tag ; $2 = command (default: the target's checker-cm
   RUN_TO_SECS="$_wto"
   _wmax=$((_wto * _NAPS))
   while kill -0 "$_wpid" 2>/dev/null; do
-    if [ "$_wpolls" -ge "$_wmax" ] || { [ $((_wpolls % _NAPS)) = 0 ] && _late; }; then
+    if [ "$_wpolls" -ge "$_wmax" ]; then
       _kill_tree "$_wpid"
       wait "$_wpid" 2>/dev/null
       CHK_PID=""
@@ -1257,14 +1253,6 @@ _selected() { # $1 = mutant id ; 0 when it should run
 # SAME CALL. A recall figure with no control count above it and no note below it
 # is unreachable in this code rather than merely discouraged — nothing else in
 # this file prints F10 or F16.
-_survivor_lines() {
-  while IFS="$SEP" read -r _si _sm _ss; do
-    [ -n "$_si" ] || continue
-    printf '    SURVIVOR  %-10s %-20s %s\n' "$_si" "$_sm" "$_ss"
-    printf '      diff   mutants/%s.diff\n' "$_si"
-    printf '      rerun  %s %s --only %s --keep\n' "$SELF_INVOCATION" "$T_NAME" "$_si"
-  done < "$WORK/survivors"
-}
 _recall_block() {
   printf '  GENERATED  %d/%d killed  %d inert  %d no-site  %d capped\n' \
     "$G_KILL" "$G_ELIG" "$G_INERT" "$G_NOSITE" "$G_CAPPED"
@@ -1282,7 +1270,12 @@ _recall_block() {
       [ -n "$_cr" ] && printf '      capped from %s sites\n' "$_cr"
     fi
   done < "$WORK/classes"
-  _survivor_lines
+  while IFS="$SEP" read -r _si _sm _ss; do
+    [ -n "$_si" ] || continue
+    printf '    SURVIVOR  %-10s %-20s %s\n' "$_si" "$_sm" "$_ss"
+    printf '      diff   mutants/%s.diff\n' "$_si"
+    printf '      rerun  %s %s --only %s --keep\n' "$SELF_INVOCATION" "$T_NAME" "$_si"
+  done < "$WORK/survivors"
   printf '  DECLARED   %d/%d killed\n' "$D_KILL" "$D_ELIG"
   while IFS="$SEP" read -r _di _dw; do
     [ -n "$_di" ] || continue
@@ -1307,8 +1300,7 @@ run_target() {
   T_START=$(date +%s)
   WORK="$WORKROOT/$(basename "$1" .target)"
   mkdir -p "$WORK/runs" "$WORK/mutants"
-  : > "$WORK/classes"; : > "$WORK/survivors"; : > "$WORK/dsurvivors"; : > "$WORK/todo"; : > "$WORK/ran"
-  OOT=0
+  : > "$WORK/classes"; : > "$WORK/survivors"; : > "$WORK/dsurvivors"
   G_KILL=0; G_ELIG=0; G_INERT=0; G_NOSITE=0; G_CAPPED=0
   D_KILL=0; D_ELIG=0; C_GREEN=0; C_TOTAL=0
   BASELINE=""; CANARY=""; PARTIAL=0; APPLIED=0; INERT_IDS=""
@@ -1375,17 +1367,13 @@ run_target() {
     _use="$_n"
     [ "$_n" -gt "$_cap" ] && _use="$_cap"
     printf '%s\034%s\034%s\034%s\034%s\n' "$_pfx" "$_name" "$_arg" "$_n" "$_use" >> "$WORK/plan"
-    _j=1; while [ "$_j" -le "$_use" ]; do _selected "$_pfx-$_j" && printf '%s\n' "$_pfx-$_j" >> "$WORK/todo"; _j=$((_j + 1)); done
   done < "$P/mutators"
-  while IFS="$SEP" read -r _pi _pr _pw; do
-    [ -n "$_pi" ] && _selected "$_pi" && printf '%s\n' "$_pi" >> "$WORK/todo"
-  done < "$P/plants"
 
   _planned=$(awk -F"$SEP" '{ s += $5 } END { print s + 0 }' "$WORK/plan")
   _nplant=$(_lines "$P/plants")
   _nabl0=0; [ -n "$T_ABLATE" ] && _nabl0=1
   _totruns=$((1 + 1 + _nabl0 + C_TOTAL + _planned + _nplant))
-  if [ "$BUDGETED" = 1 ] && [ "$BOUNDED" = 0 ]; then
+  if [ "$BUDGETED" = 1 ]; then
     _est=$((T_COST * _totruns))
     if [ "$_est" -gt "$PROVE_BUDGET" ]; then
       printf 'prove: %s  %s  %s\n' "$T_NAME" COULD-NOT-LOOK \
@@ -1421,10 +1409,9 @@ run_target() {
 
   # ---- baseline. A checker that refuses its own pristine subject measures
   # nothing afterwards: every mutant would be "killed" by the same refusal.
-  _run_checker baseline; _rc=$RC   # past the deadline already, _run_checker cuts it on its first poll
+  _run_checker baseline; _rc=$RC
   [ "$RUN_TIMED_OUT" = 1 ] && VACUOUS="the baseline run exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed"
-  if [ "$OOT" = 1 ]; then BASELINE="CUT SHORT"; VACUOUS="out of time"
-  elif [ "$_rc" = "$T_GREEN" ]; then BASELINE=GREEN; else BASELINE=RED; VACUOUS="baseline is not green (exit $_rc)"; fi
+  if [ "$_rc" = "$T_GREEN" ]; then BASELINE=GREEN; else BASELINE=RED; VACUOUS="baseline is not green (exit $_rc)"; fi
 
   # ---- canary. GENERATED BY CONSTRUCTION AND UNSKIPPABLE. Its kill is
   # guaranteed unless the checker is not reading what this engine mutates — a
@@ -1439,8 +1426,7 @@ run_target() {
     fi
     _run_checker canary; _rc=$RC
     [ "$RUN_TIMED_OUT" = 1 ] && VACUOUS="the canary run exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed"
-    if [ "$OOT" = 1 ]; then CANARY="CUT SHORT"; VACUOUS="out of time"
-    elif [ "$_rc" = "$T_RED" ]; then CANARY=KILLED; else CANARY=SURVIVED; VACUOUS="canary survived — the checker does not read what this engine mutates"; fi
+    if [ "$_rc" = "$T_RED" ]; then CANARY=KILLED; else CANARY=SURVIVED; VACUOUS="canary survived — the checker does not read what this engine mutates"; fi
   fi
 
   # ---- ablation. RUN ONCE, NEVER PER MUTANT, and only where a declaration
@@ -1506,7 +1492,9 @@ run_target() {
         fi
         _run_checker "control-$_ci"; _rc=$RC
       else
-        _tenv="$T_ENV"; T_ENV=""; _run_checker "control-$_ci" "$_cv"; _rc=$RC; T_ENV="$_tenv"   # its own command, no checker-env
+        RUNS=$((RUNS + 1))
+        ( cd "$ROOT" && eval "$_cv" ) > "$WORK/runs/control-$_ci.log" 2>&1
+        _rc=$?
         # 127 IS A TYPO, NOT A REFUSAL — the same distinction the file branch
         # above was repaired to make. A control command that was never found did
         # not measure the gate, and scoring it CONTROL-RED points the next
@@ -1515,11 +1503,6 @@ run_target() {
           VACUOUS="control $_ci could not run: its command exited 127 (command not found) — the control was never exercised"
           break
         fi
-      fi
-      # A control that was killed at a limit was not refused by the gate.
-      if [ "$RUN_TIMED_OUT" = 1 ]; then
-        VACUOUS="control $_ci exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed"
-        break
       fi
       if [ "$_rc" = "$T_GREEN" ]; then
         C_GREEN=$((C_GREEN + 1))
@@ -1547,7 +1530,6 @@ run_target() {
       while [ "$_j" -le "$_use" ]; do
         _id="$_pfx-$_j"
         if ! _selected "$_id"; then _j=$((_j + 1)); continue; fi
-        if _late; then VACUOUS="out of time"; break; fi
         _mf="$WORK/mutants/$_id"
         if ! _mut apply "$_name" "$SEED" "$_j" "$_arg" > "$_mf" 2>"$WORK/runs/$_id.err"; then
           VACUOUS="mutator $_name failed to produce mutant $_id"
@@ -1578,7 +1560,7 @@ run_target() {
           VACUOUS="$_id exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed — a mutant that HANGS is not a mutant that was refused"
           break
         fi
-        APPLIED=$((APPLIED + 1)); printf '%s\n' "$_id" >> "$WORK/ran"
+        APPLIED=$((APPLIED + 1))
         _ce=$((_ce + 1)); G_ELIG=$((G_ELIG + 1))
         if [ "$_rc" = "$T_RED" ]; then
           _ck=$((_ck + 1)); G_KILL=$((G_KILL + 1))
@@ -1604,7 +1586,6 @@ run_target() {
     while IFS="$SEP" read -r _pi _pr _pw; do
       [ -n "$_pi" ] || continue
       _selected "$_pi" || continue
-      if _late; then VACUOUS="out of time"; break; fi
       MUTANT="$WORK/mutants/$_pi"; export MUTANT
       ( cd "$ROOT" && eval "$_pr" ) > "$WORK/runs/$_pi.err" 2>&1
       _prc=$?
@@ -1638,7 +1619,7 @@ run_target() {
         VACUOUS="$_pi exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed — a mutant that HANGS is not a mutant that was refused"
         break
       fi
-      APPLIED=$((APPLIED + 1)); printf '%s\n' "$_pi" >> "$WORK/ran"
+      APPLIED=$((APPLIED + 1))
       D_ELIG=$((D_ELIG + 1))
       if [ "$_rc" = "$T_RED" ]; then
         D_KILL=$((D_KILL + 1))
@@ -1694,15 +1675,6 @@ run_target() {
 
   # ---- verdict
   _capnote2=""
-  T_ELAPSED=$(( $(date +%s) - T_START ))
-  STOPPED=""
-  if [ "$OOT" = 1 ]; then   # whatever the cut run looked like, the deadline is why it stopped
-    _left=$(/usr/bin/grep -vxF -f "$WORK/ran" "$WORK/todo" | tr '\n' ' ')
-    VACUOUS="out of time: ${PROVE_BUDGET}s limit reached; $APPLIED of $(_lines "$WORK/todo") mutants ran; left unproved: ${_left% }"
-    STOPPED="$VACUOUS"
-  elif [ "$BOUNDED" = 1 ] && [ -z "$VACUOUS" ] && [ "$CTL_RED" = 0 ]; then
-    STOPPED="finished: all $APPLIED mutants ran in ${T_ELAPSED}s (limit ${PROVE_BUDGET}s)"
-  fi
   if [ -n "$VACUOUS" ]; then
     VERDICT=COULD-NOT-LOOK; TRC=4
   elif [ "$CTL_RED" = 1 ]; then
@@ -1720,6 +1692,8 @@ run_target() {
     VERDICT=PROVEN; TRC=0
   fi
   [ -n "$_capnote2" ] && :
+
+  T_ELAPSED=$(( $(date +%s) - T_START ))
   return 0
 }
 
@@ -1762,10 +1736,8 @@ emit_report() {
     fi
   elif [ "$VERDICT" = COULD-NOT-LOOK ] && [ -n "$VACUOUS" ]; then
     printf '  REASON     %s\n' "$VACUOUS"
-    [ "$OOT" = 0 ] || _survivor_lines   # what a cut run did find; no fraction, because it measured less than it planned
     printf '\n'
   fi
-  [ -z "$STOPPED" ] || printf '  STOPPED    %s\n' "$STOPPED"
   printf '  VERDICT    %s  exit %d\n' "$VERDICT" "$TRC"
 }
 
@@ -2546,7 +2518,7 @@ while [ $# -gt 0 ]; do
     --explain)   MODE=explain; shift ;;
     --mutators)  mutators_table; exit 0 ;;
     --coverage)  MODE=coverage; shift ;;
-    --bounded)   BOUNDED=1; shift ;;
+    --bounded)   BUDGETED=1; shift ;;
     --json)      JSON=1; shift ;;
     --keep)      KEEP=1; shift ;;
     --require-scanners) REQUIRE_SCANNERS=1; shift ;;

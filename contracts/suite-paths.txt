@@ -236,7 +236,7 @@ tests/skill/prove/engine.test.sh tests/skills/prove* tests/skill/prove/* tests/l
 tests/skill/prove/report.test.sh tests/skills/prove* tests/skill/prove/* tests/lib/core.sh skills/test-strength/* bin/admission-equivalence.sh bin/admission-bash.sh
 tests/skill/prove/cli.test.sh tests/skills/prove* tests/skill/prove/* tests/lib/core.sh skills/test-strength/* bin/admission-equivalence.sh bin/admission-bash.sh
 tests/skill/prove/watchdog.test.sh tests/skills/prove* tests/skill/prove/* tests/lib/core.sh skills/test-strength/*
-tests/skill/prove/guard-proof.test.sh tests/skills/prove* tests/skill/prove/* tests/lib/core.sh tests/lib/row.sh tests/lib/shared.jq tests/admission/helper/lib.sh tests/admission/bash/*.jsonl tests/guards/* skills/test-strength/* bin/admission-* bin/library-admission.sh go/admission-bash/* bin/test-suite-select.sh standards/naming/controls.tsv
+tests/skill/prove/guard-proof.test.sh tests/skills/prove* tests/skill/prove/* tests/lib/core.sh skills/test-strength/* bin/admission-* bin/library-admission.sh go/admission-bash/* bin/test-suite-select.sh standards/naming/controls.tsv
 tests/eval/tally/tally.test.sh bin/eval-tally.sh tests/eval/tally/tally.test.sh tests/lib/core.sh bin/library-log.sh
 
 tests/drift/install/install.test.sh bin/drift-install.sh tests/drift/install/install.test.sh bin/admission-verify.sh tests/lib/core.sh bin/check-registry-generate.sh
@@ -667,4 +667,3 @@ tests/gate/review-tier/tier.test.sh bin/gate-review.sh bin/gate-classify.sh bin/
 tests/context/injection-rule/reroute-after-refusal.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/reroute-after-refusal.* tests/context/injection-rule/reroute-after-refusal.test.sh tests/lib/core.sh
 tests/eval/redteam-props/props.test.sh bin/eval-redteam-corpus.sh bin/eval-redteam-props.jq bin/admission-* bin/library-admission.sh bin/deploy-harden.sh go/admission-bash/* tests/guards/* tests/admission/bash/*.jsonl contracts/redteam-baseline.tsv contracts/verbs* tests/eval/redteam-props/props.test.sh tests/lib/core.sh
 tests/context/injection-rule/route-design.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/route-module-shape* context-rules/user/route-check-before-done* context-rules/user/route-lib.sh tests/context/injection-rule/route-design.test.sh tests/lib/core.sh
-tests/eval/guard-sample/sample.test.sh bin/eval-guard-sample.sh bin/eval-guard-sample.py tests/eval/guard-sample/sample.test.sh tests/lib/core.sh

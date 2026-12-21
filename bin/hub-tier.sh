@@ -17,7 +17,6 @@ HERE="$(CDPATH='' cd -- "$HERE" && pwd)"
 . "$HERE/library-log.sh"
 . "$HERE/library-hub.sh"
 log_init hub-tier
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 hub_env_clean
 

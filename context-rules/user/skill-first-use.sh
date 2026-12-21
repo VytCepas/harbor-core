@@ -105,7 +105,6 @@ if [ "$TOOL" = Bash ] && [ "$_any" = 1 ]; then
     if [ -f "$_c" ]; then _L="$_c"; break; fi
   done
   [ -n "$_L" ] || exit 0
-  # shellcheck disable=SC2034 # DIR: read by library-admission.sh
   RAN="$( DIR="${_L%/*}"; . "$_L" >/dev/null 2>&1
     # `command -v <cli>` looks a CLI up and runs nothing, but the table resolves `command` away; skip it.
     _lookup=0; printf '%s' "$CMD" | "$_G" -qE 'command[[:space:]]+(-[pvV]+[[:space:]]+)*-[pvV]*[vV]' && _lookup=1

@@ -107,7 +107,6 @@ KEEP=''; [ "$MARKER" = 1 ] || KEEP="${HARBOR_MEMBER_GIT_KEEP_ENV:-}"
 for _v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | sort -u); do
   case "$_v" in PATH|LANG|LC_ALL|LC_CTYPE|TMPDIR) ;; *) case " $KEEP " in *" $_v "*) continue ;; esac; unset "$_v" 2>/dev/null || : ;; esac
 done
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 export HOME="$HOME_CONF" USER="$(id -un)" PATH="${PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" HARBOR_MEMBER_GIT_LOGIN="$LOGIN"
 # The child prints the answer: the value is in its environment only, printf is a builtin, and a value with a line break is refused, not sent half.

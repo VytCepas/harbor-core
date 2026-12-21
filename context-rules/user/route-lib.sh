@@ -28,10 +28,8 @@ hl_init() {
     HL_TOOL="${HARBOR_CONTEXT_TOOL:-}"; HL_CMD="${HARBOR_CONTEXT_COMMAND:-}"; HL_CWD="${HARBOR_CONTEXT_CWD:-}"
   else
     command -v jq >/dev/null 2>&1 || exit 0
-    # shellcheck disable=SC2034 # HL_TOOL: read by the rule scripts that source this
     HL_TOOL="$(printf '%s' "$HL_P" | jq -r '.tool_name // empty | strings' 2>/dev/null)" || exit 0
     HL_CMD="$(printf '%s' "$HL_P" | jq -r '.tool_input.command // empty | strings' 2>/dev/null)" || exit 0
-    # shellcheck disable=SC2034 # HL_CWD: read by the rule scripts that source this
     HL_CWD="$(printf '%s' "$HL_P" | jq -r '.cwd // empty | strings' 2>/dev/null)" || exit 0
   fi
   HL_DIR=.
@@ -45,7 +43,6 @@ hl_more() {
   _us="$(printf '\037')"
   _f="$(printf '%s' "$HL_P" | jq -r --arg us "$_us" '[(.transcript_path // ""), (.permission_mode // ""), (.agent_type // ""),
         (.tool_input.url // ""), (.tool_input.file_path // "")] | map(tostring) | join($us)' 2>/dev/null)" || return 0
-  # shellcheck disable=SC2034 # HL_URL, HL_FP: read by the rule scripts that source this
   IFS="$_us" read -r HL_TP HL_PM HL_AT HL_URL HL_FP <<HLEOF
 $_f
 HLEOF
@@ -114,7 +111,6 @@ hl_question_yes() {
     if [ -f "$_c" ]; then _L="$_c"; break; fi
   done
   [ -n "$_L" ] || return 1
-  # shellcheck disable=SC2034 # DIR: read by library-admission.sh
   ( DIR="${_L%/*}"; . "$_L" >/dev/null 2>&1 && floor_question_yes "$HL_TP" "$HL_CMD" ) 2>/dev/null
 }
 

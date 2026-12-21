@@ -167,6 +167,7 @@ _want() {
 _want_any() { for _wa in "$@"; do _want "$_wa" && return 0; done; return 1; }
 
 # Physical paths, never strings (lint D2, harbor#52).
+_phys() { CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/harbor-deploy.XXXXXX")"
 SNAP=''
@@ -279,7 +280,7 @@ _upfront() {
   if _git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     # runtime-install copies `harbor` from the MAIN worktree, whatever checkout runs it.
     _main_wt="$(_git worktree list --porcelain | awk 'NR==1{ sub(/^worktree /, ""); print }')"
-    if [ -n "$_main_wt" ] && [ "$(path_phys "$_main_wt")" != "$(path_phys "$ROOT")" ]; then
+    if [ -n "$_main_wt" ] && [ "$(_phys "$_main_wt")" != "$(_phys "$ROOT")" ]; then
       if [ "$IL_APPLY" -eq 1 ]; then _fx="$(_deploy_cmd "$_main_wt")   # from a terminal window"; else _fx="$(_dry_cmd "$_main_wt")"; fi
       _bad "running from a linked worktree ($ROOT); deploy from the main checkout" "$_fx"
     fi
@@ -360,7 +361,7 @@ _preflight() {
 
   # Shims and CLAUDE.md's path root point at HARBOR_SCOPE_REPO, not at whichever checkout runs this.
   _hr="$(sh "$ROOT/bin/scope-roots.sh" --get HARBOR_SCOPE_REPO 2>/dev/null || true)"
-  if [ "$(path_phys "${_hr:-?}")" = "$(path_phys "$ROOT")" ]; then log_ok 'HARBOR_SCOPE_REPO resolves to this checkout'
+  if [ "$(_phys "${_hr:-?}")" = "$(_phys "$ROOT")" ]; then log_ok 'HARBOR_SCOPE_REPO resolves to this checkout'
   elif [ -n "$_hr" ] && [ -f "$_hr/bin/deploy.sh" ]; then
     _bad "shims and CLAUDE.md would point at $_hr, not this checkout" "sh '$_hr/bin/deploy.sh' --live$AL"
   else _bad "shims and CLAUDE.md would point at ${_hr:-<unresolved>}, not this checkout" 'none: contracts/roots.tsv — HARBOR_SCOPE_REPO'; fi
@@ -885,7 +886,7 @@ _shim_want() { # <name>
 _local_bin_record() { # <out>
   {
     printf '# local-bin.tsv (harbor#770): <name> TAB <link|copy|file> TAB <link target | git blob of a copy or file>\n'
-    printf '# dir: %s\n' "$(path_phys "$LOCAL_BIN")"
+    printf '# dir: %s\n' "$(_phys "$LOCAL_BIN")"
     if [ -d "$LOCAL_BIN" ]; then
       for _e in "$LOCAL_BIN"/* "$LOCAL_BIN"/.[!.]*; do
         [ -e "$_e" ] || [ -L "$_e" ] || continue

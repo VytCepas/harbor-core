@@ -240,46 +240,7 @@ fresh; echo 'before' >> "$PORT/proj/app.py"; ( HPATH="$T_TMP/cut:/usr/bin:/bin";
 t_eq "a status ended by a signal leaves no snapshot" 0 "$(find "$HM/.local/state/harbor/member-tests/s1" -type f 2>/dev/null | wc -l | tr -d ' ')"
 t_eq "...so code that was dirty before the prompt is not blamed on the turn" "" "$(stop)"
 
-t_section "12 - only a file this session wrote is judged: another session's edit in a shared checkout is not (harbor#1860)"
-# Two sessions snapshot the same checkout; a third party edits app.py. The session whose transcript never names the file is not sent back for it;
-# the session whose transcript (or a subagent's) names it is. No transcript at all keeps the git-only verdict of section 1.
-TXD="$T_TMP/tx"; rm -rf "$TXD"; mkdir -p "$TXD"
-tuse() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"%s","input":{%s}}]}}\n' "$1" "$2"; }
-stop_tx() { printf '{"session_id":"%s","stop_hook_active":false,"transcript_path":"%s"}' "$1" "$2" | hook "$MB/member-tests.sh"; }
-two() { fresh; printf '{"session_id":"sA"}' | hook "$MB/member-tests.sh" snap; printf '{"session_id":"sB"}' | hook "$MB/member-tests.sh" snap
-  echo 'def g(): return 9' >> "$PORT/proj/app.py"; }
-two; tuse Edit "\"file_path\":\"$PORT/proj/README.md\"" > "$TXD/a.jsonl"; tuse Edit "\"file_path\":\"$PORT/proj/app.py\"" > "$TXD/b.jsonl"
-t_eq "the session that never named app.py is not blamed for it" "" "$(stop_tx sA "$TXD/a.jsonl")"
-t_eq "...the session that edited it is sent back" block "$(stop_tx sB "$TXD/b.jsonl" | jq -r .decision)"
-two; tuse Bash "\"command\":\"cd $PORT/proj && sed -i s/x/y/ app.py\"" > "$TXD/c.jsonl"
-t_eq "a path named in a Bash command counts as written by this session" block "$(stop_tx sA "$TXD/c.jsonl" | jq -r .decision)"
-two; tuse Bash "\"command\":\"cd $PORT/proj\\napp.py\"" > "$TXD/n.jsonl"
-t_eq "a path right after a line break in a command counts too" block "$(stop_tx sA "$TXD/n.jsonl" | jq -r .decision)"
-two; tuse Edit "\"file_path\":\"$PORT/proj/myapp.py\"" > "$TXD/d.jsonl"
-t_eq "a longer name that ends in the same letters is not app.py" "" "$(stop_tx sA "$TXD/d.jsonl")"
-two; mkdir -p "$TXD/e/subagents"; : > "$TXD/e.jsonl"; tuse Write "\"file_path\":\"$PORT/proj/app.py\"" > "$TXD/e/subagents/agent-1.jsonl"
-t_eq "a write by this session's subagent counts" block "$(stop_tx sA "$TXD/e.jsonl" | jq -r .decision)"
-two; printf '{"type":"user","message":{"content":"please edit %s/proj/app.py"}}\n' "$PORT" > "$TXD/f.jsonl"
-t_eq "a path in the person's words, not in a tool call, is not a write" "" "$(stop_tx sA "$TXD/f.jsonl")"
-two
-t_eq "a transcript path that does not exist: the git-only verdict stands" block "$(stop_tx sA "$TXD/none.jsonl" | jq -r .decision)"
-t_eq "an empty transcript path: the git-only verdict stands" block "$(printf '{"session_id":"sA","stop_hook_active":false,"transcript_path":""}' | hook "$MB/member-tests.sh" | jq -r .decision)"
-two; tuse Edit "\"file_path\":\"$PORT/proj/README.md\"" > "$TXD/rel.jsonl"
-t_eq "a relative transcript path is not read (it would clear app.py), the git-only verdict stands" block "$(cd "$TXD" && printf '{"session_id":"sA","stop_hook_active":false,"transcript_path":"rel.jsonl"}' | hook "$MB/member-tests.sh" | jq -r .decision)"
-two; printf 'x\n' > "$PORT/proj/my file.py"; tuse Edit "\"file_path\":\"$PORT/proj/my file.py\"" > "$TXD/sp.jsonl"
-t_has "a changed file whose name holds a space is matched by its whole path" "$(reason "$(stop_tx sA "$TXD/sp.jsonl")")" "my file.py"
-two; printf 'x\n' > "$PORT/proj/café.py"; tuse Write "\"file_path\":\"$PORT/proj/café.py\"" > "$TXD/na.jsonl"
-t_has "...and one with a non-ASCII letter" "$(reason "$(stop_tx sA "$TXD/na.jsonl")")" "café.py"
-two; printf 'x\n' > "$PORT/proj/my file.py"; tuse Bash "\"command\":\"cd $PORT/proj && echo x > my file.py\"" > "$TXD/sc.jsonl"
-t_eq "a spaced name inside a Bash command is still missed (stated in the header): not sent back" "" "$(stop_tx sA "$TXD/sc.jsonl")"
-
-two; mkdir -p "$PORT/proj/tests"; echo 'assert True' > "$PORT/proj/tests/test_app.py"
-{ tuse Edit "\"file_path\":\"$PORT/proj/app.py\""; tuse Bash "\"command\":\"cd $PORT/proj/tests && printf t > test_app.py\""; } > "$TXD/t.jsonl"
-t_eq "a test that a command wrote under a short name still counts as the test" "" "$(stop_tx sA "$TXD/t.jsonl")"
-
 t_section "6 - the law and the register hold the same names"
-t_has "the register row says a path counts only when this session's transcript names it" "$(awk -F'\t' '$1 == "member.tests"' "$T_ROOT/standards/naming/controls.tsv")" "this session's transcript names it"
-t_has "...and that no readable transcript keeps the git-only verdict" "$(awk -F'\t' '$1 == "member.tests"' "$T_ROOT/standards/naming/controls.tsv")" "no readable transcript keeps the git-only verdict"
 L="$(cat "$T_ROOT/contracts/member-law.md")"
 t_has "the law has the clause" "$L" "## 8. Every code change in a project comes with a test"
 t_has "...names the trivial architecture" "$L" "test-writing-trivial"

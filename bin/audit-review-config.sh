@@ -15,7 +15,6 @@ LC_ALL=C; export LC_ALL
 case "$0" in */*) SRC="${0%/*}" ;; *) SRC=. ;; esac
 . "$SRC/library-log.sh"
 log_init audit-review-config
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2   # stdout carries data (read, decide); the log goes to stderr
 FIXLINE='correct the review: block per docs/how-to/review-config.md, then: sh bin/audit-review-config.sh check .agents/config.yaml'
 

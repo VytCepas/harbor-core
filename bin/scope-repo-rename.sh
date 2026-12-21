@@ -34,6 +34,7 @@ PLACES="checkout worktrees sessions registry projects rules fleet remote shims r
 die() { log_fail "$1"; log_fix "${2:-sh $SRC/scope-repo-rename.sh --help}"; log_end || :; exit 2; }
 usage() { awk 'NR < 2 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$SRC/scope-repo-rename.sh"; }
 SR() { sh "$SRC/scope-roots.sh" "$@"; }
+_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 keys() { sh "$SRC/memory-route.sh" --key -; }   # paths on stdin, the harness's key of each on stdout
 
 OLD=''; NEW=''; APPLY=0; FORCE=0; LIVE=0; TARGETED=0; LIVE_DIR="$HOME/.claude"; CFG="${CLAUDE_CONFIG_DIR:-$LIVE_DIR}"
@@ -55,11 +56,11 @@ for _n in "$OLD" "$NEW"; do case "$_n" in *[!A-Za-z0-9._-]*|[!A-Za-z0-9]*) die "
 # D2's rule, as memory-route.sh: a read defaults to the live config dir, a write there is spelled --live.
 if [ "$APPLY" = 1 ]; then
   [ "$TARGETED" = 1 ] || die "--apply needs a target: --live, or --dir <config-dir>" "harbor repo rename $OLD $NEW --apply --live"
-  [ "$LIVE" = 1 ] || [ "$(path_phys "$CFG")" != "$(path_phys "$LIVE_DIR")" ] || die "refusing to write $LIVE_DIR without an explicit --live" "harbor repo rename $OLD $NEW --apply --live"
+  [ "$LIVE" = 1 ] || [ "$(_phys "$CFG")" != "$(_phys "$LIVE_DIR")" ] || die "refusing to write $LIVE_DIR without an explicit --live" "harbor repo rename $OLD $NEW --apply --live"
 fi
 
 PR="$(SR --port-root)" || die "scope-roots.sh could not resolve the workspace root" "sh $SRC/scope-roots.sh --port-root"
-PR="$(path_phys "${PR%/}")"
+PR="$(_phys "${PR%/}")"
 PV="$(SR --private 2>/dev/null)" || PV="$PR/harbor-private"
 REGF="$PV/repos.tsv"
 [ -f "$REGF" ] || die "no registry at $REGF: a rename is a registry row's" "harbor scope install"
@@ -78,7 +79,7 @@ NREMOTE="$(new_url "$REMOTE")"
 SLUG=''; case "$REMOTE" in *github.com[:/]*) SLUG="${REMOTE#*github.com[:/]}"; SLUG="${SLUG%.git}" ;; esac
 
 # The live dir is spelled --live in every line this prints, as the write gate above demands.
-if [ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ]; then TGT="--live"; else TGT="--dir $CFG"; fi
+if [ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ]; then TGT="--live"; else TGT="--dir $CFG"; fi
 W="${TMPDIR:-/tmp}/scope-repo-rename.$$"; mkdir -p "$W" || exit 2
 trap 'rm -rf "$W"' EXIT
 : > "$W/moves"; : > "$W/keys"; : > "$W/shims"
@@ -212,7 +213,7 @@ listed() {
   done
   # --get, not --list: only --get follows the registry row (a role row by its kind)
   SR --list 2>/dev/null | awk '$2 == "REPOS" { print $1 }' | while IFS= read -r _v; do
-    _g="$(SR --get "$_v" 2>/dev/null)" || continue; _g="$(path_phys "${_g%/*}")/${_g##*/}"
+    _g="$(SR --get "$_v" 2>/dev/null)" || continue; _g="$(_phys "${_g%/*}")/${_g##*/}"
     case "$_g/" in "$OP"/*) say roots listed "$_v $_g: follows the registry row, so it resolves under $NP after --apply" ;; esac
   done
   if git -C "$SRC/.." rev-parse --git-dir >/dev/null 2>&1; then

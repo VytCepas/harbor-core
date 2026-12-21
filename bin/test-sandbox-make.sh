@@ -33,7 +33,8 @@ done
 DIR="${DIR:-$HOME/.claude-sandbox}"
 # The refusal comes before the deletion and compares RESOLVED paths: `"$LIVE/" --fresh` once deleted the live config dir (2026-08-06) because the delete ran above a string-compare gate that trailing-dot and `..` spellings defeat.
 # There is no `--live` escape here, so the refusal is unconditional.
-if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then
+_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
+if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then
   log_fail "refusing to target the live config dir: $DIR is $LIVE"
   log_fix "sh $SRC/test-sandbox-make.sh $HOME/.claude-sandbox --fresh"
   log_end; exit 1

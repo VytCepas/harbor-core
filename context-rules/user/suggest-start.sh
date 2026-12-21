@@ -4,7 +4,6 @@
 # With no stop tool installed there is nothing to tick and no route to name, so it prints nothing. Fails silent.
 set -u
 case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
-# shellcheck disable=SC2034 # SUGGEST_HERE: read by suggest-subject.sh
 SUGGEST_HERE="$HERE"
 . "$HERE/suggest-subject.sh"
 T="$(suggest_stop_tool)"

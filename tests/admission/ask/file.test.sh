@@ -152,10 +152,10 @@ t_section "auto mode: a yes quoting the file's full path opens that file, for 30
 _iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z; }
 _now="$(date +%s)"; NOW="$(_iso "$_now")"; TP="$T_TMP/t.jsonl"
 use() { jq -cn --arg i "$1" --arg n "$2" --argjson in "$3" '{type:"assistant",message:{content:[{type:"tool_use",id:$i,name:$n,input:$in}]}}' >> "$TP"; }
-ans() { # <question> <answer> [timestamp] [sidechain] - a pick: the answer is one of the labels offered
+ans() { # <question> <answer> [timestamp] [sidechain]
   use q AskUserQuestion '{}'
   jq -cn --arg q "$1" --arg a "$2" --arg ts "${3:-$NOW}" --argjson sc "${4:-false}" \
-    '{type:"user",isSidechain:$sc,timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"q",content:"answered"}]},toolUseResult:{questions:[{question:$q,options:[{label:$a},{label:"No"}]}],answers:{($q):$a}}}' >> "$TP"; }
+    '{type:"user",isSidechain:$sc,timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"q",content:"answered"}]},toolUseResult:{questions:[{question:$q}],answers:{($q):$a}}}' >> "$TP"; }
 AUTO="$(jq -cn --arg tp "$TP" '{permission_mode:"auto",transcript_path:$tp}')"
 a() { v "${2:-Edit}" "$1" "$AUTO"; }
 : > "$TP"
@@ -219,10 +219,6 @@ t_eq "one question may quote two files" "allow allow deny" "$(a "$WF/a.yml") $(a
 t_eq "a path that is not the full one is not enough" deny "$(a "$WF/ci.yml")"
 : > "$TP"; ans "$_q" 'No, leave CI alone'
 t_eq "a no denies" deny "$(a "$WF/ci.yml")"
-: > "$TP"; ans "$_q" 'Yes, allow 30 min (Recommended)'
-t_eq "a picked label that starts with yes opens it" allow "$(a "$WF/ci.yml")"
-ans "$_q" 'Yes, but not this one'
-t_eq "a yes with a condition opens nothing, and ends the yes before it" deny "$(a "$WF/ci.yml")"
 : > "$TP"; ans "$_q" 'Yes' "$(_iso $((_now - 1700)))"
 t_eq "a yes 28 minutes old holds" allow "$(a "$WF/ci.yml")"
 : > "$TP"; ans "$_q" 'Yes' "$(_iso $((_now - 1860)))"

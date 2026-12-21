@@ -194,8 +194,6 @@ bin/drift-launchd-wall.sh	ship	derived: called by bin/drift-wall.sh
 bin/drift-reference-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/drift-renew-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/drift-wall.sh	ship	derived: called by bin/deploy-live-verify.sh
-bin/eval-guard-sample.py	installed	derived: shipped by deploy-runtime-install.sh
-bin/eval-guard-sample.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/eval-pass-score.sh	installed	derived: called by bin/admission-install.sh
 bin/eval-quality.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-redteam-corpus-run.sh	installed	derived: shipped by deploy-runtime-install.sh

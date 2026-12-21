@@ -26,5 +26,5 @@ if hl_no_human; then
   hl_route hold-draft-discard "hold-draft-discard: draft${THEIRS} was not created in this session, so it is the operator's text, and nobody can say so in this run. Leave it and name the id in your report. To change your own reply, draft a new one."
 else
   hl_question_yes && exit 0
-  hl_route hold-draft-discard "hold-draft-discard: draft${THEIRS} was not created in this session, so it is the operator's text. Ask the operator with AskUserQuestion, with exactly the whole command between backticks; a plain \"Yes\", or a picked option starting \"Yes\" with no condition (but, not, only, if), lets that exact call through once (30 min). Else leave it and name the id in your report; to change your own reply, draft a new one."
+  hl_route hold-draft-discard "hold-draft-discard: draft${THEIRS} was not created in this session, so it is the operator's text. Ask the operator with AskUserQuestion, with exactly the whole command between backticks; an answer starting \"Yes\" lets that exact call through once (30 min). Else leave it and name the id in your report; to change your own reply, draft a new one."
 fi

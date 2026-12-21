@@ -56,7 +56,7 @@ suggest_parser_load || die "the floor's parser is not beside this tool" "sh bin/
 
 hash16() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-16; }
 # The fields of a row, as suggest-subject.sh reads them. A cell is never empty, so tab as IFS loses nothing.
-load() { IFS="$TAB" read -r ID KIND TOOLS WORD REC QUIET _ _ _ _ _ _ <<ROW
+load() { IFS="$TAB" read -r ID KIND TOOLS WORD REC QUIET LINE SW SAFE INSTALL REQ SRC <<ROW
 $1
 ROW
 }

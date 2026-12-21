@@ -65,7 +65,6 @@ GS_EOF
   [ -n "$_gi_t" ] || return 1
   case "$_gi_c" in /*) ;; *) _gi_c="$1/$_gi_c" ;; esac
   gs_open_at "$_gi_t" "$_gi_g" "$_gi_c" "$2" || return 1
-  # shellcheck disable=SC2034 # GS_PREFIX: read by pack.sh and injection-rule.sh
   GS_PREFIX="$_gi_p"
 }
 # gs_track <dir> — after gs_open_in <dir>: copy the current branch's upstream (branch.<b>.remote, .merge and the remote's fetch refspecs) into the
