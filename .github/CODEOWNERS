@@ -162,6 +162,8 @@
 /bin/drift-reference-check.sh @VytCepas
 /bin/drift-renew-check.sh @VytCepas
 /bin/drift-wall.sh @VytCepas
+/bin/eval-guard-sample.py @VytCepas
+/bin/eval-guard-sample.sh @VytCepas
 /bin/eval-pass-score.sh @VytCepas
 /bin/eval-quality.sh @VytCepas
 /bin/eval-redteam-corpus-run.sh @VytCepas

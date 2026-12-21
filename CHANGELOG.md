@@ -17,6 +17,13 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   only on clause leads, no all-caps tier label (D-101). The rules for changing Harbor load from Harbor's `AGENTS.md`.
 - Push, merge and branch or worktree cleanup need no operator question in the constitution's asking rules; deleting
   production data, the operator's written content or memory, and a Harbor deploy, are still asked.
+- The operator's yes to a held call clears only that call. The question holds the exact command between backticks (another
+  tool's call as its name and whole input in JSON, a click as its ref and lane), and the refusal prints that text. A yes is
+  the bare word or a label from a closed list ("Yes, run it once"). A later no ends an earlier yes.
+- An ask rule no longer holds a command that only prints or stores the matching words (`admission.ask-rule`).
+- `harbor run eval.guard-sample`: how often each blocking rule is wrong, from a seeded sample a person judges (harbor#1851).
+- The guard proof stops at 300 s and says what it left unproved; its floor target reads the suites' own rows (harbor#1852).
+- The `member.tests` Stop check judges only files this session named, so a shared checkout no longer blames it for others' edits.
 - TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
 
 ## [1.1.0] - 2026-12-15

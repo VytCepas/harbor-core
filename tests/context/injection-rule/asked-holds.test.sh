@@ -66,6 +66,9 @@ for _case in "draft|hold-draft-discard|$DISC" "memory|hold-memory-delete|rm -f $
   eng "$(bash_pl $_k-4 "$C" "$T/$_k-old.jsonl")"; t_eq "[$_k] a yes over 30 minutes old clears nothing" deny "$DEC"
   ask q1 "Run \`$C\`?" "No" "$NOW" > "$T/$_k-no.jsonl"
   eng "$(bash_pl $_k-5 "$C" "$T/$_k-no.jsonl")"; t_eq "[$_k] a No clears nothing" deny "$DEC"
+  ask q1 "Run \`$C\`?" "Yes, but not this one" "$NOW" > "$T/$_k-cond.jsonl"
+  eng "$(bash_pl $_k-5b "$C" "$T/$_k-cond.jsonl")"; t_eq "[$_k] a yes with a condition clears nothing" deny "$DEC"
+  t_has "...and the reason says which answers clear it" "$REASON" 'Yes, run it once'
   ask q1 "Run \`ls\`?" "Yes" "$NOW" > "$T/$_k-other.jsonl"
   ask q1 "Run \`${C}x\`?" "Yes" "$NOW" > "$T/$_k-longer.jsonl"
   eng "$(bash_pl $_k-6b "$C" "$T/$_k-longer.jsonl")"; t_eq "[$_k] a yes to a longer word (another id or file) clears nothing" deny "$DEC"

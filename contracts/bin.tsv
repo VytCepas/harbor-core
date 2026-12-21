@@ -148,6 +148,8 @@ bin/drift-renew-check.sh	command	floor	what is BUILT here and NOT RUNNING there.
 bin/drift-status.sh	command	floor	every drift check --status read through one parser, printing only what is off.	harbor#1031
 bin/drift-wall.sh	command	floor	the check drift.wall: does each agent surface hold the main-files invariant, one row per surface.	harbor#1442
 bin/eval-git-verbs-probe.sh	command	floor	does every row of contracts/verbs/git.md behave as listed, decided offline from the permission rules and the PreToolUse hooks.	harbor#1291
+bin/eval-guard-sample.py	helper	trio	the worker of eval-guard-sample.sh: scans the transcripts for refused calls, seeded queue, per-rule wrong share with a Wilson interval	harbor#1851
+bin/eval-guard-sample.sh	command	floor	how often is each blocking rule wrong: a seeded queue of refused calls to judge and the per-rule report (share, interval, unclear, unreviewed, blocks from before the rule's change apart); `harbor run eval.guard-sample`	harbor#1851
 bin/eval-hook-latency.sh	command	floor	what the snapshot step adds to a discarding git command in admission-destroy.sh, measured the way the harness runs the hook.	harbor#1290
 bin/eval-hook-replay.sh	command	floor	measure the hook layer against REAL traffic, not against a fixture someone wrote while thinking about the hook.	harbor#7
 bin/eval-pass-score.sh	command	floor	MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table. harbor#3 (workstream B), method taken	harbor#3

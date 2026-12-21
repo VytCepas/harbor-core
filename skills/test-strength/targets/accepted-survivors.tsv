@@ -1,3 +1,6 @@
 # accepted-survivors.tsv (harbor#1833) — a mutant a prove target is KNOWN not to kill, read by guard-proof.sh.
-# COLUMNS  target <TAB> mutator, label or id <TAB> reason. An unlisted survivor of a changed guard file is a finding.
-floor	threshold-narrow	floor-equiv sees only lost blocks, and this mutator only adds them: the instrument blind spot declared in floor.target
+# COLUMNS  target <TAB> mutator, label or id <TAB> reason <TAB> text that must still be on the mutated line (ids count sites, so an edit
+# above can move one onto a real gap). An unlisted survivor of a changed guard file is a finding. The floor rows: harbor#1852.
+floor	WIDE-1	equivalent: the default of an unset off switch becomes 999999, which is still not 1, so the guard still runs	[ "${HARBOR_ADMISSION_DISABLE:-0}" = "1" ] && exit 0
+floor	WIDE-3	equivalent: hit() on an empty flat view returns 999999 (63 in bash) for 1, and every caller tests only zero or not	hit() { [ -n "$TARGETS" ] || return 1;
+floor	EXIT-1	equivalent: SURFACE is an unconditional literal in the guard, never empty, so this arm of the git-write scan is not reached	if (SURF == "") exit 1

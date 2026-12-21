@@ -31,9 +31,9 @@ cv() { # <command> <permission_mode> [transcript] -> the decision the guard prin
     | sh "$G" 2>/dev/null)"
   if [ -z "$_cvo" ]; then echo none; else printf '%s' "$_cvo" | jq -r '.hookSpecificOutput.permissionDecision // "none"' 2>/dev/null; fi
 }
-yes_tp() { # <file> <question> [extra lines] -> a transcript with the operator's fresh Yes to <question>
+yes_tp() { # <file> <question> [extra lines] [answer] -> a transcript with the operator's fresh Yes (or that answer, a picked label) to <question>
   { jq -cn --arg q "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"q1",name:"AskUserQuestion",input:{questions:[{question:$q}]}}]}}'
-    jq -cn --arg q "$2" --arg ts "$NOW" '{type:"user",timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"q1",content:"ok"}]},toolUseResult:{answers:{($q):"Yes"}}}'
+    jq -cn --arg q "$2" --arg a "${4:-Yes}" --arg ts "$NOW" '{type:"user",timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"q1",content:"ok"}]},toolUseResult:{questions:[{question:$q,options:[{label:$a},{label:"No"}]}],answers:{($q):$a}}}'
     [ -z "${3:-}" ] || printf '%s\n' "$3"; } > "$1"
 }
 t_eq "interactive: still the operator's own dialog" ask "$(cv "$DEL" default)"
@@ -46,5 +46,9 @@ $(jq -cn '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"b1",co
 t_eq "auto, after that run completed: denied again" deny "$(cv "$DEL" auto "$T_TMP/spent.jsonl")"
 yes_tp "$T_TMP/other.jsonl" "Run \`gcloud sql instances delete prod-db-2 --quiet\`?"
 t_eq "auto, a yes to another instance: denied" deny "$(cv "$DEL" auto "$T_TMP/other.jsonl")"
+yes_tp "$T_TMP/label.jsonl" "Run \`$DEL\`?" "" 'Yes, run it once (Recommended)'
+t_eq "auto, the recommended yes label picked: through" none "$(cv "$DEL" auto "$T_TMP/label.jsonl")"
+yes_tp "$T_TMP/cond.jsonl" "Run \`$DEL\`?" "" 'Yes, but not this one'
+t_eq "auto, a yes with a condition: denied" deny "$(cv "$DEL" auto "$T_TMP/cond.jsonl")"
 t_has "the auto-mode deny names the AskUserQuestion route" "$(jq -cn --arg c "$DEL" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto",cwd:"/"}' | sh "$G" 2>/dev/null)" 'AskUserQuestion'
 t_done
