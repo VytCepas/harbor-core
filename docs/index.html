@@ -1437,7 +1437,6 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-98</code></td><td>An agent's edit of a workflow file is a Yes/No question, not a refusal</td><td>accepted</td><td>2026-12-08</td><td>-</td></tr>
 <tr><td><code>D-99</code></td><td>The review fan-out before the push is the approval, in Harbor and the pipeline repos too</td><td>accepted</td><td>2026-12-09</td><td>-</td></tr>
 <tr><td><code>D-100</code></td><td>Git, gh and reads run confined; strict names its remainder; every hook states its failure polarity</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
-<tr><td><code>D-107</code></td><td>Outcome metrics, CI cost and a middle review tier</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -2065,9 +2064,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/lint/name/broken-validator.test.sh</code></td><td><code>bin/lint-name.sh bin/name-check standards/naming/* fixtures/naming/* tests/checks/lint-fixture.sh tests/lint/name/fixture.sh tests/lint/name/validators.test.sh tests/lib/core.sh bin/standard-register.sh tests/lint/name/broken-validator.test.sh</code></td></tr>
 <tr><td><code>tests/admission/bash-binary/drift-five.test.sh</code></td><td><code>bin/admission-bash.sh bin/library-admission.sh bin/admission-normalize.awk bin/admission-decide.sh bin/library-git-safe.sh go/admission-bash/* fixtures/admission-corpus.jsonl fixtures/pretooluse-*-real.json tests/admission/*.jsonl tests/admission/bash-binary/* tests/guards/bash.config.jsonl tests/guards/benign.jsonl tests/guards/cloud.jsonl tests/guards/destroy.jsonl tests/guards/deliverables.jsonl tests/guards/egress.jsonl tests/guards/selfedit.jsonl standards/naming/controls.tsv tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/suite-durations/durations.test.sh</code></td><td><code>bin/ci-suite-durations.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/suite-durations/durations.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/gate/review-tier/tier.test.sh</code></td><td><code>bin/gate-review.sh bin/gate-classify.sh bin/library-gate.sh .agents/review-tiers.tsv contracts/hub-vocabulary.tsv contracts/risk-tiers.tsv tests/gate/review-tier/tier.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/status/outcome-metrics/outcome.test.sh</code></td><td><code>bin/status-outcome-metrics.sh bin/admission-observe-report.sh bin/library-log.sh tests/status/outcome-metrics/outcome.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/ci/ci-cost/cost.test.sh</code></td><td><code>bin/ci-cost.sh bin/test-suite-run.sh bin/library-log.sh tests/ci/ci-cost/cost.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/hook-latency/budget.test.sh</code></td><td><code>bin/* hooks/* context-rules/* contracts/* standards/naming/* docs/reference/checks.md fixtures/admission-corpus.jsonl go/admission-bash/* tests/admission/baseline/* worklog/* tests/eval/hook-latency/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/quality/scoring.test.sh</code></td><td><code>bin/eval-quality.sh bin/library-log.sh tests/eval/quality/scoring.test.sh tests/lib/core.sh evals/quality/* contracts/eval-route.tsv docs/agent/INDEX.md</code></td></tr>
 </tbody></table>
@@ -2537,7 +2533,6 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>status-fleet-watch.sh</code></td><td>status-fleet-watch.sh (harbor#1437) — the hourly fleet watch pass, scheduled by harbor: check id status.fleet-watch.</td></tr>
 <tr><td><code>status-network.sh</code></td><td>status-network.sh (harbor#1582) — no bulk download over mobile data without the operator's yes (check status.network, operator request 2026-11-19).</td></tr>
 <tr><td><code>status-obligations.sh</code></td><td>status-obligations.sh (harbor#1050) — the obligations ledger: a projection of the event bus.</td></tr>
-<tr><td><code>status-outcome-metrics.sh</code></td><td>status-outcome-metrics.sh (harbor#1833, D-107) — what the agents' merged work turned into, not what the guards decided.</td></tr>
 <tr><td><code>status-subagent-glyph.sh</code></td><td>L0-5b (harbor#293) — Claude Code SUBAGENT statusline: one row per live agent.</td></tr>
 <tr><td><code>status-suggest.sh</code></td><td>status-suggest.sh (harbor#1485) — the one writer of the suggestion state, and its reader.</td></tr>
 <tr><td><code>status-tasks.sh</code></td><td>status-tasks.sh (harbor#1648) — task plans: one PLAN.md checklist per deep task, read by <code>harbor ui</code> and the statusline.</td></tr>
@@ -2811,7 +2806,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/check-registry-generate.sh</code></td><td>check-registry-generate.sh (harbor#1149, D-79) - the one check registry: core docs/reference/checks.md plus the private layer's rows</td></tr>
 <tr><td><code>bin/check-run.sh</code></td><td>check-run.sh (harbor#1437) — the entry of the read-only checks that run from main: one runner, one table. Since 2026-12-05 no launchd job calls it: <code>harbor run &lt;id&gt;</code> does (contracts/manual-jobs.tsv).</td></tr>
 <tr><td><code>bin/check-test-edits.sh</code></td><td>check-test-edits.sh (harbor#1809) — check gate.test-edits: what a branch did to its tests, read off the diff, no model in the loop.</td></tr>
-<tr><td><code>bin/ci-cost.sh</code></td><td>ci-cost.sh (harbor#1833, D-107) — what CI costs, made visible: the flake ledger, the slowest suites, a shard plan.</td></tr>
 <tr><td><code>bin/ci-github-plan.sh</code></td><td>ci-github-plan.sh (harbor#1060) — has the GitHub account's plan changed, or has branch protection become unreadable?</td></tr>
 <tr><td><code>bin/ci-governor-hook.sh</code></td><td>ci-governor-hook.sh (harbor#1032) — a runner job hook: tells bin/ci-governor.sh a job started or finished.</td></tr>
 <tr><td><code>bin/ci-governor.sh</code></td><td>ci-governor.sh (harbor#1032) — a CPU-core budget that every CI job and local suite run on this Mac goes through.</td></tr>
@@ -3050,7 +3044,6 @@ same filename is not a hypothetical.</li>
 <tr><td><code>bin/status-monitors.sh</code></td><td>status-monitors.sh (harbor#738) — what this box watches, when each watch runs and what it last said: the console's</td></tr>
 <tr><td><code>bin/status-network.sh</code></td><td>status-network.sh (harbor#1582) — no bulk download over mobile data without the operator's yes (check status.network, operator request 2026-11-19).</td></tr>
 <tr><td><code>bin/status-obligations.sh</code></td><td>status-obligations.sh (harbor#1050) — the obligations ledger: a projection of the event bus.</td></tr>
-<tr><td><code>bin/status-outcome-metrics.sh</code></td><td>status-outcome-metrics.sh (harbor#1833, D-107) — what the agents' merged work turned into, not what the guards decided.</td></tr>
 <tr><td><code>bin/status-plan-generate.sh</code></td><td>status-plan-generate.sh (harbor#117) — which plan tickets are DONE, derived and not stated.</td></tr>
 <tr><td><code>bin/status-subagent-glyph.sh</code></td><td>L0-5b (harbor#293) — Claude Code SUBAGENT statusline: one row per live agent.</td></tr>
 <tr><td><code>bin/status-suggest-scan.sh</code></td><td>status-suggest-scan.sh (harbor#1485) — repeated work in recent sessions that could become a skill, hook, job or mod.</td></tr>

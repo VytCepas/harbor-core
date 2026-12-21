@@ -111,7 +111,6 @@ registries/context-baseline.tsv?	none	date bytes why instrument?	date		context	b
 registries/context-ratchet.tsv	none	bytes date why	-		context	bin/context-budget.sh	the always-on context ceiling, the last row counts
 registries/coverage-incidents.tsv?	row	incident source property status mechanism confidence evidence same-as unwatched	incident		lint	bin/lint-port-paths.sh	each incident and whether a mechanism watches it
 .agents/protected-paths.tsv	row	glob class reason	glob+class		gate	bin/gate-classify.sh	the paths only the operator may merge or deploy, derived
-.agents/review-tiers.tsv	row	glob tier lenses risk reason	glob+tier		gate	bin/gate-classify.sh	how much review a change owes: docs none, product one lens, protected the full fan-out (D-107)
 .agents/required-checks.tsv	none	repo check	repo+check		gate	bin/gate-merge-check.sh	the required checks, read from the default branch on GitHub
 context-rules/user/default-way-route.tsv	row	kind tools recogniser content quiet home install reason surface deny	kind	surface>standards/naming/surfaces.tsv:id@,	context	context-rules/user/default-way-route.sh	the default way each kind of thing is made
 context-rules/user/library-first.tsv	row	problem lang anchor near min window quiet libraries what	problem+lang+anchor	-	context	context-rules/user/library-first.sh	the solved problems a write hand-rolls, one detector a row, and the library to name instead
