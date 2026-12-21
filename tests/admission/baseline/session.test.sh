@@ -118,14 +118,10 @@ t_has "C2 the stand-down phrase matches the pre-#581 wording it was written agai
 t_hasnt "C2 the notice never says the constitution stands down (harbor#581)" \
   "$(printf '%s' "$_c2ctx" | tr '[:upper:]' '[:lower:]')" "$_c2_standdown"
 t_eq "C2 an ambient session emits no deference noise" "" "$(_c2out C-amb "$H2/plain")"
-# It POINTS, never injects: no clause lead of the constitution may reach the notice (the all-caps marker it was once
-# judged by went in harbor/D-101, so every bold lead is the marker now).
-_c2leads="$(grep -o '[*][*][^*]*[*][*]' "$HROOT/policy/constitution.md" | sed 's/^[*][*]//; s/[*][*]$//')"
-t_eq "C2 the constitution has the clause leads an injection would carry" yes \
-  "$([ "$(printf '%s\n' "$_c2leads" | grep -c .)" -ge 30 ] && echo yes || echo "only $(printf '%s\n' "$_c2leads" | grep -c .)")"
-_c2hits() { printf '%s\n' "$_c2leads" | while IFS= read -r _l; do case "$1" in (*"$_l"*) printf '%s\n' "$_l" ;; esac; done; }
-t_eq "C2 the notice does not inject constitutional text" "" "$(_c2hits "$_c2ctx")"
-t_eq "C2 ...and the check sees a lead when one is there" "Plan means stop." "$(_c2hits "a notice. Plan means stop. more")"
+# It POINTS, never injects: the constitution's own marker word must not reach the notice.
+t_has "C2 the constitution carries the CONSTITUTIONAL marker an injection would carry" \
+  "$(cat "$HROOT/policy/constitution.md")" 'CONSTITUTIONAL'
+t_hasnt "C2 the notice does not inject constitutional text" "$_c2ctx" 'CONSTITUTIONAL'
 
 t_section "§4-1 (harbor#85): the work-log credential never reaches a URL"
 # Source assertions on non-comment lines: a real push needs a network and a live credential.
@@ -187,7 +183,7 @@ printf -- '- `G9` · 2099-01-01 · active · CANARY-future\n' >> "$C1A/TELOS/GOA
 t_exit "C1a a future review date is reported FUTURE" 0 ere 'G9 .*FUTURE' "$(_fresh "$C1A")"
 printf '\n    - `GX` · YYYY-MM-DD · active · the format example, indented\n' >> "$C1A/TELOS/GOALS.md"
 t_hasnt "C1a an indented format example is not scored as a goal" "$(_fresh "$C1A")" 'GX'
-# M3: the ceiling counts what is SPENT; the operator corpus loads on demand (harbor/D-101), so it is listed, never projected.
+# M3: the ceiling counts what is SPENT; the un-injected corpus is a separate projected line.
 M3="$TMP/m3"; mkdir -p "$M3/MEMORY/TELOS" "$M3/skills"
 printf 'a constitution of some length\n' > "$M3/CLAUDE.md"
 for _f in TELOS/TELOS.md TELOS/GOALS.md TELOS/BELIEFS.md; do
@@ -198,11 +194,14 @@ cp "$M3/MEMORY/TELOS/TELOS.md" "$M3/MEMORY/IDENTITY.md"
 mkdir -p "$TMP/m3-cwd"
 _m3="$(cd "$TMP/m3-cwd" && CLAUDE_CONFIG_DIR="$M3" sh "$SRC/context-budget.sh" 2>&1 || true)"
 _spent="$(printf '%s\n' "$_m3" | sed -n 's/^SPENT[^0-9]*\([0-9][0-9]*\).*/\1/p')"
-t_eq "M3 context-budget prints what is spent" yes "$([ -n "$_spent" ] && echo yes || echo none)"
+_projd="$(printf '%s\n' "$_m3" | sed -n 's/^PROJECTED[^0-9]*\([0-9][0-9]*\).*/\1/p')"
+t_eq "M3 context-budget prints a spent/projected pair" yes \
+  "$([ -n "$_spent" ] && [ -n "$_projd" ] && echo yes || echo "spent=${_spent:-none} proj=${_projd:-none}")"
+t_eq "M3 the projection exceeds what is spent when the corpus exists" ok \
+  "$([ "${_projd:-0}" -gt "${_spent:-0}" ] 2>/dev/null && echo ok || echo "proj=${_projd:-none} spent=${_spent:-none}")"
 t_eq "M3 SPENT is exactly the one live surface (the corpus did not leak into the ceiling)" \
   "$(wc -c < "$M3/CLAUDE.md" | tr -d ' ')" "${_spent:-none}"
-t_has "M3 the corpus rows are labelled as loaded on demand" "$_m3" 'on demand — never injected'
-t_hasnt "M3 no projection of an injection D-101 rejected" "$_m3" 'PROJECTED'
+t_has "M3 the corpus rows are labelled as projected" "$_m3" 'projected — nothing injects it today'
 t_exit "C1a a goal reviewed years ago scores STALE per entry" 0 ere '^  G2 +[0-9]+d +90d +STALE' "$_c1a"
 t_exit "C1a an undated goal is surfaced" 0 ere 'G3 .*UNDATED' "$_c1a"
 t_exit "C1a the stale summary counts the stale entries (no subshell loss)" 0 ere '^  WARN: [0-9]+ document\(s\) past threshold' "$_c1a"

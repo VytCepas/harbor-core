@@ -17,21 +17,6 @@ does the same split for the same reason.
 **Load when:** verifying web/UI output, deciding what counts as evidence,
 writing a test for a guard, or judging whether a citation is honest.
 
-## Numbering since D-101
-
-On 2026-12-20 (D-101, harbor#1833) the resident №2 went from thirteen rules to eight. The headings below keep the
-old numbers. Old → new: 1 → 1; 2 and 5 → 2; 3 and 12 → 3; 4 → 4; 6 and 8 → 5; 7 → 6; 9 → 7 (with the constitution's
-former "an investigation ends at a reproduced mechanism"); 11 → 8. Two left the resident file because something
-reaches the moment they apply:
-
-- **Rule 10, a test that cannot fail is worse than no test.** Break the thing it guards, watch it go red, restore.
-  Routed at the moment by the moment index row "fix a bug or add behaviour" (the `test-strength` skill) and judged
-  by `check.rule-health --proof` for Harbor's own controls.
-- **Rule 13, an answer that decides something gets a second reader who did not write it.** A fresh-context verifier
-  gets the claims and the sources they name, never the reasoning, and marks each supported, unsupported or
-  contradicted. Carried by the ambient `audit-claims` skill description and the moment index row "give an answer
-  that decides something".
-
 ## Rule 3 — verify the premise
 
 In one session: a P1 review finding dissolved under a control experiment, and an

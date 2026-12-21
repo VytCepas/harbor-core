@@ -1524,3 +1524,15 @@ rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its fami
 rule	1515	context.library-first	live	standards/naming/controls.tsv
 rule	1516	library-first	live	standards/naming/controls.tsv, the id less its family
 confinement	1517	excluded	live	floor_log_decision c (- is na)
+rule	1518	check.reply-handover	live	standards/naming/controls.tsv
+rule	1519	reply-handover	live	standards/naming/controls.tsv, the id less its family
+rule	1520	check.done-gate	live	standards/naming/controls.tsv
+rule	1521	check.subagent-done-gate	live	standards/naming/controls.tsv
+rule	1522	check.gate-review-evidence	live	standards/naming/controls.tsv
+rule	1523	check.proposal-propose	live	standards/naming/controls.tsv
+rule	1524	done-gate	live	standards/naming/controls.tsv, the id less its family
+rule	1525	subagent-done-gate	live	standards/naming/controls.tsv, the id less its family
+rule	1526	gate-review-evidence	live	standards/naming/controls.tsv, the id less its family
+rule	1527	proposal-propose	live	standards/naming/controls.tsv, the id less its family
+rule	1528	admission.done-gate	live	floor_member_report: admission.<token>
+rule	1529	admission.subagent-done-gate	live	floor_member_report: admission.<token>
