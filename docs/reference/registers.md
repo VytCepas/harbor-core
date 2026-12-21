@@ -97,6 +97,7 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `registries/context-ratchet.tsv` | context | - | `bytes date why` | - | `bin/context-budget.sh` | the always-on context ceiling, the last row counts |
 | `registries/coverage-incidents.tsv` | lint | incident | `incident source property status mechanism confidence evidence same-as unwatched` | - | `bin/lint-port-paths.sh` | each incident and whether a mechanism watches it |
 | `.agents/protected-paths.tsv` | gate | glob+class | `glob class reason` | - | `bin/gate-classify.sh` | the paths only the operator may merge or deploy, derived |
+| `.agents/review-tiers.tsv` | gate | glob+tier | `glob tier lenses risk reason` | - | `bin/gate-classify.sh` | how much review a change owes: docs none, product one lens, protected the full fan-out (D-107) |
 | `.agents/required-checks.tsv` | gate | repo+check | `repo check` | - | `bin/gate-merge-check.sh` | the required checks, read from the default branch on GitHub |
 | `context-rules/user/default-way-route.tsv` | context | kind | `kind tools recogniser content quiet home install reason surface deny` | surface>standards/naming/surfaces.tsv:id@, | `context-rules/user/default-way-route.sh` | the default way each kind of thing is made |
 | `context-rules/user/library-first.tsv` | context | problem+lang+anchor | `problem lang anchor near min window quiet libraries what` | - | `context-rules/user/library-first.sh` | the solved problems a write hand-rolls, one detector a row, and the library to name instead |

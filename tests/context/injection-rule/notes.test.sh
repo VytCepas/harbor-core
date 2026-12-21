@@ -12,8 +12,9 @@ PRIV="${HARBOR_CONTEXT_NOTES_PRIVATE:-}"   # a knob from the caller, read before
 ENGINE="$T_ROOT/hooks/injection-rule/injection-rule.sh"; FIX="$T_ROOT/fixtures/injection-rule/notes.tsv"; T="$T_TMP"
 # merge-governance and post-merge-state call `gh` on a live PR (govern-hook.test.sh holds them; wiring is asserted below).
 # ci-verdict-for-session fires on a session-note file no payload row can carry; ci-verdict-for-session.test.sh runs both arms.
-# agent-cap (live subagents) and session-title-missing (a call counter) need state no payload row carries: agent-cap.test.sh and the section below run their arms.
-EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap session-title-missing'
+# agent-cap (live subagents), session-title-missing (a call counter), reroute-after-refusal (a ledger refusal): own suites or the section below.
+EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap session-title-missing reroute-after-refusal route-module-shape route-check-before-done'
+# exempt: route-module-shape needs an existing 400-line file and route-check-before-done the session transcript: route-design.test.sh runs both arms.
 # The private layer: context-rules/{user,<repo>}/ (harbor#1010).
 PRR=''; PRB=''
 if [ -n "$PRIV" ]; then PRR="$PRIV/context-rules"; PRB=user; fi

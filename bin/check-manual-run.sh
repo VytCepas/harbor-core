@@ -61,6 +61,7 @@ standard.script-uncalled	check-run.sh standard.script-uncalled
 standard.seam-fresh	check-run.sh standard.seam-fresh
 status.fleet-pass	status-fleet-snapshot-refresh.sh --fleet
 status.fleet-watch	status-fleet-watch.sh
+status.outcome-metrics	status-outcome-metrics.sh --receipt
 status.obligations	status-obligations.sh reconcile
 status.usage	status-usage-aggregate.sh --apply --live
 status.usage-sessions	status-usage-aggregate.sh --sessions --apply --live
