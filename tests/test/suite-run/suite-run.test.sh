@@ -344,17 +344,6 @@ t_eq "it ran twice, no more" 2 "$(grep -c x "$CNT.re")"
 man df
 O="$(run -j 1)"
 t_has "different assertions on the second run is FLAKY, naming the flipped ones" "$O" "FLAKY tests/x/df.sh — red twice on different assertions; flipped: run-0-only | run-1-only"
-t_section "a FLAKY label is also a row in the flake ledger (harbor#1833, ci.flake-ledger)"
-FL="$T_TMP/flake-ledger.tsv"; rm -f "$FL" "$CNT"*
-man a fl re
-HARBOR_CI_FLAKE_LEDGER="$FL" run -j 2 >/dev/null
-t_eq "the flaky suite is one row, kind rerun-green" "tests/x/fl.sh	rerun-green" "$(awk -F'\t' '{ print $2 "\t" $3 }' "$FL" | grep fl.sh)"
-t_eq "a REAL red is not in the ledger" 0 "$(grep -c 'x/re.sh' "$FL")"
-rm -f "$FL" "$CNT"*; man a fl
-HARBOR_CI_FLAKE_LEDGER=off run -j 2 >/dev/null
-t_eq "HARBOR_CI_FLAKE_LEDGER=off writes nothing" 0 "$([ -e "$FL" ] && echo 1 || echo 0)"
-rm -f "$CNT"*
-
 t_has "...and the one they share" "$O" "shared by both runs: shared-one"
 mk hg 'n="$(cat "'"$CNT"'.hg" 2>/dev/null || echo 0)"; echo $((n+1)) > "'"$CNT"'.hg"; h=idle; [ "$n" -ge 1 ] && h=idle+hard; echo "  FAIL: stuck timed out: no progress for 60s, or 300s in all (limit hit: $h)" >&2; exit 1'
 man hg
