@@ -1,6 +1,6 @@
 ---
 order: 93
-description: A raw git push, in any repo, is held once per exact command with the licence test and the route (gate-push); the identical retry passes
+description: A raw git push, in any repo, is pointed at gate-push once per exact command; a feature-branch push needs no yes (harbor/D-102)
 class: route
 event: PreToolUse
 tool: Bash
@@ -10,10 +10,10 @@ run: hold-push.sh
 ---
 
 <!--
-A hold, not only a note: a note arrives beside a push that has already gone. At block the first push is denied with the licence
-test; `once: match` keys on the raw command, so the identical retry passes and a different push is held again. At warn it is the
-same text as a note. Written to read right in both modes: it states the test, never "this was refused".
-Licence: a yes in this conversation, the brief, or the repo's written rules (.agents/ship.config, AGENTS.md, CLAUDE.md, README).
+A hold, not only a note: a note arrives beside a push that has already gone. At block the first push is denied with the route; `once: match` keys on the raw command, so the identical retry passes and a different push is held again. At warn it is the
+same text as a note. Written to read right in both modes: it states the route, never "this was refused".
+No licence test since harbor/D-102 (operator 2026-12-20): a feature branch's push needs no yes, attended or not. What stays
+refused is the floor's (a push to the default branch, a force push), gate-push's review gate (gate.push-review) and GitHub's rulesets.
 Family: `git push` in command position, also after `-C <dir>` or `-c k=v`. Silent: --dry-run, a force push (the floor owns it),
 a deletion (hold-branch-delete owns it), gate-push itself, `git stash push`, a quoted or heredoc mention.
 In a repo whose pre-push hook calls gate-push it names the exact command gate-push-by-hand would, and that pack stays quiet

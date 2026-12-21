@@ -14,7 +14,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | moment | shadow | warn | block |
 |---|---|---|---|
 | write | 0 | 2 | 2 |
-| session | 0 | 3 | 0 |
+| session | 0 | 4 | 0 |
 | commit | 0 | 0 | 0 |
 | pr | 0 | 2 | 4 |
 | merge | 0 | 0 | 0 |

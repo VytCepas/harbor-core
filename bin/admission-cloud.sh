@@ -266,6 +266,21 @@ case "$_cdv" in
   *)     { floor_log_decision cloud "$_cdv" "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :   # shadow, warn or off: recorded, allowed
          exit 0 ;;
 esac
+# harbor/D-102: in auto mode an ask reaches the classifier, not the operator, so a data-destroying ask is a deny on every
+# try, the identical retry included (DE-44), until the operator's AskUserQuestion yes quoting the exact command
+# (floor_question_yes); that yes lets one run through. Identity and Tag Manager asks are not deletes and keep their ask.
+_YESNOTE=""
+if [ "$DECISION" = ask ] && [ "$(floor_field '.permission_mode')" = auto ]; then
+  case "$TIER" in
+    SOFT|NGKUBE|NGTF|NGAWS)
+      if floor_question_yes "$(floor_field '.transcript_path')" "$CMD"; then
+        { floor_log_decision cloud allow "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :
+        exit 0
+      fi
+      DECISION=deny
+      _YESNOTE=" In auto mode an ask reaches the classifier, not the operator, so it is denied: ask the operator with AskUserQuestion, with exactly the whole command between backticks; an answer starting \"Yes\" lets that exact call through once, for 30 min (harbor/D-102)." ;;
+  esac
+fi
 # PER SHAPE: the argv tail ("Reads are never gated") is FALSE for the degraded block, where the tokenizer cannot see the verb.
 if [ "$BLIND" = 1 ]; then
   MSG="$REASON."
@@ -292,7 +307,7 @@ elif [ "$TIER" = IDENTITY ]; then
   case "$REASON" in 'gcloud auth login —'*) : ;; *) _PIN="" ;; esac
   MSG="$REASON. $_ACTNOTE Confirm a HUMAN intends this. $ID_HINT$_PIN$_NHNOTE"
 else
-  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE"
+  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE$_YESNOTE"
 fi
 
 # A deny says what to do next; a Tag Manager version already names its own command.
