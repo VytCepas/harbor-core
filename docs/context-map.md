@@ -33,7 +33,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | decision-record | docs/decisions/ | element | source | dated | 103 |
 | hook | hooks/ | component | source | living | 53 |
 | skill | skills/ | component | source | living | 75 |
-| fixture | fixtures/ | element | source | living | 460 |
+| fixture | fixtures/ | element | source | living | 463 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
 | test | tests/ | component | source | living | 769 |
@@ -44,7 +44,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | script | bin/ | component | source | living | 326 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 113 |
+| reference | docs/reference/ | component | generated | generated | 115 |
 | explanation | docs/explanation/ | component | source | living | 107 |
 | (no kind) | - | - | - | - | 355 |
 
@@ -60,8 +60,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 107 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 359 | 27 | 9 |
-| `fixtures/` | 460 | 14 | 1 |
+| `docs/` | 361 | 27 | 9 |
+| `fixtures/` | 463 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
 | `launchd/` | 8 | 5 | 1 |
@@ -102,7 +102,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
-| lint | control-plane | 26 | 80 | 0 | 19 | 3 | 39 |
+| lint | control-plane | 26 | 80 | 0 | 21 | 5 | 39 |
 | member | control-plane | 22 | 95 | 1 | 14 | 7 | 3 |
 | memory | memory-store | 7 | 11 | 1 | 25 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
@@ -547,6 +547,8 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/lint-pr-body-shape.txt`
 - `docs/reference/check-rows/lint-pr-issue-link.txt`
 - `docs/reference/check-rows/lint-pr-no-ai-attribution.txt`
+- `docs/reference/check-rows/lint-pr-tested-evidence.txt`
+- `docs/reference/check-rows/lint-pr-touches-diff.txt`
 - `docs/reference/check-rows/lint-rule-health.txt`
 
 ### member
@@ -922,7 +924,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `context-rules/` | 84 |
 | `contracts/` | 105 |
 | `docs/` | 137 |
-| `fixtures/` | 272 |
+| `fixtures/` | 275 |
 | `go/` | 23 |
 | `hooks/` | 35 |
 | `mods/` | 7 |

@@ -114,6 +114,7 @@ eng "$(bash_pl un8 'gh pr create --title x' "$T/tp-none.jsonl" bypassPermissions
 t_has "route-pr-open unattended names the brief and the rules" "$CTX" "your brief or this repo's written rules say you may"; nospeak "...and not the operator's yes" "$CTX" "operator's yes"
 eng "$(bash_pl un9 'gh pr create --title x' "$T/tp-none.jsonl" default)"
 t_has "route-pr-open attended also names the operator's yes" "$CTX" "operator's yes"
+t_has "route-pr-open hands lint-pr the diff, so Touches and Tested are judged (harbor#1847)" "$CTX" "--files -"
 
 t_section "a note names a command that resolves here: the PATH name when there is one, the checkout path when not, silence when neither"
 CMDI='gh pr checks 12 -R a/b'
