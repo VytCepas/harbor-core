@@ -52,7 +52,7 @@ doc-isa-index.sh           VERB  regenerates the slug -> repo -> PR -> ADR point
 scope-marker-backfill.sh     VERB  declares the detect-and-defer boundary across the installed base
 memory.sh              VERB  the L0 memory front door; `harbor memory` and hand invocation
 lint-module-shape.sh        IDLE  answers the two questions AGENTS.md "Module shape" asks — and its own header stated a count that went stale for exactly this reason
-admission-mutation-tier.sh       IDLE  classifies a path by what writing there costs; asserts, unrun
+admission-write-tier.sh       IDLE  classifies a path by what writing there costs; asserts, unrun
 lint-port-paths.sh          IDLE  the harbor#619 move gate (docs/reference/checks.md `lint.port-paths`): typed by hand, and run as its gate by remove-bridges.sh, which lives in the Deliverables folder outside every surface C8 scans; nothing schedules it, so a new pre-move literal shows only when someone runs it
 drift-port-root.sh          IDLE  the harbor#966 workspace drift check (docs/reference/checks.md `drift.port-root`): typed by hand, because the tree under PORT_ROOT is box state and a lint rule on it would be red in CI for a reason no commit can fix; nothing schedules it
 gate-pr-wait.sh             VERB  run by hand or by an agent after a push: returns on the first review thread, failed check or green (harbor#552)
