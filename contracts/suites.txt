@@ -646,5 +646,8 @@ tests/lint/name/private-overlay.test.sh
 tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
+tests/gate/review-tier/tier.test.sh
+tests/status/outcome-metrics/outcome.test.sh
+tests/ci/ci-cost/cost.test.sh
 tests/eval/hook-latency/budget.test.sh
 tests/eval/quality/scoring.test.sh
