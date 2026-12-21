@@ -73,13 +73,17 @@ for _r in $_named; do gmint "$_r"; done
 
 # GitHub: every account the table names, plus the default the mint and the shim fall back to.
 if cmp -s "$APPD/orgs.tsv" "$C/orgs.tsv" 2>/dev/null; then :; elif [ -f "$APPD/orgs.tsv" ]; then put "$APPD/orgs.tsv" "$C/orgs.tsv"; fi
-case " $CMD " in *[!A-Za-z0-9_-]gh[!A-Za-z0-9_-]*|*[!A-Za-z0-9_-]git[!A-Za-z0-9_-]*|*wait-for*) WANT=1 ;; *) WANT=0 ;; esac
+case " $CMD " in *[!A-Za-z0-9_-]gh[!A-Za-z0-9_-]*|*[!A-Za-z0-9_-]git[!A-Za-z0-9_-]*|*wait-for*|*gate-push*) WANT=1 ;; *) WANT=0 ;; esac
+# git reads its token once, before pre-push runs, so a push needs one that outlives the queue and the checks: 55 minutes
+# left, else a new one (harbor#1865). Any other command keeps 11 minutes.
+MARGIN=660; LEFT=600
+case " $CMD " in *gate-push*|*[!A-Za-z0-9_-]git[!A-Za-z0-9_-]*push*) MARGIN=3300; LEFT=3300 ;; esac
 for _a in VytCepas $(awk -F'\t' 'NF >= 2 && $2 ~ /^[A-Za-z0-9-]+$/ { print $2 }' "$APPD/orgs.tsv" 2>/dev/null | sort -u); do
   [ "$WANT" = 1 ] || [ -f "$C/gh-$_a" ] || continue
   # 11 minutes: mint-token.sh hands back its cached token until 10 are left, so this never copies a dying one twice
-  stale "$C/gh-$_a" 660 || continue
+  stale "$C/gh-$_a" "$MARGIN" || continue
   [ "$WANT" = 1 ] || ! over || break
-  sh "$APPD/mint-token.sh" "$_a" >/dev/null 2>&1 && [ -f "$APPD/token-$_a" ] && put "$APPD/token-$_a" "$C/gh-$_a"
+  sh "$APPD/mint-token.sh" "$_a" "$LEFT" >/dev/null 2>&1 && [ -f "$APPD/token-$_a" ] && put "$APPD/token-$_a" "$C/gh-$_a"
 done
 
 # Then each role minted before, near its refresh-by time, within the budget: the one tried longest ago first.

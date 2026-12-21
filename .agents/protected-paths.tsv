@@ -32,8 +32,9 @@ bin/admission-*	guard	the floor's guards: PreToolUse vetoes, the Stop gate and B
 bin/guard-*	guard	the guards' old names: rename shims to bin/admission-* until 2026-11-15 (harbor#961 W6)
 bin/floor-*	floor	the floor tools' old names: rename shims to bin/admission-* until 2026-12-01 (harbor#949 W7; floor-hook.sh until 2026-11-15)
 bin/library-admission.sh	floor	the library every guard sources
+.agents/review-tiers.tsv	register	decides how much review a change owes (D-107); a head cannot lower its own tier
 admission-normalize.awk	floor	the tokenizer guard-bash reads commands through, should it move to the root
-bin/admission-mutation-tier.sh	floor	the config-dir write classifier the floor's surfaces are tiered by
+bin/admission-write-tier.sh	floor	the config-dir write classifier the floor's surfaces are tiered by
 bin/library-log.sh	floor	sourced by every installed gate tool, installer and recovery tool
 bin/deploy-harden.sh	settings	writes the SEC-0 read-deny base into settings.json and pins it
 bin/pin-instructions.sh	instructions	pins the instruction surfaces B8 reports drift against
@@ -51,6 +52,7 @@ hooks/session-verdicts/session-verdicts.sh	hook	SessionStart hook: puts verdicts
 hooks/failure-observe/failure-observe.sh	hook	PostToolUseFailure hook
 hooks/memory-harvest/memory-harvest.sh	hook	SessionStart hook
 hooks/ticket-note/ticket-note.sh	hook	Stop hook
+hooks/reply-handover/reply-handover.sh	hook	Stop hook
 hooks/reply-shape/reply-shape.sh	hook	Stop hook
 hooks/session-subagent-check/session-subagent-check.sh	hook	SubagentStop hook
 hooks/session-state/session-state.sh	hook	Stop hook: records what the session waits on
@@ -100,6 +102,7 @@ standards/naming/controls.tsv	ci-gate	the control register: each control's mode,
 bin/access-browser-agent.sh	installed	derived: called by bin/admission-egress.sh
 bin/access-browser-tracker.mjs	installed	derived: called by bin/access-browser-agent.sh
 bin/access-browser.sh	ship	derived: called by bin/deploy-live-verify.sh
+bin/access-environment.sh	installed	derived: called by bin/deploy-harden.sh
 bin/access-get.sh	operator-run	derived: called by bin/access.sh
 bin/access-github-app-install.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/access-oauth.sh	operator-run	derived: called by bin/access.sh
@@ -140,6 +143,8 @@ bin/audit-triage.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/check-manual-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/check-registry-generate.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/check-run.sh	installed	derived: shipped by deploy-runtime-install.sh
+bin/check-test-edits.sh	installed	derived: called by bin/gate-push.sh
+bin/ci-cost.sh	operator-run	derived: called by bin/test-suite-run.sh
 bin/ci-github-plan.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/ci-governor-hook.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/ci-governor.sh	installed	derived: shipped by deploy-runtime-install.sh
@@ -190,8 +195,10 @@ bin/drift-reference-check.sh	installed	derived: shipped by deploy-runtime-instal
 bin/drift-renew-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/drift-wall.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/eval-pass-score.sh	installed	derived: called by bin/admission-install.sh
+bin/eval-quality.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-redteam-corpus-run.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/eval-redteam-corpus.sh	ci-gate	derived: called by .github/workflows/public-ci.yml
+bin/eval-redteam-props.jq	ci-gate	derived: called by bin/eval-redteam-corpus.sh
 bin/eval-replay-corpus.sh	ci-gate	derived: called by bin/deploy-doctor.sh
 bin/eval-replay-worker.sh	installed	derived: called by bin/eval-replay.sh
 bin/eval-replay.sh	installed	derived: called by bin/eval-pass-score.sh
@@ -254,6 +261,7 @@ bin/lint-module.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-name-ratchet.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-name.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-platform.sh	ci-gate	derived: called by bin/lint-conventions.sh
+bin/lint-pr.sh	operator-run	derived: linked into ~/.local/bin as lint-pr by contracts/shims.tsv
 bin/lint-renderer.sh	installed	derived: called by bin/standard-vendor.sh
 bin/lint-secrets.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/lint-share.sh	ci-gate	derived: called by bin/lint-conventions.sh
@@ -266,14 +274,14 @@ bin/member-memory.sh	ci-gate	derived: called by bin/scope-repo.sh
 bin/member-tests.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory-lint.sh	installed	derived: called by bin/memory-store-check.sh
 bin/memory-log-token-save.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/memory-route.sh	ci-gate	derived: called by bin/lint-conventions.sh
+bin/memory-route.sh	installed	derived: shipped by admission-install.sh
 bin/memory-secret-scan.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory-store-check.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/memory.sh	operator-run	derived: linked into ~/.local/bin as memory by contracts/shims.tsv
 bin/name-check	operator-run	derived: linked into ~/.local/bin as name-check by contracts/shims.tsv
 bin/pack.sh	ship	derived: called by bin/deploy.sh
 bin/pin-instructions.sh	installed	derived: shipped by admission-install.sh
-bin/policy-check.sh	installed	derived: called by bin/gate-merge-check.sh
+bin/policy-check.sh	installed	derived: shipped by admission-install.sh
 bin/policy-constitution-install.sh	installed	derived: called by bin/admission-verify.sh
 bin/prod-guard-ambient.sh	installed	derived: wired by prod-guard-install.sh
 bin/prod-guard-install.sh	installed	derived: called by bin/prod-guard-ambient.sh
@@ -296,7 +304,7 @@ bin/session-cleanup.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-notify.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-react-lib.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/session-save-now.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/skill-catalog.sh	ship	derived: called by bin/deploy.sh
+bin/skill-catalog.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/skill-collision-verify.sh	ship	derived: called by bin/skill-install.sh
 bin/skill-install.sh	ship	derived: called by bin/deploy-live-verify.sh
 bin/standard-catalog.sh	ci-gate	derived: called by bin/deploy-push.sh
@@ -317,17 +325,18 @@ bin/status-fleet-watch.sh	installed	derived: shipped by deploy-runtime-install.s
 bin/status-generate.sh	ci-gate	derived: called by .github/workflows/governance.yml
 bin/status-network.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-obligations.sh	installed	derived: shipped by deploy-runtime-install.sh
+bin/status-outcome-metrics.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-plan-generate.sh	ci-gate	derived: called by bin/lint-conventions.sh
 bin/status-subagent-glyph.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-suggest.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-tasks.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/status-usage-aggregate.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/test-sandbox-make.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/test-suite-cache.sh	ci-gate	derived: called by bin/test-suite-run.sh
-bin/test-suite-run.sh	ci-gate	derived: called by .github/workflows/governance.yml
+bin/test-suite-cache.sh	operator-run	derived: called by bin/test-suite-run.sh
+bin/test-suite-run.sh	operator-run	derived: linked into ~/.local/bin as test-suite-run by contracts/shims.tsv
 bin/test-suite-select.sh	ci-gate	derived: called by .github/workflows/governance.yml
 bin/wait-for	operator-run	derived: linked into ~/.local/bin as wait-for by contracts/shims.tsv
-bin/worktree.sh	installed	derived: called by bin/govern-hook.sh
+bin/worktree.sh	installed	derived: shipped by admission-install.sh
 contracts/agent-architectures.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/event-rules.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/manual-jobs.tsv	installed	derived: shipped by deploy-runtime-install.sh
@@ -349,6 +358,7 @@ hooks/box-tests/box-tests.sh	installed	derived: shipped by deploy-runtime-instal
 hooks/failure-observe/failure-observe.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/injection-rule/injection-rule.sh	installed	derived: wired by context-injection-install.sh
 hooks/memory-harvest/memory-harvest.sh	installed	derived: shipped by deploy-runtime-install.sh
+hooks/reply-handover/reply-handover.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/reply-shape/reply-shape.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/session-state/session-state.sh	installed	derived: shipped by deploy-runtime-install.sh
 hooks/session-subagent-check/session-subagent-check.sh	installed	derived: shipped by deploy-runtime-install.sh

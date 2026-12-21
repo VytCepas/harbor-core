@@ -20,4 +20,31 @@ _cl_ids="$(sed -n 's/.*_crule=\([a-z-]*\).*/\1/p' "$G" | sort -u)"
 t_eq "the guard's ledger ids were read" yes "$([ -n "$_cl_ids" ] && echo yes || echo no)"
 t_eq "no row names a rule the ledger never records" "" \
   "$(jq -r '.rule // empty' "$T_ROOT/tests/guards/cloud.jsonl" | sort -u | grep -vx none | grep -vxF "$_cl_ids")"
+
+# harbor/D-102: in auto mode a data-destroying ask is a deny on every try until the operator's AskUserQuestion yes quoting
+# the exact command; that yes lets one run through. Red-proof seen: the auto-mode block removed (the denies read ask).
+t_section "auto mode: a prod database delete is denied until the operator's yes, one run per yes (harbor/D-102)"
+DEL='gcloud sql instances delete prod-db --quiet'
+NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+cv() { # <command> <permission_mode> [transcript] -> the decision the guard prints
+  _cvo="$(jq -cn --arg c "$1" --arg pm "$2" --arg tp "${3:-}" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:$pm,transcript_path:$tp,cwd:"/"}' \
+    | sh "$G" 2>/dev/null)"
+  if [ -z "$_cvo" ]; then echo none; else printf '%s' "$_cvo" | jq -r '.hookSpecificOutput.permissionDecision // "none"' 2>/dev/null; fi
+}
+yes_tp() { # <file> <question> [extra lines] -> a transcript with the operator's fresh Yes to <question>
+  { jq -cn --arg q "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"q1",name:"AskUserQuestion",input:{questions:[{question:$q}]}}]}}'
+    jq -cn --arg q "$2" --arg ts "$NOW" '{type:"user",timestamp:$ts,message:{content:[{type:"tool_result",tool_use_id:"q1",content:"ok"}]},toolUseResult:{answers:{($q):"Yes"}}}'
+    [ -z "${3:-}" ] || printf '%s\n' "$3"; } > "$1"
+}
+t_eq "interactive: still the operator's own dialog" ask "$(cv "$DEL" default)"
+t_eq "auto, no yes: denied" deny "$(cv "$DEL" auto)"
+t_eq "...and the identical retry (DE-44)" deny "$(cv "$DEL" auto)"
+yes_tp "$T_TMP/yes.jsonl" "Run \`$DEL\`?"
+t_eq "auto, a fresh yes quoting the command: through" none "$(cv "$DEL" auto "$T_TMP/yes.jsonl")"
+yes_tp "$T_TMP/spent.jsonl" "Run \`$DEL\`?" "$(jq -cn --arg c "$DEL" '{type:"assistant",message:{content:[{type:"tool_use",id:"b1",name:"Bash",input:{command:$c}}]}}')
+$(jq -cn '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"b1",content:"done"}]}}')"
+t_eq "auto, after that run completed: denied again" deny "$(cv "$DEL" auto "$T_TMP/spent.jsonl")"
+yes_tp "$T_TMP/other.jsonl" "Run \`gcloud sql instances delete prod-db-2 --quiet\`?"
+t_eq "auto, a yes to another instance: denied" deny "$(cv "$DEL" auto "$T_TMP/other.jsonl")"
+t_has "the auto-mode deny names the AskUserQuestion route" "$(jq -cn --arg c "$DEL" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto",cwd:"/"}' | sh "$G" 2>/dev/null)" 'AskUserQuestion'
 t_done

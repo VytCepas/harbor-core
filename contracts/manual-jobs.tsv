@@ -18,6 +18,7 @@
 #   cadence  how long after its last run it becomes due: <N>h or <N>d
 #   command  exactly `harbor run <id>`; what that runs is the table inside bin/check-manual-run.sh, held equal to this file by tests/check/manual/run.test.sh
 #   why      one line: what it is and what it measured
+alert.forward	1d	harbor run alert.forward	0.31 CPU-s, 55 MB as a dry run (2026-12-19, uv plus the forwarder, three runs); the live send adds one gcloud token call and one HTTPS call per result, not measured; forwards the changed check receipts to the alert hub (shadow pilot)
 alert.probe	1d	harbor run alert.probe	1.7 CPU-s, 22 MB; the alert probe reads every alert source each run
 audit.reject-check-weekly	7d	harbor run audit.reject-check-weekly	1.0 CPU-s, 100 MB; walks the collection audit's reject check; over the 64 MB line
 audit.triage	1d	harbor run audit.triage	6.7 CPU-s, 35 MB; judges the whole guard-decision ledger
@@ -34,6 +35,7 @@ housekeeping.clean	12h	harbor run housekeeping.clean	over 64 CPU-s (stopped at 2
 lint.findings	1d	harbor run lint.findings	916 CPU-s and 611 MB (the whole-tree lint, run to the end; 924 s wall under load); runs the whole lint and files its delta as findings
 lint.rule-health	7d	harbor run lint.rule-health	3.0 CPU-s, 7 MB; re-runs the rule self-checks
 memory.secret-scan	1d	harbor run memory.secret-scan	17.4 CPU-s, 187 MB; gitleaks over the whole history of the work log
+proposal.propose	7d	harbor run proposal.propose	13.4 CPU-s, 4 MB (2026-12-20, a dry run over 40 guard-ledger files, one jq pass); turns what the ledger observed into proposal packets a person applies or refutes (harbor#1833)
 standard.coverage	7d	harbor run standard.coverage	6.2 CPU-s, 10 MB; an inventory sweep of what the standard covers
 standard.fleet-names	7d	harbor run standard.fleet-names	over 78 CPU-s (stopped at 180 s), 45 MB; the naming lint over every fleet repo
 standard.label-registered	7d	harbor run standard.label-registered	3.7 CPU-s, 46 MB; compares every fleet repo's labels with the register
@@ -42,6 +44,7 @@ standard.script-uncalled	7d	harbor run standard.script-uncalled	3.0 CPU-s, 5 MB;
 standard.seam-fresh	7d	harbor run standard.seam-fresh	4.1 CPU-s, 29 MB; compares the seam registers with the code
 status.fleet-pass	4h	harbor run status.fleet-pass	10.6 CPU-s, 41 MB, plus 0.9 CPU-s, 77 MB for the guard counts; the fleet snapshot the statusline glyph reads, over every repo fleet.yaml names
 status.fleet-watch	1d	harbor run status.fleet-watch	over 51 CPU-s and 738 MB (stopped at 240 s); the fleet controller's watch pass, which lints every fleet repo
+status.outcome-metrics	7d	harbor run status.outcome-metrics	git blame over merged PRs plus two GitHub API calls per PR (measured 2026-12-20: minutes, one git process at a time); survival, revert, unreviewed-merge and notes-per-session, filed as a receipt
 status.obligations	4h	harbor run status.obligations	10.2 CPU-s, 46 MB warm (22.2 CPU-s, 133 MB from empty); folds the event bus and asks real state about every open obligation
 status.usage	1d	harbor run status.usage	over 53 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the token ledger
 status.usage-sessions	1d	harbor run status.usage-sessions	over 55 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the per-session ledger
