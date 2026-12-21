@@ -3247,3 +3247,17 @@ floor_gitleaks_tree() { # <repo-dir> — 0 iff the repo and its history are clea
     gitleaks detect --no-banner --exit-code 1 --source "$1"
   fi
 }
+
+# harbor#1849: a push to a repo that is public cannot be undone. 0 = hold the push. An anonymous 200 is public and sticks
+# (rechecked after 10 minutes, GitHub allows 60 anonymous calls an hour); only a 404 for this slug clears it, and is trusted a day.
+repo_public_held() { # <owner/name> <state-file>
+  [ -n "$1" ] || return 1
+  _rp_s="$(cat "$2" 2>/dev/null)"
+  case "$_rp_s" in "private $1") _rp_m=1440 ;; "public $1") _rp_m=10 ;; *) _rp_s=""; _rp_m=0 ;; esac
+  if [ "$_rp_m" -gt 0 ] && [ -n "$(find "$2" -mmin -"$_rp_m" 2>/dev/null)" ]; then [ "${_rp_s%% *}" = public ]; return; fi
+  case "$(curl -q -sL -o /dev/null -w '%{http_code}' --max-time 3 "https://api.github.com/repos/$1" 2>/dev/null)" in
+    200) printf 'public %s\n' "$1" > "$2" 2>/dev/null || :; return 0 ;;
+    404) printf 'private %s\n' "$1" > "$2" 2>/dev/null || :; return 1 ;;
+  esac
+  [ "$_rp_s" = "public $1" ]
+}

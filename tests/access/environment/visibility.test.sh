@@ -8,6 +8,7 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="$T_ROOT/bin/access-environment.sh"; FX="$T_TMP/fx"; mkdir -p "$FX"
 GH="$FX/gh"; REG="$FX/projects.tsv"; OUT="$FX/out.txt"
+CLAUDE_CONFIG_DIR="$FX/cfg"; export CLAUDE_CONFIG_DIR   # --check also scans the config directory: never the real one
 
 # Synthetic checkouts: a public GitHub repo, a private one (scp-style remote), one with no remote, one not on disk,
 # and one whose repo the stub does not know (a gh failure).
@@ -274,6 +275,49 @@ t_eq "the block it writes passes drift.repo-visibility" 0 "$ERC"
 t_has "...with every repo matched" "$(cat "$FX/e.err")" "visibility lines match a fresh render"
 envrun "$FX/no-private-layer" --environment --gh "$GH"
 t_eq "no registry: exit 2, so the deploy keeps the block it has" 2 "$ERC"
+
+t_section "harbor#1849: a git repo under the config directory whose origin is PUBLIC is a finding; a private one and a plugins/ clone are not"
+mkdir -p "$FX/cfg/plugins"
+cp -R "$FX/priv" "$FX/cfg/MEMORY"; cp -R "$FX/pub" "$FX/cfg/plugins/theirs"
+chk "$FX/s-green.json"
+t_has "a private config-dir repo and a public plugins/ clone: green" "$CO" "ok: the live block's 4 visibility lines match"
+t_hasnt "...with no finding" "$CO" "WARN"
+git -C "$FX/cfg/MEMORY" remote set-url origin https://github.com/exampleorg/pubrepo.git
+chk "$FX/s-green.json"
+t_has "a public origin there is reported under the control" "$CO" "WARN: drift.repo-visibility: the config directory holds a git repo whose origin is PUBLIC: $FX/cfg/MEMORY (exampleorg/pubrepo): PUBLIC"
+t_hasnt "...and the plugins/ clone is not" "$CO" "cfg/plugins"
+chk "$FX/s-today.json"
+t_has "...also when the live block has no visibility lines" "$CO" "whose origin is PUBLIC: $FX/cfg/MEMORY"
+t_has "...beside that finding" "$CO" "carries no repo-visibility line"
+chk "$FX/s-green.json"
+t_has "...its fix is about visibility, not about the live block" "$CO" "fix: gh repo edit <owner/name> --visibility private"
+t_hasnt "...and does not send the reader to the block's lines" "$CO" "prints the lines the block should carry"
+chk "$FX/s-green.json" --controls "$FX/ctl-block.tsv"
+t_eq "block mode: exits 1" 1 "$CRC"
+chkc() { # <config dir> <settings> → the check with that CLAUDE_CONFIG_DIR
+  _cd="$1"; _s="$2"; CO="$(CLAUDE_CONFIG_DIR="$_cd" sh "$TOOL" --check --registry "$REG2" --gh "$GH" --settings "$_s" --controls "$CTL" 2>&1)"; CRC=$?
+}
+chkc "$FX/cfg/" "$FX/s-green.json"
+t_has "a trailing slash on the config directory changes nothing: the finding" "$CO" "whose origin is PUBLIC: $FX/cfg/MEMORY"
+t_hasnt "...and the plugins/ clone still is not reported" "$CO" "cfg/plugins"
+ln -s "$FX/cfg" "$FX/cfglink"
+chkc "$FX/cfglink" "$FX/s-green.json"
+t_has "a symlinked config directory is searched" "$CO" "whose origin is PUBLIC: $FX/cfglink/MEMORY"
+rm -rf "$FX/cfg/MEMORY"; mkdir -p "$FX/cfg/projects"; cp -R "$FX/pub" "$FX/cfg/projects/x"
+chk "$FX/s-green.json"
+t_hasnt "a public repo under projects/ is not walked" "$CO" "WARN"
+rm -rf "$FX/cfg/projects"
+git init -q --separate-git-dir "$FX/sep.git" "$FX/cfg/sepwl"; git -C "$FX/cfg/sepwl" remote add origin https://github.com/exampleorg/pubrepo.git
+chk "$FX/s-green.json"
+t_has "a checkout whose .git is a file is found too" "$CO" "whose origin is PUBLIC: $FX/cfg/sepwl"
+git -C "$FX/cfg/sepwl" remote set-url origin https://github.com/exampleorg/intrepo.git; echo INTERNAL > "$GH.ans.intrepo"
+chk "$FX/s-green.json"
+t_hasnt "an INTERNAL origin is not PUBLIC" "$CO" "WARN"
+git -C "$FX/cfg/sepwl" remote set-url origin https://github.com/exampleorg/gone.git
+chk "$FX/s-green.json"
+t_has "an origin gh cannot judge is said not to be judged, not green" "$CO" "not judged: config directory: $FX/cfg/sepwl (exampleorg/gone): UNKNOWN"
+t_hasnt "...and is not a finding" "$CO" "WARN"
+rm -rf "$FX/cfg/sepwl" "$FX/sep.git"
 
 t_red drift.repo-visibility   # the falsifier this suite names for them (harbor#1422)
 t_done
