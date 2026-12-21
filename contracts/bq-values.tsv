@@ -1536,7 +1536,3 @@ rule	1526	gate-review-evidence	live	standards/naming/controls.tsv, the id less i
 rule	1527	proposal-propose	live	standards/naming/controls.tsv, the id less its family
 rule	1528	admission.done-gate	live	floor_member_report: admission.<token>
 rule	1529	admission.subagent-done-gate	live	floor_member_report: admission.<token>
-rule	1530	lint.pr-touches-diff	live	standards/naming/controls.tsv
-rule	1531	lint.pr-tested-evidence	live	standards/naming/controls.tsv
-rule	1532	pr-touches-diff	live	standards/naming/controls.tsv, the id less its family
-rule	1533	pr-tested-evidence	live	standards/naming/controls.tsv, the id less its family

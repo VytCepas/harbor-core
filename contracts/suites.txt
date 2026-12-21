@@ -349,6 +349,7 @@ tests/ci/merge-stack/pin.test.sh
 tests/ci/merge-stack/judged.test.sh
 tests/ci/merge-stack/real-check.test.sh
 tests/ci/merge-stack/private-rows.test.sh
+tests/ci/merge-stack/behind.test.sh
 tests/ci/required-checks/compose.test.sh
 tests/gate/approval/classify.test.sh
 tests/gate/approval/derive-red-proof.test.sh

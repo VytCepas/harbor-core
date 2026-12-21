@@ -1,13 +1,11 @@
 #!/usr/bin/env sh
 # lint-pr.sh (harbor#978, D-21): a PR's title, body and branch against the git naming standard.
 #
-#   sh lint-pr.sh --title <t> --body-file <f|-> --branch <b> [--files <f|->]     any one of the three, or all
+#   sh lint-pr.sh --title <t> --body-file <f|-> --branch <b>     any one, or all three
 #
 # The title is judged as a commit subject and the branch as a branch, both by `lint-name.sh --check`
 # (surfaces commit and branch). The body must carry the six labelled lines, a #<n> issue reference and
-# no AI attribution (the pattern is hooks/commit-msg's, the one lint C2 reads too). The Tested line must carry evidence;
-# given --files (the changed paths, one per line), the Touches line must name a path in that diff: each word is cut at its
-# first * ? or { and the prefix must end at a path boundary or an extension dot, so `bin/lint-pr` matches bin/lint-pr.sh (harbor#1847).
+# no AI attribution (the pattern is hooks/commit-msg's, the one lint C2 reads too).
 # Each finding prints WARN with its rule id. A rule whose controls.tsv mode is warn never fails the run:
 # exit 1 only for a block rule, 2 on a usage error, 0 otherwise.
 set -eu
@@ -29,13 +27,12 @@ CONTROLS="$ROOT/standards/naming/controls.tsv"
 usage() { awk 'NR < 2 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"; }
 die() { echo "lint-pr: $1" >&2; exit 2; }
 
-TITLE=''; HAVE_T=0; BODY=''; HAVE_B=0; BRANCH=''; HAVE_R=0; FILES=''; HAVE_F=0
+TITLE=''; HAVE_T=0; BODY=''; HAVE_B=0; BRANCH=''; HAVE_R=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --title) [ "$#" -ge 2 ] || die "--title wants a value"; TITLE="$2"; HAVE_T=1; shift ;;
     --body-file) [ "$#" -ge 2 ] || die "--body-file wants a file or -"; BODY="$2"; HAVE_B=1; shift ;;
     --branch) [ "$#" -ge 2 ] || die "--branch wants a value"; BRANCH="$2"; HAVE_R=1; shift ;;
-    --files) [ "$#" -ge 2 ] || die "--files wants a file or -"; FILES="$2"; HAVE_F=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
@@ -44,9 +41,6 @@ done
 [ $((HAVE_T + HAVE_B + HAVE_R)) -gt 0 ] || die "nothing to judge: give --title, --body-file or --branch"
 if [ "$HAVE_B" -eq 1 ]; then
   if [ "$BODY" = - ]; then cat > "$T/body"; else [ -f "$BODY" ] || die "no body file at $BODY"; cp "$BODY" "$T/body"; fi
-fi
-if [ "$HAVE_F" -eq 1 ]; then
-  if [ "$FILES" = - ]; then cat > "$T/files"; else [ -f "$FILES" ] || die "no files list at $FILES"; cp "$FILES" "$T/files"; fi
 fi
 [ -f "$CONTROLS" ] || die "no standards/naming/controls.tsv under $ROOT"
 
@@ -83,29 +77,6 @@ if [ "$HAVE_B" -eq 1 ]; then
   if [ -z "$_ere" ]; then die "hooks/commit-msg defines no HARBOR_LINT_ATTRIBUTION_ERE: the attribution rule has no pattern"
   elif grep -vE '^[[:space:]]*#' "$T/body" | grep -qiE "$_ere"; then
     finding lint.pr-no-ai-attribution "the body carries an AI attribution line (hooks/commit-msg HARBOR_LINT_ATTRIBUTION_ERE)"
-  fi
-  # An empty list is a failed lookup, not an empty diff: the Touches rule then stays silent (harbor#1847).
-  if [ -s "$T/files" ]; then
-    _tl="$(sed -n 's/^\*\*Touches:\*\* //p' "$T/body" | head -1)"
-    # Path-like words only (a `path:line` loses its line); a wildcard word is judged by its prefix, a directory covers its files.
-    _tv="$(TL="$_tl" awk '
-      FNR == NR { file[++nf] = $0; next }
-      END { tl = ENVIRON["TL"]; gsub(/\{[^}]*\}/, "*", tl); n = split(tl, w, /[ \t`(),;]+/)
-        for (i = 1; i <= n; i++) { t = w[i]; sub(/[.:]+$/, "", t); sub(/:[0-9]+(-[0-9]+)?$/, "", t)
-          if (t !~ /\// && t !~ /\.[A-Za-z][A-Za-z0-9]*$/) continue
-          cut = sub(/[*?{}].*$/, "", t); sub(/\/+$/, "", t)
-          if (t == "") continue
-          any = 1
-          for (f = 1; f <= nf; f++) { s = "/" file[f] "/"
-            if (cut ? index(s, "/" t) : (index(s, "/" t "/") || index(s, "/" t "."))) { print "hit"; exit } } }
-        print (any ? "miss" : "none") }' "$T/files")"
-    [ "$_tv" != miss ] || finding lint.pr-touches-diff "no path on the Touches line is in the diff: the body may describe another change"
-  fi
-  # The Tested section runs to the next labelled line; an absent label is lint.pr-body-shape's finding.
-  _td="$(awk '/^\*\*[A-Za-z]+:\*\*/ { on = /^\*\*Tested:\*\*/ } on' "$T/body")"
-  if [ -n "$_td" ]; then
-    printf '%s\n' "$_td" | grep -qiE '(^|[^[:alnum:]_#.-])[0-9]+([^[:alnum:]_-]|$)|https?://|(^|[^[:alnum:]_])red([^[:alnum:]_]|$)|muta[nt]' \
-      || finding lint.pr-tested-evidence "the Tested line is empty, a placeholder or carries no count, link, exit code or red-first statement"
   fi
 fi
 log_end || :

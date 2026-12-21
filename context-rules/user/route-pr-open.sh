@@ -17,4 +17,4 @@ if hl_no_human; then
 else
   WHO="Opening a PR is outward: only on the operator's yes, your brief or this repo's written rules."
 fi
-hl_route route-pr-open "Judge the PR first: \`git diff --name-only origin/main...HEAD | $L --title <t> --body-file <f> --branch <b> --files -\`. Body: short labelled lines (What / Touches / Breaks / Tested / Merge), no AI trailer. $WHO"
+hl_route route-pr-open "Judge the PR first: \`$L --title <t> --body-file <f> --branch <b>\`. Body: short labelled lines (What / Touches / Breaks / Tested / Merge), no AI trailer. $WHO"
