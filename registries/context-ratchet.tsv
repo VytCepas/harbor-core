@@ -13,3 +13,4 @@
 20577	2026-12-02	raised 61 B: the constitution's language-by-layer rule admits Go built on the box and held byte-equal to its sh twin (D6), operator approved on harbor#1677 (shortened from +128 B)
 20645	2026-12-09	raised 68 B: the constitution exempts what a ship manifest lets land from the ask-before-push rule (harbor/D-99, operator ask on harbor#1747; shortened from +205 B)
 20916	2026-12-16	raised 271 B: the constitution points every choice of tool, script, helper model or method at the skill-catalog (ctx.7), and its description triggers on delegation (operator decision on harbor#1792, redo of #1793)
+12990	2026-12-20	lowered 7926 B: the constitution keeps only what no guard, hook or skill enforces at the moment of use, and the Harbor-development rules load from Harbor AGENTS.md (harbor/D-101, operator decision on harbor#1833)

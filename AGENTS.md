@@ -23,8 +23,8 @@ them). Claude Code reads [CLAUDE.md](CLAUDE.md), which imports this file.
 
 ## Rules for changing Harbor
 
-The constitution carries one line of each of these in every session; this is the full text. The cases behind them
-are in [docs/explanation/case-law.md](docs/explanation/case-law.md).
+These load in Harbor sessions only, not from the constitution (D-101). Each bold lead here, the Don'ts aside, anchors a
+`repo:harbor` row of `policy/clauses.tsv`. The cases behind them: [docs/explanation/case-law.md](docs/explanation/case-law.md).
 
 ### The constitution's own text
 
@@ -38,13 +38,14 @@ they are: [critique-expanded.md](docs/explanation/critique-expanded.md), [grilli
 
 ### Fix the system, not your notes
 
-When something fails, encode the fix where it structurally lives, not in a memo: in infrastructure, not in a note.
+**Encode the fix in infrastructure, not in a note.** When something fails, put the fix where it structurally lives.
 Incidents, exemptions and the layer map: [docs/explanation/doc-truth.md](docs/explanation/doc-truth.md). Wiring
 checklist: [docs/explanation/wiring-new-capability.md](docs/explanation/wiring-new-capability.md).
 
-- **Don't state a fact that lives somewhere else — derive it.** A magnitude that decides something carries the command
-  that derives it.
-- **A rule with no mechanism is a wish.** A rule that says *every* or *no* derives its scope rather than implying it.
+- **Don't state a fact that lives somewhere else — derive it.**
+- **A magnitude that decides something carries the command that derives it.**
+- **A rule with no mechanism is a wish.**
+- **A rule that says *every* or *no* derives its scope rather than implying it.**
 - **A mechanism that does not reach the moment of use is the same wish with more machinery.** A fix of that kind can
   regrow: `sh bin/memory-route.sh` names the repos whose sessions load no memory today.
 - **Every check and every notifier is registered, or it is not built.** Its entry in one registry per box says how to
@@ -53,7 +54,9 @@ checklist: [docs/explanation/wiring-new-capability.md](docs/explanation/wiring-n
 - **A finding has a destination, named before the thing that finds it ships.** The report shows the delta and the ages,
   not the census.
 - **Prefer a harness memo last, not first.**
-- **Encoding a fix is a human-gated act.** The always-on text holds this one in full.
+- **Encoding a fix is a human-gated act.** The system may observe and propose; it may not promote its own
+  observations into a guard, a hold, a lint rule or `permissions.deny` without a person approving. Narrow,
+  deterministic self-repair is exempt; changing a rule is not. The exemption is a list, not a judgement.
 
 ### Don'ts, each tried and measured
 
@@ -76,11 +79,13 @@ What went wrong and the evidence, per number: `docs/reports/rejected-approaches.
 **Depth, not count.** One adapter is a hypothetical seam; two is a real one: do not introduce a seam until something
 actually varies across it. Over the line mid-task, record the split, do not do it there.
 
-**A boundary being real is not the same as a boundary being worth crossing, and conflating them is how a tidy-looking
-refactor makes a codebase worse.** Reality: do the boundaries follow the substance? Value: symbols with at least two
-external callers. A split needs both. The mechanism derives the census per file, so no number is stated here:
-`sh bin/lint-module-shape.sh --seam <file>` says whether a split of that file is earned. Why:
+**A split needs a real boundary and at least two external callers.** A boundary being real is not the same as a
+boundary being worth crossing, and conflating them is how a tidy-looking refactor makes a codebase worse. Reality: do
+the boundaries follow the substance? Value: symbols with at least two external callers. A split needs both. Why:
 [docs/explanation/modularity.md](docs/explanation/modularity.md).
+
+**The mechanism is `bin/lint-module-shape.sh`** (`--seam <file>`): it derives the census per file and says whether a
+split of that file is earned, so no number is stated here.
 
 ### Ideal-state prompting
 
@@ -91,9 +96,9 @@ what done looks like as testable outcomes, name the constraints, hand over good 
 output-format contracts. Test for any other procedural line: *would a smarter model make this unnecessary?* Yes: cut
 it. Why: [docs/explanation/ideal-state-prompting.md](docs/explanation/ideal-state-prompting.md).
 
-### Language by layer, not by decree
+### Language by layer
 
-The security floor is pure POSIX `sh`, or Go built on the box and held byte-equal to its sh twin; the trio is Python;
+**Language by layer, not by decree.** The security floor is pure POSIX `sh`, or Go built on the box and held byte-equal to its sh twin; the trio is Python;
 vendored skill-tools are TypeScript on Bun. Match the layer you are in.
 
 ## Tests and CI
