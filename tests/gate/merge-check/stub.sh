@@ -27,8 +27,7 @@ case "\$1 \$2" in
                     rules/branches/*) cat "$RULES" 2>/dev/null && exit 0; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
                     rulesets/*) _id="\${_tail#rulesets/}"; [ -f "$T_TMP/ruleset.\$_id" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
                                 _m="\$(cat "$T_TMP/ruleset.\$_id")"; printf '%s main-rules\n' "\$_m"; exit 0 ;;
-                    branches/*/protection) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
-                    branches/*) [ "\$4" = .protection.enabled ] && cat "$T_TMP/classic" 2>/dev/null && exit 0; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+                    branches/*) cat "$PROT"; exit "\$(cat "$PROT_RC")" ;;
                     check-runs/*/annotations) cat "$ANNOT" 2>/dev/null; exit 0 ;;
                     pulls/*/files) [ -f "$T_TMP/files.fail" ] && { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
                                    cat "$PRFILES" 2>/dev/null; exit 0 ;;

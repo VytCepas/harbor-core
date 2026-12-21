@@ -436,17 +436,6 @@ printf 'always' > "$T_TMP/ruleset.7"
 t_eq "bypass always, BLOCKED, no review: passes" 0 "$(rc 156)"
 t_has "...saying the review was bypassed, and by which ruleset" "$(mc 156)" "review rule bypassed"
 t_has "...naming the ruleset and mode" "$(mc 156)" "7(always)"
-# harbor#1866: classic protection beside the ruleset. Only the note changes, never the verdict.
-decl "conventions linter" "security-floor suite"; prot "$PAPP" 1; printf 'true\n' > "$T_TMP/classic"
-t_has "classic protection on, its rules unreadable: the note says GitHub may still refuse" "$(mc 156)" "classic branch protection is also on"
-t_eq "...and the verdict stays a pass" 0 "$(rc 156)"
-printf 'false\n' > "$T_TMP/classic"
-t_hasnt "classic protection off: no such note" "$(mc 156)" "classic branch protection"
-rm -f "$T_TMP/classic"
-t_hasnt "the branch unreadable: no claim either way" "$(mc 156)" "classic branch protection"
-printf 'true\n' > "$T_TMP/classic"; prot "$PROTECTED" 0
-t_hasnt "classic rules readable: nothing hidden to warn about" "$(mc 156)" "classic branch protection"
-rm -f "$T_TMP/classic" "$RCF"
 mc --merge 156 --match-head-commit "$H40" >/dev/null
 t_eq "--merge with the head pinned merges" 1 "$(merges)"
 t_has "...with --admin, as gh needs on BLOCKED" "$(glog)" "--admin"

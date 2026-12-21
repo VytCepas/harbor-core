@@ -402,11 +402,6 @@ if [ -n "$_rneed" ]; then
       elif [ "$REVIEW_BYPASS" -eq 1 ]; then
         ADMIN_NEEDED=1
         REVIEW_NOTE="review rule bypassed: $R's ruleset on $BRANCH requires $_rneed, #$PR has $_rappr approval(s), and this identity may bypass it:$_rbyp"
-        # Classic protection can ask for its own review: no ruleset bypass covers it and an App token cannot read its
-        # rules, only whether it is on. GitHub refused #1830 on it after this note alone (harbor#1866).
-        if [ "$_prc" -ne 0 ] && [ "$(gh api "repos/$R/branches/$BRANCH" --jq '.protection.enabled' 2>/dev/null || :)" = true ]; then
-          REVIEW_NOTE="$REVIEW_NOTE; classic branch protection is also on and its rules are unreadable to this identity, so GitHub still refuses if it asks for a review (Settings → Branches → $BRANCH)"
-        fi
       else
         REVIEW_REFUSE="$R's ruleset on $BRANCH requires $_rneed and #$PR has $_rappr approval(s) on its head: GitHub reports it BLOCKED and will refuse the merge${_rnobyp:+; this identity cannot bypass $_rnobyp}"
       fi ;;
