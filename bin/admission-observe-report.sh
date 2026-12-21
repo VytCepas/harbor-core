@@ -50,6 +50,8 @@ MODE=all
 PROBES=0
 SINCE=""
 
+# --outcomes: what the merged work turned into (survival, revert, unreviewed-merge, notes per session): its own tool, D-107.
+[ "${1:-}" != --outcomes ] || { shift; exec sh "$HERE/status-outcome-metrics.sh" "$@"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --overrides) MODE=overrides ;;
@@ -64,7 +66,8 @@ while [ $# -gt 0 ]; do
     --with-probes) PROBES=1 ;;
     --since) [ $# -ge 2 ] && case "$2" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) false ;; esac || { echo "observe-report: --since needs a UTC date, YYYY-MM-DD" >&2; exit 1; }; SINCE="$2"; shift ;;
     -h|--help)
-      echo "usage: admission-observe-report.sh [--rules|--gates|--overrides|--fp|--advise|--shadow|--reroute|--confinement|--json] [--with-probes] [--since YYYY-MM-DD]"
+      echo "usage: admission-observe-report.sh --outcomes [--days N] [--receipt]   (survival, revert, unreviewed merges, notes per session)"
+      echo "       admission-observe-report.sh [--rules|--gates|--overrides|--fp|--advise|--shadow|--reroute|--confinement|--json] [--with-probes] [--since YYYY-MM-DD]"
       echo "  --with-probes  keep harbor's own probe and suite traffic in the --fp candidates"
       echo "  (reads \$CLAUDE_CONFIG_DIR/MEMORY/OBSERVABILITY/*/guard-decisions.jsonl*)"
       exit 0 ;;
