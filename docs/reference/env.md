@@ -61,6 +61,9 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_ADMISSION_SEG_TAB_N` | handoff | none | Internal count of tab-segment lines computed by library-admission.sh for the segment table it builds once per floor-segment set | admission |  | tests only |
 | `HARBOR_ADMISSION_SEG_TAB_RC` | handoff | `1` | Internal cache of whether library-admission.sh built its per-segment table (0 built, 1 not); never set by an operator | admission |  | tests only |
 | `HARBOR_ADMISSION_SG3` | kill-switch | `warn` | Mode of the SG-3 stop check read from the session env: off disables it, warn (default) only tells the operator, block refuses once | admission | admission.handover-shell | tests only |
+| `HARBOR_SESSION_DONE_GATE` | kill-switch | `warn` | Mode of the Stop done gate read from the session env: off disables it, warn (default) tells the operator, block sends Claude back once (harbor#1833) | check | check.done-gate | tests only |
+| `HARBOR_SESSION_SUBAGENT_DONE_GATE` | kill-switch | `warn` | Mode of the SubagentStop done gate read from the session env: off disables it, warn (default) tells the operator, block keeps the subagent working (harbor#1833) | check | check.subagent-done-gate | tests only |
+| `HARBOR_GATE_REVIEW_EVIDENCE` | kill-switch | `warn` | What gate-review record does with no --evidence file: off records silently, warn (default) records with a WARN, block refuses (harbor#1833) | check | check.gate-review-evidence | tests only |
 | `HARBOR_ADMISSION_SHADOW` | kill-switch | `0` | set to 1 to put admission rules in shadow mode, recording would-blocks instead of refusing them | admission | admission.kill-switch-first,admission.killswitch-assign,admission.killswitch-persist,admission.switch-in-settings | tests only |
 | `HARBOR_AGENT_IDLE_SECS` | tuning | `3600` | Seconds a running subagent may write nothing before agent-idle-check.sh reports it idle (default 3600) | agent |  | tests only |
 | `HARBOR_ALERT_NOTIFY_BODY` | handoff | none | Notification body text passed from library-alert to the Windows PowerShell balloon via WSLENV | alert |  | tests only |
@@ -168,6 +171,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_DEPLOY_ACTIVE` | handoff | `0` | set to 1 by deploy.sh for its children so installers skip next steps that deploy itself performs | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_OS` | test-only | `computed` | Overrides the detected OS in deploy-confinement for a dry run; refused when running as root | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_PRIVATE` | path | none | private-layer directory whose confinement-hosts and confinement-paths files extend the confinement lists; refused under root | deploy |  | tests only |
+| `HARBOR_DEPLOY_FF_REEXEC` | handoff | none | set to 1 by deploy.sh when it re-runs itself once after fast-forwarding its checkout; a run that sees it never fast-forwards again | deploy |  | tests only |
 | `HARBOR_DEPLOY_FLEET_NOW` | test-only | `computed` | Pins the epoch-seconds clock used by deploy-fleet, default is the current time | deploy |  | tests only |
 | `HARBOR_DEPLOY_FLEET_REPORT_DIR` | path | `$HOME/Deliverables/$(lday "$NOW" %Y-%m-%d)-ship` | Directory the fleet deploy report is written under (default ~/Deliverables/<today>-ship) | deploy |  | tests only |
 | `HARBOR_DEPLOY_LIVE_DIR` | path | `${CLAUDE_CONFIG_DIR:-$HOME/.claude` | Live config directory that deploy checks and status read the installed bin from; defaults to CLAUDE_CONFIG_DIR or ~/.claude | deploy |  | tests only |
@@ -357,13 +361,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_SUITE_HARD_TIMEOUT` | tuning | `computed` | Total seconds a test suite may run however much it prints (default 4 x the idle timeout; 0 means no limit) | test |  | tests only |
 | `HARBOR_TEST_SUITE_JOBS` | tuning | none | Number of suites test-suite-run runs at once; unset means 3 per CPU, 3 on macOS | test |  | tests only |
 | `HARBOR_TEST_SUITE_RERUN` | switch | `1` | 0 turns off the one rerun of each red suite in test-suite-run, which labels it REAL (same failing assertions twice; none named: the same exit) or FLAKY (green, different assertions, or none named and a different exit) | test |  | tests only |
-| `HARBOR_CI_FLAKE_LEDGER` | path | `~/.local/state/harbor/ci-governor/flake-ledger.tsv` | the flake ledger test-suite-run appends a row to for each FLAKY label; `off` writes nothing (bin/ci-cost.sh flakes reads it) | ci |  | tests only |
-| `HARBOR_CI_SUITE_DURATIONS` | test-only | `tests/suite-durations.tsv` | the suite durations table bin/ci-cost.sh slow and plan read, for a test to point elsewhere | ci |  | tests only |
-| `HARBOR_STATUS_GATE_EPOCH` | tuning | `1796774400` | epoch from which a merged PR is judged for an agent-review status (2026-12-09, harbor/D-99); status-outcome-metrics.sh | status |  | tests only |
-| `HARBOR_STATUS_SURVIVAL_MIN` | tuning | `75` | survival percent under which the status.outcome-metrics receipt is red (the research baseline for agent changes) | status |  | tests only |
-| `HARBOR_STATUS_UNREVIEWED_MAX` | tuning | `0` | unreviewed-merge percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_REVERT_MAX` | tuning | `10` | revert percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_NOTES_MAX` | tuning | `15` | injected notes per session (p50) over which the status.outcome-metrics receipt is red | status |  | tests only |
 | `HARBOR_TEST_SUITE_SHARDS` | value | none | Repo variable holding a JSON list of shard numbers the CI suite matrix runs; unset means [1,2,3] | test |  | tests only |
 | `HARBOR_TEST_SUITE_TAIL` | tuning | `40` | number of log lines shown from the end of each failed suite's log (default 40) | test |  | tests only |
 | `HARBOR_TEST_SUITE_TIMEOUT` | tuning | `900` | Seconds a suite may print nothing before test-suite-run cuts it off, default 900, 0 means no limit | test |  | tests only |

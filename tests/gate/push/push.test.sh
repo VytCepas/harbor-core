@@ -15,7 +15,7 @@ git init -q --bare "$REM" >/dev/null 2>&1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
-cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
+cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
 # The sections before the last test the pass record, not the review gate: gate.push-review is off until then (D-99).
 mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"
@@ -237,7 +237,7 @@ t_eq "the key unreadable (a sandboxed push): it runs" "$((_n + 1))" "$(runs)"
 mv "$T_TMP/key.bak" "$_k"; rm -f "$R/u2.txt"
 
 t_section "a merge of the default branch is not the PR's change: only what main did not bring counts (harbor#1278)"
-G="$T_TMP/gr"; git init -q -b main "$G" >/dev/null 2>&1; mkdir -p "$G/bin"; cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$G/bin/"
+G="$T_TMP/gr"; git init -q -b main "$G" >/dev/null 2>&1; mkdir -p "$G/bin"; cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$G/bin/"
 ggc() { ( cd "$G" && git add -A && git -c user.email=t@t.invalid -c user.name=t commit -q -m "$1" ) >/dev/null 2>&1; }
 gchk() { ( cd "$G" && sh bin/gate-review.sh check 2>/dev/null ); }
 seq 1 5 > "$G/shared.txt"; ggc base; git -C "$G" update-ref refs/remotes/origin/main HEAD

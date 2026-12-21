@@ -30,40 +30,40 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | policy | policy/ | system | source | living | 3 |
 | standard | standards/ | system | source | versioned | 33 |
 | contract | contracts/ | system | source | versioned | 49 |
-| decision-record | docs/decisions/ | element | source | dated | 102 |
-| hook | hooks/ | component | source | living | 50 |
+| decision-record | docs/decisions/ | element | source | dated | 103 |
+| hook | hooks/ | component | source | living | 53 |
 | skill | skills/ | component | source | living | 75 |
 | fixture | fixtures/ | element | source | living | 460 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
 | test | tests/ | component | source | living | 769 |
 | report | docs/reports/ | element | report | dated | 2 |
-| design | docs/design/ | component | source | living | 11 |
+| design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 327 |
+| script | bin/ | component | source | living | 326 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 110 |
+| reference | docs/reference/ | component | generated | generated | 113 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 356 |
+| (no kind) | - | - | - | - | 355 |
 
 ## Folders
 
 | Folder | Files | Families | Kinds |
 |---|---|---|---|
 | (repo root) | 12 | 1 | 1 |
-| `.agents/` | 5 | 1 | 1 |
+| `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 331 | 32 | 2 |
+| `bin/` | 330 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 107 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 356 | 26 | 9 |
+| `docs/` | 359 | 27 | 9 |
 | `fixtures/` | 460 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
-| `hooks/` | 46 | 7 | 1 |
+| `hooks/` | 49 | 8 | 1 |
 | `launchd/` | 8 | 5 | 1 |
 | `mods/` | 7 | 1 | 2 |
 | `patches/` | 18 | 4 | 1 |
@@ -90,15 +90,15 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 4 | 6 | 0 | 1 | 77 | 0 |
-| ci | coordination | 20 | 52 | 2 | 23 | 1 | 7 |
+| check | observability | 5 | 6 | 0 | 1 | 80 | 0 |
+| ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
 | context | control-plane | 6 | 25 | 1 | 4 | 1 | 70 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
 | eval | control-plane | 12 | 10 | 0 | 3 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
-| gate | control-plane | 20 | 16 | 0 | 7 | 0 | 6 |
+| gate | control-plane | 20 | 17 | 0 | 8 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
@@ -107,12 +107,12 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | memory | memory-store | 7 | 11 | 1 | 25 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
 | policy | policy-function | 3 | 4 | 3 | 137 | 0 | 7 |
-| proposal | proposal-pipeline | 1 | 2 | 0 | 0 | 0 | 0 |
+| proposal | proposal-pipeline | 2 | 3 | 0 | 1 | 0 | 0 |
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
-| session | data-plane | 14 | 5 | 0 | 12 | 0 | 0 |
+| session | data-plane | 14 | 5 | 0 | 15 | 0 | 0 |
 | skill | catalog | 5 | 18 | 0 | 8 | 1 | 18 |
-| standard | policy-function | 18 | 29 | 135 | 10 | 14 | 65 |
-| status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
+| standard | policy-function | 18 | 29 | 136 | 10 | 14 | 65 |
+| status | observability | 17 | 48 | 0 | 13 | 0 | 1 |
 | test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
 
@@ -254,12 +254,12 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/check-run.sh`
 - `bin/check-test-edits.sh`
 - `docs/reference/checks.md`
+- `hooks/reply-shape/reply-shape.sh`
 
 ### ci
 
 - `.github/workflows/governance.yml`
 - `.github/workflows/public-ci.yml`
-- `bin/ci-cost.sh`
 - `bin/ci-github-plan.sh`
 - `bin/ci-governor-hook.sh`
 - `bin/ci-governor.sh`
@@ -285,7 +285,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `context-rules/user/ci-wait-on-the-bus.sh`
 - `docs/design/ci-local-heal.md`
 - `docs/design/ci-tests-on-this-host.md`
-- `docs/reference/check-rows/ci-flake-ledger.txt`
 - `docs/reference/check-rows/ci-fleet-contract-freshness.txt`
 - `docs/reference/check-rows/ci-fleet-scheduled.txt`
 - `docs/reference/check-rows/ci-github-plan.txt`
@@ -448,6 +447,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/gate-approve.txt`
 - `docs/reference/check-rows/gate-merge-backstop.txt`
 - `docs/reference/check-rows/gate-repo-drift.txt`
+- `docs/reference/check-rows/gate-review-evidence.txt`
 - `docs/reference/check-rows/gate-test-edits.txt`
 - `hooks/commit-msg`
 - `hooks/pre-commit`
@@ -623,7 +623,9 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 
 ### proposal
 
+- `bin/proposal-propose.sh`
 - `bin/proposal.sh`
+- `docs/reference/check-rows/proposal-propose.txt`
 
 ### scope
 
@@ -659,11 +661,14 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `contracts/session-waiting.tsv`
 - `docs/reference/check-rows/session-cleanup-ask.txt`
 - `docs/reference/check-rows/session-compact-ask.txt`
+- `docs/reference/check-rows/session-done-gate.txt`
 - `docs/reference/check-rows/session-peers.txt`
+- `docs/reference/check-rows/session-reply-handover.txt`
 - `docs/reference/check-rows/session-reply-shape.txt`
 - `docs/reference/check-rows/session-review.txt`
 - `docs/reference/check-rows/session-save-now.txt`
 - `docs/reference/check-rows/session-state.txt`
+- `docs/reference/check-rows/session-subagent-done-gate.txt`
 - `docs/reference/check-rows/session-subagent-stop.txt`
 - `docs/reference/check-rows/session-title.txt`
 - `hooks/session-state/session-state.sh`
@@ -808,7 +813,8 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/decisions/0098-workflow-edits-ask.md`
 - `docs/decisions/0099-finish-the-approval-cut.md`
 - `docs/decisions/0100-sandbox-confined-and-hook-failure.md`
-- `docs/decisions/0107-outcome-metrics-and-the-review-tier.md`
+- `docs/decisions/0101-constitution-cut-to-what-nothing-else-enforces.md`
+- `docs/decisions/0104-done-gate.md`
 - `docs/decisions/README.md`
 - `docs/reference/check-rows/standard-coverage.txt`
 - `docs/reference/check-rows/standard-fleet-names.txt`
@@ -866,7 +872,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/status-monitors.sh`
 - `bin/status-network.sh`
 - `bin/status-obligations.sh`
-- `bin/status-outcome-metrics.sh`
 - `bin/status-plan-generate.sh`
 - `bin/status-subagent-glyph.sh`
 - `bin/status-suggest-scan.sh`
@@ -879,7 +884,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/status-fleet-watch.txt`
 - `docs/reference/check-rows/status-network.txt`
 - `docs/reference/check-rows/status-obligations.txt`
-- `docs/reference/check-rows/status-outcome-metrics.txt`
 - `docs/reference/check-rows/status-usage-sessions.txt`
 - `docs/reference/check-rows/status-usage.txt`
 - `launchd/com.harbor.status.fleet-snapshot.plist`
@@ -910,17 +914,17 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | Folder | Files without a family |
 |---|---|
 | (repo root) | 12 |
-| `.agents/` | 5 |
+| `.agents/` | 4 |
 | `.github/` | 2 |
 | `agents/` | 1 |
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 84 |
 | `contracts/` | 105 |
-| `docs/` | 138 |
+| `docs/` | 137 |
 | `fixtures/` | 272 |
 | `go/` | 23 |
-| `hooks/` | 33 |
+| `hooks/` | 35 |
 | `mods/` | 7 |
 | `patches/` | 11 |
 | `relay/` | 4 |

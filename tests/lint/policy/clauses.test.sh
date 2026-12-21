@@ -5,7 +5,7 @@
 . "$T_ROOT/tests/checks/lint-fixture.sh"
 t_section "lint-conventions asks the rules policy.clause-anchored and policy.clause-traced (harbor#1026)"
 LR="$T_TMP/lintroot"; mkdir -p "$LR/bin" "$LR/policy" "$LR/standards/naming"
-cp "$T_ROOT/bin/policy-check.sh" "$T_ROOT/bin/library-log.sh" "$LR/bin/"; cp "$T_ROOT/policy/constitution.md" "$T_ROOT/policy/clauses.tsv" "$LR/policy/"
+cp "$T_ROOT/bin/policy-check.sh" "$T_ROOT/bin/library-log.sh" "$LR/bin/"; cp "$T_ROOT/policy/constitution.md" "$T_ROOT/policy/clauses.tsv" "$LR/policy/"; cp "$T_ROOT/AGENTS.md" "$LR/"
 cp "$T_ROOT/standards/naming/terms.tsv" "$T_ROOT/standards/naming/controls.tsv" "$LR/standards/naming/"
 t_eq "policy.clause-anchored is silent on the real pair" "" "$(lint1 policy.clause-anchored "$LR" | grep -F 'ADVISORY [policy.clause-anchored]')"
 t_has "...and really ran" "$(lint1 policy.clause-anchored "$LR")" "1 rules, 0 violations"

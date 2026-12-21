@@ -1,33 +1,77 @@
 #!/usr/bin/env sh
-# reply-shape (harbor#952, #949 D-23) — advisory Stop hook. Registered in docs/reference/checks.md as `session.reply-shape`.
-# Flags, never blocks, a turn whose reply breaks the shape: a turn that WROTE (Write, Edit, a writing
-# Bash call) whose final reply cites no command output, test result or diff; or a reply far longer
-# than an answer-first reply runs.
+# reply-shape (harbor#952, #949 D-23; the done gate harbor#1833, D-104) — Stop hook. Registered in docs/reference/checks.md as
+# `session.reply-shape` (the length note) and `session.done-gate` (the evidence verdict).
 #
-# "LEADS WITH THE ANSWER" IS NOT CHECKED. Whether line one answers cannot be decided mechanically, so
-# it stays review-only, and every note says so. A heuristic for it would be a false positive on
-# ordinary work, which gets a guard switched off (No.2 clause 11).
+# THE DONE GATE (check.done-gate). A turn that changed code and stops with nothing to believe: the turn's last Write, Edit,
+# MultiEdit or NotebookEdit to a code file (not a doc, not scratch, not memory) has no Bash, Agent or Task call after it, and
+# the final reply cites no command output, test result or diff and does not say the work is pending or unverified. In block
+# mode it sends Claude back once (`decision:block`, the reason names the check to run); in warn mode it tells the operator.
+# Each verdict is one guard-ledger record (session / done-gate), which is what a promotion to block is judged on.
+# WHY THIS NARROW. The predicate this hook shipped with (any write, reply cites no evidence) flagged 1136 of 1412 writing turns
+# over 7 days of real sessions; a sample of 30 of those held 2 that a check would have helped (handoff notes, git bookkeeping,
+# background waits, read-only commands misread as writes). This one, replayed over 30 days (1312 code-edit turns, main and
+# subagent), flagged 12: 3 were compaction or cut-off boundaries, not stops; of the 9 real stops 8 were false. The
+# three-words-or-fewer and "haven't run" exemptions came from those 8, so the in-sample rate after them (1 false of 2) is
+# optimistic. Both are over the 10% line F9 set, which is why it is born warn
+# (docs/decisions/0104-done-gate.md). Falsifier: a flagged turn whose reply quotes a real result, or an unchecked edit missed.
+# LOOP BOUND. stop_hook_active stands the whole hook down, so it blocks at most once per turn and never spends the harness's
+# continuation cap (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) on itself.
+# MODE: HARBOR_SESSION_DONE_GATE=off|warn|block, default warn: a control is born warn and block is a person's PR after 4 weeks of fires
+# with none accepted as false (standards/naming/controls.tsv header). The sentinel $CFG/done-gate.off is off too.
 #
-# NEVER BLOCKS, EXIT 0 ON EVERY PATH. The audience is the operator, so the channel is systemMessage,
-# as ticket-note.sh: a Stop hook has no additionalContext arm. Outcome word (D-29 mode): warn.
+# THE LENGTH NOTE (check.reply-shape): a reply far longer than an answer-first reply runs. 300 WORDS, from the 154 final replies
+# in evals/context/e10inject and evals/skill/e5trap (claude -p; p50 55, p90 85, p95 107, max 141 words, measured 2026-10-04);
+# NOT measured on real operator sessions, so the note is a question, not a verdict. Override: REPLY_SHAPE_MAX_WORDS.
+# "LEADS WITH THE ANSWER" IS NOT CHECKED: no mechanical test decides it, and a heuristic would be a false positive (No.2.11).
+# OFF: REPLY_SHAPE=off or $CFG/reply-shape.off silences the whole hook, both checks.
 #
-# THE LENGTH THRESHOLD IS 300 WORDS, from the only reply text readable without PII: the 154 final
-# replies in evals/context/e10inject and evals/skill/e5trap (claude -p results; p50 55, p90 85, p95 107, max 141
-# words, measured 2026-10-04). 300 is ~2x that max, so an ordinary reply never trips it. It was NOT
-# measured on real operator sessions (their transcripts are private); a reply that carries a table or
-# a design can legitimately exceed it, which is why the note is a question, not a verdict.
-# Override: REPLY_SHAPE_MAX_WORDS. Falsifier: a plain one-paragraph answer draws the note.
-#
-# OFF SWITCH, surviving a reinstall (as ticket-note): REPLY_SHAPE=off, or the sentinel
-# $CFG/reply-shape.off, which no installer writes or removes.
+#   reply-shape.sh < Stop payload                    the hook
+#   reply-shape.sh --done-verdict <transcript>       the done verdict alone, for session-subagent-check.sh: prints one line
+#                                                    `flag<TAB><file>` when the predicate holds, nothing otherwise; exit 0
+# EXIT 0 ON EVERY PATH: a block is the JSON decision, never an exit code.
 set -u
 
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-case "${REPLY_SHAPE:-on}" in off|OFF|0|no|false) exit 0 ;; esac
-[ -e "$CFG/reply-shape.off" ] && exit 0
-
 JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ="$(command -v jq 2>/dev/null || printf '')"
+
+# turn_facts <transcript> — ONE jq pass (a 135 MB transcript slurps in ~7 s; two passes doubled the hook): one line
+# `<reply words><TAB>flag|-<TAB><last edited file>`. The done predicate's one implementation, for Stop and SubagentStop alike.
+# THE TURN is everything after the last real user prompt (a user record that is not a tool_result); a subagent transcript is
+# one turn. EVIDENCE = a fenced block, a diff, a pass/fail count, an exit code; "tests pass" with no output does not count.
+turn_facts() {
+  [ -n "$JQ" ] && [ -f "$1" ] && [ -r "$1" ] || return 0
+  "$JQ" -rs '
+    def isprompt: .type=="user" and ((.message.content|type)=="string"
+      or ([.message.content[]? | select(.type=="tool_result")] | length) == 0);
+    def codewrite: (.name=="Write" or .name=="Edit" or .name=="MultiEdit" or .name=="NotebookEdit")
+      and ((.input.file_path // .input.notebook_path // "") as $p | $p != ""
+        and ($p | test("\\.(md|markdown|txt|rst|log|csv|html?)$"; "i") | not)
+        and ($p | test("^(/private)?/tmp/|/scratchpad/|/var/folders/|/memory/|/\\.claude/(plans|projects|session-titles)/") | not));
+    def evidence: test("```|(^|\n)@@ |(^|\n)diff --git|(^|\n)[+-]{3} [ab/]|[0-9]+ (passed|failed|files? changed|insertions?)|exit( code| status)? ?[:=]? ?[0-9]|\\brc ?= ?[0-9]");
+    def pending: test("(?i)not (yet )?(been )?(verified|tested|run|checked|confirmed)|ha(ve|s)(n.?t| not) (yet )?(run|tested|verified|checked)|unverified|untested|wait(ing)? (on|for)|still running|in the background|pending|I.?ll (check|report|tell|merge|confirm|run|push|look)|once (it|they|CI|the)|not (yet )?(pushed|committed|live|merged)|\\?\\s*$");
+    (. as $a | [range(0; $a|length) | select($a[.] | isprompt)] | last // -1) as $p
+    | .[($p+1):] as $turn
+    | [$turn[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use")] as $tu
+    | ([$tu | to_entries[] | select(.value | codewrite) | .key] | last) as $lw
+    | ([$turn[] | select(.type=="assistant") | [.message.content[]? | select(.type=="text") | .text]
+        | select(length>0) | join("\n")] | last // "") as $r
+    | ($r | split(" ") | map(select(length>0)) | length) as $words
+    | (if $lw == null then "-"
+      elif ([$tu[($lw+1):][] | select(.name=="Bash" or .name=="Agent" or .name=="Task")] | length) > 0 then "-"
+      elif ($r | startswith("API Error")) or $words <= 3 then "-"
+      elif ($r | evidence) or ($r | pending) then "-"
+      else "flag" end) as $v
+    | "\($words)\t\($v)\t\(if $v == "flag" then ($tu[$lw].input.file_path // $tu[$lw].input.notebook_path | split("/") | last) else "-" end)"' "$1" 2>/dev/null || true
+}
+
+if [ "${1:-}" = --done-verdict ]; then
+  [ -n "${2:-}" ] && turn_facts "$2" | awk -F'\t' '$2 == "flag" { print "flag\t" $3 }'
+  exit 0
+fi
+
+case "${REPLY_SHAPE:-on}" in off|OFF|0|no|false) exit 0 ;; esac
+[ -e "$CFG/reply-shape.off" ] && exit 0
 [ -n "$JQ" ] || exit 0
 
 PAYLOAD="$(cat 2>/dev/null)" || exit 0
@@ -38,51 +82,51 @@ TX="$(printf '%s' "$PAYLOAD" | "$JQ" -r '.transcript_path // ""' 2>/dev/null)"
 
 MAX_WORDS="${REPLY_SHAPE_MAX_WORDS:-300}"
 case "$MAX_WORDS" in ''|*[!0-9]*) MAX_WORDS=300 ;; esac
+DG_MODE="${HARBOR_SESSION_DONE_GATE:-warn}"
+case "$DG_MODE" in off|warn|block) ;; *) DG_MODE=warn ;; esac
+[ -e "$CFG/done-gate.off" ] && DG_MODE=off
 
-# THE TURN is everything after the last real user prompt (a user record that is not a tool_result).
-# One jq pass, slurped: WROTE = a Write/Edit/NotebookEdit call, or a Bash command that writes
-# (redirect to a file, tee, sed -i, git add/commit/apply/mv/rm, mv, cp, rm, touch, mkdir);
-# REPLY = the text of the last assistant record in the turn that carries text.
-OUT="$("$JQ" -rs '
-  def isprompt: .type=="user" and ((.message.content|type)=="string"
-    or ([.message.content[]? | select(.type=="tool_result")] | length) == 0);
-  (. as $a | [range(0; $a|length) | select($a[.] | isprompt)] | last // -1) as $p
-  | .[($p+1):] as $turn
-  | ([$turn[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use")
-      | select(.name=="Write" or .name=="Edit" or .name=="MultiEdit" or .name=="NotebookEdit"
-          or (.name=="Bash" and ((.input.command // "")
-            | test("(^|[^0-9&>])>>?[ ]*[^ &>/]|\\btee\\b|\\bsed +-i|\\bgit +(add|commit|apply|mv|rm)\\b|(^|[;&| ])(mv|cp|rm|touch|mkdir) "))))] | length > 0) as $w
-  | ([$turn[] | select(.type=="assistant")
-      | [.message.content[]? | select(.type=="text") | .text] | select(length>0) | join("\n")] | last // "") as $r
-  | "\($w)\t\($r | split(" ") | map(select(length>0)) | length)\t\($r | @base64)"' "$TX" 2>/dev/null)" || exit 0
-[ -n "$OUT" ] || exit 0
-
-WROTE="$(printf '%s' "$OUT" | cut -f1)"
-WORDS="$(printf '%s' "$OUT" | cut -f2)"
-REPLY="$(printf '%s' "$OUT" | cut -f3 | (base64 -D 2>/dev/null || base64 -d 2>/dev/null))"
+FACTS="$(turn_facts "$TX")"
+WORDS="$(printf '%s' "$FACTS" | cut -f1)"
 case "$WORDS" in ''|*[!0-9]*) exit 0 ;; esac
-[ "$WORDS" -gt 0 ] || exit 0
+DG=""
+[ "$DG_MODE" = off ] || [ "$(printf '%s' "$FACTS" | cut -f2)" != flag ] || DG="flag	$(printf '%s' "$FACTS" | cut -f3)"
 
-# EVIDENCE = a fenced block, a diff, a pass/fail count, an exit code. Words like "tests pass" with no
-# output do not count. Falsifier: a reply that quotes a real result and is flagged, or a bare claim that is not.
-HAS_EVIDENCE=0
-if printf '%s\n' "$REPLY" | LC_ALL=C /usr/bin/grep -Eq '```|^@@ |^diff --git|^[+-]{3} [ab/]|[0-9]+ (passed|failed|files? changed|insertions?)|exit( code| status)? ?[:=]? ?[0-9]|\brc ?= ?[0-9]'; then
-  HAS_EVIDENCE=1
+# One ledger record per verdict, through the floor's writer (it follows $0, so a checkout copy is blind, never misfiled).
+dg_log() { # <verdict>
+  _lcfg="${0%/*}"; _lcfg="${_lcfg%/*}"
+  [ -f "$_lcfg/bin/library-admission.sh" ] || return 0
+  # shellcheck disable=SC2034 # FLOOR_IN: read by floor_log_decision for the session key
+  ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 && floor_log_decision session "$1" done-gate.meta ) >/dev/null 2>&1 || :
+}
+
+REASON=""
+if [ -n "$DG" ]; then
+  _file="$(printf '%s' "$DG" | cut -f2 | tr -cd 'A-Za-z0-9._-' | cut -c1-80)"
+  REASON="[check:session.done-gate] This turn changed code (last edit: ${_file:-a file}) and nothing ran after that edit, and the reply cites no command output, test result or diff. Run the check that proves the change (its suite, the command, a diff) and quote the result beside the claim, or say plainly that it is unverified and why."
 fi
 
 MSG=""
-if [ "$WROTE" = "true" ] && [ "$HAS_EVIDENCE" = 0 ]; then
-  MSG="This turn wrote files but the reply cites no command output, test result or diff. Changed needs its evidence beside the claim."
-fi
 if [ "$WORDS" -gt "$MAX_WORDS" ]; then
-  MSG="${MSG:+$MSG
-}The reply is $WORDS words (advisory threshold $MAX_WORDS). Answer first; keep the rest in reserve."
-fi
-[ -n "$MSG" ] || exit 0
-
-MSG="[check:session.reply-shape] warn (advisory, never blocks)
-$MSG
+  MSG="[check:session.reply-shape] warn (advisory, never blocks)
+The reply is $WORDS words (advisory threshold $MAX_WORDS). Answer first; keep the rest in reserve.
 Not checked: whether line one answers the question. That stays review-only.
 Disable: touch $CFG/reply-shape.off"
+fi
+
+if [ -n "$REASON" ] && [ "$DG_MODE" = block ]; then
+  dg_log gate
+  "$JQ" -cn --arg r "$REASON" --arg m "$MSG" \
+    'if $m == "" then {decision:"block", reason:$r} else {decision:"block", reason:$r, systemMessage:$m} end' 2>/dev/null || true
+  exit 0
+fi
+if [ -n "$REASON" ]; then
+  dg_log advise
+  MSG="$REASON
+warn: the done gate tells you and holds nothing (HARBOR_SESSION_DONE_GATE=block sends Claude back). Disable: touch $CFG/done-gate.off${MSG:+
+
+$MSG}"
+fi
+[ -n "$MSG" ] || exit 0
 printf '%s' "$MSG" | "$JQ" -Rs '{systemMessage: .}' 2>/dev/null || true
 exit 0

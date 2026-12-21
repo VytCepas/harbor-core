@@ -62,3 +62,6 @@ tools/ui/node_modules/
 # the quality bench (harbor#1809): its eval logs hold full session events, and its venv is built by uv
 /evals/quality/logs/
 /evals/quality/.venv/
+
+# proposal packets (bin/proposal.sh): a local queue a person applies, never committed (harbor#1833)
+/proposals/
