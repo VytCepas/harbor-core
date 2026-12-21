@@ -173,7 +173,7 @@ concentrate in one place instead of spreading across callers.
   keep.
 - **The interface is the test surface.** Callers and tests cross the same seam.
   Wanting to test *past* the interface is evidence the module is the wrong shape,
-  not evidence that a test helper is needed. `bin/admission-write-tier.sh`'s header makes
+  not evidence that a test helper is needed. `bin/admission-mutation-tier.sh`'s header makes
   exactly this argument for staying one file: one predicate plus two renderers
   over one fixture, tested through the predicate.
 - **One adapter is a hypothetical seam; two is a real one.** Do not introduce a
@@ -238,10 +238,17 @@ Recorded because each is a plausible next proposal, and
 
 ### Flagged ambiguity — "mutation"
 
-"Mutation" now means one thing here: **mutation testing**, policy/constitution.md §№2
-rule 10 (break the thing a test guards, watch it go red, restore). The classifier
-that tiers what *writing* to a path lets an agent do to the floor was called the
-mutation tier until harbor#1833 and is `bin/admission-write-tier.sh`.
+The word carries two unrelated senses in this repo and both are load-bearing:
+
+- **Mutation testing** — policy/constitution.md §№2 rule 10: break the thing a test
+  guards, watch it go red, restore.
+- **Mutation tier** — `bin/admission-mutation-tier.sh`: what *writing* to a path lets an
+  agent do to the floor.
+
+Neither is renamed here, because both names are correct in their own literature
+and each is already load-bearing in code. Say **mutation testing** in full
+wherever rule 10 is meant; a bare "mutation" in a path or permissions context
+means the tier.
 
 
 ## What the constitution no longer carries

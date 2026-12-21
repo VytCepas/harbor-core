@@ -115,7 +115,7 @@ scope-roots.sh. Three points on it:
 - `tests/admission/egress/c1-keys.test.sh` — the floor install set; 18 / 18
 - `tests/admission/egress/egress.test.sh` — the floor install set; 517 / 517
 - `tests/admission/egress/member.test.sh` — the floor install set; 45 / 45
-- `tests/admission/write-tier/write-tier.test.sh` — `admission-*`, `library-*`, deploy-harden.sh, deploy-install-lib.sh, gate-verbs.sh, scope-roots.sh; 141 / 141
+- `tests/admission/mutation-tier/mutation-tier.test.sh` — `admission-*`, `library-*`, deploy-harden.sh, deploy-install-lib.sh, gate-verbs.sh, scope-roots.sh; 141 / 141
 - `tests/admission/self-edit/self-edit.test.sh` — the floor install set; 141 / 141
 - `tests/audit/triage/fc5.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 40 / 40
 - `tests/audit/triage/ledger.test.sh` — `admission-*`, `library-*`, `audit-triage*`; 55 / 55
