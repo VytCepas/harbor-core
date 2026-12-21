@@ -196,7 +196,7 @@ bin/library-log.sh	library	floor	the one log format (contracts/logging.md), sour
 bin/library-repo-rules.sh	library	floor	how a repo's GitHub rules are declared in ship.config and read from GitHub, one spelling for the two callers that compare them	harbor#1418
 bin/lint-adoption.sh	command	floor	every vendored asset has an intake row.	harbor#117
 bin/lint-comment-commands.awk	helper	floor	a destructive command quoted in backticks inside a shell comment (harbor lint.comment-commands).	-
-bin/lint-comment.sh	command	floor	file header line 2 and the comment rule, judged on the lines a branch adds.	harbor#978
+bin/lint-comment.sh	command	floor	file header line 2, the comment length budget and excuse comments, judged on the lines a branch adds; --census measures.	harbor#978
 bin/lint-constitution.sh	command	floor	the constitution states rules, never their cases: no ISO date, ticket, absolute home path or workload repo name outside a code	harbor#1273
 bin/lint-conventions.sh	command	floor	enforce the conventions in standards/naming.md and the house style the floor scripts already follow.	harbor#3
 bin/lint-core-writes.sh	command	floor	the ratchet on core scripts that write into the checkout at runtime. The core tree is read-only at runtime: what a run produces	harbor#1275
