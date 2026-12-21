@@ -14,19 +14,19 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | moment | shadow | warn | block |
 |---|---|---|---|
 | write | 0 | 2 | 2 |
-| session | 0 | 5 | 0 |
-| commit | 0 | 0 | 1 |
-| pr | 0 | 3 | 5 |
+| session | 0 | 3 | 0 |
+| commit | 0 | 0 | 0 |
+| pr | 0 | 2 | 4 |
 | merge | 0 | 0 | 0 |
-| schedule | 0 | 7 | 0 |
+| schedule | 0 | 4 | 0 |
 | deploy | 0 | 0 | 0 |
 
 ## Judgment share per strength
 
 | strength | clauses | judgment only | share |
 |---|---|---|---|
-| constitutional | 30 | 25 | 83% |
-| policy | 48 | 35 | 72% |
+| constitutional | 23 | 19 | 82% |
+| policy | 35 | 27 | 77% |
 
 ## Clause x moment
 
@@ -37,26 +37,19 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | n1.1 | constitutional |  |  |  |  |  |  |  | judgment |
 | n1.2 | constitutional |  |  |  |  |  |  |  | judgment |
 | n1.3 | constitutional |  |  |  |  |  | warn |  |  |
-| n1.4 | constitutional |  |  |  |  |  |  |  | judgment |
 | n1.5 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.1 | constitutional |  |  |  |  |  | warn |  |  |
 | n2.2 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.3 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.4 | constitutional |  |  |  |  |  |  |  | judgment |
-| n2.5 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.6 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.7 | constitutional |  |  |  |  |  |  |  | judgment |
-| n2.8 | constitutional |  |  |  |  |  |  |  | judgment |
 | n2.9 | constitutional |  |  |  |  |  |  |  | judgment |
-| n2.10 | constitutional |  |  |  |  |  | warn |  |  |
 | n2.11 | constitutional |  |  |  |  |  |  |  | judgment |
-| n2.12 | constitutional |  |  |  |  |  |  |  | judgment |
-| n2.13 | constitutional |  |  |  |  |  |  |  | judgment |
 | n3.1 | constitutional |  |  |  |  |  |  |  | judgment |
 | n3.2 | constitutional |  |  |  |  |  |  |  | judgment |
 | n3.3 | constitutional |  |  |  |  |  |  |  | judgment |
 | n3.4 | constitutional |  |  |  |  |  |  |  | judgment |
-| n3.5 | constitutional |  |  |  |  |  |  |  | judgment |
 | n3.6 | constitutional |  |  |  |  |  |  |  | judgment |
 | n4.1 | constitutional | warn | warn |  |  |  |  |  |  |
 | n4.2 | constitutional | warn |  |  |  |  |  |  |  |
@@ -65,18 +58,9 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | n5.1 | constitutional |  |  |  |  |  |  |  | judgment |
 | n5.2 | constitutional |  |  |  |  |  |  |  | judgment |
 | crit.1 | policy |  |  |  |  |  |  |  | judgment |
-| crit.2 | policy |  |  |  |  |  |  |  | judgment |
-| crit.3 | policy |  |  |  |  |  |  |  | judgment |
-| crit.4 | policy |  |  |  |  |  |  |  | judgment |
-| crit.5 | policy |  |  |  |  |  |  |  | judgment |
-| crit.6 | policy |  |  |  |  |  |  |  | judgment |
-| ctx.1 | policy |  |  |  | warn |  |  |  |  |
-| ctx.2 | policy |  |  |  |  |  | warn |  |  |
 | ctx.3 | policy |  |  |  |  |  |  |  | judgment |
 | ctx.4 | policy |  |  |  |  |  |  |  | judgment |
 | ctx.5 | policy |  |  |  |  |  |  |  | judgment |
-| ctx.6 | policy |  |  |  |  |  |  |  | judgment |
-| ctx.7 | policy |  |  |  |  |  |  |  | judgment |
 | fix.1 | policy |  |  |  | block |  |  |  |  |
 | fix.2 | policy |  |  |  | block |  |  |  |  |
 | fix.3 | policy |  |  |  |  |  |  |  | judgment |
@@ -92,9 +76,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | idl.1 | policy |  |  |  |  |  |  |  | judgment |
 | idl.2 | policy |  |  |  |  |  |  |  | judgment |
 | ops.1 | policy |  |  |  |  |  |  |  | judgment |
-| ops.2 | policy |  |  |  |  |  |  |  | judgment |
 | ops.3 | policy |  |  |  |  |  |  |  | judgment |
-| ops.4 | policy |  |  |  |  |  |  |  | judgment |
 | ops.5 | policy | block |  |  |  |  |  |  |  |
 | ops.6 | policy | block |  |  |  |  |  |  |  |
 | ops.7 | policy |  |  |  |  |  |  |  | judgment |
@@ -102,11 +84,9 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | ops.9 | policy |  |  |  |  |  |  |  | judgment |
 | ops.10 | policy |  |  |  |  |  |  |  | judgment |
 | ops.11 | policy |  |  |  |  |  |  |  | judgment |
-| ops.12 | policy |  |  | block | block |  | warn |  |  |
 | deg.1 | policy |  |  |  |  |  |  |  | judgment |
 | deg.2 | policy |  |  |  |  |  |  |  | judgment |
-| pre.3 | policy |  | warn |  |  |  |  |  |  |
-| ops.13 | policy |  | warn |  |  |  |  |  |  |
+| ops.13 | policy |  |  |  |  |  |  |  | judgment |
 | ops.14 | policy |  | warn |  |  |  |  |  |  |
 | ops.15 | policy |  |  |  |  |  |  |  | judgment |
 | ops.16 | policy |  |  |  |  |  |  |  | judgment |

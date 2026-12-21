@@ -5,6 +5,7 @@ alias: D-99
 date: 2026-12-09
 supersedes: -
 superseded_by: -
+revised_by: D-101
 source: operator decision 2026-12-09
 owner: harbor#1018
 ---
