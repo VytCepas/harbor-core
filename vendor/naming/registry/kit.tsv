@@ -13,7 +13,8 @@
 #   id        <item>.<name>, unique
 #   item      register (ref: a path in schemas.tsv) | control (ref: a family, the id's first word, in controls.tsv) |
 #             tool (ref: a harbor file a repo runs) | check (ref: the repo's check register fragment) |
-#             template (ref: a file yard renders in the repo) | pin (ref: an axis of versions.tsv)
+#             template (ref: a file yard renders in the repo) | pin (ref: an axis of versions.tsv) |
+#             standard (ref: a standards/<topic>.md document; vendored yes copies it into vendor/naming/)
 #   kinds     space-separated repo-kinds.tsv ids that inherit the item, or * for every kind
 #   share     core (every system built from the core share, installed by harbor deploy) | hub (the platform repos: the control plane,
 #             the scaffolder and the fleet controller) | workload (the repos a team writes) | personal (one operator's own layer)
@@ -57,6 +58,7 @@ register.contracts-doc-folders-tsv	register	contracts/doc-folders.tsv	control-pl
 register.contracts-domain-allow-tsv	register	contracts/domain-allow.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-domain-repos-allow-tsv	register	contracts/domain-repos-allow.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-domain-terms-tsv	register	contracts/domain-terms.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+register.contracts-eval-route-tsv	register	contracts/eval-route.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-event-kinds-tsv	register	contracts/event-kinds.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-event-rules-tsv	register	contracts/event-rules.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-fresh-checks-tsv	register	contracts/fresh-checks.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
@@ -99,6 +101,7 @@ register.registries-coverage-incidents-tsv	register	registries/coverage-incident
 register.agents-protected-paths-tsv	register	.agents/protected-paths.tsv	scaffolder fleet-controller workload data	workload	no	rendered by yard from its template
 register.agents-required-checks-tsv	register	.agents/required-checks.tsv	scaffolder fleet-controller workload data	workload	no	rendered by yard from its template
 register.context-rules-user-default-way-route-tsv	register	context-rules/user/default-way-route.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
+register.context-rules-user-library-first-tsv	register	context-rules/user/library-first.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.hooks-manifest-tsv	register	hooks/*/manifest.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.evals-skill-e5trap-corpus-manifest-tsv	register	evals/skill/e5trap/corpus-manifest.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.evals-context-e11live-rows-tsv	register	evals/context/e11live/rows.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
@@ -163,3 +166,4 @@ pin.library	pin	library	workload	core	yes	versions.tsv rows of this axis reach t
 pin.action	pin	action	scaffolder fleet-controller workload data	core	yes	versions.tsv rows of this axis reach the repo through the vendored register
 register.contracts-bq-schema-tsv	register	contracts/bq-schema.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-bq-values-tsv	register	contracts/bq-values.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+standard.code-design	standard	standards/code-design.md	*	core	yes	the code-design standard (harbor#1809): every repo reads how code is designed from its own vendored copy

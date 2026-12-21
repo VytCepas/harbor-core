@@ -1457,8 +1457,8 @@ rule	1447	context.worktree-add-by-hand	live	standards/naming/controls.tsv
 rule	1448	worktree-add-by-hand	live	standards/naming/controls.tsv, the id less its family
 rule	1449	context.gate-push-by-hand	live	standards/naming/controls.tsv
 rule	1450	gate-push-by-hand	live	standards/naming/controls.tsv, the id less its family
-rule	1451	check.push-review	live	standards/naming/controls.tsv
-rule	1452	push-review	live	standards/naming/controls.tsv, the id less its family
+rule	1451	check.push-review	retired	retired: no source names it
+rule	1452	push-review	retired	retired: no source names it
 rule	1453	check.hook-latency	live	standards/naming/controls.tsv
 rule	1454	hook-latency	live	standards/naming/controls.tsv, the id less its family
 rule	1455	admission.ssh-file-dd	live	standards/naming/controls.tsv
@@ -1475,3 +1475,52 @@ rule	1465	ssh-file-write	live	standards/naming/controls.tsv, the id less its fam
 rule	1466	tool-hooks-key	live	standards/naming/controls.tsv, the id less its family
 rule	1467	member.update-note	live	standards/naming/controls.tsv
 rule	1468	update-note	live	standards/naming/controls.tsv, the id less its family
+rule	1469	skill.frontmatter-parses	live	standards/naming/controls.tsv
+rule	1470	drift.index-owners	live	standards/naming/controls.tsv
+rule	1471	admission.refusal-route	live	standards/naming/controls.tsv
+rule	1472	check.session-compact-ask	live	standards/naming/controls.tsv
+rule	1473	check.session-cleanup-ask	live	standards/naming/controls.tsv
+rule	1474	check.session-save-now	live	standards/naming/controls.tsv
+rule	1475	check.session-peers	live	standards/naming/controls.tsv
+rule	1476	context.index-first	live	standards/naming/controls.tsv
+rule	1477	context.route-test-run	live	standards/naming/controls.tsv
+rule	1478	context.route-ci-wait	live	standards/naming/controls.tsv
+rule	1479	context.route-wait-sleep	live	standards/naming/controls.tsv
+rule	1480	context.route-pr-open	live	standards/naming/controls.tsv
+rule	1481	context.route-site-fetch	live	standards/naming/controls.tsv
+rule	1482	context.route-credential	live	standards/naming/controls.tsv
+rule	1483	context.route-new-script	live	standards/naming/controls.tsv
+rule	1484	context.route-rename-delete	live	standards/naming/controls.tsv
+rule	1485	context.hold-push	live	standards/naming/controls.tsv
+rule	1486	context.hold-branch-delete	live	standards/naming/controls.tsv
+rule	1487	context.hold-draft-discard	live	standards/naming/controls.tsv
+rule	1488	frontmatter-parses	live	standards/naming/controls.tsv, the id less its family
+rule	1489	index-owners	live	standards/naming/controls.tsv, the id less its family
+rule	1490	refusal-route	live	standards/naming/controls.tsv, the id less its family
+rule	1491	session-compact-ask	live	standards/naming/controls.tsv, the id less its family
+rule	1492	session-cleanup-ask	live	standards/naming/controls.tsv, the id less its family
+rule	1493	session-save-now	live	standards/naming/controls.tsv, the id less its family
+rule	1494	session-peers	live	standards/naming/controls.tsv, the id less its family
+rule	1495	index-first	live	standards/naming/controls.tsv, the id less its family
+rule	1496	route-test-run	live	standards/naming/controls.tsv, the id less its family
+rule	1497	route-ci-wait	live	standards/naming/controls.tsv, the id less its family
+rule	1498	route-wait-sleep	live	standards/naming/controls.tsv, the id less its family
+rule	1499	route-pr-open	live	standards/naming/controls.tsv, the id less its family
+rule	1500	route-site-fetch	live	standards/naming/controls.tsv, the id less its family
+rule	1501	route-credential	live	standards/naming/controls.tsv, the id less its family
+rule	1502	route-new-script	live	standards/naming/controls.tsv, the id less its family
+rule	1503	route-rename-delete	live	standards/naming/controls.tsv, the id less its family
+rule	1504	hold-push	live	standards/naming/controls.tsv, the id less its family
+rule	1505	hold-branch-delete	live	standards/naming/controls.tsv, the id less its family
+rule	1506	hold-draft-discard	live	standards/naming/controls.tsv, the id less its family
+rule	1507	check.gate-test-edits	live	standards/naming/controls.tsv
+rule	1508	gate-test-edits	live	standards/naming/controls.tsv, the id less its family
+rule	1509	check.gate-push-review	live	standards/naming/controls.tsv
+rule	1510	gate-push-review	live	standards/naming/controls.tsv, the id less its family
+rule	1511	context.toolchain-owner	live	standards/naming/controls.tsv
+rule	1512	toolchain-owner	live	standards/naming/controls.tsv, the id less its family
+rule	1513	check.alert.forward	live	standards/naming/controls.tsv
+rule	1514	alert.forward	live	standards/naming/controls.tsv, the id less its family
+rule	1515	context.library-first	live	standards/naming/controls.tsv
+rule	1516	library-first	live	standards/naming/controls.tsv, the id less its family
+confinement	1517	excluded	live	floor_log_decision c (- is na)
