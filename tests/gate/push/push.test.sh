@@ -194,6 +194,35 @@ t_exit "M-PR1: the mutation applies" 1 cmp -s "$GP" "$R/bin/gate-push.sh"
 gp; t_eq "M-PR1: with the gate cut, an unreviewed head pushes" 0 "$_rc"
 cp "$GP" "$R/bin/gate-push.sh"
 
+t_section "an open PR's body is judged against the pushed diff, never refusing the push (harbor#1847)"
+ln -sf "$T_ROOT/bin/lint-pr.sh" "$R/bin/lint-pr.sh"
+git -C "$R" update-ref refs/remotes/origin/main "$S1"
+printf '%s\n' '**What:** x (#1).' '**Touches:** bin/not-in-this-diff.sh.' '**Breaks:** Nothing.' '**Tested:** TESTS_LINE' '**BPN:** none.' '**Merge:** ready.' > "$T_TMP/pr-body.md"
+printf OPEN > "$T_TMP/pr-state"
+# the stub honours the OPEN filter the way gh's --jq would: a merged PR prints no body
+cat > "$T_BIN/gh" <<EOF
+#!/bin/sh
+case "\$1 \$2" in "pr view") case "\$*" in *'.state=="OPEN"'*) [ "\$(cat "$T_TMP/pr-state")" = OPEN ] || exit 0 ;; esac; cat "$T_TMP/pr-body.md" ;; esac
+EOF
+gcf p1.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case' ) >/dev/null 2>&1; gp
+t_eq "a PR body that does not fit the diff still pushes" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
+t_has "...and names the Touches rule" "$_o" "[lint.pr-touches-diff]"
+t_has "...and the Tested rule" "$_o" "[lint.pr-tested-evidence]"
+sed -i.bak 's|bin/not-in-this-diff.sh|p1.txt|; s|TESTS_LINE|suite 12/0|' "$T_TMP/pr-body.md"
+gcf p2.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 2' ) >/dev/null 2>&1; gp
+t_hasnt "a body that fits the diff prints no finding" "$_o" "[lint.pr-"
+printf MERGED > "$T_TMP/pr-state"; sed -i.bak 's|p1.txt|bin/not-in-this-diff.sh|' "$T_TMP/pr-body.md"
+gcf p2b.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body merged' ) >/dev/null 2>&1; gp
+t_hasnt "a merged PR on a reused branch name is not judged" "$_o" "[lint.pr-"
+printf OPEN > "$T_TMP/pr-state"; grep -v Touches "$T_TMP/pr-body.md" > "$T_TMP/pr-body2.md"; mv "$T_TMP/pr-body2.md" "$T_TMP/pr-body.md"
+gcf p2c.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body unlabelled' ) >/dev/null 2>&1; gp
+t_hasnt "a body without a Touches line (another repo's PR) is not judged" "$_o" "[lint.pr-"
+printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
+gcf p3.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 3' ) >/dev/null 2>&1; gp
+t_eq "a gh that fails neither blocks the push nor prints a finding" "0 $(git -C "$R" rev-parse HEAD) 0" "$_rc $(remote) $(printf '%s' "$_o" | grep -c '\[lint.pr-')"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"
+git -C "$R" update-ref -d refs/remotes/origin/main
+
 t_section "one run per input: a check that passed on this exact input is not run again (harbor#1278)"
 # A verify run (capture set) goes past the push record, so each dry run reaches the per-check reuse.
 dry() { ( cd "$R" && HARBOR_GATE_PUSH_CAPTURE="$T_TMP/cap" git push --dry-run origin topic 2>&1 ); }
