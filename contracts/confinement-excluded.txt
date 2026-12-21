@@ -23,3 +23,7 @@
 # read-tree so no git hook runs, and takes one name. It writes the tree under
 # $PORT_ROOT/.worktrees/<repo>/, the branch ref and git's worktree records, and the memory links (bin/worktree.sh header).
 @CONFIG_DIR@/bin/worktree.sh *
+# The approval: a protected merge or a deploy the operator answered "Yes" to (an AskUserQuestion quoting the exact call,
+# harbor/D-97, harbor/D-102) writes the same ledger and queue as the merge, so with the retry closed it would need the operator's
+# own prompt. Its ask rule still asks and gate_trust still checks the click; argv held by admission.gate-noncanonical.
+@CONFIG_DIR@/bin/gate-approve.sh *
