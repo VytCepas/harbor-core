@@ -175,6 +175,7 @@ tests/context/injection-rule/skill-first-use.test.sh
 tests/context/injection-rule/name-note.test.sh
 tests/context/injection-rule/once-context.test.sh
 tests/context/injection-rule/route-packs.test.sh
+tests/context/injection-rule/asked-holds.test.sh
 tests/admission/destroy/destroy.test.sh
 tests/admission/destroy/c1-miscellaneous.test.sh
 tests/admission/cloud/cloud.test.sh
