@@ -26,10 +26,11 @@ pre.1/doc.constitution-abstract	pre.1	pr	block	doc.constitution-abstract	-	grand
 pre.2/judgment	pre.2	judgment	-	-	-	-	judgment	-
 n1.1/judgment	n1.1	judgment	-	-	-	-	judgment	-
 n1.2/judgment	n1.2	judgment	-	-	-	-	judgment	-
-n1.3/check.reply-shape	n1.3	schedule	warn	check.reply-shape	-	-	schedule	-
+n1.3/check.done-gate	n1.3	schedule	warn	check.done-gate	-	-	schedule	-
 n1.4/judgment	n1.4	judgment	-	-	-	-	judgment	-
 n1.5/judgment	n1.5	judgment	-	-	-	-	judgment	-
-n2.1/check.reply-shape	n2.1	schedule	warn	check.reply-shape	-	-	schedule	-
+n2.1/check.done-gate	n2.1	schedule	warn	check.done-gate	-	-	schedule	-
+n2.1/check.subagent-done-gate	n2.1	schedule	warn	check.subagent-done-gate	-	-	schedule	-
 n2.2/judgment	n2.2	judgment	-	-	-	-	judgment	-
 n2.3/judgment	n2.3	judgment	-	-	-	-	judgment	-
 n2.4/judgment	n2.4	judgment	-	-	-	-	judgment	-

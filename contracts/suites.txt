@@ -182,6 +182,7 @@ tests/admission/cloud/c1-non-gcp.test.sh
 tests/audit/triage-run/triage-run.test.sh
 tests/drift/renew-check/renew-check.test.sh
 tests/proposal/proposal/proposal.test.sh
+tests/proposal/propose/propose.test.sh
 tests/gate/merged-check/merged-check.test.sh
 tests/context/injection-install/injection-install.test.sh
 tests/memory/store-check/store-check.test.sh
@@ -510,6 +511,7 @@ tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh
 tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
+tests/gate/review/review.test.sh
 tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh
 tests/scope/siblings/siblings.test.sh

@@ -170,7 +170,7 @@ tests/context/injection-rule/name-note.test.sh hooks/injection-rule/injection-ru
 tests/context/injection-rule/once-context.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/* tests/context/injection-rule/once-context.test.sh tests/context/injection-rule/note-size.sh tests/lib/core.sh
 hooks/ticket-note/ticket-note.test.sh hooks/ticket-note/ticket-note.sh hooks/ticket-note/ticket-note.test.sh tests/lib/core.sh
 hooks/reply-shape/reply-shape.test.sh hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh
-tests/session/subagent/check.test.sh hooks/session-subagent-check/session-subagent-check.sh tests/session/subagent/check.test.sh tests/lib/core.sh
+tests/session/subagent/check.test.sh hooks/session-subagent-check/session-subagent-check.sh hooks/reply-shape/reply-shape.sh tests/session/subagent/check.test.sh tests/lib/core.sh
 tests/session/agents/registry.test.sh contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh
 
 tests/admission/destroy/destroy.test.sh bin/admission-* bin/library-* tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/* tests/guards/destroy* tests/admission/destroy/* tests/guards/guards.jsonl tests/guards/shapes.jsonl tests/guards/benign.jsonl tests/guards/exemptions.jsonl standards/naming/controls.tsv
@@ -219,6 +219,7 @@ tests/gate/repo-drift/repo-drift.test.sh bin/gate-repo-drift.sh bin/library-log.
 tests/audit/triage-run/triage-run.test.sh bin/audit-triage-run.sh tests/audit/triage-run/triage-run.test.sh hooks/session-verdicts/session-verdicts.sh bin/audit-triage.sh tests/lib/core.sh bin/library-log.sh
 tests/drift/renew-check/renew-check.test.sh bin/drift-renew-check.sh tests/drift/renew-check/renew-check.test.sh bin/status-fleet-glyph.sh bin/status-fleet-snapshot-refresh.sh tests/lib/core.sh tests/lib/linux-sim.sh
 tests/proposal/proposal/proposal.test.sh bin/proposal.sh tests/proposal/proposal/proposal.test.sh bin/library-log.sh tests/lib/core.sh
+tests/proposal/propose/propose.test.sh bin/proposal-propose.sh bin/proposal.sh bin/library-log.sh bin/library-fs.sh tests/proposal/propose/* tests/lib/core.sh
 tests/gate/merged-check/merged-check.test.sh bin/gate-merged-check.sh bin/library-log.sh tests/gate/merged-check/merged-check.test.sh bin/worktree.sh bin/govern-hook.sh bin/deploy-install-stamp.sh tests/lib/core.sh
 tests/context/injection-install/injection-install.test.sh bin/context-injection-install.sh tests/context/injection-install/injection-install.test.sh bin/govern-token.sh hooks/injection-rule/injection-rule.sh bin/pin-instructions.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh tests/lib/core.sh
 tests/memory/store-check/store-check.test.sh bin/memory-store-check.sh tests/memory/store-check/store-check.test.sh bin/context-budget.sh tests/lib/core.sh
@@ -504,7 +505,8 @@ tests/standard/rename/sandbox-home.test.sh bin/standard-rename.sh bin/admission-
 tests/deploy/install/renamed.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring-w7.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring-w7.test.sh tests/lib/core.sh
-tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
+tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
+tests/gate/review/review.test.sh bin/gate-review.sh bin/status-tasks.sh bin/library-log.sh bin/library-fs.sh tests/gate/review/* tests/lib/core.sh
 tests/gate/test-edits/test-edits.test.sh bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh
 tests/scope/generate/generate.test.sh bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh
 tests/scope/siblings/siblings.test.sh bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh
