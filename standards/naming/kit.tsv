@@ -100,7 +100,6 @@ register.registries-context-ratchet-tsv	register	registries/context-ratchet.tsv	
 register.registries-coverage-incidents-tsv	register	registries/coverage-incidents.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.agents-protected-paths-tsv	register	.agents/protected-paths.tsv	scaffolder fleet-controller workload data	workload	no	rendered by yard from its template
 register.agents-required-checks-tsv	register	.agents/required-checks.tsv	scaffolder fleet-controller workload data	workload	no	rendered by yard from its template
-register.agents-review-tiers-tsv	register	.agents/review-tiers.tsv	control-plane	hub	no	how much review a change owes (D-107); the control plane's own, not inherited by a workload
 register.context-rules-user-default-way-route-tsv	register	context-rules/user/default-way-route.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.context-rules-user-library-first-tsv	register	context-rules/user/library-first.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.hooks-manifest-tsv	register	hooks/*/manifest.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
