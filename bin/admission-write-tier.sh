@@ -1,22 +1,22 @@
 #!/usr/bin/env sh
-# M10 · MutationTier (harbor#44) — classify a path under a Helm config dir by what
+# M10 · WriteTier (harbor#44) — classify a path under a Helm config dir by what
 # writing to it lets an agent DO to the floor.
 #
-#   sh admission-mutation-tier.sh <path>...        one line per path: tier, guard, deny
-#   sh admission-mutation-tier.sh --json <path>...
-#   sh admission-mutation-tier.sh --report [--live | <config-dir>]
+#   sh admission-write-tier.sh <path>...        one line per path: tier, guard, deny
+#   sh admission-write-tier.sh --json <path>...
+#   sh admission-write-tier.sh --report [--live | <config-dir>]
 #
 # WHY A TIER AND NOT A BOOLEAN. `admission-self-edit.sh` answers protected / not
 # protected, which is the wrong shape for "strict about settings.json, relaxed about a cache". Tiers are that second question.
-# Removed notes: docs/explanation/code-cases/bin-admission-mutation-tier.md
+# Removed notes: docs/explanation/code-cases/bin-admission-write-tier.md
 #
-# NOT INERT: a tier table nothing reads is a wish (policy/constitution.md). tests/admission/mutation-tier/mutation-tier.test.sh fires the REAL
+# NOT INERT: a tier table nothing reads is a wish (policy/constitution.md). tests/admission/write-tier/write-tier.test.sh fires the REAL
 # admission-self-edit.sh at every fixture path and re-reads the whole permissions.deny array, so table and surface cannot drift; a divergence fails CI.
 # ONE FILE (docs/explanation/modularity.md): splitting classifier from reporter would put two spellings of the tier globs in two files.
 # READ-ONLY in every mode; the report's own lines are log-lib's (contracts/logging.md, harbor#771).
 set -eu
 . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
-log_init mutation-tier
+log_init write-tier
 
 MODE=classify
 JSON=0
@@ -30,14 +30,14 @@ while [ $# -gt 0 ]; do
     --report) MODE=report ;;
     --live)   LIVE_OK=1 ;;
     -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    -*) printf 'mutation-tier: unknown option %s\n' "$1" >&2; exit 2 ;;
+    -*) printf 'write-tier: unknown option %s\n' "$1" >&2; exit 2 ;;
     *)  if [ "$MODE" = "report" ] && [ -z "$DIR" ]; then DIR="$1"; else PATHS="$PATHS $1"; fi ;;
   esac
   shift
 done
 
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
-FIX="$ROOT/fixtures/mutation-tier/cases.json"
+FIX="$ROOT/fixtures/write-tier/cases.json"
 [ -n "$DIR" ] || { [ "$LIVE_OK" -eq 1 ] && DIR="$LIVE_DIR"; }
 CFG="${DIR:-${CLAUDE_CONFIG_DIR:-$LIVE_DIR}}"
 
@@ -121,7 +121,7 @@ deny_covers() { # <relative-path> <config-dir> -> yes|no|unknown
 
 # ── CLASSIFY ─────────────────────────────────────────────────────────────────
 if [ "$MODE" = "classify" ]; then
-  [ -n "$PATHS" ] || { printf 'mutation-tier: no paths given (see --help)\n' >&2; exit 2; }
+  [ -n "$PATHS" ] || { printf 'write-tier: no paths given (see --help)\n' >&2; exit 2; }
   if [ "$JSON" = "1" ]; then printf '['; _sep=""; fi
   for _p in $PATHS; do
     _r="$(rel_of "$_p")"
@@ -154,7 +154,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 if [ ! -f "$FIX" ]; then
   log_fail "no fixture at $FIX — the tier table the report is built from"
-  log_nofix "fixtures/mutation-tier/cases.json in a harbor checkout (HARBOR_SCOPE_ROOT names it)"
+  log_nofix "fixtures/write-tier/cases.json in a harbor checkout (HARBOR_SCOPE_ROOT names it)"
   log_end || :; exit 1
 fi
 

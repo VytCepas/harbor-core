@@ -69,6 +69,9 @@ il_opt() {
     *) IL_TAKE=0 ;;
   esac
 }
+# The original argv, quoted for eval: a fast-forward re-runs this script from its new text (_checkout).
+_ARGV=''
+for _a in "$@"; do _ARGV="$_ARGV '$(printf %s "$_a" | sed "s/'/'\\\\''/g")'"; done
 il_parse "$@"
 [ "$IL_DIR_SET" -eq 0 ] || il_usage_error '--dir: deploy targets the live box only (each installer takes --dir for a sandbox)'
 for _c in $(printf '%s' "$ONLY" | tr ',' ' '); do
@@ -172,7 +175,7 @@ SNAP=''
 # runtime-install's lib/ and prod-guard-install's settings.json.bak.* were missing. A glob is allowed.
 # The install manifest joined it with Wave C (§3): a restore that put the files back and not their rows
 # would leave install-drift and skills-collide reading a record of an install that was undone.
-SNAP_SET='settings.json CLAUDE.md bin lib hooks context-rules inject.d skills skill-packs commands agents checks.d shims.d conf-keys.d terms.d name-create.d access .harbor-packs .harbor-hooks-wired .helm-pins .helm-floor-teeth .sec0-baseline.sha256 .helm-instructions.sha256 .helm-install-stamp .harbor-manifest settings.json.bak.*'
+SNAP_SET='settings.json CLAUDE.md INDEX.md bin lib hooks context-rules inject.d skills skill-packs commands agents checks.d shims.d conf-keys.d terms.d name-create.d access .harbor-packs .harbor-hooks-wired .helm-pins .helm-floor-teeth .sec0-baseline.sha256 .helm-instructions.sha256 .helm-install-stamp .harbor-manifest settings.json.bak.*'
 B8PIN="$CFG/.helm-instructions.sha256"
 trap 'rm -rf "$WORK"' EXIT
 # A trapped INT returns to the script, so it must exit explicitly or the install carries on.
@@ -325,9 +328,20 @@ _checkout() {
       else
         _ab="$(_git rev-list --left-right --count "HEAD...origin/$BASE" 2>/dev/null || printf '? ?')"
         _ahead="${_ab%%[[:space:]]*}"; _behind="${_ab##*[[:space:]]}"
-        if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
-        else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
-        _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
+        # Only behind, on the base, clean, applying: deploy fast-forwards itself (a handed-over run used to die on "behind N").
+        if [ "$IL_APPLY" -eq 1 ] && [ "${HARBOR_DEPLOY_FF_REEXEC:-}" != 1 ] && [ "$_ahead" = 0 ] && [ "$_behind" != 0 ] \
+           && [ "$_br" = "$BASE" ] && [ -z "$_dirty" ] \
+           && _git merge --ff-only --quiet "origin/$BASE" 2>"$WORK/ff.err"; then
+          log_ok "fast-forwarded $ROOT from $(printf %.9s "$_head") to $(_git rev-parse --short=9 HEAD) (was behind origin/$BASE by $_behind)"
+          # The pulled commits may change this script: run it again from the new text, once, so no run mixes versions.
+          log_note "re-running deploy from the fast-forwarded checkout"
+          log_end || :; rm -rf "$WORK"; HARBOR_DEPLOY_FF_REEXEC=1; export HARBOR_DEPLOY_FF_REEXEC
+          eval "exec sh \"\$0\" $_ARGV"
+        else
+          if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
+          else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
+          _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
+        fi
       fi
     else
       _bad "cannot fetch origin/$BASE, so what is merged cannot be confirmed: $(head -1 "$WORK/fetch.err")" \

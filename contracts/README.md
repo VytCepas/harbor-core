@@ -51,7 +51,7 @@ hand-kept account of direction and status; this table is what exists.
 | [access-get.md](./access-get.md) | md | access-get — one read-only GET to a vendor API |
 | [access-register.md](./access-register.md) | md | The access register - one list of every identity an agent may use |
 | [agent-architectures.tsv](./agent-architectures.tsv) | tsv | - |
-| [agent-tools.tsv](./agent-tools.tsv) | tsv | agent-tools.tsv (harbor#1010) - the USE WHEN and the exact invocation of every agent-facing `harbor` verb and bin/ tool; bin/skill-catalog.s |
+| [agent-tools.tsv](./agent-tools.tsv) | tsv | agent-tools.tsv (harbor#1010) - what a session reaches for, by the SITUATION it is in, with the exact invocation of every agent-facing `harb |
 | [agents.tsv](./agents.tsv) | tsv | - |
 | [bin.tsv](./bin.tsv) | tsv | bin.tsv (harbor#1432) — every file under bin/: its form, purpose and ticket. |
 | [bq-schema.tsv](./bq-schema.tsv) | tsv | bq-schema.tsv (harbor#1278) — every table and field harbor's logs may hold in BigQuery, as data. |
@@ -66,6 +66,7 @@ hand-kept account of direction and status; this table is what exists.
 | [cli.md.tmpl](./cli.md.tmpl) | tmpl | harbor` — the L0 command surface (CLI-1, harbor#42) |
 | [confinement-classes.tsv](./confinement-classes.tsv) | tsv | confinement-classes.tsv (harbor#1441, #555 decision 10 (a)) — every class of Bash call that asks to leave the sandbox, and |
 | [confinement-coverage.tsv](./confinement-coverage.tsv) | tsv | confinement-coverage.tsv (harbor#1300, #555 P3) — for every admission rule in standards/naming/controls.tsv, |
+| [confinement-excluded.txt](./confinement-excluded.txt) | txt | confinement-excluded.txt (harbor#1833, harbor/D-100) — the commands that run outside the confinement once the retry is closed. |
 | [confinement-hosts.txt](./confinement-hosts.txt) | txt | confinement-hosts.txt (harbor#1298, #555) — the hosts a confined shell command may reach, core's half. |
 | [confinement-mcp.tsv](./confinement-mcp.tsv) | tsv | confinement-mcp.tsv (harbor#1442, #1440) — every LOCAL (stdio) MCP server, and how it holds the main-files invariant. |
 | [confinement-paths.txt](./confinement-paths.txt) | txt | confinement-paths.txt (harbor#1298, #555) — what a confined shell command may write and read, core's half. |
@@ -82,6 +83,7 @@ hand-kept account of direction and status; this table is what exists.
 | [domain-repos-allow.tsv](./domain-repos-allow.tsv) | tsv | domain-repos-allow.tsv (harbor#1273) - core files that may name a workload repo, read by bin/lint-domain.sh --repos. |
 | [domain-terms.tsv](./domain-terms.tsv) | tsv | domain-terms.tsv (harbor#1274, harbor#1149) - the workload vocabulary core must not carry: tools of a workload, not of harbor. |
 | [env.tsv](./env.tsv) | tsv | env.tsv (harbor#1431) — every environment variable harbor reads: its kind, default, meaning and owner. |
+| [eval-route.tsv](./eval-route.tsv) | tsv | eval-route.tsv (harbor#1809) - the task prompts `sh bin/eval-quality.sh route run` runs as headless sessions (Inspect task evals/quality/rou |
 | [event-kinds.tsv](./event-kinds.tsv) | tsv | event-kinds.tsv (harbor#1367) — every kind on the local event bus: its shape, its subject, and the file that emits it. |
 | [event-rules.tsv](./event-rules.tsv) | tsv | event-rules.tsv (harbor#1044) — the `harbor event on` rules Harbor ships as presets. |
 | [family-entries.tsv](./family-entries.tsv) | tsv | family-entries.tsv (harbor#1245) — a file of a family that module.private-use would take for private, declared its public entry. |
@@ -153,7 +155,7 @@ hand-kept account of direction and status; this table is what exists.
 | [secret-legacy-refs.txt](./secret-legacy-refs.txt) | txt | secret-legacy-refs.txt (harbor#1205) - secret refs bin/secret still serves with no register entry. Only goes down. |
 | [session-waiting.tsv](./session-waiting.tsv) | tsv | session-waiting.tsv (harbor#1043, #1044) — rule 2 of hooks/session-state/session-state.sh: when is the operator the one being waited on? |
 | [shims.tsv](./shims.tsv) | tsv | shims.tsv — the commands the operator types, and the file each one is. harbor#630. |
-| [skill-book-router.tsv](./skill-book-router.tsv) | tsv | skill-book-router.tsv (harbor#1149) - the "Start here" table of the skill catalog (bin/skill-catalog.sh): a situation and the skill that own |
+| [skill-book-router.tsv](./skill-book-router.tsv) | tsv | skill-book-router.tsv (harbor#1149) - the "Start here" table of the skill catalog (bin/skill-catalog.sh) and the skill and command rows of t |
 | [skill-pack-frontmatter-keys.txt](./skill-pack-frontmatter-keys.txt) | txt | Allowed top-level front-matter keys in an .md a pack installs under skill-packs/ (bin/pack.sh; harbor#1149). These files are |
 | [standard-coverage.tsv](./standard-coverage.tsv) | tsv | standard-coverage.tsv (harbor#978) — what bin/standard-inventory.sh coverage needs to know and cannot derive. |
 | [streams.tsv](./streams.tsv) | tsv | streams.tsv (harbor#1181) — every log, ledger and state file Harbor writes, one row each. Lane 1 records the |
