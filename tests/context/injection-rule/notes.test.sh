@@ -12,8 +12,8 @@ PRIV="${HARBOR_CONTEXT_NOTES_PRIVATE:-}"   # a knob from the caller, read before
 ENGINE="$T_ROOT/hooks/injection-rule/injection-rule.sh"; FIX="$T_ROOT/fixtures/injection-rule/notes.tsv"; T="$T_TMP"
 # merge-governance and post-merge-state call `gh` on a live PR (govern-hook.test.sh holds them; wiring is asserted below).
 # ci-verdict-for-session fires on a session-note file no payload row can carry; ci-verdict-for-session.test.sh runs both arms.
-# agent-cap fires on event-bus state (live subagents) no payload row can carry; agent-cap.test.sh runs both arms.
-EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap'
+# agent-cap (live subagents) and session-title-missing (a call counter) need state no payload row carries: agent-cap.test.sh and the section below run their arms.
+EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap session-title-missing'
 # The private layer: context-rules/{user,<repo>}/ (harbor#1010).
 PRR=''; PRB=''
 if [ -n "$PRIV" ]; then PRR="$PRIV/context-rules"; PRB=user; fi
@@ -62,6 +62,7 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
     hooked)  # a committed repo with an origin and a pre-push hook that calls gate-push (gate-push-by-hand fires only here)
              printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$1/.git/hooks/pre-push"; chmod +x "$1/.git/hooks/pre-push"
              ( cd "$1" && git add -A && git commit -q -m fixture && git remote add origin "$1.git" ) >/dev/null 2>&1 ;;
+    uv)      : > "$1/uv.lock" ;;   # a repo whose Python dependencies uv owns (toolchain-owner judges only these)
     naming)  mkdir -p "$1/bin" "$1/standards"   # a repo that carries the naming standard (name-note judges only these)
              cp "$T_ROOT/bin/lint-name.sh" "$T_ROOT/bin/library-log.sh" "$1/bin/"; cp -R "$T_ROOT/standards/naming" "$1/standards/" ;;
   esac
@@ -74,6 +75,8 @@ make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the
   chmod +x "$1"/context-rules/repo/*.sh "$1"/context-rules/*/*.sh 2>/dev/null || true
 }
 BIG="$(awk 'BEGIN{ while (i++ < 40000) printf "x" }')"
+# A Workflow script over the 512 KB scan cap (agent-model-required denies it rather than passing it unread).
+head -c 2200000 /dev/zero | tr '\0' ' ' > "$T/huge.js"
 # repo-tier-not-loaded's subject is a SECOND tree: @OTHER@ carries packs, @BARE@ has an empty
 # context-rules/repo (a directory check alone would fire on it). gh -R Fixture/Other finds OTHER by origin.
 OTHER="$T/other"; make_repo "$OTHER" self plain
@@ -96,6 +99,28 @@ HBT="$T/harbor"; mkdir -p "$HBT/bin" "$T/cfg/bin"; cp "$T_ROOT/bin/gate-push.sh"
 HW="$(cd "$T/hw" && pwd -P)"; HBT="$(cd "$HBT" && pwd -P)"
 printf '#!/bin/sh\nsh "$(dirname "$0")/../../bin/gate-push.sh" check "$@" || exit 0\n' > "$HBT/.git/hooks/pre-push"; chmod +x "$HBT/.git/hooks/pre-push"
 
+# The habit packs (route-*, hold-*, index-first): owners that resolve under PORT_ROOT, a Harbor-shaped checkout, an index, a catalog, and
+# the transcripts the ownership and index rows read. A secret shape is built here at run time and never written to a file.
+HCK="$T/hcheck"; mkdir -p "$HCK/bin" "$HCK/contracts" "$HBT/contracts" "$T/cfg/skills/skill-catalog"
+: > "$HCK/bin/test-suite-run.sh"; : > "$HCK/contracts/suites.txt"
+for _s in ci-wait.sh lint-pr.sh access-browser.sh harbor wait-for worktree.sh; do printf ':\n' > "$HBT/bin/$_s"; done
+cp "$T_ROOT/contracts/credential-patterns.tsv" "$HBT/contracts/"
+printf '# index\n' > "$T/cfg/INDEX.md"; printf '# catalog\n' > "$T/cfg/skills/skill-catalog/SKILL.md"
+printf '{}\n' > "$T/tp-none.jsonl"
+printf '{"type":"user","message":"please read INDEX.md"}\n' > "$T/tp-mention.jsonl"
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x/docs/agent/INDEX.md"}}]}}\n' > "$T/tp-read.jsonl"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git switch -c main-fix"}}]}}' \
+  '{"type":"user","message":{"content":[{"type":"tool_result","content":"NOT SENT. Discard with: gmail-write discard r-555"}]}}' > "$T/tp-own.jsonl"
+TOK_GH="ghp_$(printf '%036d' 0 | tr 0 a)"
+TOK_SK="sk-$(printf '%032d' 0 | tr 0 c)"
+# Creation forms a session's own branches come from, one per line (hold-branch-delete derives ownership from them).
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git worktree add /x/wt -b wt-own"}}]}}' \
+  '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git checkout -B ck-own"}}]}}' \
+  '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git switch -C sw-own"}}]}}' \
+  '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git push origin HEAD:ph-own"}}]}}' > "$T/tp-forms.jsonl"
+# With hold-push installed and not in shadow it speaks for a wired repo's push and gate-push-by-hand stays quiet; its FIRE rows run with hold-push in shadow.
+awk -F'\t' -v OFS='\t' '$3 == "injection" && $12 == "hold-push" { $2 = "shadow" } { print }' "$T/controls-warn.tsv" > "$T/controls-gph.tsv"
+
 t_section "every row of fixtures/injection-rule/notes.tsv${PRIV:+ and of the private layer context-rules/notes.tsv}"
 seen_fire=''; seen_silent=''; rows=0
 cat "$FIX" > "$T/rows.tsv"
@@ -105,11 +130,12 @@ fi
 while IFS="$(printf '\t')" read -r pack shape id arm label payload; do
   case "$pack" in ''|'#'*) continue ;; esac
   rows=$((rows + 1)); REPO="$T/repo"; make_repo "$REPO" "$pack" "$shape"
-  _p="$(printf '%s' "$payload" | sed "s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g")"
+  _p="$(printf '%s' "$payload" | sed "s|{j}||g; s|@REPO@|$REPO|g; s|@OTHER@|$OTHER|g; s|@BARE@|$BARE|g; s|@TRANSCRIPT@|$T/transcript.jsonl|g; s|@CFG@|$T/cfg|g; s|@HARBOR@|$HCK|g; s|@TP_NONE@|$T/tp-none.jsonl|g; s|@TP_MENTION@|$T/tp-mention.jsonl|g; s|@TP_READ@|$T/tp-read.jsonl|g; s|@TP_OWN@|$T/tp-own.jsonl|g; s|@TOK_GH@|$TOK_GH|g; s|@TOK_SK@|$TOK_SK|g; s|@TP_FORMS@|$T/tp-forms.jsonl|g; s|@ROOT@|$T_ROOT|g; s|@HUGE@|$T/huge.js|g")"
   case "$_p" in *'@BIG@'*) _p="$(printf '%s' "$_p" | sed "s|@BIG@|$BIG|")" ;; esac
+  _cv=warn; [ "$id:$arm" != gate-push-by-hand:fire ] || _cv=gph
   out="$(printf '%s' "$_p" | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" PORT_ROOT="$T" \
           HARBOR_SCOPE_REPO="$T_ROOT" ACCESS_DIR="$T/access" HARBOR_SCOPE_MANAGED_SETTINGS="$T/managed/managed-settings.json" \
-          HARBOR_CONTEXT_CONTROLS="$T/controls-warn.tsv" /bin/sh "$ENGINE" --explain 2>&1)"
+          HARBOR_CONTEXT_CONTROLS="$T/controls-${_cv}.tsv" /bin/sh "$ENGINE" --explain 2>&1)"
   # A run: pack that returns the decision sentinel logs DECIDE, not FIRE: the `deny` arm the
   # fixture header documents, which this loop read as silent until harbor#843 shipped one.
   if printf '%s' "$out" | grep -q "^FIRE $id\$"; then got=fire
@@ -125,6 +151,18 @@ for _id in $seen_fire; do
   _cid="$(awk -F'\t' -v i="$_id" '$3 == "injection" && $12 == i { print $1; exit }' "$T_ROOT/standards/naming/controls.tsv")"
   [ -z "$_cid" ] || t_red "$_cid"
 done
+
+t_section "agent-model-required on a Workflow (harbor#1792): the deny names the right line, and a relative scriptPath is read"
+# The rows above check only the arm: these pin the line number the reason reports and the cwd join of a relative path.
+_am() { printf '%s' "$1" | /bin/sh "$T_ROOT/context-rules/user/agent-model.sh" 2>&1; }
+_wl="$(_am '{"tool_name":"Workflow","tool_input":{"script":"await agent(\"a\", { model: \"haiku\" })\nconst x = 1\nawait agent(\"b\", { label: \"z\" })\n"}}')"
+t_has "the deny names line 3, the one agent() call with no model" "$_wl" 'line(s) 3 of the script'
+_wr="$(cd / && _am '{"tool_name":"Workflow","cwd":"'"$T_ROOT"'","tool_input":{"scriptPath":"fixtures/injection-rule/workflow-no-model.js"}}')"
+t_has "a relative scriptPath is joined to the payload cwd and checked" "$_wr" 'HARBOR-DECISION deny:'
+# Nesting is capped at 32 open agent( calls, so the scan stays inside the hook's budget: 33 is denied, 32 is checked.
+_nest() { awk -v d="$1" 'BEGIN { for (i = 0; i < d; i++) printf "agent(\"p\", { model: \"h\", x: "; printf "1"; for (i = 0; i < d; i++) printf " })"; print "" }' > "$T/nest$1.js"; _am '{"tool_name":"Workflow","tool_input":{"scriptPath":"'"$T/nest$1.js"'"}}'; }
+t_has "33 nested agent( calls are denied as too deep" "$(_nest 33)" 'more than 32 deep'
+t_eq "32 nested agent( calls that all set a model pass" "" "$(_nest 32)"
 
 t_section "every tracked note has both arms, or is a named exemption"
 for id in $(tracked_ids); do
@@ -145,6 +183,7 @@ rm -f "$T/managed/harbor-confinement"
 t_section "session-title-missing (harbor#1390): the note names the one tool that can write the title"
 # A shell redirect into the config dir is refused by admission-bash (bash:redirect-into-cfg); only the Write tool lands it.
 REPO="$T/repo"; make_repo "$REPO" box plain
+mkdir -p "$T/cfg/state/inject"; i=0; while [ "$i" -lt 25 ]; do echo . >> "$T/cfg/state/inject/stm-write.seen.calls"; i=$((i+1)); done
 _st="$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"stm-write","tool_input":{"command":"ls"}}' \
   | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" /bin/sh "$ENGINE" 2>&1)"
 t_has "session-title-missing tells the model to use the Write tool" "$_st" 'Write tool'
@@ -213,12 +252,16 @@ _w="$(printf '%s' '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_inpu
 t_has "merge-governance: the engine reaches context-rules/platform/merge-note.sh" "$_w" 'REACHED-'
 t_section "gate-push-by-hand (harbor#1706): the note names a command that runs as printed, and only for a push whose repo, branch and remote are certain"
 GPR="$T/gp"; make_repo "$GPR" box hooked; GPR="$(cd "$GPR" && pwd -P)"; GPS="$T_ROOT/context-rules/user/gate-push-by-hand.sh"
+# The note names the PATH `gate-push` when one resolves and harbor's script by path when not (SPEC items 9, 11): the path form is judged with no gate-push on PATH.
+NOSHIM=''; _IFS="$IFS"; IFS=:; for _d in $PATH; do [ -e "$_d/gate-push" ] || NOSHIM="$NOSHIM:$_d"; done; IFS="$_IFS"; NOSHIM="${NOSHIM#:}"
 gpn() { # <command> [cwd] -> the note the script prints, run from that directory (default: the hooked repo)
-  jq -cn --arg c "$1" --arg d "${2:-$GPR}" '{tool_input:{command:$c},cwd:$d}' | (cd "${2:-$GPR}" && PORT_ROOT="${GPN_PORT:-${HBT%/harbor}}" sh "${GPN_SCRIPT:-$GPS}" 2>/dev/null); }
+  jq -cn --arg c "$1" --arg d "${2:-$GPR}" '{tool_input:{command:$c},cwd:$d}' | (cd "${2:-$GPR}" && PATH="${GPN_PATH:-$NOSHIM}" PORT_ROOT="${GPN_PORT:-${HBT%/harbor}}" sh "${GPN_SCRIPT:-$GPS}" 2>/dev/null); }
 gcmd() { printf '%s' "$1" | sed -n 's/^[^`]*`gate-push`, so push with `\([^`]*\)`.*/\1/p'; }
 _n="$(gpn 'git push -u origin')"
 t_has "it names harbor's gate-push, the flag and the remote" "$_n" "\`sh $HBT/bin/gate-push.sh -u origin\`"
 t_eq "with no flag and no remote typed, the upstream's remote is printed" "sh $HBT/bin/gate-push.sh origin" "$(gcmd "$(gpn 'git push')")"
+mkdir -p "$T/shimbin"; printf '#!/bin/sh\nexit 0\n' > "$T/shimbin/gate-push"; chmod +x "$T/shimbin/gate-push"
+t_eq "with gate-push on PATH the note names the PATH command, which works from any directory" "gate-push -u origin" "$(GPN_PATH="$T/shimbin:$NOSHIM" gpn 'git push -u origin' | sed -n 's/^[^`]*`gate-push`, so push with `\([^`]*\)`.*/\1/p')"
 _gps="$HBT/bin/gate-push.sh"
 t_eq "the printed script is a file that answers --help" 0 "$(sh "$_gps" --help >/dev/null 2>&1; echo $?)"
 t_has "it says the command runs outside the sandbox" "$_n" 'sandbox disabled'

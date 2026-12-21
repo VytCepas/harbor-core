@@ -35,6 +35,7 @@ log_init check-manual-run
 
 # id TAB script and its arguments (relative to bin/)
 JOBS="
+alert.forward	alert-forward.sh
 alert.probe	alert-notify.sh
 audit.reject-check-weekly	check-run.sh audit.reject-check-weekly
 audit.triage	audit-triage-run.sh --live --apply
@@ -51,6 +52,7 @@ housekeeping.clean	housekeeping-clean.sh --record --live
 lint.findings	lint-findings-run.sh
 lint.rule-health	check-run.sh lint.rule-health
 memory.secret-scan	memory-secret-scan.sh
+proposal.propose	proposal-propose.sh
 standard.coverage	check-run.sh standard.coverage
 standard.fleet-names	standard-fleet-names-run.sh
 standard.label-registered	check-run.sh standard.label-registered
