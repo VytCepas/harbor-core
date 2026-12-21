@@ -42,6 +42,8 @@ tests/admission/baseline/install.test.sh
 tests/admission/baseline/b6.test.sh
 tests/admission/baseline/b8.test.sh
 tests/admission/baseline/b8-cache.test.sh
+tests/admission/baseline/b8-channel.test.sh
+tests/admission/refusal/route.test.sh
 tests/admission/baseline/managed.test.sh
 tests/admission/baseline/confinement.test.sh
 tests/admission/baseline/ledger.test.sh
@@ -80,6 +82,7 @@ tests/admission/normalize/normalize.test.sh
 tests/admission/prod/prod.test.sh
 tests/alert/probe/probe.test.sh
 tests/alert/notify/notify.test.sh
+tests/alert/forward/forward.test.sh
 tests/scope/roots/roots.test.sh
 tests/deploy/launchd-render/launchd-render.test.sh
 tests/deploy/shim-install/shim-install.test.sh
@@ -164,11 +167,14 @@ tests/context/injection-rule/agent-brief.test.sh
 tests/context/injection-rule/decision-question.test.sh
 tests/context/injection-rule/default-way-route.test.sh
 tests/context/injection-rule/default-way-deny.test.sh
+tests/context/injection-rule/toolchain-owner.test.sh
+tests/context/injection-rule/library-first.test.sh
 tests/context/injection-rule/repo-not-adopted.test.sh
 tests/context/injection-rule/ci-verdict-for-session.test.sh
 tests/context/injection-rule/skill-first-use.test.sh
 tests/context/injection-rule/name-note.test.sh
 tests/context/injection-rule/once-context.test.sh
+tests/context/injection-rule/route-packs.test.sh
 tests/admission/destroy/destroy.test.sh
 tests/admission/destroy/c1-miscellaneous.test.sh
 tests/admission/cloud/cloud.test.sh
@@ -176,6 +182,7 @@ tests/admission/cloud/c1-non-gcp.test.sh
 tests/audit/triage-run/triage-run.test.sh
 tests/drift/renew-check/renew-check.test.sh
 tests/proposal/proposal/proposal.test.sh
+tests/proposal/propose/propose.test.sh
 tests/gate/merged-check/merged-check.test.sh
 tests/context/injection-install/injection-install.test.sh
 tests/memory/store-check/store-check.test.sh
@@ -280,6 +287,7 @@ tests/test/suite-run/suite-run.test.sh
 tests/ci/governor/governor.test.sh
 tests/ci/governor/ladder.test.sh
 tests/ci/governor/liveness.test.sh
+hooks/reply-handover/reply-handover.test.sh
 hooks/reply-shape/reply-shape.test.sh
 tests/session/subagent/check.test.sh
 tests/session/agents/registry.test.sh
@@ -504,6 +512,8 @@ tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh
 tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
+tests/gate/review/review.test.sh
+tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh
 tests/scope/siblings/siblings.test.sh
 tests/admission/destroy/latency.test.sh
@@ -640,3 +650,4 @@ tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
 tests/eval/hook-latency/budget.test.sh
+tests/eval/quality/scoring.test.sh

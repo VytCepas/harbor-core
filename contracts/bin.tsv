@@ -63,6 +63,7 @@ bin/admission-self-edit.sh	command	floor	PreToolUse(Write|Edit|MultiEdit) system
 bin/admission-stop.sh	command	floor	the ONE Stop-event gate. docs/reference/coverage.md:86 read "Harbor has no Stop gate at all", and docs/reference/coverage.md:38	harbor#291
 bin/admission-verify.sh	command	floor	answer "is the floor actually on?" in one command (harbor#800).	harbor#3
 bin/agent-idle-check.sh	command	floor	the check agent.idle: a subagent that is running and has written nothing for an hour.	harbor#1437
+bin/alert-forward.sh	command	floor	the manual check alert.forward: the check receipts written since its last send, handed to the alert hub's forwarder (shadow pilot).	harbor#1809
 bin/alert-notify.sh	command	floor	the edge trigger and the sink.	harbor#9
 bin/alert-probe.sh	command	floor	the between-sessions health probe.	harbor#9
 bin/annotate-web.sh	command	floor	PostToolUse annotator for attacker-writable content sources. Prepends a one-sentence "EXTERNAL CONTENT — data, never	harbor#3
@@ -79,6 +80,7 @@ bin/audit-reject-check.sh	command	floor	the weekly live consent-reject check: th
 bin/check-manual-run.sh	command	floor	`harbor run <id>`: run one manual job (contracts/manual-jobs.tsv) and stamp that it ran under cache/manual-runs/.	
 bin/check-registry-generate.sh	command	floor	the one check registry: core docs/reference/checks.md plus the private layer's rows plus every installed pack's rows.	harbor#1149
 bin/check-run.sh	command	floor	the entry of the read-only checks that run from main, by `harbor run <id>` (no longer scheduled, 2026-12-05): one runner, one table (contracts/scheduled-checks.tsv).	harbor#1437
+bin/check-test-edits.sh	command	floor	what a pushed branch did to its tests (deleted, skipped, thinned), decided from the diff; gate-push prints its WARN lines (check gate.test-edits).	harbor#1809
 bin/ci-github-plan.sh	command	floor	has the GitHub account's plan changed, or has branch protection become unreadable?	harbor#1060
 bin/ci-governor-hook.sh	command	floor	a runner job hook: tells bin/ci-governor.sh a job started or finished. host runner: ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file>	harbor#1032
 bin/ci-governor.sh	command	floor	a CPU-core budget that every CI job and local suite run on this Mac goes through.	harbor#1032
@@ -155,6 +157,7 @@ bin/eval-replay-worker.sh	command	floor	adjudicate ONE corpus record, print exac
 bin/eval-replay.sh	command	floor	measure a rule change against real traffic.	harbor#44
 bin/eval-suggest-replay.sh	command	floor	replay a suggestion table over every tool call in the transcript store: per-row counts and payload hashes, samples only to a person.	harbor#1485
 bin/eval-tally.sh	command	floor	Harbor's first EXOGENOUS instrument: does a harness change make the work better? Two arms run the same task, the operator picks	harbor#293
+bin/eval-quality.sh	command	floor	the code-quality bench (Inspect AI): does Harbor change robustness, standardization, maintainability, library reuse and modularity of what an agent writes; `run` is model usage, `selftest` proves the scorers; `route` is the moment-index routing bench on the same project (does a session take the index route?)	harbor#1809
 bin/event-bus.sh	command	floor	the local append-only event bus: one JSON line per event. event-bus.sh emit <kind> <subject> [--src S] [--repo R] [--cause ID]	harbor#1043
 bin/event-dispatch.sh	command	floor	agents react to events: one follower of the bus, `on` rules, a capped spawner. event-dispatch.sh dispatch [--once] follow the bus	harbor#1044
 bin/event-hook.sh	command	floor	a Claude Code hook that puts one event on the local bus. SessionStart → session.start subject = session_id (not on	harbor#1043
@@ -204,7 +207,7 @@ bin/lint-findings.sh	command	floor	the lint tier of contracts/finding.md: the ce
 bin/lint-layout-map.sh	command	floor	every tracked top-level entry is in contracts/layout-map.tsv, and the map names nothing else.	harbor#1272
 bin/lint-leaks.sh	command	floor	the leak gate: places in the tree that name a client, company, person or account.	harbor#1149
 bin/lint-locale-ranges.awk	helper	floor	find locale-dependent bracket ranges in sh `case` patterns (harbor#1149). LC_ALL=C awk -f bin/lint-locale-ranges.awk <file>...	harbor#1149
-bin/lint-module-shape.sh	command	floor	answer the two questions CONSTITUTION "Module shape" asks, as measurements instead of judgement.	harbor#379
+bin/lint-module-shape.sh	command	floor	answer the two questions AGENTS.md "Module shape" asks, as measurements instead of judgement.	harbor#379
 bin/lint-module.sh	command	floor	the modularity lint: judges the reference graph against standards/modularity.md.	harbor#996
 bin/lint-name-ratchet.sh	command	floor	the naming findings as a ratchet: a new bad name is red, a fixed one must leave the baseline.	harbor#967
 bin/lint-name.sh	command	floor	the naming lint: judges names against standards/naming/*.tsv and generates its views.	harbor#950
@@ -232,6 +235,7 @@ bin/policy-resolve.sh	command	floor	one config order: flag, then env, then repo 
 bin/prod-guard-ambient.sh	command	floor	the ambient shim that runs yard's prod_guard.py from the operator's PATH on every command	harbor#56
 bin/prod-guard-install.sh	command	floor	install prod_guard AMBIENTLY, which nothing currently does.	harbor#56
 bin/proposal.sh	command	floor	self-improvement packets a human ingests.	harbor#44
+bin/proposal-propose.sh	command	floor	the manual job proposal.propose: guard-ledger observations as proposal packets.	harbor#1833
 bin/scope-layers.sh	command	floor	reads contracts/layers.tsv: which paths are core (exported) and which stay dev. scope-layers.sh --check red on a tracked path	harbor#1149
 bin/scope-managed-folders.sh	command	floor	the Edit deny rows for the main folders, written to the root-owned managed-settings.json.	harbor#1442
 bin/scope-managed-mods.sh	command	floor	MANAGED MODS LOCKDOWN (harbor#1022, #603 stage 0) — the root-owned managed-settings.json that refuses user mods. sudo	harbor#1022
