@@ -63,7 +63,7 @@ n_skills="$(find "$ROOT/vendor/skills" -maxdepth 1 -mindepth 1 -type d 2>/dev/nu
 n_contracts="$(find "$ROOT/contracts" -maxdepth 1 -name '*.md' ! -name 'README.md' 2>/dev/null | wc -l | tr -d ' ')"
 # The guards are the admission family's (harbor#961 W6): not the admission-hook.sh wrapper, the shared tools or a rename shim, and not library-admission.sh (a library that vetoes nothing).
 n_guards="$(find "$ROOT/bin" -maxdepth 1 -type f -name 'admission-*.sh' 2>/dev/null \
-  | grep -cvE '/admission-(hook|deny-hash|write-tier|observe-report|deny|equivalence|install|observe|remove|verify)[.]sh$' || :)"
+  | grep -cvE '/admission-(hook|deny-hash|mutation-tier|observe-report|deny|equivalence|install|observe|remove|verify)[.]sh$' || :)"
 n_cases="$( (jq '.cases | length' "$ROOT/fixtures/marker/cases.json" 2>/dev/null || echo 0) )"
 # harbor#594: properties whose failure is on record and that nothing watches (contracts/unwatched.txt). REVIEW lines are not counted.
 n_unwatched="$(awk '!/^#/ && $2=="UNWATCHED"' "$ROOT/contracts/unwatched.txt" 2>/dev/null | wc -l | tr -d ' ')"

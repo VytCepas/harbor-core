@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
-# admission-write-tier.sh, the four-tier path classifier (M10, harbor#44, PR #126/#128). It fires the REAL
+# admission-mutation-tier.sh, the four-tier path classifier (M10, harbor#44, PR #126/#128). It fires the REAL
 # admission-self-edit.sh at every fixture path and rebuilds the deny array from the repo's own writers
 # (sec0-harden + floor-deny) into a sandbox config dir, so the table and the enforced surface agree.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-TOOL="$T_ROOT/bin/admission-write-tier.sh"; FIX="$T_ROOT/fixtures/write-tier/cases.json"; B="$T_TMP"
+TOOL="$T_ROOT/bin/admission-mutation-tier.sh"; FIX="$T_ROOT/fixtures/mutation-tier/cases.json"; B="$T_TMP"
 tier() { CLAUDE_CONFIG_DIR="${2:-$CFG}" sh "$TOOL" "$1" 2>/dev/null | awk '{print $2}'; }   # <path> [cfg]
 scope() { CLAUDE_CONFIG_DIR="${2:-$CFG}" sh "$TOOL" "$1" 2>/dev/null | awk '{print $1}'; }  # <path> [cfg]
 jtrue() { CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --json "$1" 2>/dev/null | jq -e "$2" >/dev/null 2>&1 && echo true || echo false; }
@@ -57,8 +57,8 @@ rep="$(sh "$TOOL" --report "$CFG" 2>/dev/null)"
 t_has "MT-5a the report flags a guard-only tier-1 path" "$rep" 'NO DENY BACKSTOP'
 # MT-5b's subject was .helm-obs-salt, deny-only until harbor#779. The guard now covers it, so the
 # report is asked about a copy of the guard with that arm cut: the same gap, planted.
-MR="$B/mroot"; mkdir -p "$MR/bin" "$MR/fixtures/write-tier"
-cp "$FIX" "$MR/fixtures/write-tier/"; cp "$T_ROOT/bin/library-admission.sh" "$MR/bin/"
+MR="$B/mroot"; mkdir -p "$MR/bin" "$MR/fixtures/mutation-tier"
+cp "$FIX" "$MR/fixtures/mutation-tier/"; cp "$T_ROOT/bin/library-admission.sh" "$MR/bin/"
 sed '/"\$root\/\.helm-obs-salt"/d' "$T_ROOT/bin/admission-self-edit.sh" > "$MR/bin/admission-self-edit.sh"
 _mt5() { printf '%s\n' "$1" | awk '$1 == ".helm-obs-salt"'; }  # <report> → the salt's row
 t_has "MT-5b the report flags a deny-only tier-0 path (the salt's guard arm cut)" \
@@ -74,24 +74,24 @@ rep_rc=0; sh "$TOOL" --report "$CFG" > "$B/rep12.out" 2> "$B/rep12.err" || rep_r
 rep12="$(cat "$B/rep12.out")"
 t_eq "MT-12a the report exits 0: a gap is a WARN, never a failure" 0 "$rep_rc"
 t_eq "MT-12b ...and nothing goes to stderr" "" "$(cat "$B/rep12.err")"
-t_eq "MT-12c the first line is the header" "── write-tier · report on $CFG" "$(head -1 "$B/rep12.out")"
+t_eq "MT-12c the first line is the header" "── mutation-tier · report on $CFG" "$(head -1 "$B/rep12.out")"
 t_eq "MT-12d one WARN per single-layer path, as many as the count says" "${n:-x}" "$(grep -c '^  WARN: ' "$B/rep12.out")"
 t_eq "MT-12e every WARN is followed by its fix line" "$(grep -c '^  WARN: ' "$B/rep12.out")" \
   "$(awk '/^  WARN: /{w=1; next} w && /^  fix: /{n++} {w=0} END{print n+0}' "$B/rep12.out")"
 t_has "MT-12f a WARN names the path, its tier and the finding" "$rep12" '  WARN: hooks/h.sh (tier 1): NO DENY BACKSTOP'
 t_eq "MT-12g the summary counts those warnings, and it is the last line" \
-  "write-tier: 0 ok, 0 failed, ${n:-x} warnings" "$(tail -1 "$B/rep12.out")"
+  "mutation-tier: 0 ok, 0 failed, ${n:-x} warnings" "$(tail -1 "$B/rep12.out")"
 t_has "MT-12h the table header is still a data line" "$rep12" "$(printf '%-46s %-5s %-7s %-6s %s' PATH TIER GUARD DENY NOTE)"
-t_eq "MT-12i the old unshaped lines are gone" 0 "$(grep -c -e '^write-tier --report' -e '^fixture: ' -e '^It reports' "$B/rep12.out")"
+t_eq "MT-12i the old unshaped lines are gone" 0 "$(grep -c -e '^mutation-tier --report' -e '^fixture: ' -e '^It reports' "$B/rep12.out")"
 cls="$(CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" "$CFG/settings.json" "$CFG/bin/x.sh" 2>&1)"
 t_eq "MT-12j the classifier prints data only: one line per path, no summary" \
   "$(printf 'tier 0  settings.json\ntier 1  bin/x.sh')" "$cls"
 NOFX="$B/nofix"; mkdir -p "$NOFX/bin"; cp "$TOOL" "$T_ROOT/bin/library-log.sh" "$NOFX/bin/"
-nf_rc=0; HARBOR_SCOPE_ROOT="$NOFX" sh "$NOFX/bin/admission-write-tier.sh" --report "$CFG" > "$B/nf.out" 2>&1 || nf_rc=$?
+nf_rc=0; HARBOR_SCOPE_ROOT="$NOFX" sh "$NOFX/bin/admission-mutation-tier.sh" --report "$CFG" > "$B/nf.out" 2>&1 || nf_rc=$?
 t_eq "MT-12k a missing fixture fails the report, exit 1 (a failed run, not a usage error)" 1 "$nf_rc"
-t_has "MT-12l ...with a FAIL naming the path" "$(cat "$B/nf.out")" "  FAIL: no fixture at $NOFX/fixtures/write-tier/cases.json"
-t_has "MT-12m ...its fix line" "$(cat "$B/nf.out")" '  fix: none automatic — see fixtures/write-tier/cases.json'
-t_eq "MT-12n ...and the summary last" 'write-tier: 0 ok, 1 failed, 0 warnings' "$(tail -1 "$B/nf.out")"
+t_has "MT-12l ...with a FAIL naming the path" "$(cat "$B/nf.out")" "  FAIL: no fixture at $NOFX/fixtures/mutation-tier/cases.json"
+t_has "MT-12m ...its fix line" "$(cat "$B/nf.out")" '  fix: none automatic — see fixtures/mutation-tier/cases.json'
+t_eq "MT-12n ...and the summary last" 'mutation-tier: 0 ok, 1 failed, 0 warnings' "$(tail -1 "$B/nf.out")"
 
 t_section "MT-6: case-folding, because APFS is case-insensitive"
 t_eq "MT-6a Settings.json is tier 0" 0 "$(tier "$CFG/Settings.json")"

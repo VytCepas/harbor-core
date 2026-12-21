@@ -257,7 +257,7 @@ the engine itself.
 
 ## Vocabulary, and two live collisions avoided
 
-`bin/admission-write-tier.sh` owns *tier* (which config paths let an agent reach
-the floor); *operator* means the human everywhere else in Harbor. So nothing in
-this format, the engine, or its output says **tier**, **mutant score**, or
-**operator** for a code artefact.
+`bin/admission-mutation-tier.sh` already owns *mutation tier* and means something else
+entirely; *operator* means the human everywhere else in Harbor. So nothing in
+this format, the engine, or its output says **tier**, **mutation tier**,
+**mutant score**, or **operator** for a code artefact.

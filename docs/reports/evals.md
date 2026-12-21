@@ -1373,18 +1373,7 @@ Its rows go through `smell.py` like every other study's: `sh bin/eval-quality.sh
 then `python3 evals/context/tools/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
 checks against the `[smell]` thresholds in `quality.toml`; cost and tool counts stay empty when a log did not record them.
 
-### Real-session fidelity (harbor#1833)
-
-Three things the 2026-12-20 runs could not see. **Prompt:** every task ended "run the tests", so whether Harbor makes an agent
-verify was unobservable; the `real*` arms drop the suffix and the new scorer `verified_before_done` scores 0 when the final
-message claims done and the transcript shows no test, check or script run after the last code edit (notes and data files are
-not code). **Mode:** earlier arms ran `bypassPermissions` on Haiku; headless `claude -p --permission-mode auto` works, so the
-`real*` arms run `auto` as the operator does (`permission_mode` is a per-arm knob, the older arms keep bypass). **Tier:** any arm
-may carry `model`; `real-sonnet` and `real-bare-sonnet` are the Sonnet tier, one value. The design routes the routing bench saw
-untaken are injected at the tool call by `route-module-shape` and `route-check-before-done` (D-103, born warn); the arms `real` and
-`real-bare` are the pair that measures them. Logs from before this change still render: a sample without the new scorer shows `n/a`.
-
 **Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
-environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` (`auto` in the `real*` arms) on an
+environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` on an
 allowlisted environment, and `uncontaminated` flags a session whose tool calls name the hidden tests, but neither
 confines it. Run the bench on a box where that code may do harm to nothing you keep.

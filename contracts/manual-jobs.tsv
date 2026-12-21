@@ -44,7 +44,6 @@ standard.script-uncalled	7d	harbor run standard.script-uncalled	3.0 CPU-s, 5 MB;
 standard.seam-fresh	7d	harbor run standard.seam-fresh	4.1 CPU-s, 29 MB; compares the seam registers with the code
 status.fleet-pass	4h	harbor run status.fleet-pass	10.6 CPU-s, 41 MB, plus 0.9 CPU-s, 77 MB for the guard counts; the fleet snapshot the statusline glyph reads, over every repo fleet.yaml names
 status.fleet-watch	1d	harbor run status.fleet-watch	over 51 CPU-s and 738 MB (stopped at 240 s); the fleet controller's watch pass, which lints every fleet repo
-status.outcome-metrics	7d	harbor run status.outcome-metrics	git blame over merged PRs plus two GitHub API calls per PR (measured 2026-12-20: minutes, one git process at a time); survival, revert, unreviewed-merge and notes-per-session, filed as a receipt
 status.obligations	4h	harbor run status.obligations	10.2 CPU-s, 46 MB warm (22.2 CPU-s, 133 MB from empty); folds the event bus and asks real state about every open obligation
 status.usage	1d	harbor run status.usage	over 53 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the token ledger
 status.usage-sessions	1d	harbor run status.usage-sessions	over 55 CPU-s and 123 MB (stopped at 150 s); reads every session transcript for the per-session ledger

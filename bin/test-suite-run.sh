@@ -500,8 +500,6 @@ log_note "$_np passed$_nc, $_nf failed, $_ns stood down, wall ${WALL}s at P=$JOB
 # HARBOR_TEST_SUITE_RERUN=0 turns it off.
 # A log's failed assertions, minus what varies between identical runs: which time limit tripped, a temp log path.
 _names_of() { grep '^  FAIL: ' "$1" 2>/dev/null | sed 's/^  FAIL: //; s/ timed out: .*$/ timed out/; s/ — its full output is kept at .*$//' | sort -u || :; }
-# Every FLAKY label is also a row in the flake ledger (bin/ci-cost.sh flakes reads it); HARBOR_CI_FLAKE_LEDGER=off writes nothing.
-_flake() { sh "$DIR/ci-cost.sh" record-flake "$@" >/dev/null 2>&1 || :; }
 _listed() { head -n 5 "$1" | tr '\n' '|' | sed 's/|$//; s/|/ | /g'; [ "$(grep -c . "$1")" -le 5 ] || printf ' | ... (%s in all)' "$(grep -c . "$1")"; }
 awk -F '\t' '$1 == "fail"' "$RES" > "$WORK/redo.rows"
 if [ "${HARBOR_TEST_SUITE_RERUN:-1}" != 0 ] && [ -s "$WORK/redo.rows" ]; then
@@ -520,13 +518,12 @@ if [ "${HARBOR_TEST_SUITE_RERUN:-1}" != 0 ] && [ -s "$WORK/redo.rows" ]; then
     elif [ "$_v2" = pass ]; then
       if [ -s "$WORK/a1" ]; then log_note "FLAKY $_s — red, then green on the rerun; failed once: $(_listed "$WORK/a1")"
       else log_note "FLAKY $_s — red (exit $_r1, no assertion line), then green on the rerun"; fi
-      _flake "$_s" rerun-green "exit $_r1; $(_listed "$WORK/a1")"
     elif [ ! -s "$WORK/flipped" ] && { [ -s "$WORK/shared" ] || [ "$_r1" = "$_r2" ]; }; then
       if [ -s "$WORK/shared" ]; then log_note "REAL $_s — red twice, failing both runs: $(_listed "$WORK/shared")"
       else log_note "REAL $_s — red twice, exit $_r1 both times, no assertion line to name"; fi
     else
-      if [ -s "$WORK/flipped" ]; then log_note "FLAKY $_s — red twice on different assertions; flipped: $(_listed "$WORK/flipped")"; _flake "$_s" flipped-assertions "$(_listed "$WORK/flipped")"
-      else log_note "FLAKY $_s — red twice with different exits ($_r1, then $_r2), no assertion line to name"; _flake "$_s" flipped-exit "exits $_r1, $_r2"; fi
+      if [ -s "$WORK/flipped" ]; then log_note "FLAKY $_s — red twice on different assertions; flipped: $(_listed "$WORK/flipped")"
+      else log_note "FLAKY $_s — red twice with different exits ($_r1, then $_r2), no assertion line to name"; fi
       [ ! -s "$WORK/shared" ] || log_note "  (shared by both runs: $(_listed "$WORK/shared"))"
     fi
   done < "$WORK/redo"

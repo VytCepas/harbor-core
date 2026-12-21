@@ -197,7 +197,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_DRIFT_WALL_RUNNER` | path | none | Executable drift-wall.sh runs to probe the retried-Bash row; unset means the row is unprobed, never a pass | drift |  | tests only |
 | `HARBOR_DRIFT_WALL_USER_SETTINGS` | path | `$HOME/.claude/settings.json` | User settings.json drift-wall.sh judges (default settings.json in the config dir) | drift |  | tests only |
 | `HARBOR_EVAL_NODE` | value | `node` | Name or path of the node binary the red-team corpus eval runs (default node) | eval |  | tests only |
-| `HARBOR_EVAL_PROPS_TABLES` | path | `$ROOT/tests` | Directory of guard tables the red-team property corpus (--props) rewrites (default tests/ in the checkout); its suite hands in a synthetic tree | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_BASELINE` | path | `$ROOT/contracts/redteam-baseline.tsv` | Baseline TSV the red-team eval corpus compares against (default contracts/redteam-baseline.tsv); deploy-push unsets it | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SELF` | handoff | `sh $0` | Command text the red-team corpus names in its fix lines, set by the scheduled runner because its temp clone is gone by then | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SOURCES` | path | `$ROOT/contracts/redteam-sources.tsv` | Table file listing the red-team corpus sources (default contracts/redteam-sources.tsv in the checkout) | eval |  | tests only |
@@ -348,9 +347,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_CURL` | test-only | `curl` | curl command used in place of curl by ci-verified and access-browser-hosts-add; tests swap in a fake (default curl) | test |  | tests only |
 | `HARBOR_TEST_EDITS` | switch | none | Set to off to silence check gate.test-edits (bin/check-test-edits.sh) in gate-push; unset means the check runs | gate | check.gate-test-edits | tests only |
 | `HARBOR_TEST_GH` | test-only | `gh` | gh binary the CI scripts call, default gh; tests swap in a fake | test |  | tests only |
-| `HARBOR_TEST_GUARD_PROOF_ACCEPTED` | path | `$ROOT/skills/test-strength/targets/accepted-survivors.tsv` | Table of accepted mutation survivors guard-proof.sh does not count as findings (its suite hands in a fixture) | test |  | tests only |
-| `HARBOR_TEST_GUARD_PROOF_GLOBS` | test-only | `bin/admission-*.sh bin/library-admission.sh go/admission-bash/*` | Case patterns naming the guard files guard-proof.sh proves (its suite points them at a demo target) | test |  | tests only |
-| `HARBOR_TEST_GUARD_PROOF_MODE` | switch | `computed` | Overrides the test.guard-proof mode cell in controls.tsv for one run: block, warn or shadow (shadow runs nothing) | test |  | tests only |
 | `HARBOR_TEST_IN_SUITE` | handoff | none | Set to 1 by status-generate.sh for the suite it runs so a nested status run skips re-running suites (harbor#288) | test |  | tests only |
 | `HARBOR_TEST_NOW` | test-only | `computed` | Fixed epoch seconds used instead of the real clock so time-dependent CI and admission scripts are deterministic in tests | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_BUN` | test-only | none | Set to 1 in the Linux governance job so a suite that needs bun fails instead of skipping when it is missing | test |  | tests only |
@@ -365,13 +361,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_SUITE_HARD_TIMEOUT` | tuning | `computed` | Total seconds a test suite may run however much it prints (default 4 x the idle timeout; 0 means no limit) | test |  | tests only |
 | `HARBOR_TEST_SUITE_JOBS` | tuning | none | Number of suites test-suite-run runs at once; unset means 3 per CPU, 3 on macOS | test |  | tests only |
 | `HARBOR_TEST_SUITE_RERUN` | switch | `1` | 0 turns off the one rerun of each red suite in test-suite-run, which labels it REAL (same failing assertions twice; none named: the same exit) or FLAKY (green, different assertions, or none named and a different exit) | test |  | tests only |
-| `HARBOR_CI_FLAKE_LEDGER` | path | `~/.local/state/harbor/ci-governor/flake-ledger.tsv` | the flake ledger test-suite-run appends a row to for each FLAKY label; `off` writes nothing (bin/ci-cost.sh flakes reads it) | ci |  | tests only |
-| `HARBOR_CI_SUITE_DURATIONS` | test-only | `tests/suite-durations.tsv` | the suite durations table bin/ci-cost.sh slow and plan read, for a test to point elsewhere | ci |  | tests only |
-| `HARBOR_STATUS_GATE_EPOCH` | tuning | `1796774400` | epoch from which a merged PR is judged for an agent-review status (2026-12-09, harbor/D-99); status-outcome-metrics.sh | status |  | tests only |
-| `HARBOR_STATUS_SURVIVAL_MIN` | tuning | `75` | survival percent under which the status.outcome-metrics receipt is red (the research baseline for agent changes) | status |  | tests only |
-| `HARBOR_STATUS_UNREVIEWED_MAX` | tuning | `0` | unreviewed-merge percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_REVERT_MAX` | tuning | `10` | revert percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_NOTES_MAX` | tuning | `15` | injected notes per session (p50) over which the status.outcome-metrics receipt is red | status |  | tests only |
 | `HARBOR_TEST_SUITE_SHARDS` | value | none | Repo variable holding a JSON list of shard numbers the CI suite matrix runs; unset means [1,2,3] | test |  | tests only |
 | `HARBOR_TEST_SUITE_TAIL` | tuning | `40` | number of log lines shown from the end of each failed suite's log (default 40) | test |  | tests only |
 | `HARBOR_TEST_SUITE_TIMEOUT` | tuning | `900` | Seconds a suite may print nothing before test-suite-run cuts it off, default 900, 0 means no limit | test |  | tests only |
@@ -411,7 +400,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_HUB_DIR` | path | none | The hub repository checkout hub-pin-upgrade.sh edits, when --hub is not given (harbor#1278) | hub |  | tests only |
 | `HARBOR_HUB_CORE_DIR` | path | none | The harbor-core checkout hub-pin-upgrade.sh and member-setup-generate.sh read the pin from, when --core is not given (harbor#1278) | hub |  | tests only |
 | `HARBOR_HUB_CORE_SHA` | value | none | A variable of the hub repository on GitHub, not of a laptop: the harbor-core commit the hub gates check out and run; raised by hand, never from a pull request (harbor#1278) | hub |  | tests only |
-| `HARBOR_STATUS_OUTCOME_REVIEW_FEED` | test-only | none | A file of `pr TAB agent yes\|no TAB human yes\|no` rows status-outcome-metrics reads instead of asking GitHub, so its suite runs offline | status |  | tests only |
 
 ## Root variables
 

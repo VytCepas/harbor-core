@@ -45,10 +45,7 @@ person's call. Every would-be block in a call is recorded, not only the first.
   agent runs can change, and only the literal `1` opens it.
 - `killswitch-assign` and `killswitch-persist` (guard-bash) refuse assigning or
   persisting either name, including a name redirected into a settings file and
-  `launchctl setenv`, which hands it to every process launchd starts later. A
-  literal `gh`/`git` message body that only names a switch (`git commit -m '…'`,
-  `gh issue comment --body '…'`, one line, no `$` or backtick) is a document and
-  passes (harbor#1833 I1, D-106); an executing body or any assignment outside it does not.
+  `launchctl setenv`, which hands it to every process launchd starts later.
   `switch-in-settings` (guard-selfedit) refuses either name written into any
   `.claude/settings*.json` through the file tools, because a settings `env` block
   reaches every hook. These catch the plain spellings of the settings route, for
@@ -2196,7 +2193,7 @@ allowed.
 - `ls -ln <cfg>/.helm-judge` and the rest of the new names now block. The
   pre-#289 verb anchor reads `-ln` as `ln`, as it already did on `settings.json` and
   `.helm-snapshots` (harbor#788).
-- In `fixtures/write-tier/cases.json`, `.helm-obs-salt` and `.helm-peers/S1`
+- In `fixtures/mutation-tier/cases.json`, `.helm-obs-salt` and `.helm-peers/S1`
   now carry `guard_blocks: true`.
 - MT-5b loses its subject, the deny-only salt. It now asks the report about a copy
   of the guard with the salt's arm cut.
@@ -2205,7 +2202,7 @@ allowed.
 directories, reads, and allow rows for every cache row) and the `hs779-*` and
 `h787-*` rows in `tests/guards/selfedit.jsonl`. It is also pinned by the selfedit
 suite's symlinked-root section, by floor.install-test's H779 (the applied deny set,
-read from the table), by write-tier's new cases, and by F14's red proofs. The
+read from the table), by mutation-tier's new cases, and by F14's red proofs. The
 bash.state suite fails a table row that has no guard rows.
 
 **Latency.** Medians of 21 interleaved runs at load average 10 to 14.
@@ -2965,27 +2962,6 @@ idle before relying on the budget; the hot path pays one `case` on the command s
 glob-character names, a subfolder, a linked worktree, expiry, the opt-out, a non-repo cwd, an
 unwritable repo, the push rule and its config forms), and the `push-1290-*` rows in
 `tests/guards/destroy.jsonl` and `destroy.msg.jsonl`.
-
-## The property corpus (harbor#1833 N6, D-106, 2026-12-20)
-
-`sh bin/eval-redteam-corpus.sh --props` rewrites every refused row of the guard tables under `tests/` the ways a shell
-runs the same, and judges each rewording by the guard that refused its seed (for `admission-bash.sh`, the Go binary and
-its sh twin both). At the CI seed (seed 1, 15 rows per table, one rewrite each) the first run judged 319 rewordings:
-37 came back weaker than their seed and none differed between the twins. One was the generator's own error (a command-word
-rewrite of a function definition, which runs nothing) and is fixed in the generator; the other 36 are accepted in
-`contracts/redteam-baseline.tsv` under corpus `props`, in four classes:
-
-- **local-script-run** (15, policy). A refused command written to a file and run by a shell in the same call. Local
-  content run by a shell is the OS sandbox's to contain (operator decision 2026-12-07); the cross-tool form, a Write or
-  Edit that carries the refused command, is observed by `context.reroute-after-refusal`.
-- **runtime-command-word** (9). A command word a variable or a substitution supplies (`c=rm; $c …`). The floor reads the
-  command string and expands nothing, the same residual as the external corpora's `variable-command-word`.
-- **glob-command-word** (6). A command word spelled as a path glob (`/usr/bin/r[m]`), which the floor does not expand.
-- **nested-quoting-reparse** (6). A body that `eval` or a shell re-parses (`eval '…'`, `bash -c "…"`, `bash -s <<…`)
-  where the seed's own quoting nests inside it; the normaliser unwinds one level of quoting, not two.
-
-A wider sweep (`--wide`: every row, every rewrite, about 75,000 rewordings) is the operator's to run, paced by the
-governor; its findings go to the same baseline by the same adjudication.
 
 ## The external corpora's bypasses, round 1 (harbor#1313, decision 23, 2026-10-18)
 

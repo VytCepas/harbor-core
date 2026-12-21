@@ -4,7 +4,6 @@
 # .agents/ship.config. Contract, CLI and residual risks: docs/design/approval-gate.md.
 #
 #   gate_classify <root> [<ref>]     paths on stdin → PROTECTED TAB path TAB class for each protected one; 1 if any
-#   gate_review_tier <root> [<ref>]  paths on stdin → TIER TAB tier TAB lenses TAB risk, the strictest over them (D-107)
 #   gate_init <tool>                 an installed gate tool's preamble: only the installed copy runs
 #   the ledger, the queue, the trust check and the merge: below, one comment each
 
@@ -24,15 +23,6 @@ gate_conf() { # <root> <key> → its values, one per line (a missing manifest pr
 gate_register_path() { # <root> → the register's repo-relative path
   _grp="$(gate_conf "$1" protected | head -1)"; printf '%s' "${_grp:-.agents/protected-paths.tsv}"
 }
-# A register glob as an anchored regex, for every awk that matches one: the protected and the tier judgment read globs the same way.
-GATE_AWK_RE='  function re(g,   i, c, o, n) { o = ""; n = length(g)
-    for (i = 1; i <= n; i++) { c = substr(g, i, 1)
-      if (c == "*") { if (substr(g, i + 1, 1) == "*") { o = o ".*"; i++ } else o = o "[^/]*" }
-      else if (c == "?") o = o "[^/]"
-      else if (index(".^$+(){}[]|\\", c)) o = o "\\" c
-      else o = o c }
-    return "^" o "$" }
-'
 # The register's rows plus the three paths every repo protects whatever it says: the register, the manifest
 # and .github/. `**` crosses directories, `*` and `?` do not. An absolute path or a `..` segment is protected.
 # A manifest naming a register that is absent cannot be judged: exit 2. No manifest: only the three.
@@ -43,7 +33,14 @@ gate_classify() { # <root>; paths on stdin
   fi
   { printf '%s\tregister\talways protected\n.agents/ship.config\tmanifest\talways protected\n.agents/ship.conf\tmanifest\talways protected\n.github/**\tci-gate\talways protected\n' "$_gcr"
     [ ! -f "$1/$_gcr" ] || cat "$1/$_gcr"; } >"$GATE_TMP/rows"
-  awk -F'\t' "$GATE_AWK_RE"'
+  awk -F'\t' '
+    function re(g,   i, c, o, n) { o = ""; n = length(g)
+      for (i = 1; i <= n; i++) { c = substr(g, i, 1)
+        if (c == "*") { if (substr(g, i + 1, 1) == "*") { o = o ".*"; i++ } else o = o "[^/]*" }
+        else if (c == "?") o = o "[^/]"
+        else if (index(".^$+(){}[]|\\", c)) o = o "\\" c
+        else o = o c }
+      return "^" o "$" }
     NR == FNR { if ($0 ~ /^#/ || NF < 2 || $1 == "glob") next; n++; pat[n] = re(tolower($1)); cls[n] = $2; next }
     { p = $0; sub(/^\.\//, "", p); if (p == "") next
       c = ""; if (p ~ /^\// || ("/" p "/") ~ /\/\.\.?\//) c = "unsafe"
@@ -51,44 +48,6 @@ gate_classify() { # <root>; paths on stdin
       for (i = 1; c == "" && i <= n; i++) if (lp ~ pat[i]) c = cls[i]
       if (c != "") { printf "PROTECTED\t%s\t%s\n", p, c; hit = 1 } }
     END { exit hit ? 1 : 0 }' "$GATE_TMP/rows" -
-}
-
-# ── the review tier of a change (harbor#1833, D-107) ──────────────────────────
-# The middle tier between "protected" and nothing: operator (a protected path: the full fan-out, 5 lenses), product (one lens, the
-# default for any path), docs (no lens). The docs rows come from <root>/.agents/review-tiers.tsv, or from <ref>:.agents/review-tiers.tsv
-# when a ref is given, and a path protected by either the ref's register or <root>'s is operator, so a head can raise its own tier and
-# never lower it. A `product` row wins over a docs row. No register: every unprotected path is product, today's rule. A risk
-# outside contracts/hub-vocabulary.tsv's tiers, the vocabulary of risk-tiers.tsv (when that file is present) is refused: exit 2. Never an operator step.
-gate_review_tier() { # <root> [<ref>]; paths on stdin
-  _rtr="$GATE_TMP/tier.rows"
-  if [ -n "${2:-}" ]; then git -C "$1" show "$2:.agents/review-tiers.tsv" >"$_rtr" 2>/dev/null || : >"$_rtr"
-  elif [ -f "$1/.agents/review-tiers.tsv" ]; then cat "$1/.agents/review-tiers.tsv" >"$_rtr"; else : >"$_rtr"; fi
-  if [ -f "$1/contracts/hub-vocabulary.tsv" ]; then   # the vocabulary contracts/risk-tiers.tsv's tier column is written in
-    _rtbad="$(awk -F'\t' 'NR == FNR { if ($1 == "tier") v[$2] = 1; next }
-      $0 !~ /^#/ && NF >= 4 && $1 != "glob" && !($4 in v) { print $4; exit }' "$1/contracts/hub-vocabulary.tsv" "$_rtr")"
-    [ -z "$_rtbad" ] || { log_fail "review-tiers.tsv names the risk '$_rtbad', which is not a tier of contracts/hub-vocabulary.tsv"; log_fix "use very-high, high, medium or low"; return 2; }
-  fi
-  cat >"$GATE_TMP/tier.paths"
-  gate_classify "$1" <"$GATE_TMP/tier.paths" >"$GATE_TMP/tier.prot" 2>/dev/null; _rtc=$?
-  [ "$_rtc" -lt 2 ] || return 2
-  if [ -n "${2:-}" ]; then   # the same paths against the ref's own ship contract
-    mkdir -p "$GATE_TMP/refroot/.agents"; _rtg="$(git -C "$1" show "$2:$GATE_MANIFEST" 2>/dev/null)" || _rtg=""
-    [ -z "$_rtg" ] || printf '%s\n' "$_rtg" >"$GATE_TMP/refroot/$GATE_MANIFEST"
-    _rtp="$(gate_register_path "$GATE_TMP/refroot")"
-    case "/$_rtp/" in *//*|*/../*) return 2 ;; esac
-    mkdir -p "$GATE_TMP/refroot/$(dirname "$_rtp")"
-    git -C "$1" show "$2:$_rtp" >"$GATE_TMP/refroot/$_rtp" 2>/dev/null || rm -f "$GATE_TMP/refroot/$_rtp"
-    gate_classify "$GATE_TMP/refroot" <"$GATE_TMP/tier.paths" >>"$GATE_TMP/tier.prot" 2>/dev/null; _rtc=$?
-    [ "$_rtc" -lt 2 ] || return 2
-  fi
-  awk -F'\t' "$GATE_AWK_RE"'
-    FILENAME == ARGV[1] { if ($0 ~ /^#/ || NF < 4 || $1 == "glob" || ($2 != "docs" && $2 != "product")) next; n++; pat[n] = re(tolower($1)); kind[n] = $2; next }
-    FILENAME == ARGV[2] { if ($1 == "PROTECTED") op = 1; next }
-    { p = $0; sub(/^\.\//, "", p); if (p == "") next; d = 0; w = 0
-      lp = tolower(p); for (i = 1; i <= n; i++) if (lp ~ pat[i]) { if (kind[i] == "docs") d = 1; else w = 1 }
-      if (!d || w) prod = 1 }
-    END { if (op) print "TIER\toperator\t5\tvery-high"; else if (prod) print "TIER\tproduct\t1\tmedium"; else print "TIER\tdocs\t0\tlow" }
-  ' "$_rtr" "$GATE_TMP/tier.prot" "$GATE_TMP/tier.paths"
 }
 
 # ── an installed tool's preamble ───────────────────────────────────────────────

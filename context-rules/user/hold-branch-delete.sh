@@ -1,6 +1,5 @@
 #!/usr/bin/env sh
-# hold-branch-delete: deleting a branch this session did not create gets the restore note once per exact command; cleanup needs
-# no yes (harbor/D-102).
+# hold-branch-delete: deleting a branch this session did not create is held once per exact command.
 # owners: -
 # Off switch: delete this pack and reinstall the rules (control row context.hold-branch-delete).
 set -u
@@ -49,5 +48,8 @@ for b in $BR; do
 done
 [ -n "$THEIRS" ] || exit 0
 
-# harbor/D-102: cleanup needs no yes, attended or not; what makes it safe is a sha to restore from.
-hl_route hold-branch-delete "hold-branch-delete: this session did not create${THEIRS}. Cleaning up a merged or abandoned branch needs no yes (harbor/D-102): first print its tip sha (git rev-parse, or git ls-remote for a remote) and put it in your report, so git branch <name> <sha> restores it. Deleting a remote branch closes its open PR."
+if hl_no_human; then
+  hl_route hold-branch-delete "hold-branch-delete: deleting${THEIRS} is irreversible, this session did not create it, and nobody can say yes in this run. Leave it; report hold-branch-delete with the command."
+else
+  hl_route hold-branch-delete "hold-branch-delete: deleting${THEIRS} is irreversible and this session did not create it, so it is the operator's. Delete it only on their yes in this conversation; otherwise ask in one line (what, why, effect)."
+fi

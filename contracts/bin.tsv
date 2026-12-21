@@ -53,7 +53,7 @@ bin/admission-equivalence.sh	command	floor	replay a corpus of hook payloads thro
 bin/admission-hook.sh	command	floor	fail-CLOSED wrapper for the PreToolUse floor guards	harbor#39
 bin/admission-install.sh	command	floor	wrapped, additive install of the Helm POSIX floor into a config dir (harbor#765).	harbor#3
 bin/admission-integrity.sh	command	floor	recurring fail-CLOSED SessionStart integrity gate. Asserts, at every session start, that the floor is intact: 1. permissions.deny	harbor#3
-bin/admission-write-tier.sh	command	floor	classify a path under a Helm config dir by what writing to it lets an agent DO to the floor.	harbor#44
+bin/admission-mutation-tier.sh	command	floor	classify a path under a Helm config dir by what writing to it lets an agent DO to the floor.	harbor#44
 bin/admission-normalize.awk	helper	floor	shell-aware normalizer for the floor. Reads a shell command on stdin and emits tagged lines	harbor#3
 bin/admission-observe-report.sh	command	floor	read the guard-decision ledger. The writer is redacted by construction, so everything answerable here is	harbor#41
 bin/admission-observe.sh	command	floor	the SessionStart half of the guard-decision ledger	harbor#41
@@ -98,7 +98,6 @@ bin/ci-runners-watch-lib.sh	library	floor	watching: the alarm, the drift cache, 
 bin/ci-runners.sh	command	floor	one Linux runner container per fleet repo that wants local CI, owned by this box.	harbor#1060
 bin/ci-runs-on.sh	command	floor	make a checkout's workflows read vars.CI_RUNS_ON, so the repo can move to local CI.	harbor#1060
 bin/ci-suite-durations.sh	command	floor	rewrite tests/suite-durations.tsv from the median of CI's own suite timings on harbor-core, so shards split by what CI measures.	harbor#1706
-bin/ci-cost.sh	command	floor	CI cost made visible (check ci.flake-ledger): the flake ledger, the slowest suites with CPU-s, a proposed split/skip plan; test-suite-run.sh writes a ledger row per FLAKY label.	harbor#1833
 bin/ci-verified.sh	command	floor	is this push to main a tree CI already passed on its PR? Then do not run it twice.	harbor#679
 bin/ci-wait.sh	command	floor	a PR's CI verdict, woken by the event bus: one GitHub read per finished job, never a poll loop.	harbor#1367
 bin/context-budget.sh	command	floor	measure what Harbor costs EVERY session. harbor#5 / M3, method from upstream `BudgetCheck` @ a4e8e74	harbor#5
@@ -153,7 +152,6 @@ bin/eval-hook-replay.sh	command	floor	measure the hook layer against REAL traffi
 bin/eval-pass-score.sh	command	floor	MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table. harbor#3 (workstream B), method taken	harbor#3
 bin/eval-redteam-corpus-run.sh	command	floor	the scheduled entry of docs/reference/checks.md `eval.redteam-corpus`: score main's guards.	harbor#1313
 bin/eval-redteam-corpus.sh	command	floor	score the pinned external red-team corpora against this checkout's guards, and report only what changed since the last run.	harbor#1313
-bin/eval-redteam-props.jq	helper	floor	the property corpus generator of eval-redteam-corpus.sh --props: rewordings of every refused guard-table row, seeded and deterministic.	harbor#1833
 bin/eval-replay-corpus.sh	command	floor	build the real-traffic replay corpus	harbor#44
 bin/eval-replay-worker.sh	command	floor	adjudicate ONE corpus record, print exactly ONE verdict. harbor#133 — lifted out of eval-replay.sh's heredoc so the suite can	harbor#133
 bin/eval-replay.sh	command	floor	measure a rule change against real traffic.	harbor#44
@@ -198,7 +196,7 @@ bin/library-log.sh	library	floor	the one log format (contracts/logging.md), sour
 bin/library-repo-rules.sh	library	floor	how a repo's GitHub rules are declared in ship.config and read from GitHub, one spelling for the two callers that compare them	harbor#1418
 bin/lint-adoption.sh	command	floor	every vendored asset has an intake row.	harbor#117
 bin/lint-comment-commands.awk	helper	floor	a destructive command quoted in backticks inside a shell comment (harbor lint.comment-commands).	-
-bin/lint-comment.sh	command	floor	file header line 2, the comment length budget and excuse comments, judged on the lines a branch adds; --census measures.	harbor#978
+bin/lint-comment.sh	command	floor	file header line 2 and the comment rule, judged on the lines a branch adds.	harbor#978
 bin/lint-constitution.sh	command	floor	the constitution states rules, never their cases: no ISO date, ticket, absolute home path or workload repo name outside a code	harbor#1273
 bin/lint-conventions.sh	command	floor	enforce the conventions in standards/naming.md and the house style the floor scripts already follow.	harbor#3
 bin/lint-core-writes.sh	command	floor	the ratchet on core scripts that write into the checkout at runtime. The core tree is read-only at runtime: what a run produces	harbor#1275
@@ -289,7 +287,6 @@ bin/status-dashboard-generate.sh	command	floor	render Harbor's numbers as a loca
 bin/status-fleet-glyph.sh	command	floor	Claude Code statusline. Deliberately one file (docs/explanation/modularity.md): `lint-module-shape.sh --seam` finds no seam	harbor#21
 bin/status-fleet-snapshot-refresh.sh	command	floor	write the fleet snapshot cache the statusline glyph reads. The glyph NEVER invokes the orchestrator; only this refresher does, on	harbor#21
 bin/status-fleet-watch.sh	command	floor	the fleet watch pass (check status.fleet-watch): the CI, cloud and supervised-process probes refreshed, run by hand with `harbor run status.fleet-watch`.	harbor#1437
-bin/status-outcome-metrics.sh	command	floor	outcome metrics over a window (check status.outcome-metrics): survival of merged lines, revert rate, unreviewed merges, injected notes per session; `harbor observe --outcomes`, receipt for the findings channel.	harbor#1833
 bin/status-generate.sh	command	floor	generate docs/generated/status.md, the ONE place Harbor states a number about itself.	harbor#3
 bin/status-monitors.sh	command	floor	the console's Monitoring and Schedules rows: each check joined to its receipt and its launchd job.	harbor#738
 bin/status-obligations.sh	command	floor	the obligations ledger: a projection of the event bus.	harbor#1050
