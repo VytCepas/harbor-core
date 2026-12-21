@@ -5,7 +5,6 @@ alias: D-97
 date: 2026-12-07
 supersedes: -
 superseded_by: -
-revised_by: D-102
 source: operator decision 2026-12-07 (AskUserQuestion round)
 owner: harbor#1018
 ---

@@ -6,9 +6,9 @@
 # are held by tests/admission/git/verbs.test.sh.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 VD="$T_ROOT/contracts/verbs"; RD="$T_ROOT/bin/gate-verbs.sh"
-FILES="cloud.md cu.md gh.md git.md mail.md packages.md"
+FILES="cu.md gh.md git.md mail.md packages.md"
 # The first words each register may use: a row naming another CLI is a row in the wrong file.
-clis_of() { case "$1" in cloud.md) echo bq gcloud ;; git.md) echo git ;; gh.md) echo gh ;; cu.md) echo cu ;; mail.md) echo gmail-read gmail-write gcal-read gcal-write ;; packages.md) echo npm pnpm yarn bun pip uv poetry pipx cargo go gem brew ;; esac; }
+clis_of() { case "$1" in git.md) echo git ;; gh.md) echo gh ;; cu.md) echo cu ;; mail.md) echo gmail-read gmail-write gcal-read gcal-write ;; packages.md) echo npm pnpm yarn bun pip uv poetry pipx cargo go gem brew ;; esac; }
 
 vr_glob() { # <rule body> <command> -> 0 iff the rule matches it as a permission rule does; a trailing " *" also matches nothing
   # shellcheck disable=SC2254
@@ -70,7 +70,7 @@ vr_check() { # <register.md> <settings.json> -> one line per disagreement betwee
 }
 
 t_section "every register parses: the files exist, each has rows, the row shape is one"
-t_eq "the register files are exactly the six" "$FILES" "$(find "$VD" -maxdepth 1 -name '*.md' ! -name README.md -exec basename {} \; | sort | tr '\n' ' ' | sed 's/ $//')"
+t_eq "the register files are exactly the five" "$FILES" "$(find "$VD" -maxdepth 1 -name '*.md' ! -name README.md -exec basename {} \; | sort | tr '\n' ' ' | sed 's/ $//')"
 for _f in $FILES; do
   t_eq "$_f has rows" yes "$([ "$(sh "$RD" rows "$VD/$_f" | wc -l)" -gt 5 ] && echo yes || echo no)"
   t_eq "$_f has an allow or ask row" yes "$(sh "$RD" rows "$VD/$_f" | awk -F'\t' '$4 == "allow" || $4 == "ask"' | grep -q . && echo yes || echo no)"
@@ -92,10 +92,6 @@ t_hasnt "...and no gcal-write form asks" "$(jq -r '.permissions.ask[]' "$T_TMP/r
 t_has "the bare lockfile install is an exact allow (D-97)" "$(jq -r '.permissions.allow[]' "$T_TMP/real/settings.json")" "Bash(npm install)"
 t_has "...and npm install <pkg> still asks" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(npm install *)"
 t_has "cu asks on --anyway" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash(cu set *--anyway*)"
-for _r in "bq rm *" "gcloud sql instances delete *" "gcloud sql databases delete *"; do   # harbor/D-102: a prod table or database delete asks
-  t_has "asks: $_r (D-102)" "$(jq -r '.permissions.ask[]' "$T_TMP/real/settings.json")" "Bash($_r)"
-done
-t_eq "...and cloud.md allows nothing" "" "$(sh "$RD" rows "$VD/cloud.md" | awk -F'\t' '$4 == "allow"')"
 t_hasnt "gh merge has no allow rule" "$(jq -r '.permissions.allow[]' "$T_TMP/real/settings.json")" "Bash(gh pr merge"
 
 # one row per file, flipped from allow to classifier: the register drops it, the rule stays

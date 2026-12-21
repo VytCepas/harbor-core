@@ -6,7 +6,7 @@ t_init
 
 G="$T_ROOT/bin/admission-ask.sh"
 cat > "$CLAUDE_CONFIG_DIR/settings.json" <<'JSON'
-{"permissions":{"allow":["Bash(acme-write mutate *)"],"ask":["Bash(acme-write mutate *--apply*)","Bash(acme --write *)","Bash(git push:*)","Bash(bq rm *)","mcp__harbor_chrome__confirm_click","mcp__danger","mcp__glob_*","Monitor"]}}
+{"permissions":{"allow":["Bash(acme-write mutate *)"],"ask":["Bash(acme-write mutate *--apply*)","Bash(acme --write *)","Bash(git push:*)","mcp__harbor_chrome__confirm_click","mcp__danger","mcp__glob_*","Monitor"]}}
 JSON
 mkdir -p "$HOME/proj/.claude"
 printf '%s' '{"permissions":{"ask":["Bash(acme-sync set *--yes*)"]}}' > "$HOME/proj/.claude/settings.local.json"
@@ -48,8 +48,6 @@ t_section "where no human can answer, the ask becomes a deny"
 t_eq "bypass mode"           deny "$(verdict Bash 'acme --write x' '{"permission_mode":"bypassPermissions"}')"
 t_eq "subagent transcript"   deny "$(verdict mcp__harbor_chrome__confirm_click '' '{"transcript_path":"/x/subagents/a.jsonl"}')"
 t_eq "auto mode denies (its asks reach the classifier, harbor#1545)" deny "$(verdict Bash 'acme --write x' '{"permission_mode":"auto"}')"
-t_eq "auto mode denies an ask rule shaped as cloud.md derives it (the derivation: verbs/registers.test.sh)" deny "$(verdict Bash 'bq rm -t proj:ds.orders' '{"permission_mode":"auto"}')"
-t_eq "...and its identical retry (DE-44)" deny "$(verdict Bash 'bq rm -t proj:ds.orders' '{"permission_mode":"auto"}')"
 t_eq "auto mode denies an MCP click too" deny "$(verdict mcp__harbor_chrome__confirm_click '' '{"permission_mode":"auto"}')"
 t_eq "default mode still asks" ask  "$(verdict Bash 'acme --write x' '{"permission_mode":"default"}')"
 t_eq "acceptEdits still asks"  ask  "$(verdict Bash 'acme --write x' '{"permission_mode":"acceptEdits"}')"

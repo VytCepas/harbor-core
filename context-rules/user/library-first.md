@@ -4,7 +4,7 @@ description: A Write or Edit that adds a hand-rolled answer to a solved problem 
 class: route
 event: PreToolUse
 tool: Write|Edit|MultiEdit
-when: payload-contains sleep|await|strptime|d{4}|isinstance|typeof
+when: payload-contains sleep|await|strptime|d{4}|isinstance|not is_|not _is_|typeof
 once: match
 run: library-first.sh
 ---

@@ -65,8 +65,8 @@ function nearby(r, i, lo, hi,   na, nn, a, d, e, j) {
   return 0
 }
 END {
-  for (r = 1; r <= R; r++) {
-    if (quiet[r]) continue
+  for (r = 1; r <= R; r++) {   # rows of one problem are ways to see it: the first that matches names it, once
+    if (quiet[r] || (P[r] in said)) continue
     for (i = 1; i <= NR; i++) {
       if (C[i] == "" || C[i] !~ A[r]) continue
       tt = trim(T[i]); if (tt in old) continue
@@ -74,7 +74,7 @@ END {
       hi = i; while (hi < NR && hi < i + Wd[r] && !head(C[hi + 1])) hi++
       k = 0
       for (j = lo; j <= hi; j++) if (C[j] != "" && C[j] ~ A[r]) k++
-      if (k >= M[r] && nearby(r, i, lo, hi)) { printf "%s\t%d\t%s\t%s\n", P[r], i, LB[r], WH[r]; break }
+      if (k >= M[r] && nearby(r, i, lo, hi)) { printf "%s\t%d\t%s\t%s\n", P[r], i, LB[r], WH[r]; said[P[r]] = 1; break }
     }
   }
 }'

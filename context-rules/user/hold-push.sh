@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# hold-push: a raw git push is pointed at gate-push once per exact command; a feature-branch push needs no yes (harbor/D-102).
+# hold-push: a raw git push is held once per exact command, with the licence test and the route.
 # owners: tool:gate-push.sh
 # Off switch: delete this pack and reinstall the rules (control row context.hold-push).
 set -u
@@ -24,12 +24,26 @@ if [ -f "$HL_DIR/gate-push-by-hand.sh" ]; then
   RUNCMD="$(printf '%s' "$HL_P" | GATE_PUSH_RUN_ONLY=1 sh "$HL_DIR/gate-push-by-hand.sh" 2>/dev/null | head -1 || true)"
 fi
 
+# The written rules this repo has, found by walking up to its .git (files only, no git run).
+d="${HL_CWD:-$PWD}"; RULES=''
+while [ -n "$d" ] && [ "$d" != / ]; do
+  if [ -e "$d/.git" ]; then
+    for f in .agents/ship.config AGENTS.md CLAUDE.md README.md; do [ -f "$d/$f" ] && RULES="$RULES $f"; done
+    break
+  fi
+  d="${d%/*}"
+done
+if [ -n "$RULES" ]; then WR="the repo's written rules (${RULES# })"; else WR="the repo's written rules (none found here)"; fi
+
 if [ -n "$RUNCMD" ]; then
   ROUTE="Push with \`$RUNCMD\` (it runs the repo's pre-push checks first; run it with the sandbox disabled)."
 elif G="$(hl_tool gate-push bin/gate-push.sh)"; then
   ROUTE="Push with \`$G -u <remote> <branch>\` (it runs the repo's pre-push checks first; if it says not wired, re-run your exact command)."
 else
-  ROUTE="No gate-push resolves here: re-run your exact command."
+  ROUTE="Then re-run your exact command."
 fi
-# harbor/D-102: the review gate gate-push runs (gate.push-review) stands where the operator's yes did, attended or not.
-hl_route hold-push "hold-push: push with the route, not a raw push. $ROUTE A feature branch's push needs no yes (harbor/D-102); the floor refuses a push to the default branch and a force push, and gate-push refuses a head no review covers."
+if hl_no_human; then
+  hl_route hold-push "hold-push: pushing is outward and nobody can say yes in this run. Push only if your brief or $WR say you may. $ROUTE If neither does, do not push: report hold-push with the command and carry on."
+else
+  hl_route hold-push "hold-push: pushing is outward. You may push on a yes to this push in this conversation, or if your brief or $WR say so. $ROUTE No licence: ask in one line (what, why, effect), push after the yes."
+fi
