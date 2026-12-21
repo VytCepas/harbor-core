@@ -12,6 +12,7 @@
 #   sh prove.sh --self-test          the portable self-proof
 #
 #   --file <p.target>  --only ID[,ID]  --json  --keep  --require-scanners
+#   --bounded          PROVE_BUDGET binds a named target as it does --all and --lane
 #   --live-triggers    opt in to subject-kind trigger-routing: REAL claude
 #                      sessions, real money, minutes of wall clock. Excluded
 #                      from --all and --lane without it, and COULD-NOT-LOOK
@@ -33,10 +34,10 @@
 # failure this engine exists to detect. Do not wire it up. See the `scanner`
 # implementation near the bottom for the same rule applied to every adapter.
 #
-# VOCABULARY, AND TWO COLLISIONS DELIBERATELY AVOIDED. `bin/admission-mutation-tier.sh`
-# already owns the phrase "mutation tier" and means something else entirely
+# VOCABULARY, AND TWO COLLISIONS DELIBERATELY AVOIDED. `bin/admission-write-tier.sh`
+# already owns the word "tier" and means something else entirely
 # (which config paths let an agent reach the floor), and "operator" means the
-# human everywhere else in Harbor. So this file never says tier, mutation tier,
+# human everywhere else in Harbor. So this file never says tier,
 # mutant score, or operator-as-code-artefact. It says: target, subject, checker,
 # seed, mutator, planting, mutant, control, canary, survivor, inert, lane.
 #
@@ -85,7 +86,7 @@ JSON=0
 REQUIRE_SCANNERS=0
 LIVE_TRIGGERS=0
 ONLY=""
-BUDGETED=0        # 1 when the selection was --all/--lane, so the budget binds
+BUDGETED=0        # 1 when the selection was --all/--lane or --bounded, so the budget binds
 GRC=0
 WORKROOT=""
 CHK_PID=""        # the checker run in flight, so a signal can kill its tree
@@ -2517,6 +2518,7 @@ while [ $# -gt 0 ]; do
     --explain)   MODE=explain; shift ;;
     --mutators)  mutators_table; exit 0 ;;
     --coverage)  MODE=coverage; shift ;;
+    --bounded)   BUDGETED=1; shift ;;
     --json)      JSON=1; shift ;;
     --keep)      KEEP=1; shift ;;
     --require-scanners) REQUIRE_SCANNERS=1; shift ;;

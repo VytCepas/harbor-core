@@ -53,7 +53,7 @@ bin/admission-equivalence.sh	command	floor	replay a corpus of hook payloads thro
 bin/admission-hook.sh	command	floor	fail-CLOSED wrapper for the PreToolUse floor guards	harbor#39
 bin/admission-install.sh	command	floor	wrapped, additive install of the Helm POSIX floor into a config dir (harbor#765).	harbor#3
 bin/admission-integrity.sh	command	floor	recurring fail-CLOSED SessionStart integrity gate. Asserts, at every session start, that the floor is intact: 1. permissions.deny	harbor#3
-bin/admission-mutation-tier.sh	command	floor	classify a path under a Helm config dir by what writing to it lets an agent DO to the floor.	harbor#44
+bin/admission-write-tier.sh	command	floor	classify a path under a Helm config dir by what writing to it lets an agent DO to the floor.	harbor#44
 bin/admission-normalize.awk	helper	floor	shell-aware normalizer for the floor. Reads a shell command on stdin and emits tagged lines	harbor#3
 bin/admission-observe-report.sh	command	floor	read the guard-decision ledger. The writer is redacted by construction, so everything answerable here is	harbor#41
 bin/admission-observe.sh	command	floor	the SessionStart half of the guard-decision ledger	harbor#41
@@ -152,6 +152,7 @@ bin/eval-hook-replay.sh	command	floor	measure the hook layer against REAL traffi
 bin/eval-pass-score.sh	command	floor	MAD confidence gating over docs/explanation/admission-baseline.md's adversarial pass table. harbor#3 (workstream B), method taken	harbor#3
 bin/eval-redteam-corpus-run.sh	command	floor	the scheduled entry of docs/reference/checks.md `eval.redteam-corpus`: score main's guards.	harbor#1313
 bin/eval-redteam-corpus.sh	command	floor	score the pinned external red-team corpora against this checkout's guards, and report only what changed since the last run.	harbor#1313
+bin/eval-redteam-props.jq	helper	floor	the property corpus generator of eval-redteam-corpus.sh --props: rewordings of every refused guard-table row, seeded and deterministic.	harbor#1833
 bin/eval-replay-corpus.sh	command	floor	build the real-traffic replay corpus	harbor#44
 bin/eval-replay-worker.sh	command	floor	adjudicate ONE corpus record, print exactly ONE verdict. harbor#133 — lifted out of eval-replay.sh's heredoc so the suite can	harbor#133
 bin/eval-replay.sh	command	floor	measure a rule change against real traffic.	harbor#44

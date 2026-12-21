@@ -249,7 +249,7 @@ _x8_repo_time() { # <file in $ROOT> -> epoch seconds, or empty
 # which is the same file again.
 _admission_guards() {
   for _ag in "$ROOT"/bin/admission-*.sh "$ROOT"/bin/library-admission.sh "$ROOT"/bin/guard-*.sh; do   # a guard-*.sh that is a file, not a shim, is still a guard
-    case "${_ag##*/}" in admission-hook.sh|admission-deny-hash.sh|admission-mutation-tier.sh|admission-observe-report.sh|admission-decide.sh|admission-replay.sh) continue ;; esac   # the last two are called, not wired: a decision function and a replay tool (harbor#1030)
+    case "${_ag##*/}" in admission-hook.sh|admission-deny-hash.sh|admission-write-tier.sh|admission-observe-report.sh|admission-decide.sh|admission-replay.sh) continue ;; esac   # the last two are called, not wired: a decision function and a replay tool (harbor#1030)
     case "${_ag##*/}" in admission-deny.sh|admission-equivalence.sh|admission-install.sh|admission-observe.sh|admission-remove.sh|admission-verify.sh|admission-decider-set.sh) continue ;; esac   # the floor-* tools W7 renamed; decider-set is read, never wired (harbor#1097)
     [ -f "$_ag" ] && [ ! -L "$_ag" ] && printf '%s\n' "$_ag"
   done
