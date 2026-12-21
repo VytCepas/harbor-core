@@ -80,7 +80,6 @@ US="$(printf '\037')"
 
 # RESOLVED, NEVER COMPARED AS STRINGS (harbor#143). A path that does not exist
 # yet resolves to itself, which is what `new` needs.
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -149,7 +148,7 @@ is_held() { # <resolved worktree path>
   [ -n "$HELD_TREES" ] || return 1
   while IFS= read -r _t; do
     [ -n "$_t" ] || continue
-    [ "$(_phys "$_t")" = "$1" ] && return 0
+    [ "$(path_phys "$_t")" = "$1" ] && return 0
   done <<HELD
 $HELD_TREES
 HELD
@@ -175,7 +174,7 @@ $1
 _dirty_candidates() { # NUL-separated physical paths
   _rows | while IFS="$US" read -r _p _s _b; do
     [ -n "$_p" ] || continue
-    _r="$(_phys "$_p")"
+    _r="$(path_phys "$_p")"
     [ -d "$_r" ] || continue
     if is_main "$_r"; then continue; fi
     case "$_b" in "${BASE#*/}"|"$BASE") continue ;; esac
@@ -288,7 +287,7 @@ case "$CMD" in
     printf '%-8s %-34s %-26s %s\n' VERDICT PATH BRANCH WHY
     while IFS="$US" read -r _p _s _b; do
       [ -n "$_p" ] || continue
-      _r="$(_phys "$_p")"
+      _r="$(path_phys "$_p")"
       verdict "$_r" "$_s" "$_b"
       printf '%-8s %-34s %-26s %s\n' "$V" "$_p" "${_b:--}" "$WHY"
     done <<ROWS
@@ -345,7 +344,7 @@ ROWS
     # config dir IS the live one, because that write gate demands it spelled out.
     LIVE_DIR="$HOME/.claude"
     _cfg="${CLAUDE_CONFIG_DIR:-$LIVE_DIR}"
-    if [ "$(_phys "$_cfg")" = "$(_phys "$LIVE_DIR")" ]; then _tgt="--live"; else _tgt="--dir"; fi
+    if [ "$(path_phys "$_cfg")" = "$(path_phys "$LIVE_DIR")" ]; then _tgt="--live"; else _tgt="--dir"; fi
     _rc=0
     if [ "$_tgt" = "--live" ]; then sh "$DIR/memory-route.sh" --live --apply --quiet >/dev/null 2>&1 || _rc=$?
     else sh "$DIR/memory-route.sh" --dir "$_cfg" --apply --quiet >/dev/null 2>&1 || _rc=$?; fi
@@ -371,11 +370,11 @@ ROWS
          _want="${_pw%/}/.worktrees/$REPO_NAME/$ARG"
          [ -d "$_want" ] || _want="$(dirname -- "$MAIN")/$REPO_NAME-wt-$ARG" ;;
     esac
-    _want="$(_phys "$_want")"
+    _want="$(path_phys "$_want")"
     _hit=""
     while IFS="$US" read -r _p _s _b; do
       [ -n "$_p" ] || continue
-      [ "$(_phys "$_p")" = "$_want" ] && _hit="$_p$US$_s$US$_b"
+      [ "$(path_phys "$_p")" = "$_want" ] && _hit="$_p$US$_s$US$_b"
     done <<ROWS
 $(_rows)
 ROWS
@@ -406,7 +405,7 @@ ROWS
     _n=0
     while IFS="$US" read -r _p _s _b; do
       [ -n "$_p" ] || continue
-      _r="$(_phys "$_p")"
+      _r="$(path_phys "$_p")"
       verdict "$_r" "$_s" "$_b"
       case "$V" in
         COLLECT|PRUNE)

@@ -265,7 +265,7 @@ mkdir -p "$T/shimbin"; printf '#!/bin/sh\nexit 0\n' > "$T/shimbin/gate-push"; ch
 t_eq "with gate-push on PATH the note names the PATH command, which works from any directory" "gate-push -u origin" "$(GPN_PATH="$T/shimbin:$NOSHIM" gpn 'git push -u origin' | sed -n 's/^[^`]*`gate-push`, so push with `\([^`]*\)`.*/\1/p')"
 _gps="$HBT/bin/gate-push.sh"
 t_eq "the printed script is a file that answers --help" 0 "$(sh "$_gps" --help >/dev/null 2>&1; echo $?)"
-t_has "it says the command runs outside the sandbox" "$_n" 'sandbox disabled'
+t_has "it says the command runs as printed, inside the sandbox" "$_n" 'inside the sandbox'
 t_has "it names the branch it pushes" "$_n" "branch \`$(git -C "$GPR" symbolic-ref --short HEAD)\`"
 t_has "from another directory the command starts with a cd to the repo's top" "$(gpn "git -C $GPR push" "$T")" "\`cd $GPR && sh $HBT/bin/gate-push.sh origin\`"
 t_has "a plain leading cd is followed" "$(gpn "cd $GPR && git push" "$T")" "\`cd $GPR && sh "

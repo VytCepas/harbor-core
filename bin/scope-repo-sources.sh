@@ -57,6 +57,7 @@ _mk="$(sed -n 's/^FLOOR_SCAFFOLDER_MARKER_LEGACY="\(.*\)"$/\1/p' "$SRC/library-a
 } | sort -u | while IFS= read -r _p; do
   # The marker is what floor_in_repo finds AT the repo (contracts/marker.md, rule M1), ambient included; the legacy file
   # under .claude/ still counts. Only the legacy file was read, so yard and flow, marked by .agents/config.yaml, read "missing".
+  # shellcheck disable=SC2034 # CLAUDE_PROJECT_DIR: read by floor_in_repo in library-admission.sh
   _at="$( CLAUDE_PROJECT_DIR="$PR/$_p"; . "$SRC/library-admission.sh" 2>/dev/null || exit 0
           floor_in_repo >/dev/null 2>&1; printf '%s' "${HARBOR_ADMISSION_MARKER_DIR:-}" )"
   _rp="$(CDPATH= cd -P -- "$PR/$_p" 2>/dev/null && pwd -P)" || _rp=""

@@ -16,7 +16,7 @@ creates, so an id printed there is this session's and any other id is the operat
 never saw its parent's drafts, fails toward holding.
 Silent: every id was created here, `gmail-write drafts` (the read), a quoted or heredoc mention.
 Same text as a note at warn and as a deny at block. `once: never` (harbor/D-102, DE-44): the identical retry is held again, and
-only the operator's "Yes" to an AskUserQuestion quoting the whole command lets one run through (hl_question_yes in route-lib.sh,
+only the operator's plain "Yes" (or a picked "Yes…" option with no condition) to an AskUserQuestion quoting the whole command lets one run through (hl_question_yes in route-lib.sh,
 the reading bin/admission-ask.sh gives an ask rule); a completed run spends it.
 Falsifier: `gmail-write discard r-123` for an id this session never printed not held at block, or held after a fresh yes quoting
 it, or let through twice on one yes; a discard of an id its own gmail-write printed held.

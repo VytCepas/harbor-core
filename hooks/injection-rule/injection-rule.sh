@@ -723,8 +723,10 @@ _top() {
 log_rule() { # <advise|deny|shadow> <pack id or row token>
   [ -f "$SELF_DIR/library-admission.sh" ] || return 0
   ( DIR="$SELF_DIR"; . "$SELF_DIR/library-admission.sh" >/dev/null 2>&1
-    # shellcheck disable=SC2034 # FLOOR_TOOL, FLOOR_IN: read by library-admission.sh
-    FLOOR_TOOL="$TOOL"; FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
+    # shellcheck disable=SC2034 # FLOOR_TOOL: read by library-admission.sh
+    FLOOR_TOOL="$TOOL"
+    # shellcheck disable=SC2034 # FLOOR_IN: read by library-admission.sh
+    FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
 }
 # A sentinel the pack got wrong: <pack id>--<defect>, which no row token can equal (a row id never starts with `-`). Once a session,
 # or a bad table row writes a record on every tool call. d=shadow: recorded, not spoken.

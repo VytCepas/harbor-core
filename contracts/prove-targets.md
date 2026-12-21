@@ -211,7 +211,8 @@ never a pass, never a survivor:
 | a `control` file that cannot be placed | the control was never exercised; the baseline ran twice |
 | zero mutants applied, or the run counter not matching | the report describes runs that did not happen |
 | `--require-scanners` with a declared scanner absent | no coverage was obtained |
-| the target is over `PROVE_BUDGET` | it was not run; raise the budget or name it on the command line |
+| the target is over `PROVE_BUDGET` (`--all`, `--lane`) | it was not run; raise the budget or name it on the command line |
+| `--bounded` reached `PROVE_BUDGET` seconds | the run in flight was cut; `STOPPED` names the mutants left unproved, and the survivors found so far are listed with no fraction |
 | neither `shasum` nor `cksum` runs | the read-only claim cannot be built |
 
 **The empty-mutant rule is decided by emptiness, not by the recipe's exit

@@ -1556,3 +1556,5 @@ rule	1546	lint.pr-touches-diff	live	standards/naming/controls.tsv
 rule	1547	lint.pr-tested-evidence	live	standards/naming/controls.tsv
 rule	1548	pr-touches-diff	live	standards/naming/controls.tsv, the id less its family
 rule	1549	pr-tested-evidence	live	standards/naming/controls.tsv, the id less its family
+rule	1550	check.eval.guard-sample	live	standards/naming/controls.tsv
+rule	1551	eval.guard-sample	live	standards/naming/controls.tsv, the id less its family
