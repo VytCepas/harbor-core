@@ -357,13 +357,6 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_SUITE_HARD_TIMEOUT` | tuning | `computed` | Total seconds a test suite may run however much it prints (default 4 x the idle timeout; 0 means no limit) | test |  | tests only |
 | `HARBOR_TEST_SUITE_JOBS` | tuning | none | Number of suites test-suite-run runs at once; unset means 3 per CPU, 3 on macOS | test |  | tests only |
 | `HARBOR_TEST_SUITE_RERUN` | switch | `1` | 0 turns off the one rerun of each red suite in test-suite-run, which labels it REAL (same failing assertions twice; none named: the same exit) or FLAKY (green, different assertions, or none named and a different exit) | test |  | tests only |
-| `HARBOR_CI_FLAKE_LEDGER` | path | `~/.local/state/harbor/ci-governor/flake-ledger.tsv` | the flake ledger test-suite-run appends a row to for each FLAKY label; `off` writes nothing (bin/ci-cost.sh flakes reads it) | ci |  | tests only |
-| `HARBOR_CI_SUITE_DURATIONS` | test-only | `tests/suite-durations.tsv` | the suite durations table bin/ci-cost.sh slow and plan read, for a test to point elsewhere | ci |  | tests only |
-| `HARBOR_STATUS_GATE_EPOCH` | tuning | `1796774400` | epoch from which a merged PR is judged for an agent-review status (2026-12-09, harbor/D-99); status-outcome-metrics.sh | status |  | tests only |
-| `HARBOR_STATUS_SURVIVAL_MIN` | tuning | `75` | survival percent under which the status.outcome-metrics receipt is red (the research baseline for agent changes) | status |  | tests only |
-| `HARBOR_STATUS_UNREVIEWED_MAX` | tuning | `0` | unreviewed-merge percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_REVERT_MAX` | tuning | `10` | revert percent over which the status.outcome-metrics receipt is red | status |  | tests only |
-| `HARBOR_STATUS_NOTES_MAX` | tuning | `15` | injected notes per session (p50) over which the status.outcome-metrics receipt is red | status |  | tests only |
 | `HARBOR_TEST_SUITE_SHARDS` | value | none | Repo variable holding a JSON list of shard numbers the CI suite matrix runs; unset means [1,2,3] | test |  | tests only |
 | `HARBOR_TEST_SUITE_TAIL` | tuning | `40` | number of log lines shown from the end of each failed suite's log (default 40) | test |  | tests only |
 | `HARBOR_TEST_SUITE_TIMEOUT` | tuning | `900` | Seconds a suite may print nothing before test-suite-run cuts it off, default 900, 0 means no limit | test |  | tests only |
