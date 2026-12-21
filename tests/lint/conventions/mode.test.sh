@@ -103,6 +103,12 @@ crreg check.a.one schedule tests/x/b.test.sh a.one
 t_has "RED: red_proof names a different suite than the schedule cell" "$(crrun)" 'the schedule cell names the falsifier tests/x/a.test.sh and red_proof is tests/x/b.test.sh'
 crreg check.a.one schedule - a.one
 t_has "RED: the cell names a falsifier and red_proof is empty" "$(crrun)" 'red_proof is -'
+crmd '| `a.one` | w | every 300s; falsifier: `sh hooks/a/a.test.sh` | n | r |'
+crreg check.a.one schedule hooks/a/a.test.sh a.one
+t_eq "GREEN: a falsifier kept beside its hook (hooks/<x>/<x>.test.sh) agrees with red_proof" "" "$(crrun | grep -E '(VIOLATION|ADVISORY) \[' )"
+crreg check.a.one schedule tests/x/b.test.sh a.one
+t_has "RED: a hook's falsifier and a different red_proof" "$(crrun)" 'the schedule cell names the falsifier hooks/a/a.test.sh and red_proof is tests/x/b.test.sh'
+crmd '| `a.one` | w | every 300s; falsifier: `sh tests/x/a.test.sh` | n | r |'
 crmd '| `a.one` | w | not scheduled: a person types it | n | r |'; crreg check.a.one schedule - a.one
 t_has "RED: not scheduled in the cell, schedule in the row" "$(crrun)" 'says not scheduled and the moment is schedule'
 crreg check.a.one manual - a.one

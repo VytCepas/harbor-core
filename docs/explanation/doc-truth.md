@@ -6,8 +6,9 @@ status: unreviewed
 
 # Doc-truth — the incidents behind "derive, don't state"
 
-**On-demand.** The rules are in [policy/constitution.md](../../policy/constitution.md) § *Fix the
-system, not your notes*. This is why they exist. Moved out of the resident
+**On-demand.** The rules are in [AGENTS.md](../../AGENTS.md) § *Fix the
+system, not your notes*, with one line of each in
+[policy/constitution.md](../../policy/constitution.md). This is why they exist. Moved out of the resident
 prompt on 2026-07-26 alongside the other expansions.
 
 **Load when:** adding a fact to a document, or wondering why `docs/generated/status.md` is
@@ -77,8 +78,8 @@ itself; a document that wants to quote a count links to it. Lint rules
 ## The reasoning the constitution no longer carries
 
 Moved out of `policy/constitution.md` § *Fix the system, not your notes* on
-2026-11-01 (harbor#1392), when the resident file was cut to 15 KB. Every bolded
-rule stayed there; these are the sentences that explained them.
+2026-11-01 (harbor#1392), when the resident file was cut to 15 KB. The section itself
+moved to `AGENTS.md` on 2026-12-15; these are the sentences that explained its rules.
 
 **When something fails** — a rule missed, a behaviour recurring — the fix goes
 where it structurally lives.

@@ -47,13 +47,16 @@ sleep 1
 # code, then the real one. Leaves out/err/rc/early/forged/redir/done in $T_TMP.
 RUN() {
   _verb="$1"; _id="$2"; _br="$3"; _bin="${4:-$T_ROOT/bin}"
-  LP="$(freeport)"; rm -f "$T_TMP/seen" "$T_TMP/early" "$T_TMP/forged"
+  # out and err go too: the poll below reads out at once, and the shell that truncates it is the background job's, which a loaded
+  # host may not have scheduled yet; the last run's authorize line (its state, its dead listener) was then taken for this run's.
+  LP="$(freeport)"; rm -f "$T_TMP/seen" "$T_TMP/early" "$T_TMP/forged" "$T_TMP/out" "$T_TMP/err"
   _vn=''; [ "$_verb" != add ] || _vn="$VN"
   # shellcheck disable=SC2086 # A and XF are flag lists
-  sh "$_bin/access.sh" "$_verb" "$_id" $A ${_vn:+--vendor-name "$_vn"} --value-oauth --oauth-authorize "https://vendor.example/authorize?client_id=$CID&scope=read" \
+  # LATE=<s>: the run's process starts <s> seconds late, as on a host that has not scheduled it yet. exec keeps $_p its pid.
+  ( [ -z "${LATE:-}" ] || sleep "$LATE"; exec sh "$_bin/access.sh" "$_verb" "$_id" $A ${_vn:+--vendor-name "$_vn"} --value-oauth --oauth-authorize "https://vendor.example/authorize?client_id=$CID&scope=read" \
     --oauth-token "http://127.0.0.1:$TP/token" --oauth-client-id "$CID" --oauth-client-ref harbor-github-tools-oauthapp \
     --oauth-redirect "http://127.0.0.1:$LP/callback" --oauth-timeout "${OAUTH_TMO:-90}" $XF \
-    > "$T_TMP/out" 2> "$T_TMP/err" < /dev/null &
+    > "$T_TMP/out" 2> "$T_TMP/err" < /dev/null ) &
   _p=$!
   _i=0; while ! grep -q '^authorize: ' "$T_TMP/out" 2>/dev/null && [ "$_i" -lt 240 ]; do sleep 0.25; _i=$((_i + 1)); done
   # STALL=<s>: stop the run and its children for <s> seconds, as the CI governor does to a slot under load, then let the listener
@@ -140,6 +143,13 @@ t_section "rotate --value-oauth: a run stopped for longer than --oauth-timeout k
 # The CI governor SIGSTOPs a local run for up to 300 s under load; a listener whose deadline is on the wall clock found it spent on
 # resume and left before the consent. Red on a time.time() deadline: "no consent arrived" / "the loopback listener did not start".
 A=''; XF='--oauth-auth basic'; OAUTH_TMO=5; STALL=6; RUN rotate github-oauth-rot ok; unset OAUTH_TMO STALL  # not a prefix: a function's would persist
+t_eq "it passes" 0 "$(cat "$T_TMP/rc")"
+t_eq "nothing secret is shown" 0 "$(noleak)"
+
+t_section "a run whose process starts late is not taken for the last run: its own authorize line is the one the browser follows"
+# Red when RUN leaves the last run's out in place: the poll takes its authorize line (state, port) at once, the consent goes to a
+# dead listener, and the run ends "no consent arrived". On a loaded runner the truncating job is that late without help.
+A=''; XF='--oauth-auth basic'; OAUTH_TMO=8; LATE=1; RUN rotate github-oauth-rot ok; unset OAUTH_TMO LATE
 t_eq "it passes" 0 "$(cat "$T_TMP/rc")"
 t_eq "nothing secret is shown" 0 "$(noleak)"
 
