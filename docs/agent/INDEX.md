@@ -23,7 +23,7 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 | wait for a PR's CI | `ci-wait <owner/repo>#<n> --timeout 1800` | one `gh pr checks <n> --watch` in the background; never a sleep loop |
 | wait for anything else: a port, a build, a sync, a deploy | `wait-for -t 900 -i 30 -n <label> -- <predicate command>` | your own background job or agent: no wait, the harness wakes you |
 | push a branch (no operator question needed) | `gate-push -u <remote> <branch>` | it says "not wired": `git push -u <remote> <branch>` |
-| open a PR: judge its title, body and branch first | `lint-pr --title <t> --body-file <f> --branch <b>` | the repo's PR template; a short labelled body; no AI-attribution trailer |
+| open a PR: judge its title, body and branch first (`<l>` is `git diff --name-only origin/main...HEAD` in a file) | `lint-pr --title <t> --body-file <f> --branch <b> --files <l>` | the repo's PR template; a short labelled body; no AI-attribution trailer |
 | ask whether a PR may merge | `gate-merge-check <pr>` | `gh pr checks <pr>` once, and say the gate was not run |
 | merge a PR (run alone as the whole command, sandbox off) | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` | never `gh pr merge`; leave the PR open and say the merge gate did not resolve here |
 | rename or delete a path or an id | `harbor refs <path-or-id>` (Harbor checkout only) | `git grep -n -- '<name>'`; deleting production data, the operator's written content or memory is ask-first |
