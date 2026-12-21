@@ -18,6 +18,8 @@ where ship.config says `agent-review required`; in Harbor and Flow that status i
 200 changed lines after its commit, so one review, its fixes and one CI cycle is the normal shape. Count the lenses
 against the session's agent ceiling: two waves of at most five.
 
+**Tier by the change (harbor/D-107).** `gate-review tier` prints what the change owes: `docs` (every path a docs row of `.agents/review-tiers.tsv`) needs no lens and no record, `product` one lens (the one the diff points at), `operator` (a protected path) the full fan-out. It is the agent's own step: no operator is asked.
+
 **After a PR opens, a backstop.** Check `session.review` (`docs/reference/checks.md`): when a session opens a PR, its Stop hook asks
 that session once to run this skill on it, standards lenses included. Off: `~/.local/state/harbor/review-auto.off`.
 A member laptop runs no user-tier Stop hook, so there the note is the core context rule `review-on-pr-open`

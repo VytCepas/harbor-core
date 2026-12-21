@@ -6,7 +6,7 @@
 # test forced true (2 red), the plan-row cover test dropped (2), the block arm forced to warn (1), the lens log append dropped (2).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 G="$T_TMP/gr"; git init -q -b topic "$G" >/dev/null 2>&1; mkdir -p "$G/bin"
-cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/status-tasks.sh" "$T_ROOT/bin/library-fs.sh" "$G/bin/"
+cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/status-tasks.sh" "$T_ROOT/bin/library-fs.sh" "$G/bin/"
 git -C "$G" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1; git -C "$G" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
 gr() { ( cd "$G" && env HARBOR_GATE_REVIEW_EVIDENCE="${MODE:-warn}" sh bin/gate-review.sh "$@" 2>&1 ); }
 grx() { ( cd "$G" && env HARBOR_GATE_REVIEW_EVIDENCE="${MODE:-warn}" sh bin/gate-review.sh "$@" >/dev/null 2>&1 ); echo $?; }
