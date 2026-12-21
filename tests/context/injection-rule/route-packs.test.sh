@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # The habit packs (index-first, route-*, hold-*) through the real engine, against a throwaway config dir: the holds as a note at warn
-# and as a deny at block, with `once: match` letting the identical retry through and nothing else; ownership derived from the transcript;
+# and as a deny at block, with `once: match` letting the identical retry through (hold-push, hold-branch-delete; the asked holds are
+# `once: never`, held in asked-holds.test.sh); ownership derived from the transcript;
 # unattended wording; one note per call where an older pack already speaks; the owner each note names, and silence where it does not
 # resolve; the credential patterns read from contracts/credential-patterns.tsv, never copied, with the secret shapes built here at run time
 # and never written to a file; and a check that fails when a route's owner has left contracts/agent-tools.tsv.
@@ -23,6 +24,8 @@ BASEP="/usr/bin:/bin"; case "$(command -v jq)" in /usr/bin/*|/bin/*) ;; *) BASEP
 # Block-mode controls: the shipped register with the three holds promoted, as the operator's PR would.
 awk -F'\t' -v OFS='\t' '$1 ~ /^context\.hold-/ { $2 = "block" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$T/ctl-block.tsv"
 CTL_WARN="$T_ROOT/standards/naming/controls.tsv"
+# Every hold at warn, the asked ones too (harbor/D-102 ships hold-draft-discard and hold-memory-delete at block).
+awk -F'\t' -v OFS='\t' '$1 ~ /^context\.hold-/ { $2 = "warn" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$T/ctl-warn.tsv"
 printf '{}\n' > "$T/tp-none.jsonl"
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git switch -c main-fix"}}]}}' \
   '{"type":"user","message":{"content":[{"type":"tool_result","content":"NOT SENT. Discard with: gmail-write discard r-555"}]}}' > "$T/tp-own.jsonl"
@@ -52,14 +55,14 @@ PUSH='git push -u origin feat'
 eng "$(bash_pl hw1 "$PUSH")"
 t_has "hold-push speaks as a note" "$CTX" '[context:hold-push]'
 t_eq "...never as a deny while its row is warn" "" "$DEC"
-t_has "...the note carries the licence test" "$CTX" 'written rules'
+t_has "...the note says a feature-branch push needs no yes (D-102)" "$CTX" 'needs no yes'; nospeak "...and asks nobody" "$CTX" 'ask in one line'
 eng "$(bash_pl hw1 "$PUSH")"; nospeak "the identical retry draws nothing" "$OUT$CTX" 'hold-push'
 
 t_section "the holds at block: a deny, the identical retry passes, a different act is held again"
 CTL="$T/ctl-block.tsv"
 eng "$(bash_pl hb1 "$PUSH")"
 t_eq "hold-push denies at block" deny "$DEC"
-t_has "...the reason names the rule and the licence test" "$REASON" 'hold-push: pushing is outward'
+t_has "...the reason names the rule and the route" "$REASON" 'hold-push: push with'
 t_eq "...and no note rides beside the deny" "" "$CTX"
 eng "$(bash_pl hb1 "$PUSH")"
 t_eq "the identical retry in the same session passes" "" "$DEC"; t_eq "...and carries nothing" "" "$OUT"
@@ -71,9 +74,10 @@ eng "$(bash_pl hb3 'git push --force origin feat')"; nospeak "a forced push is t
 
 t_section "hold-branch-delete: ownership derived from this session's transcript, a failed derivation holds"
 for _m in warn block; do
-  if [ "$_m" = block ]; then CTL="$T/ctl-block.tsv"; else CTL="$CTL_WARN"; fi
+  if [ "$_m" = block ]; then CTL="$T/ctl-block.tsv"; else CTL="$T/ctl-warn.tsv"; fi
   DEL='git push origin --delete main-fix'
   eng "$(bash_pl bd-$_m "$DEL")"; yes spoke 'hold-branch-delete'
+  t_has "[$_m] the note asks for the tip sha that restores it (D-102)" "$CTX$REASON" 'tip sha'; nospeak "[$_m] ...and asks nobody" "$CTX$REASON" 'ask in one line'
   if [ "$_m" = block ]; then t_eq "[$_m] a branch the session did not create is denied" deny "$DEC"; else t_eq "[$_m] a branch the session did not create is a note" "" "$DEC"; fi
   eng "$(bash_pl bd-$_m "$DEL")"; nospeak "[$_m] the identical retry passes" "$OUT" 'hold-branch-delete'
   eng "$(bash_pl bd-$_m 'git branch -D other-work')"; yes spoke 'hold-branch-delete'
@@ -87,10 +91,10 @@ CTL=''
 
 t_section "hold-draft-discard: a draft printed by this session's gmail-write is its own"
 for _m in warn block; do
-  if [ "$_m" = block ]; then CTL="$T/ctl-block.tsv"; else CTL="$CTL_WARN"; fi
+  if [ "$_m" = block ]; then CTL="$T/ctl-block.tsv"; else CTL="$T/ctl-warn.tsv"; fi
   eng "$(bash_pl dd-$_m 'gmail-write discard r-123')"; yes spoke 'hold-draft-discard'
   if [ "$_m" = block ]; then t_eq "[$_m] another draft is denied" deny "$DEC"; else t_eq "[$_m] another draft is a note" "" "$DEC"; fi
-  eng "$(bash_pl dd-$_m 'gmail-write discard r-123')"; nospeak "[$_m] the identical retry passes" "$OUT" 'hold-draft-discard'
+  eng "$(bash_pl dd-$_m 'gmail-write discard r-123')"; yes spoke 'hold-draft-discard'   # once: never (D-102): asked-holds.test.sh owns the yes
   eng "$(bash_pl dd2-$_m 'gmail-write discard r-555' "$T/tp-own.jsonl")"; nospeak "[$_m] an own draft is not held" "$OUT" 'hold-draft-discard'
   eng "$(bash_pl dd3-$_m 'gmail-write discard r-5' "$T/tp-own.jsonl")"; yes spoke 'hold-draft-discard'
   eng "$(bash_pl dd4-$_m 'gmail-write drafts')"; nospeak "[$_m] reading drafts is silent" "$OUT" 'hold-draft-discard'
@@ -99,22 +103,21 @@ CTL=''
 
 t_section "unattended wording: nobody can answer, so no note asks anyone (the engine reads permission_mode, the transcript path and the agent type)"
 eng "$(bash_pl un1 "$PUSH" "$T/tp-none.jsonl" bypassPermissions)"
-t_has "hold-push, engine says no human" "$CTX" 'nobody can say yes'; nospeak "...and asks nothing" "$CTX" 'ask in one line'
+t_has "hold-push, engine says no human: the same route" "$CTX" 'needs no yes'; nospeak "...and asks nothing" "$CTX" 'ask in one line'
 eng "$(bash_pl un2 "$PUSH" "$T/tp-none.jsonl" default)"
-t_has "hold-push, engine says a human is there" "$CTX" 'ask in one line'
+t_has "hold-push, engine says a human is there: still no yes needed (D-102)" "$CTX" 'needs no yes'; nospeak "...and asks nobody" "$CTX" 'ask in one line'
 mkdir -p "$T/x/subagents"; printf '{}\n' > "$T/x/subagents/t.jsonl"
-eng "$(bash_pl un4 "$PUSH" "$T/x/subagents/t.jsonl")"
-t_has "a subagent transcript reads as unattended" "$CTX" 'nobody can say yes'
-eng "$(bash_pl un5 "$PUSH")"; t_has "no sign of automation: a human is assumed" "$CTX" 'ask in one line'
+eng "$(bash_pl un4 'gmail-write discard r-9' "$T/x/subagents/t.jsonl")"
+t_has "a subagent transcript reads as unattended" "$CTX$REASON" 'nobody can say'
+eng "$(bash_pl un5 'gmail-write discard r-9')"; t_has "no sign of automation: a human is assumed" "$CTX$REASON" 'AskUserQuestion'
 eng "$(bash_pl un6 'git push origin --delete zz' "$T/tp-none.jsonl" bypassPermissions)"
-t_has "hold-branch-delete unattended" "$CTX" 'nobody can say yes'; nospeak "...asks nothing" "$CTX" 'ask in one line'
+t_has "hold-branch-delete unattended" "$CTX" 'tip sha'; nospeak "...asks nothing" "$CTX" 'ask in one line'
 eng "$(bash_pl un7 'gmail-write discard r-9' "$T/tp-none.jsonl" bypassPermissions)"
-t_has "hold-draft-discard unattended" "$CTX" 'nobody can say'; nospeak "...asks nothing" "$CTX" 'ask in one line'
+t_has "hold-draft-discard unattended" "$CTX$REASON" 'nobody can say'; nospeak "...asks nothing" "$CTX$REASON" 'AskUserQuestion'
 eng "$(bash_pl un8 'gh pr create --title x' "$T/tp-none.jsonl" bypassPermissions)"
-t_has "route-pr-open unattended names the brief and the rules" "$CTX" "your brief or this repo's written rules say you may"; nospeak "...and not the operator's yes" "$CTX" "operator's yes"
+t_has "route-pr-open unattended: a feature branch's PR needs no yes (D-102)" "$CTX" "needs no yes"; nospeak "...and not the operator's yes" "$CTX" "operator's yes"
 eng "$(bash_pl un9 'gh pr create --title x' "$T/tp-none.jsonl" default)"
-t_has "route-pr-open attended also names the operator's yes" "$CTX" "operator's yes"
-t_has "route-pr-open hands lint-pr the diff, so Touches and Tested are judged (harbor#1847)" "$CTX" "--files -"
+t_has "route-pr-open attended: the same" "$CTX" "needs no yes"; nospeak "...and not the operator's yes" "$CTX" "operator's yes"
 
 t_section "a note names a command that resolves here: the PATH name when there is one, the checkout path when not, silence when neither"
 CMDI='gh pr checks 12 -R a/b'
@@ -175,7 +178,7 @@ PR="$T/gpport"; PROJ="$GPH"
 eng "$(bash_pl ow5 'git push -u origin' "$T/tp-none.jsonl" '' "$GPH")"
 yes ctxid hold-push; nospeak "a wired repo: hold-push speaks, gate-push-by-hand stays quiet (one message)" "$CTX" '[context:gate-push-by-hand]'
 t_has "a wired repo: the hold names gate-push-by-hand's own exact command" "$CTX" "sh $T/gpport/harbor/bin/gate-push.sh -u origin"
-t_has "...and carries the licence test" "$CTX" 'written rules'
+t_has "...and says no yes is needed" "$CTX" 'needs no yes'
 # At block, through the engine, in the wired repo: first raw push denied, identical retry passes, a different push denied again.
 CTL="$T/ctl-block.tsv"
 eng "$(bash_pl ow5b 'git push -u origin' "$T/tp-none.jsonl" '' "$GPH")"
@@ -186,11 +189,11 @@ t_eq "wired repo, block: the identical retry passes" "" "$DEC"
 eng "$(bash_pl ow5b 'git push origin' "$T/tp-none.jsonl" '' "$GPH")"
 t_eq "wired repo, block: a second, different push is denied again" deny "$DEC"
 CTL=''
-# Shadow, or hold-push gone: gate-push-by-hand speaks again, with its licence sentence.
+# Shadow, or hold-push gone: gate-push-by-hand speaks again, with its own route.
 awk -F'\t' -v OFS='\t' '$3 == "injection" && $12 == "hold-push" { $2 = "shadow" } { print }' "$CTL_WARN" > "$T/ctl-shadow.tsv"
 CTL="$T/ctl-shadow.tsv"; eng "$(bash_pl ow5c 'git push -u origin' "$T/tp-none.jsonl" '' "$GPH")"
 yes ctxid gate-push-by-hand; nospeak "hold-push in shadow: it is recorded, not spoken" "$CTX" '[context:hold-push]'
-t_has "...and gate-push-by-hand carries the licence sentence" "$CTX" "or where your brief or the repo's written rules allow it"
+t_has "...and gate-push-by-hand says no yes is needed" "$CTX" "needs no yes"; nospeak "...and asks nobody" "$CTX" 'ask in one line'
 CTL=''
 mv "$CFG/context-rules/user/hold-push.md" "$T/hold-push.md.off"
 eng "$(bash_pl ow5d 'git push -u origin' "$T/tp-none.jsonl" '' "$GPH")"

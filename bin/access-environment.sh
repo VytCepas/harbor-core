@@ -25,8 +25,9 @@
 # about visibility instead (today: that every repo is assumed private). A block that has the lines AND still says
 # a repo is "assumed private" in a line about visibility is a finding too: the classifier would read two answers for
 # one repo (a line that says it is NOT assuming, like the render's own header, is not). A repo gh gave no answer for
-# is NOT JUDGED and said so: a failed call is not drift. The control is drift.repo-visibility in
-# standards/naming/controls.tsv and its mode is read there, never here. Exit (D-49): 0 green, or findings under
+# is NOT JUDGED and said so: a failed call is not drift. It also walks the git repos under the config directory
+# ($CLAUDE_CONFIG_DIR, else ~/.claude; plugins/ and projects/ skipped) and reports one whose origin is PUBLIC
+# (harbor#1849). The control is drift.repo-visibility in standards/naming/controls.tsv and its mode is read there, never here. Exit (D-49): 0 green, or findings under
 # warn or shadow · 1 findings under block · 2 usage · 3 unchecked: no registry, no settings.json, no jq, no row
 # in controls.tsv, or every repo not judged. LINT_REDLOG=<file> appends the id when the check goes red.
 # Writing the live block is the deploy's, not this tool's: nothing calls --check on a schedule yet.
@@ -200,12 +201,25 @@ awk -v re="$VISRE" '$0 ~ re' "$T/live.raw" \
 NLIVE="$(wc -l < "$T/live" | tr -d ' ')"
 : > "$T/findings"; : > "$T/notjudged"; JUDGED=0; SKIPPED=0
 
+# harbor#1849: the work log is a git repo under the config directory, outside the registry; its origin being PUBLIC is a
+# finding whatever the live block says. plugins/ is skipped: clones of other people's public repos, public by design.
+# -maxdepth keeps the walk shallow; projects/ is pruned too, being session history. -H reads a symlinked config directory.
+_cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; _cfg="${_cfg%/}"
+find -H "$_cfg" -maxdepth 3 \( -path "$_cfg/plugins" -o -path "$_cfg/projects" \) -prune -o -name .git -prune -print 2>/dev/null \
+  | while IFS= read -r _g; do printf '%s\t%s\n' "${_g%/.git}" "${_g%/.git}"; done > "$T/cfgrepos"
+render_lines "$T/cfgrepos" | while IFS= read -r _l; do
+  case "$_l" in
+    *': PUBLIC') printf 'public-origin\tthe config directory holds a git repo whose origin is PUBLIC: %s\n' "${_l#- }" >> "$T/findings" ;;
+    *'(gh repo view gave no visibility)') printf 'config directory: %s\n' "${_l#- }" >> "$T/notjudged" ;;
+  esac
+done
+
 if [ "$NLIVE" = 0 ]; then
   # The block carries none of the generated lines, so there is nothing for a render to be held against: say what
   # it carries about visibility instead, and spend no gh call to say it.
   _says="$(grep -i 'repository visibility' "$T/live.raw" | head -n 1 | cut -c1-200)"
   printf 'absent\tthe live block in %s carries no repo-visibility line, so %s governed repos are undescribed to the classifier%s\n' "$SETTINGS" "$NREG" \
-    "${_says:+; it says: $_says}" > "$T/findings"
+    "${_says:+; it says: $_says}" >> "$T/findings"
 else
   render_lines "$T/reg" > "$T/fresh"
   # judge: `<kind> TAB <message>` per finding or non-judgement, then `J TAB <judged> TAB <not judged>`.
@@ -225,7 +239,7 @@ else
       for (i = 1; i <= nl; i++) { n = lorder[i]; if (!(n in F)) printf "stale\tthe live block names %s (\"%s\"), which the registry no longer has\n", n, L[n] }
       printf "J\t%d\t%d\n", judged + 0, skipped + 0
     }' > "$T/judge"
-  awk -F'\t' '$1 != "J" && $1 != "notjudged"' "$T/judge" > "$T/findings"
+  awk -F'\t' '$1 != "J" && $1 != "notjudged"' "$T/judge" >> "$T/findings"
   # A line about visibility that still assumes private. The generated lines are skipped, and a negated "assum…"
   # (the render's own header says UNKNOWN is "not assumed private or public") is dropped before the test.
   awk -v re="$VISRE" '
@@ -236,7 +250,7 @@ else
   while IFS= read -r _c; do
     printf 'contradiction\tthe live block still says "%s" beside its %s generated visibility lines, so the classifier reads two answers for the same repos\n' "$_c" "$NLIVE" >> "$T/findings"
   done < "$T/contra"
-  awk -F'\t' '$1 == "notjudged" { print $2 }' "$T/judge" > "$T/notjudged"
+  awk -F'\t' '$1 == "notjudged" { print $2 }' "$T/judge" >> "$T/notjudged"
   JUDGED="$(awk -F'\t' '$1 == "J" { print $2 }' "$T/judge")"; SKIPPED="$(awk -F'\t' '$1 == "J" { print $3 }' "$T/judge")"
   # Every repo gh failed on and nothing else wrong is a check that looked at nothing, never a green one.
   if [ "$JUDGED" = 0 ] && [ ! -s "$T/findings" ]; then
@@ -251,12 +265,14 @@ if [ -s "$T/findings" ]; then
   log_head "check $CONTROL_ID ($MODE)"
   while IFS= read -r _l; do log_note "not judged: $_l"; done < "$T/notjudged"
   _fix="sh bin/access-environment.sh prints the lines the block should carry; this check only reads settings.json (harbor#561)"
+  _fixvis="gh repo edit <owner/name> --visibility private --accept-visibility-change-consequences   # the origin named in the finding"
   if [ "$MODE" = block ]; then
-    while IFS="$(printf '\t')" read -r _k _m; do log_fail "$CONTROL_ID: $_m"; log_fix "$_fix"; done < "$T/findings"
+    while IFS="$(printf '\t')" read -r _k _m; do log_fail "$CONTROL_ID: $_m"; if [ "$_k" = public-origin ]; then log_fix "$_fixvis"; else log_fix "$_fix"; fi; done < "$T/findings"
     log_end || :; exit 1
   fi
   while IFS="$(printf '\t')" read -r _k _m; do log_warn "$CONTROL_ID: $_m"; done < "$T/findings"
-  log_fix "$_fix"
+  awk -F'\t' '$1 != "public-origin" { f = 1 } END { exit !f }' "$T/findings" && log_fix "$_fix"
+  grep -q '^public-origin' "$T/findings" && log_fix "$_fixvis"
   log_end || :; exit 0
 fi
 

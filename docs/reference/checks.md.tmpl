@@ -242,6 +242,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | status.usage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage` and `rm ~/Library/LaunchAgents/com.harbor.status.usage.plist` |
 | proposal.propose | manual | manual from birth (harbor#1833, D-104): `harbor run proposal.propose`, due after 7d (`contracts/manual-jobs.tsv`); no launchd job, timer or hook runs it | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | status.usage-sessions | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage-sessions`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage-sessions` and `rm ~/Library/LaunchAgents/com.harbor.status.usage-sessions.plist` |
+| status.outcome-metrics | manual | no schedule on any platform (D-107): `harbor run status.outcome-metrics`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | drift.reference-check | inherits: the floor's SessionStart hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | admission.api-route | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.merge-backstop | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -316,12 +317,11 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | lint.name-ratchet | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | name.rename-closing | inherits: a terminal in the harbor checkout | no schedule of its own: it runs in every `lint-name` run (the lint-conventions run, PR CI), and by hand | the register row's own |
 | eval.hook-latency | inherits: the CI runner, and a terminal in the harbor checkout | no schedule of its own: it runs in its suite on PR CI, and by hand | the register row's own |
+| test.guard-proof | inherits: the CI runner | no schedule of its own: it runs in `tests/skill/prove/guard-proof.test.sh` on PR CI when a guard file changes | the register row's own |
 | lint.credential-reads | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | lint.pr-body-shape | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | lint.pr-issue-link | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | lint.pr-no-ai-attribution | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
-| lint.pr-touches-diff | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, and `bin/gate-push.sh` runs it on the open PR after each push | the register row's own |
-| lint.pr-tested-evidence | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, and `bin/gate-push.sh` runs it on the open PR after each push | the register row's own |
 | name.renderer-used | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-renderer.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | standard.script-uncalled | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run standard.script-uncalled`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.standard.script-uncalled` and `rm ~/Library/LaunchAgents/com.harbor.standard.script-uncalled.plist` |
 | standard.coverage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run standard.coverage`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.standard.coverage` and `rm ~/Library/LaunchAgents/com.harbor.standard.coverage.plist` |
@@ -331,6 +331,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | ci.scaffolder-third-party-updates | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-scheduled | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-contract-freshness | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
+| ci.flake-ledger | inherits: `bin/test-suite-run.sh` | no schedule of its own: a row is written by the suite run that saw the flake | the register row's own |
 <!-- private:platforms -->
 
 ## Every plist here is tracked, and lint X9 is what says so

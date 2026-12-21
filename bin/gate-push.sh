@@ -237,18 +237,6 @@ gate_post_review() { # <sha> <remote>
     || log_note "[check:gate.push-review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
 }
 
-# The open PR's body against the pushed diff (harbor#1847), after the push so a slow gh can never hold it. Advisory, and
-# silent when gh, an OPEN PR, a Touches line (another repo's PR may not use the labels) or lint-pr is missing.
-gate_lint_pr() { # <branch>
-  [ -f "$HERE/lint-pr.sh" ] || return 0
-  _pb="$(gh pr view "$1" --json body,state --jq 'select(.state=="OPEN").body' 2>/dev/null)" || return 0
-  printf '%s\n' "$_pb" | grep -q '^\*\*Touches:\*\*' || return 0
-  _pf="$(mktemp "${TMPDIR:-/tmp}/gate-push-pr.XXXXXX")"
-  git diff --name-only 'origin/main...HEAD' > "$_pf" 2>/dev/null  # a failed diff leaves the list empty, which lint-pr does not judge
-  printf '%s\n' "$_pb" | sh "$HERE/lint-pr.sh" --body-file - --files "$_pf" || :
-  rm -f "$_pf"
-}
-
 run() {
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
@@ -276,7 +264,7 @@ run() {
     log_note "no pre-push hook here: no checks to verify, pushing $_s8"
     git push $_u "$_remote" "$_ref" || die "the push of $_s8 failed" "sh bin/gate-push.sh $_u $_remote"
     log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
+    gate_post_review "$_sha" "$_remote"
     log_end; return
   fi
   # INSIDE THE SANDBOX (harbor/D-100): the key is out of reach, so no pass is recorded and nothing skips. The push runs
@@ -289,7 +277,7 @@ run() {
     log_ok "pushed $_s8 to $_remote (checked by the hook during the push)"
     [ -z "$_u" ] || git branch --set-upstream-to="$_remote/$_br" >/dev/null 2>&1 \
       || log_note "no upstream set for $_br: this checkout's .git/config is not writable here"
-    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
+    gate_post_review "$_sha" "$_remote"
     log_end; return
   fi
   _fp1="$(fingerprint)"
@@ -319,7 +307,7 @@ run() {
   find "$_st" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
   log_ok "pass recorded for $_s8; pushing (the hook skips what just ran)"
   if git push $_u "$_remote" "$_ref"; then log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
+    gate_post_review "$_sha" "$_remote"
   else log_fail "the push of $_s8 failed after a recorded pass"; log_fix "sh bin/gate-push.sh $_u $_remote (the pass still covers this push for ${TTL}s)"; fi
   log_end
 }
