@@ -241,6 +241,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | audit.triage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run audit.triage`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.audit.triage` and `rm ~/Library/LaunchAgents/com.harbor.audit.triage.plist` |
 | status.usage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage` and `rm ~/Library/LaunchAgents/com.harbor.status.usage.plist` |
 | status.usage-sessions | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage-sessions`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage-sessions` and `rm ~/Library/LaunchAgents/com.harbor.status.usage-sessions.plist` |
+| status.outcome-metrics | manual | no schedule on any platform (D-107): `harbor run status.outcome-metrics`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | drift.reference-check | inherits: the floor's SessionStart hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | admission.api-route | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.merge-backstop | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -324,6 +325,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | ci.scaffolder-third-party-updates | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-scheduled | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-contract-freshness | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
+| ci.flake-ledger | inherits: `bin/test-suite-run.sh` | no schedule of its own: a row is written by the suite run that saw the flake | the register row's own |
 <!-- private:platforms -->
 
 ## Every plist here is tracked, and lint X9 is what says so
