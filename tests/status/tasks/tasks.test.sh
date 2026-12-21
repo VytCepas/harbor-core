@@ -14,7 +14,6 @@ plan() { # <dir> <session> <status> <done> <todo> [title] — a hand-written pla
   { printf -- '---\nkind: task-plan\ntitle: %s\nstatus: %s\nsession: %s\n---\n\n## Checklist\n' "${6:-Plan $1}" "$3" "$2"
     _i=0; while [ "$_i" -lt "$4" ]; do printf -- '- [x] done %s\n' "$_i"; _i=$((_i + 1)); done
     _i=0; while [ "$_i" -lt "$5" ]; do printf -- '- [ ] todo %s\n' "$_i"; _i=$((_i + 1)); done
-    printf -- '\n## Validation\n- `sh bin/x.test.sh` → x: 3 passed, 0 failed\n'
   } > "$ROOT/$1/PLAN.md"
 }
 
@@ -62,26 +61,6 @@ t_eq "...and list exits 1" 1 "$(EXIT list)"
 rm -rf "$ROOT"; mkdir -p "$ROOT/2026-11-05-empty"
 printf -- '---\nkind: task-plan\ntitle: Empty\nstatus: active\n---\n' > "$ROOT/2026-11-05-empty/PLAN.md"
 t_has "a plan with no checklist items is malformed" "$(run list)" "MALFORMED: no checklist items"
-rm -rf "$ROOT"
-
-t_section "validation: rows of command -> expected outcome, written at scope time (harbor#1833, D-104)"
-P="$(CLAUDE_CODE_SESSION_ID=abc-123 HARBOR_STATUS_TASKS_ROOT="$ROOT" HARBOR_TEST_NOW=1798372800 sh "$TOOL" new val-new "Fresh plan")"  # 2026-12-27, after the cut
-t_has "new writes a Validation block" "$(cat "$P")" "## Validation"
-t_has "...malformed until its rows are written" "$(run list)" "MALFORMED: no Validation rows"
-sed 's/^- `<command>` → <expected outcome>$/- `sh bin\/y.test.sh` → y: 0 failed/' "$P" > "$P.t" && mv "$P.t" "$P"
-t_hasnt "a filled row makes it well formed" "$(run list)" "MALFORMED"
-t_eq "validation prints each row as command TAB expected" "sh bin/y.test.sh	y: 0 failed" "$(run validation "$P")"
-rm -rf "$ROOT"
-plan 2026-12-22-noval s5 active 1 1
-_f="$ROOT/2026-12-22-noval/PLAN.md"; sed '/^## Validation/,$d' "$_f" > "$_f.t" && mv "$_f.t" "$_f"
-t_has "a plan with no Validation block is malformed" "$(run list)" "MALFORMED: no Validation rows"
-t_eq "...and validation exits 1 on it" 1 "$(EXIT validation "$_f")"
-printf -- '\n## Validation\n- run the tests and see\n' >> "$_f"
-t_has "a row with no backticked command and arrow does not count" "$(run list)" "MALFORMED: no Validation rows"
-rm -rf "$ROOT"; mkdir -p "$ROOT/2026-12-01-old"
-printf -- '---\nkind: task-plan\ntitle: Old\nstatus: active\ncreated: 2026-12-01\n---\n\n## Checklist\n- [ ] a\n' > "$ROOT/2026-12-01-old/PLAN.md"
-t_hasnt "a plan created before the contract (2026-12-21) is not refused for it" "$(run list)" "MALFORMED"
-t_exit "validation of a missing file is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" validation "$ROOT/nope.md"
 rm -rf "$ROOT"
 
 t_section "token: only this session's newest active plan"

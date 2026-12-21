@@ -1,11 +1,10 @@
 # Why it is wired this way (moved from bin/deploy-runtime-install.sh, harbor#1272):
-# reply-shape.sh (harbor#952; the done gate harbor#1833) — Stop hook: the length note to the operator, and the done gate (warn: to the
-# operator; block: one decision:block back to Claude, never twice a turn). Same off
+# reply-shape.sh (harbor#952) — advisory Stop hook, operator-facing systemMessage only. Same off
 key	value
 engine	reply-shape
 installer	runtime-install
 wire	Stop	-	-
 senses	the turn's final reply and the tools it ran
-acts-on	the operator's view, via systemMessage; in block mode the turn, once
-findings	a turn whose last code edit nothing checked and whose reply cites no evidence, or a reply that ran long
-closer	the operator, or in block mode the session itself
+acts-on	the operator's view, via systemMessage
+findings	a reply that wrote without citing evidence, or ran long
+closer	the operator
