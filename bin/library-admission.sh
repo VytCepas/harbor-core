@@ -124,39 +124,6 @@ floor_no_human() {
   return 1
 }
 
-# floor_question_yes <transcript> <command> - exit 0 iff the operator answered "Yes" to an AskUserQuestion with exactly <command>
-# between backticks (whitespace aside: a yes to a longer command is no yes to its shorter form), under 30 min ago, and no run of that exact command has completed since: the one-run yes an asked hold or a
-# guard's auto-mode ask takes (harbor/D-102). Claude Code writes the answer from the operator's own pick, so the model cannot
-# give it; a sidechain record is not the operator's; a completed run spends it, so the identical retry is held again (DE-44).
-# Stricter than bin/admission-ask.sh's ask_approved. A command holding a backtick cannot be quoted so. Any fault reads as no yes.
-floor_question_yes() {
-  [ -n "${1:-}" ] && [ -f "$1" ] && [ -n "${2:-}" ] || return 1
-  # shellcheck disable=SC2016 # $names: jq's own
-  _fqy="$("$FLOOR_JQ" -nRr --arg c "$2" '
-    def norm: tostring | gsub("\\s+"; " ");
-    def fresh($ts): (($ts // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch 0) as $t | (now - $t) < 1800;
-    def yes: norm | ascii_downcase | ltrimstr(" ") | startswith("yes");
-    def words: gsub("[`\"\u0027?]"; " ") | norm;
-    def bare: norm | sub("^ "; "") | sub(" $"; "");
-    def quoted: split("`") | [range(1; length - 1; 2) as $i | .[$i] | bare];
-    (" " + ($c | words) + " ") as $cn | ($c | bare) as $cb
-    | reduce (inputs | fromjson? // empty | objects) as $r ({uses: {}, ok: false};
-        if $r.type == "assistant" then
-          reduce ($r.message.content[]? | objects | select(.type == "tool_use")) as $u (.; .uses[$u.id // ""] = {name: $u.name, input: $u.input})
-        elif $r.type == "user" and $r.isSidechain != true then
-          reduce ($r.message.content[]? | objects | select(.type == "tool_result")) as $t (.;
-            .uses[$t.tool_use_id // ""] as $u
-            | if $u == null then .
-              elif $u.name == "AskUserQuestion" then
-                reduce (($r.toolUseResult.answers? // {}) | objects | to_entries[]) as $a (.;
-                  if ($a.value | yes) and ($a.key | quoted | index($cb) != null) and fresh($r.timestamp) then .ok = true else . end)
-              elif $u.name == "Bash" and (" " + ($u.input.command // "" | words) + " ") == $cn then .ok = false
-              else . end)
-        else . end)
-    | .ok' "$1" 2>/dev/null)" || return 1
-  [ "$_fqy" = true ]
-}
-
 # floor_in_repo - exit 0 iff cwd is inside a governed repo per contracts/marker.md (the B5 seam: inside, the floor narrows to global-only concerns; the veto never stands down).
 # The marker must be a real non-symlink FILE inside a real non-symlink `.agents/` (a bare directory or symlink could forge governed status). Presence decides `repo`; `context: ambient` in the found marker decides `ambient`.
 # M14: the walk STOPS BEFORE $HOME (one stray ~/.agents/config.yaml would un-govern everything beneath it). M33-M37 (harbor#619): it also stops before PORT_ROOT. Two stops: PORT_ROOT defaults under $HOME.
@@ -3279,4 +3246,18 @@ floor_gitleaks_tree() { # <repo-dir> — 0 iff the repo and its history are clea
   else
     gitleaks detect --no-banner --exit-code 1 --source "$1"
   fi
+}
+
+# harbor#1849: a push to a repo that is public cannot be undone. 0 = hold the push. An anonymous 200 is public and sticks
+# (rechecked after 10 minutes, GitHub allows 60 anonymous calls an hour); only a 404 for this slug clears it, and is trusted a day.
+repo_public_held() { # <owner/name> <state-file>
+  [ -n "$1" ] || return 1
+  _rp_s="$(cat "$2" 2>/dev/null)"
+  case "$_rp_s" in "private $1") _rp_m=1440 ;; "public $1") _rp_m=10 ;; *) _rp_s=""; _rp_m=0 ;; esac
+  if [ "$_rp_m" -gt 0 ] && [ -n "$(find "$2" -mmin -"$_rp_m" 2>/dev/null)" ]; then [ "${_rp_s%% *}" = public ]; return; fi
+  case "$(curl -q -sL -o /dev/null -w '%{http_code}' --max-time 3 "https://api.github.com/repos/$1" 2>/dev/null)" in
+    200) printf 'public %s\n' "$1" > "$2" 2>/dev/null || :; return 0 ;;
+    404) printf 'private %s\n' "$1" > "$2" 2>/dev/null || :; return 1 ;;
+  esac
+  [ "$_rp_s" = "public $1" ]
 }

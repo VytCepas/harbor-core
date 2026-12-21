@@ -326,7 +326,7 @@ t_eq "B9b ...and the same call with a valid escape still runs" 0 \
 t_eq "B9b floor-hook runs without set -e, which its EXIT trap depends on" none \
   "$(grep -Eq '^[[:space:]]*set -[a-z]*e' "$SRC/admission-hook.sh" && echo found || echo none)"
 t_eq "B9b no set -e guard carries an EXIT trap" none \
-  "$(_tx="$(for _g in "$SRC"/admission-*.sh "$SRC"/library-admission.sh; do case "${_g##*/}" in (admission-hook.sh|admission-deny-hash.sh|admission-write-tier.sh|admission-observe-report.sh|admission-deny.sh|admission-equivalence.sh|admission-install.sh|admission-observe.sh|admission-remove.sh|admission-verify.sh) continue ;; esac; [ ! -L "$_g" ] || continue; grep -Eq '^[[:space:]]*set -[a-z]*e' "$_g" && grep -Eq "^[[:space:]]*trap .* EXIT" "$_g" && printf '%s ' "${_g##*/}"; done)"; echo "${_tx:-none}")"
+  "$(_tx="$(for _g in "$SRC"/admission-*.sh "$SRC"/library-admission.sh; do case "${_g##*/}" in (admission-hook.sh|admission-deny-hash.sh|admission-mutation-tier.sh|admission-observe-report.sh|admission-deny.sh|admission-equivalence.sh|admission-install.sh|admission-observe.sh|admission-remove.sh|admission-verify.sh) continue ;; esac; [ ! -L "$_g" ] || continue; grep -Eq '^[[:space:]]*set -[a-z]*e' "$_g" && grep -Eq "^[[:space:]]*trap .* EXIT" "$_g" && printf '%s ' "${_g##*/}"; done)"; echo "${_tx:-none}")"
 # A fork that fails inside a rule's subshell reads as "no match", so the guard can exit 0 having
 # judged nothing. The wrapper holds its stderr and refuses that allow.
 printf '#!/bin/sh\necho "g.sh: fork: Resource temporarily unavailable" >&2\nexit 0\n' > "$BW/forkfail.sh"

@@ -17,9 +17,8 @@
 /bin/guard-* @VytCepas
 /bin/floor-* @VytCepas
 /bin/library-admission.sh @VytCepas
-/.agents/review-tiers.tsv @VytCepas
 /admission-normalize.awk @VytCepas
-/bin/admission-write-tier.sh @VytCepas
+/bin/admission-mutation-tier.sh @VytCepas
 /bin/library-log.sh @VytCepas
 /bin/deploy-harden.sh @VytCepas
 /bin/pin-instructions.sh @VytCepas
@@ -120,7 +119,6 @@
 /bin/check-registry-generate.sh @VytCepas
 /bin/check-run.sh @VytCepas
 /bin/check-test-edits.sh @VytCepas
-/bin/ci-cost.sh @VytCepas
 /bin/ci-github-plan.sh @VytCepas
 /bin/ci-governor-hook.sh @VytCepas
 /bin/ci-governor.sh @VytCepas
@@ -166,7 +164,6 @@
 /bin/eval-quality.sh @VytCepas
 /bin/eval-redteam-corpus-run.sh @VytCepas
 /bin/eval-redteam-corpus.sh @VytCepas
-/bin/eval-redteam-props.jq @VytCepas
 /bin/eval-replay-corpus.sh @VytCepas
 /bin/eval-replay-worker.sh @VytCepas
 /bin/eval-replay.sh @VytCepas
@@ -284,7 +281,6 @@
 /bin/status-generate.sh @VytCepas
 /bin/status-network.sh @VytCepas
 /bin/status-obligations.sh @VytCepas
-/bin/status-outcome-metrics.sh @VytCepas
 /bin/status-plan-generate.sh @VytCepas
 /bin/status-suggest.sh @VytCepas
 /bin/status-tasks.sh @VytCepas

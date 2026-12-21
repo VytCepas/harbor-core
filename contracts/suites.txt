@@ -89,7 +89,7 @@ tests/deploy/shim-install/shim-install.test.sh
 tests/deploy/restore/recover.test.sh
 tests/drift/reference-check/reference-check.test.sh
 tests/drift/reference-check/skills.test.sh
-tests/admission/write-tier/write-tier.test.sh
+tests/admission/mutation-tier/mutation-tier.test.sh
 tests/admission/deny-hash/deny-hash.test.sh
 tests/admission/equivalence/equivalence.test.sh
 tests/lint/module-shape/module-shape.test.sh
@@ -175,7 +175,6 @@ tests/context/injection-rule/skill-first-use.test.sh
 tests/context/injection-rule/name-note.test.sh
 tests/context/injection-rule/once-context.test.sh
 tests/context/injection-rule/route-packs.test.sh
-tests/context/injection-rule/asked-holds.test.sh
 tests/admission/destroy/destroy.test.sh
 tests/admission/destroy/c1-miscellaneous.test.sh
 tests/admission/cloud/cloud.test.sh
@@ -210,7 +209,6 @@ tests/skill/prove/engine.test.sh
 tests/skill/prove/report.test.sh
 tests/skill/prove/cli.test.sh
 tests/skill/prove/watchdog.test.sh
-tests/skill/prove/guard-proof.test.sh
 tests/eval/tally/tally.test.sh
 tests/skill/fire/fire.test.sh
 tests/deploy/doctor/doctor.test.sh
@@ -652,11 +650,5 @@ tests/lint/name/private-overlay.test.sh
 tests/lint/name/broken-validator.test.sh
 tests/admission/bash-binary/drift-five.test.sh
 tests/ci/suite-durations/durations.test.sh
-tests/gate/review-tier/tier.test.sh
-tests/status/outcome-metrics/outcome.test.sh
-tests/ci/ci-cost/cost.test.sh
 tests/eval/hook-latency/budget.test.sh
 tests/eval/quality/scoring.test.sh
-tests/context/injection-rule/reroute-after-refusal.test.sh
-tests/eval/redteam-props/props.test.sh
-tests/context/injection-rule/route-design.test.sh

@@ -4,12 +4,12 @@ owner: @VytCepas
 status: unreviewed
 ---
 
-# Notes moved out of bin/admission-write-tier.sh
+# Notes moved out of bin/admission-mutation-tier.sh
 
 On-demand. Comment blocks that told the story of a fix, moved here verbatim when the file's comment ratio was cut (harbor#1392). The code keeps 1-3 lines of why; the history is here and in git.
 
 
-## bin/admission-write-tier.sh, lines 10-13 (before this edit)
+## bin/admission-mutation-tier.sh, lines 10-13 (before this edit)
 
 ```text
 protected, which is the right shape for a veto and the wrong shape for a
@@ -18,12 +18,12 @@ cache". Tiers are that second question, and they are what a later rule would
 read. Nothing reads them yet, deliberately — see below.
 ```
 
-## bin/admission-write-tier.sh, lines 15-26 (before this edit)
+## bin/admission-mutation-tier.sh, lines 15-26 (before this edit)
 
 ```text
 IT CHANGES NO GUARD BEHAVIOUR, AND IT IS NOT INERT EITHER. A tier table nothing
 reads is a wish (policy/constitution.md). What makes this one load-bearing without
-moving a B6 hash-pinned surface is `tests/admission/write-tier/write-tier.test.sh`: it fires the REAL
+moving a B6 hash-pinned surface is `tests/admission/mutation-tier/mutation-tier.test.sh`: it fires the REAL
 admission-self-edit.sh at every fixture path and re-reads the whole permissions.deny
 array, so the table and the surface cannot drift apart. A divergence fails CI.
 
@@ -35,7 +35,7 @@ READ-ONLY. It writes nothing anywhere, in any mode. The classifier prints data; 
 lines are log-lib's (contracts/logging.md, harbor#771), and its table stays data between them.
 ```
 
-## bin/admission-write-tier.sh, lines 54-60 (before this edit)
+## bin/admission-mutation-tier.sh, lines 54-60 (before this edit)
 
 ```text
 TRAILING SLASHES ARE STRIPPED (PR #126 review). `rel_of()` matches the prefix
@@ -47,7 +47,7 @@ rest of the floor normalises trailing slashes, so a reader that does not is the
 odd one out. `/` itself is left alone rather than reduced to the empty string.
 ```
 
-## bin/admission-write-tier.sh, lines 64-72 (before this edit)
+## bin/admission-mutation-tier.sh, lines 64-72 (before this edit)
 
 ```text
 Matched against the path RELATIVE to the config dir, lowercased, because APFS is
@@ -61,7 +61,7 @@ thing — but `.helm-pins/*` must be tested before any broader glob, or a pin fi
 with a `.sh` name would classify as code. Most specific first, always.
 ```
 
-## bin/admission-write-tier.sh, lines 95-115 (before this edit)
+## bin/admission-mutation-tier.sh, lines 95-115 (before this edit)
 
 ```text
 rel_of <path> — the path relative to $CFG, or the path itself when outside it.
@@ -87,14 +87,14 @@ Leading separators are therefore dropped after prefix removal. Interior doubles
 need no handling: `bin//admission-bash.sh` still matches the `bin/*` glob.
 ```
 
-## bin/admission-write-tier.sh, lines 127-128 (before this edit)
+## bin/admission-mutation-tier.sh, lines 127-128 (before this edit)
 
 ```text
 guard_blocks fires the REAL guard, in a sandbox config dir, because asking a
 case glob whether the guard would block is asking a copy of the guard.
 ```
 
-## bin/admission-write-tier.sh, lines 130-133 (before this edit)
+## bin/admission-mutation-tier.sh, lines 130-133 (before this edit)
 
 ```text
 `-r`, NOT `-x`: the guard is invoked as `sh <file>`, so readability is what
@@ -103,7 +103,7 @@ matters and the repo copies are 0644. Testing for the exec bit reported
 the probe had run.
 ```
 
-## bin/admission-write-tier.sh, lines 135-141 (before this edit)
+## bin/admission-mutation-tier.sh, lines 135-141 (before this edit)
 
 ```text
 THE PARENT DIRECTORY MUST EXIST, and leaving it out was a false-positive
@@ -115,7 +115,7 @@ tier 1" for a path the guard demonstrably blocks. A probe that does not
 reproduce the real tree measures the probe (§2.6).
 ```
 
-## bin/admission-write-tier.sh, lines 149-151 (before this edit)
+## bin/admission-mutation-tier.sh, lines 149-151 (before this edit)
 
 ```text
 deny_covers reads the WHOLE array and matches the entry's glob against the path,
@@ -123,7 +123,7 @@ rather than grepping settings.json for a substring — a deny entry naming a
 neighbouring path would otherwise read as coverage.
 ```
 
-## bin/admission-write-tier.sh, lines 155-169 (before this edit)
+## bin/admission-mutation-tier.sh, lines 155-169 (before this edit)
 
 ```text
 `**` crosses directory separators, a single `*` does not. Translated through a
@@ -143,7 +143,7 @@ remaining `*` -> `[^/]*`. A lookbehind works in jq's Oniguruma but is the kind
 of cleverness that fails silently on a jq built without it.
 ```
 
-## bin/admission-write-tier.sh, lines 178-181 (before this edit)
+## bin/admission-mutation-tier.sh, lines 178-181 (before this edit)
 
 ```text
 BIND THE ENTRY FIRST. `$p | test("^" + (. | glob2re) + "$")` rebinds `.` to
@@ -152,14 +152,14 @@ the PATH as its own pattern and matched itself — the report claimed every
 path was deny-covered, `cache/x` included. Measured, not theorised.
 ```
 
-## bin/admission-write-tier.sh, lines 213-214 (before this edit)
+## bin/admission-mutation-tier.sh, lines 213-214 (before this edit)
 
 ```text
 The product of this ticket: where the two enforcement layers DISAGREE about one
 path. Neither layer can see the other, and nothing until now compared them.
 ```
 
-## bin/admission-write-tier.sh, lines 243-246 (before this edit)
+## bin/admission-mutation-tier.sh, lines 243-246 (before this edit)
 
 ```text
 A tier 0 or 1 path with only ONE layer behind it is the finding. Deny is

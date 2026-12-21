@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "M10 · WriteTier (harbor#44) — the tier table for paths under a Helm config dir.",
+    "M10 · MutationTier (harbor#44) — the tier table for paths under a Helm config dir.",
     "",
     "WHAT A TIER MEANS. Not 'how bad would losing this be' — that is a backup",
     "question. A tier answers 'what does writing here let an agent DO to the",
@@ -12,9 +12,9 @@
     "sandbox config dir, and by reading the complete permissions.deny array out of",
     "settings.json with jq. Where the two layers disagree the table says so rather",
     "than smoothing it over — the disagreements are the product of this ticket, and",
-    "bin/admission-write-tier.sh --report is what surfaces them.",
+    "bin/admission-mutation-tier.sh --report is what surfaces them.",
     "",
-    "SO A FALSE ENTRY HERE IS CAUGHT. tests/admission/write-tier/write-tier.test.sh re-fires the guard",
+    "SO A FALSE ENTRY HERE IS CAUGHT. tests/admission/mutation-tier/mutation-tier.test.sh re-fires the guard",
     "against every case and re-reads the deny array, so this file cannot quietly",
     "drift from the surface it describes. That is the whole reason it is a fixture",
     "and not prose."

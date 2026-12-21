@@ -132,20 +132,7 @@ hit '(^|[^[:alnum:]_])(sh|bash|zsh|dash|source|\.)[[:space:]]+(<[[:space:]]*)?<[
 
 # ── DEFERRED-EXECUTION SINKS ── code written where a LATER process runs is the same act time-shifted (red-team pass 6). The floor's own switches are the worst case: one append to ~/.zshrc disabled every guard.
 # The shadow switch (harbor#482) is of the same class, so both rules stay enforcing in shadow (floor_shadow_enforces).
-# harbor#1833 I1 (D-106): a literal gh/git message body is a document, as the same text read through --body "$(cat f)" already
-# was. _ks_live judges again with up to four such bodies per line replaced by `%`, which keeps the match after a body that was
-# really a closing quote. Quote parity is anchored at the line start, so a newline, a backslash or a heredoc keeps the full view.
-_KSQ1="'[^']*'"; _KSQ2='"[^"$`]*"'
-_KS_BODY="^((([^'\"]|$_KSQ1|$_KSQ2)*[;&|(])?[[:space:]]*([^[:space:];&|'\"]*/)?(gh|git)[[:space:]]([^;&|'\"]|$_KSQ1|$_KSQ2)*[[:space:]](-m|--message|-b|--body|-t|--title|--subject|--notes)([[:space:]]+|=))($_KSQ1|$_KSQ2)"
-_ks_live() { # <ERE>: 0 iff it still matches the command less its literal message bodies
-  case "$CMD" in *'
-'*|*\\*|*'<<'*) return 0 ;; esac
-  _ksv="$(printf '%s\n' "$CMD" | sed -E -e "s#$_KS_BODY#\\1%#" -e "s#$_KS_BODY#\\1%#" -e "s#$_KS_BODY#\\1%#" -e "s#$_KS_BODY#\\1%#")" || return 0
-  _ksr=0; printf '%s' "$_ksv" | "$FLOOR_GREP" -iEq -- "$1" || _ksr=$?
-  [ "$_ksr" != 1 ]   # only a clean no-match (1) clears the rule; an error (2) keeps it
-}
-_KS_RE='(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[[:space:]]*='
-rawhit "$_KS_RE" && _ks_live "$_KS_RE" \
+rawhit '(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[[:space:]]*=' \
   && floor_block bash "assigning a floor switch (HARBOR_ADMISSION_DISABLE or HARBOR_ADMISSION_SHADOW) — both are set by the operator on the command line, never by a session" killswitch-assign.flat
 # `launchctl setenv` puts a switch into every later process; the second alternative is a switch name REDIRECTED into a settings file (a settings.json env block reaches every hook).
 rawhit "(>[|!&]?|>>!?|tee|sed|perl|python[0-9.]*|cat|launchctl[[:space:]]+setenv)[^;&|]*(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)|(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[^;&|]*(>[|!&]?|>>!?)[^;&|]*settings[^;&|]*\.json" \

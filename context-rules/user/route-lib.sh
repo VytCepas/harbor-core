@@ -12,8 +12,6 @@
 #                      `sh <checkout>/<rel>`; fail (print nothing) when neither resolves, so the pack stays silent
 #   hl_other <script>  0 iff the sibling pack script would speak for this same payload (one note per call, not two)
 #   hl_no_human        0 iff nobody can answer a prompt in this run
-#   hl_question_yes    0 iff the operator answered "Yes" to an AskUserQuestion quoting this exact command, under 30 min ago,
-#                      and no run of that command has completed since: the yes an asked hold takes, one run per yes (harbor/D-102)
 #   hl_route <id> <text>   print the note, or the hold, as the registry row decides: the pack prints the deny sentinel
 #                      and the engine downgrades it to a note while the controls.tsv row is warn or shadow. The script
 #                      never decides its own mode.
@@ -99,19 +97,6 @@ hl_no_human() {
   case "${HL_TP:-}" in */subagents/*) return 0 ;; esac
   case "${HL_AT:-}" in *subagent*|*workflow*) return 0 ;; esac
   return 1
-}
-
-# The floor's own reading (floor_question_yes in bin/library-admission.sh, found as hl_segs finds it), never a second copy:
-# the operator's AskUserQuestion yes to exactly this command between backticks, one completed run per yes. No library: no yes.
-hl_question_yes() {
-  hl_more
-  [ -n "${HL_TP:-}" ] && [ -f "$HL_TP" ] && [ -n "${HL_CMD:-}" ] || return 1
-  _L=''
-  for _c in "${HL_LIB:-}" "$HL_DIR/../bin/library-admission.sh" "$HL_DIR/../../bin/library-admission.sh"; do
-    if [ -f "$_c" ]; then _L="$_c"; break; fi
-  done
-  [ -n "$_L" ] || return 1
-  ( DIR="${_L%/*}"; . "$_L" >/dev/null 2>&1 && floor_question_yes "$HL_TP" "$HL_CMD" ) 2>/dev/null
 }
 
 # <id> <text>: the text is written once and reads right as a note (warn) and as a hold (block).
