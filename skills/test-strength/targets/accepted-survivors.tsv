@@ -1,3 +1,0 @@
-# accepted-survivors.tsv (harbor#1833) — a mutant a prove target is KNOWN not to kill, read by guard-proof.sh.
-# COLUMNS  target <TAB> mutator, label or id <TAB> reason. An unlisted survivor of a changed guard file is a finding.
-floor	threshold-narrow	floor-equiv sees only lost blocks, and this mutator only adds them: the instrument blind spot declared in floor.target

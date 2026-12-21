@@ -30,23 +30,23 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | policy | policy/ | system | source | living | 3 |
 | standard | standards/ | system | source | versioned | 33 |
 | contract | contracts/ | system | source | versioned | 49 |
-| decision-record | docs/decisions/ | element | source | dated | 102 |
+| decision-record | docs/decisions/ | element | source | dated | 101 |
 | hook | hooks/ | component | source | living | 50 |
-| skill | skills/ | component | source | living | 77 |
+| skill | skills/ | component | source | living | 75 |
 | fixture | fixtures/ | element | source | living | 460 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
-| test | tests/ | component | source | living | 769 |
+| test | tests/ | component | source | living | 766 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 10 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 326 |
+| script | bin/ | component | source | living | 325 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 109 |
+| reference | docs/reference/ | component | generated | generated | 108 |
 | explanation | docs/explanation/ | component | source | living | 107 |
-| (no kind) | - | - | - | - | 357 |
+| (no kind) | - | - | - | - | 355 |
 
 ## Folders
 
@@ -56,11 +56,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 4 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 330 | 32 | 2 |
+| `bin/` | 329 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
-| `context-rules/` | 109 | 9 | 1 |
+| `context-rules/` | 107 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 354 | 26 | 9 |
+| `docs/` | 352 | 26 | 9 |
 | `fixtures/` | 460 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 46 | 7 | 1 |
@@ -71,11 +71,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `registries/` | 1 | 1 | 1 |
 | `relay/` | 4 | 1 | 1 |
 | `runners/` | 2 | 1 | 1 |
-| `skills/` | 77 | 10 | 1 |
+| `skills/` | 75 | 10 | 1 |
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 769 | 30 | 1 |
+| `tests/` | 766 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -92,11 +92,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 4 | 6 | 0 | 1 | 75 | 0 |
 | ci | coordination | 19 | 51 | 2 | 22 | 1 | 7 |
-| context | control-plane | 6 | 26 | 1 | 4 | 1 | 71 |
+| context | control-plane | 6 | 25 | 1 | 4 | 1 | 70 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
-| eval | control-plane | 13 | 11 | 0 | 3 | 0 | 0 |
+| eval | control-plane | 12 | 10 | 0 | 3 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
 | gate | control-plane | 20 | 15 | 0 | 7 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
@@ -110,10 +110,10 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | proposal | proposal-pipeline | 1 | 2 | 0 | 0 | 0 | 0 |
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 12 | 0 | 0 |
-| skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
-| standard | policy-function | 18 | 29 | 135 | 10 | 14 | 65 |
+| skill | catalog | 5 | 18 | 0 | 8 | 1 | 18 |
+| standard | policy-function | 18 | 29 | 134 | 10 | 14 | 65 |
 | status | observability | 17 | 48 | 0 | 13 | 0 | 1 |
-| test | control-plane | 4 | 5 | 2 | 11 | 1 | 15 |
+| test | control-plane | 4 | 5 | 2 | 8 | 0 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
 
 ## Per family
@@ -168,6 +168,7 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/admission-hook.sh`
 - `bin/admission-install.sh`
 - `bin/admission-integrity.sh`
+- `bin/admission-mutation-tier.sh`
 - `bin/admission-normalize.awk`
 - `bin/admission-observe-report.sh`
 - `bin/admission-observe.sh`
@@ -176,7 +177,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/admission-self-edit.sh`
 - `bin/admission-stop.sh`
 - `bin/admission-verify.sh`
-- `bin/admission-write-tier.sh`
 - `bin/annotate-web.sh`
 - `bin/govern-hook.sh`
 - `bin/govern-token.sh`
@@ -393,7 +393,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/eval-quality.sh`
 - `bin/eval-redteam-corpus-run.sh`
 - `bin/eval-redteam-corpus.sh`
-- `bin/eval-redteam-props.jq`
 - `bin/eval-replay-corpus.sh`
 - `bin/eval-replay-worker.sh`
 - `bin/eval-replay.sh`
@@ -807,7 +806,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/decisions/0098-workflow-edits-ask.md`
 - `docs/decisions/0099-finish-the-approval-cut.md`
 - `docs/decisions/0100-sandbox-confined-and-hook-failure.md`
-- `docs/decisions/0106-guard-properties-and-reroute.md`
 - `docs/decisions/README.md`
 - `docs/reference/check-rows/standard-coverage.txt`
 - `docs/reference/check-rows/standard-fleet-names.txt`
@@ -892,7 +890,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `contracts/test-contract.md`
 - `docs/audits/test-audit.md`
 - `docs/reference/check-rows/test-fleet.txt`
-- `docs/reference/check-rows/test-guard-proof.txt`
 - `skills/test-strength/SKILL.md`
 
 ### worktree
@@ -913,7 +910,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `agents/` | 1 |
 | `bin/` | 12 |
 | `commands/` | 2 |
-| `context-rules/` | 86 |
+| `context-rules/` | 84 |
 | `contracts/` | 105 |
 | `docs/` | 137 |
 | `fixtures/` | 272 |
