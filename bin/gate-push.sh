@@ -237,6 +237,17 @@ gate_post_review() { # <sha> <remote>
     || log_note "[check:gate.push-review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
 }
 
+# login_left <remote> -> the minutes left on the login git will use for it, found as git-credential.sh finds it; empty = not
+# known. Line 1 of the cached file is the expiry; the token under it is never read.
+login_left() {
+  _lc="${HARBOR_ACCESS_CONFINEMENT_CACHE:-$HOME/.cache/harbor/confinement}"
+  _lo="$(git config --get "remote.$1.url" 2>/dev/null)" || _lo=
+  case "$_lo" in *github.com[:/]*) _lo="${_lo#*github.com[:/]}"; _lo="${_lo%%/*}" ;; *) return 0 ;; esac
+  _la="$(awk -F'\t' -v o="$_lo" 'tolower($1) == tolower(o) { print $2; exit }' "$_lc/orgs.tsv" 2>/dev/null)" || _la=
+  _lx=; { read -r _lx < "$_lc/gh-${_la:-VytCepas}"; } 2>/dev/null || :
+  case "$_lx" in ''|*[!0-9]*) ;; *) echo $(( (_lx - $(date +%s)) / 60 )) ;; esac
+}
+
 # The open PR's body against the pushed diff (harbor#1847), after the push so a slow gh can never hold it. Advisory, and
 # silent when gh, an OPEN PR, a Touches line (another repo's PR may not use the labels) or lint-pr is missing.
 gate_lint_pr() { # <branch>
@@ -250,6 +261,14 @@ gate_lint_pr() { # <branch>
 }
 
 run() {
+  # --queued <epoch> <sha>:<branch>: this script's own second start, in the CPU slot it queued for at <epoch>. Every check
+  # runs again, and only on the commit and branch that queued.
+  _q=''; _qh=''
+  if [ "${1:-}" = --queued ]; then
+    _q="${2:-}"; _qh="${3:-}"
+    case "$_q" in ''|*[!0-9]*) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+    case "$_qh" in *:?*) shift 3 ;; *) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+  fi
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
   _top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree" "cd <repo> && sh bin/gate-push.sh" 2
@@ -259,6 +278,8 @@ run() {
   _ref="refs/heads/$_br:refs/heads/$_br"
   _sha="$(git rev-parse HEAD)"
   _s8="$(printf '%s' "$_sha" | cut -c1-12)"
+  [ -z "$_q" ] || [ "$_qh" = "$_sha:$_br" ] \
+    || die "this checkout moved to $_br at $_s8 while ${_qh#*:} was queued: nothing was pushed" "git switch ${_qh#*:}, then gate-push again"
   git diff --quiet HEAD -- 2>/dev/null \
     || die "uncommitted tracked changes: the checks would judge them, not $_s8" "commit them, or plain git push (its hook runs the full checks)"
   # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check gate.push-review; off: the file.
@@ -281,11 +302,22 @@ run() {
   fi
   # INSIDE THE SANDBOX (harbor/D-100): the key is out of reach, so no pass is recorded and nothing skips. The push runs
   # the pre-push hook's own checks (its default set, or HARBOR_GATE_PREPUSH_FULL=1's), the same the dry run would. A repo's .git/config is write-denied there,
-  # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. The cost: a pre-push that
-  # outlives the hook-minted token ends in an HTTP 401, and the run is repeated.
+  # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. A hook that queues each
+  # check through ci-governor could wait once per check, all on the one token git read when it connected: one slot around the
+  # push makes that a single wait (harbor#1865). A hook that never queues gets no slot. The token has 55+ minutes left when the
+  # command starts (hooks/access-confinement) and cannot be renewed inside it. The checks took 27 and 38 minutes on 2026-12-21,
+  # so a queue that left under 30 stops before them. Checks that alone outlive the login still end in an HTTP 401.
   if ! { make_key && read_key >/dev/null; }; then
     log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
-    git push "$_remote" "$_ref" || die "the push of $_s8 failed: the pre-push checks above refused it, or the push itself did" "fix the red above, commit, run gate-push again"
+    if [ -z "$_q" ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
+      log_note "taking one CPU slot before git connects"
+      exec sh "$HERE/ci-governor.sh" run -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
+    fi
+    if [ -n "$_q" ] && [ $(( $(date +%s) - _q )) -ge 300 ]; then
+      _ll="$(login_left "$_remote")"
+      [ "${_ll:-30}" -ge 30 ] || die "the CPU queue used up the login ($_ll min left), so git was not started and nothing was pushed" "run gate-push again now, as is: a new command gets a new login"
+    fi
+    git push "$_remote" "$_ref" || die "the push of $_s8 failed: the pre-push checks above refused it, or the push itself did" "fix the red above, commit, run gate-push again; no check red and HTTP 401 above: the login expired, run gate-push again as is"
     log_ok "pushed $_s8 to $_remote (checked by the hook during the push)"
     [ -z "$_u" ] || git branch --set-upstream-to="$_remote/$_br" >/dev/null 2>&1 \
       || log_note "no upstream set for $_br: this checkout's .git/config is not writable here"
