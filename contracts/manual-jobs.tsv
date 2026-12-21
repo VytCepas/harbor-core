@@ -35,6 +35,7 @@ housekeeping.clean	12h	harbor run housekeeping.clean	over 64 CPU-s (stopped at 2
 lint.findings	1d	harbor run lint.findings	916 CPU-s and 611 MB (the whole-tree lint, run to the end; 924 s wall under load); runs the whole lint and files its delta as findings
 lint.rule-health	7d	harbor run lint.rule-health	3.0 CPU-s, 7 MB; re-runs the rule self-checks
 memory.secret-scan	1d	harbor run memory.secret-scan	17.4 CPU-s, 187 MB; gitleaks over the whole history of the work log
+proposal.propose	7d	harbor run proposal.propose	13.4 CPU-s, 4 MB (2026-12-20, a dry run over 40 guard-ledger files, one jq pass); turns what the ledger observed into proposal packets a person applies or refutes (harbor#1833)
 standard.coverage	7d	harbor run standard.coverage	6.2 CPU-s, 10 MB; an inventory sweep of what the standard covers
 standard.fleet-names	7d	harbor run standard.fleet-names	over 78 CPU-s (stopped at 180 s), 45 MB; the naming lint over every fleet repo
 standard.label-registered	7d	harbor run standard.label-registered	3.7 CPU-s, 46 MB; compares every fleet repo's labels with the register

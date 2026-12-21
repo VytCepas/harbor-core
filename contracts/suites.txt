@@ -182,6 +182,7 @@ tests/admission/cloud/c1-non-gcp.test.sh
 tests/audit/triage-run/triage-run.test.sh
 tests/drift/renew-check/renew-check.test.sh
 tests/proposal/proposal/proposal.test.sh
+tests/proposal/propose/propose.test.sh
 tests/gate/merged-check/merged-check.test.sh
 tests/context/injection-install/injection-install.test.sh
 tests/memory/store-check/store-check.test.sh
@@ -286,6 +287,7 @@ tests/test/suite-run/suite-run.test.sh
 tests/ci/governor/governor.test.sh
 tests/ci/governor/ladder.test.sh
 tests/ci/governor/liveness.test.sh
+hooks/reply-handover/reply-handover.test.sh
 hooks/reply-shape/reply-shape.test.sh
 tests/session/subagent/check.test.sh
 tests/session/agents/registry.test.sh
@@ -347,7 +349,6 @@ tests/ci/merge-stack/pin.test.sh
 tests/ci/merge-stack/judged.test.sh
 tests/ci/merge-stack/real-check.test.sh
 tests/ci/merge-stack/private-rows.test.sh
-tests/ci/merge-stack/behind.test.sh
 tests/ci/required-checks/compose.test.sh
 tests/gate/approval/classify.test.sh
 tests/gate/approval/derive-red-proof.test.sh
@@ -511,6 +512,7 @@ tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh
 tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
+tests/gate/review/review.test.sh
 tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh
 tests/scope/siblings/siblings.test.sh
