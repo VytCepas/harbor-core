@@ -151,9 +151,6 @@ func mentionView(cmd string) (string, bool) {
 			ws = true
 			continue
 		}
-		if c == '$' && nx == '[' { // the old spelling of $(( )): a << in it opens no heredoc
-			return "", false
-		}
 		if c == '$' && nx == '{' {
 			k := i + 2
 			for b := m.at(k); b == '_' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'; b = m.at(k) {

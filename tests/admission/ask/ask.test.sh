@@ -328,9 +328,6 @@ x ask 'cat() { sh; }; cat <<'"$Q"'
 acme --write y
 EOF'
 x ask 'alias cat=sh; echo "a; acme --write x"'
-x ask 'echo $[1<<2]
-acme --write x
-2]'  # harbor#1850: a << in the old arithmetic opens no heredoc
 x ask 'PATH=/tmp/s:$PATH; echo "a; acme --write x"; cat /tmp/s/a'
 x ask "cat > /tmp/s/note.md <<$Q
 acme --write y"

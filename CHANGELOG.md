@@ -13,8 +13,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- One wrong block ends (harbor#1420): a recursive delete whose stderr goes to `/dev/null` is no longer read as deleting it. One
-  gap closes: `<<` inside `$[ ]` no longer hides the lines after it from the gate rule (harbor#1850).
 - A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`
   line whose command is the row's, with its exit code), or says `--no-plan '<why>'`; the refusal names this session's plan
   and its rows (check `gate.review-plan`, `HARBOR_GATE_REVIEW_PLAN`). `gate-review check` reports rows run of rows agreed.
