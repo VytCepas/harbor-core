@@ -12,7 +12,8 @@
 # Holds only `sandbox`, composed from contracts/confinement-hosts.txt and confinement-paths.txt, then the private
 # layer's files of the same names (contracts/private-layer.md); no layer is core alone. Managed tier: no session
 # can change it, and allowManagedDomainsOnly makes it admin-required, so no repo can loosen it (#1297 round 2).
-# The retry stays open for P1's measured week. harbor.toml `confinement_strict = "true"` closes it (P4) and
+# The retry stays open for P1's measured week. harbor.toml `confinement_strict = "true"` closes it (P4), with
+# contracts/confinement-excluded.txt then composed as excludedCommands: the named remainder, config-dir copies only (D-100), and
 # `confinement_credentials = "true"` adds the `secret` rows as sandbox.credentials deny (P5): both are the operator's
 # edit after the week passes #555 decision 10, and both compose deterministically, so drift.confinement compares alike.
 # A marker beside the managed file (harbor-confinement) tells the guard ledger the confinement is on, with no fork.
@@ -47,12 +48,17 @@ confine_refuse_override() { # <uid> -> 1 and a FAIL when root is handed a path o
 }
 # rows <file> -> its rows, comments and blank lines dropped; nothing for an absent file
 rows() { [ -f "$1" ] || return 0; sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^[[:space:]]*$/d' "$1"; }
-# check_rows <file> <hosts|paths> -> 1 and a FAIL per row that does not compose; an unreadable file refuses too
+# check_rows <file> <hosts|paths|excluded> -> 1 and a FAIL per row that does not compose; an unreadable file refuses too
 check_rows() {
   [ -e "$1" ] || return 0
   [ -f "$1" ] && [ -r "$1" ] || { log_fail "$1 exists but cannot be read"; log_fix "ls -l $1"; return 1; }
-  _bad="$(rows "$1" | if [ "$2" = hosts ]; then grep -vE '^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$'
-    else grep -vE '^(write|deny-write|read|secret) (/|~/|@PORT_ROOT@|@DELIVERABLES@)[^[:space:]]*$'; fi || :)"
+  case "$2" in
+    hosts) _re='^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$' ;;
+    # an excluded row names one deployed copy in the config dir's bin, optionally with ` *` (contracts/confinement-excluded.txt)
+    excluded) _re='^@CONFIG_DIR@/bin/[A-Za-z0-9._-]+( \*)?$' ;;
+    *) _re='^(write|deny-write|read|secret) (/|~/|@PORT_ROOT@|@DELIVERABLES@)[^[:space:]]*$' ;;
+  esac
+  _bad="$(rows "$1" | grep -vE "$_re" || :)"
   [ -z "$_bad" ] && return 0
   printf '%s\n' "$_bad" | while IFS= read -r _r; do log_fail "$1: a row that does not compose: $_r"; done
   log_fix "edit $1 (format: its own header)"; return 1
@@ -68,14 +74,16 @@ compose() {
   _hf="$CORE/confinement-hosts.txt"; _pf="$CORE/confinement-paths.txt"
   _xh=''; _xp=''; [ -z "$_priv" ] || { _xh="$_priv/confinement-hosts.txt"; _xp="$_priv/confinement-paths.txt"; }
   _ok=0
-  check_rows "$_hf" hosts || _ok=1; check_rows "$_pf" paths || _ok=1
-  [ -z "$_priv" ] || { check_rows "$_xh" hosts || _ok=1; check_rows "$_xp" paths || _ok=1; }
+  check_rows "$_hf" hosts || _ok=1; check_rows "$_pf" paths || _ok=1; check_rows "$CORE/confinement-excluded.txt" excluded || _ok=1
+  [ -z "$_priv" ] || { check_rows "$_xh" hosts || _ok=1; check_rows "$_xp" paths || _ok=1; check_rows "$_priv/confinement-excluded.txt" excluded || _ok=1; }
   [ "$_ok" = 0 ] || return 1
   _os="${HARBOR_DEPLOY_CONFINEMENT_OS:-$(uname -s)}"
   if [ "${CONFINE_MEMBER:-0}" = 1 ]; then _strict=true; _cred=true   # never read from harbor.toml on a member (F4, R11)
   else _strict="$(conf_on confinement_strict)" && _cred="$(conf_on confinement_credentials)" || return 1; fi
   { rows "$_hf"; [ -z "$_xh" ] || rows "$_xh"; } | sed 's/^/host /' > "$_T/rows"
   { rows "$_pf"; [ -z "$_xp" ] || rows "$_xp"; } | sed -e "s|@PORT_ROOT@|$_port|g" -e "s|@DELIVERABLES@|$_del|g" >> "$_T/rows"
+  _ex="$(excluded_rows "$_priv")" || return 1
+  printf '%s\n' "$_ex" | sed -e '/^$/d' -e 's/^/exclude /' >> "$_T/rows"
   jq -R -s --arg os "$_os" --argjson strict "$_strict" --argjson cred "$_cred" '
     [split("\n")[] | select(length > 0) | capture("^(?<k>[a-z-]+) (?<v>.*)$")] as $r
     | def of($k): [$r[] | select(.k == $k) | .v] | reduce .[] as $x ([]; if index([$x]) then . else . + [$x] end);
@@ -83,13 +91,31 @@ compose() {
      network: {allowManagedDomainsOnly: true, allowLocalBinding: false, allowedDomains: of("host")},
      filesystem: {allowWrite: of("write"), denyWrite: of("deny-write"), allowRead: of("read")}}
     + (if $cred then {credentials: {files: [of("secret")[] | {path: ., mode: "deny"}]}} else {} end)
+    + (if (of("exclude") | length) > 0 then {excludedCommands: of("exclude")} else {} end)
     + (if $os == "Darwin" then {enableWeakerNetworkIsolation: true} else {} end)' "$_T/rows"
 }
-# marker_body -> the marker's lines on stdout; 1 when harbor.toml cannot be read
+# excluded_rows <private dir> -> the resolved excludedCommands patterns, one a line (harbor/D-100). They close the retry's
+# remainder, so there are none until strict is on, and never on a member: its config dir is the person's, and the floor's
+# copies there are not the operator's to run outside the wall. 1 when harbor.toml or a row refuses.
+excluded_rows() {
+  [ "${CONFINE_MEMBER:-0}" = 0 ] || return 0
+  _es="$(conf_on confinement_strict)" || return 1
+  [ "$_es" = true ] || return 0
+  check_rows "$CORE/confinement-excluded.txt" excluded || return 1
+  [ -z "$1" ] || check_rows "$1/confinement-excluded.txt" excluded || return 1
+  _cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; [ ! -d "$_cfg" ] || _cfg="$(CDPATH= cd -P -- "$_cfg" && pwd)"
+  case "$_cfg" in *[!A-Za-z0-9._/-]*) log_fail "the config dir $_cfg holds a character an excludedCommands pattern cannot carry"; log_nofix "a config dir path of letters, digits, . _ - and /"; return 1 ;; esac
+  { rows "$CORE/confinement-excluded.txt"; [ -z "$1" ] || rows "$1/confinement-excluded.txt"; } | sed "s|@CONFIG_DIR@|$_cfg|g"
+}
+# marker_body -> the marker's lines on stdout; 1 when harbor.toml cannot be read. Each `exclude=<pattern>` line is an
+# excludedCommands row, so the guard ledger counts a call it covers as `excluded`, never as confined (harbor/D-100).
 marker_body() {
   _skip=false; [ "${CONFINE_MEMBER:-0}" = 1 ] || _skip="$(conf_on confinement_skip)" || return 1
+  _mp="${HARBOR_DEPLOY_CONFINEMENT_PRIVATE-$(sh "$HERE/scope-roots.sh" --private 2>/dev/null || :)}"
+  _mx="$(excluded_rows "$_mp")" || return 1
   printf 'confinement installed by deploy-confinement.sh (harbor#1298)\n'
   [ "$_skip" != true ] || printf 'skip=covered\n'
+  printf '%s\n' "$_mx" | sed -e '/^$/d' -e 's/^/exclude=/'
 }
 # conf_on <key> -> true when harbor.toml sets the key to "true", false when unset or anything else; a harbor.toml
 # scope-roots.sh refuses (exit 2) refuses the compose: read as false, a typo would silently keep the retry open.

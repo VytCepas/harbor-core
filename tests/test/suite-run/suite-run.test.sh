@@ -307,4 +307,101 @@ if [ "$OWNPG" = yes ]; then
 else
   printf '  note: this shell declines monitor mode without a tty (dash), so only ps walks the tree here\n'
 fi
+
+t_section "outside a Harbor checkout it runs the repo's own runner, or says it cannot (exit 3), never green for nothing (harbor 1.1)"
+F="$T_TMP/foreign"; mkdir -p "$F"; (cd "$F" && git init -q . 2>/dev/null) || :
+frun() { (cd "$F" && HARBOR_SCOPE_ROOT="$F" sh "$SR" "$@" 2>&1); }
+frun --select >/dev/null; t_eq "a repo with no runner: exit 3, not 0" 3 "$(frun --select >/dev/null; echo $?)"
+t_has "...and it says nothing ran and is not a pass" "$(frun --select)" 'nothing was run, and that is not a pass'
+printf 'test:\n\techo FOREIGN-RAN-MAKE\n' > "$F/Makefile"
+t_has "a Makefile test target is the runner" "$(frun --select)" 'FOREIGN-RAN-MAKE'
+t_eq "...and its exit code is the result" 0 "$(frun --select >/dev/null; echo $?)"
+printf 'test:\n\tfalse\n' > "$F/Makefile"
+frun >/dev/null; t_eq "RED: a failing repo runner is a failing run (non-zero)" 1 "$(frun >/dev/null; [ $? -ne 0 ] && echo 1 || echo 0)"
+rm "$F/Makefile"; printf '{"scripts":{"test":"echo x"}}\n' > "$F/package.json"
+t_has "package.json scripts.test is found (--plan names it, runs nothing)" "$(frun --plan)" 'npm test'
+rm "$F/package.json"; printf 'test:\n\techo JUST\n' > "$F/justfile"
+t_has "a justfile test recipe wins" "$(frun --plan)" 'just test'
+rm "$F/justfile"; printf '[tool.pytest.ini_options]\n' > "$F/pyproject.toml"
+t_has "pytest config is found" "$(frun --plan)" 'python3 -m pytest'
+rm "$F/pyproject.toml"
+t_eq "a Harbor checkout (suites.txt present) keeps its own path" 0 "$(HARBOR_SCOPE_ROOT="$R" sh "$SR" --plan >/dev/null 2>&1; echo $?)"
+
+t_section "a red is re-run once and labelled REAL or FLAKY (harbor#1809)"
+CNT="$T_TMP/cnt"; rm -f "$CNT"*
+mk fl 'n="$(cat "'"$CNT"'.fl" 2>/dev/null || echo 0)"; echo $((n+1)) > "'"$CNT"'.fl"; [ "$n" -ge 1 ] || { echo "  FAIL: only-the-first-time" >&2; exit 1; }'
+mk re 'echo x >> "'"$CNT"'.re"; echo "  FAIL: always-a" >&2; echo "  FAIL: always-b" >&2; exit 1'
+mk df 'n="$(cat "'"$CNT"'.df" 2>/dev/null || echo 0)"; echo $((n+1)) > "'"$CNT"'.df"; echo "  FAIL: shared-one" >&2; echo "  FAIL: run-$n-only" >&2; exit 1'
+man a fl
+O="$(run -j 2)"; rc=$?
+t_has "fail then pass is FLAKY and names what flipped" "$O" "FLAKY tests/x/fl.sh — red, then green on the rerun; failed once: only-the-first-time"
+t_eq "the red still fails the run" 1 "$rc"
+t_eq "it ran twice, no more" 2 "$(cat "$CNT.fl")"
+man a re
+O="$(run -j 2)"
+t_has "fail twice is REAL and names the shared assertions" "$O" "REAL tests/x/re.sh — red twice, failing both runs: always-a | always-b"
+t_eq "it ran twice, no more" 2 "$(grep -c x "$CNT.re")"
+man df
+O="$(run -j 1)"
+t_has "different assertions on the second run is FLAKY, naming the flipped ones" "$O" "FLAKY tests/x/df.sh — red twice on different assertions; flipped: run-0-only | run-1-only"
+t_section "a FLAKY label is also a row in the flake ledger (harbor#1833, ci.flake-ledger)"
+FL="$T_TMP/flake-ledger.tsv"; rm -f "$FL" "$CNT"*
+man a fl re
+HARBOR_CI_FLAKE_LEDGER="$FL" run -j 2 >/dev/null
+t_eq "the flaky suite is one row, kind rerun-green" "tests/x/fl.sh	rerun-green" "$(awk -F'\t' '{ print $2 "\t" $3 }' "$FL" | grep fl.sh)"
+t_eq "a REAL red is not in the ledger" 0 "$(grep -c 'x/re.sh' "$FL")"
+rm -f "$FL" "$CNT"*; man a fl
+HARBOR_CI_FLAKE_LEDGER=off run -j 2 >/dev/null
+t_eq "HARBOR_CI_FLAKE_LEDGER=off writes nothing" 0 "$([ -e "$FL" ] && echo 1 || echo 0)"
+rm -f "$CNT"*
+
+t_has "...and the one they share" "$O" "shared by both runs: shared-one"
+mk hg 'n="$(cat "'"$CNT"'.hg" 2>/dev/null || echo 0)"; echo $((n+1)) > "'"$CNT"'.hg"; h=idle; [ "$n" -ge 1 ] && h=idle+hard; echo "  FAIL: stuck timed out: no progress for 60s, or 300s in all (limit hit: $h)" >&2; exit 1'
+man hg
+O="$(run -j 1)"
+t_has "a hang in both runs is REAL, whichever time limit tripped" "$O" "REAL tests/x/hg.sh — red twice, failing both runs: stuck timed out"
+cnt() { printf 'n="$(cat "%s.%s" 2>/dev/null || echo 0)"; echo $((n+1)) > "%s.%s"; ' "$CNT" "$1" "$CNT" "$1"; }
+rm -f "$CNT"*
+mk un "$(cnt un)"'[ "$n" -ge 1 ] || exit 1; kill -9 $PPID'   # red once; the rerun's worker dies before it writes a row
+man un
+O="$(run -j 1)"
+t_has "a rerun that leaves no result is UNCLASSIFIED, and the red stands" "$O" "UNCLASSIFIED tests/x/un.sh — the rerun left no result; the red stands"
+mk ma 'for i in 1 2 3 4 5 6 7; do echo "  FAIL: m$i" >&2; done; exit 1'
+man ma
+O="$(run -j 1)"
+t_has "more than five shared assertions: the first five, then the count" "$O" "REAL tests/x/ma.sh — red twice, failing both runs: m1 | m2 | m3 | m4 | m5 | ... (7 in all)"
+mk mb 'for i in 1 2 3 4 5; do echo "  FAIL: m$i" >&2; done; exit 1'
+man mb
+O="$(run -j 1)"
+t_has "exactly five: all named, no count suffix" "$O" "failing both runs: m1 | m2 | m3 | m4 | m5"
+t_hasnt "...and no truncation suffix" "$O" "in all)"
+mk na 'exit 1'
+man na
+O="$(run -j 1)"
+t_has "red twice, same exit, no assertion line: REAL, says so" "$O" "REAL tests/x/na.sh — red twice, exit 1 both times, no assertion line to name"
+mk nb "$(cnt nb)"'exit $((n+1))'
+man nb
+O="$(run -j 1)"
+t_has "red twice, different exits, no assertion line: FLAKY, names both exits" "$O" "FLAKY tests/x/nb.sh — red twice with different exits (1, then 2), no assertion line to name"
+mk nc "$(cnt nc)"'[ "$n" -ge 1 ] || exit 4'
+man nc
+O="$(run -j 1)"
+t_has "red with no assertion line, then green: FLAKY, names the exit" "$O" "FLAKY tests/x/nc.sh — red (exit 4, no assertion line), then green on the rerun"
+rm -f "$CNT"*; man a b
+O="$(run -j 2)"
+t_hasnt "a green run reruns nothing and says no verdict" "$O" "rerun"
+man re; rm -f "$CNT"*
+O="$(HARBOR_TEST_SUITE_RERUN=0 run -j 1)"
+t_eq "HARBOR_TEST_SUITE_RERUN=0 runs the red once" 1 "$(grep -c x "$CNT.re")"
+t_hasnt "...and gives no verdict" "$O" "REAL"
+
+t_section "PATH shims: each tool resolves its own symlink, so it runs from another repo's directory (harbor 1.1)"
+SB="$T_TMP/shimbin"; mkdir -p "$SB"
+for _t in ci-wait test-suite-run worktree lint-pr gate-merge-check context-peers; do ln -sf "$T_ROOT/bin/$_t.sh" "$SB/$_t"; done
+for _t in ci-wait test-suite-run worktree lint-pr gate-merge-check context-peers; do
+  t_has "$_t --help works through its link, from a foreign directory" "$(cd "$F" && PATH="$SB:$PATH" "$_t" --help 2>&1)" '.'
+  [ "$_t" = test-suite-run ] || t_eq "$_t --help exits 0 through its link" 0 "$(cd "$F" && PATH="$SB:$PATH" "$_t" --help >/dev/null 2>&1; echo $?)"
+done
+t_has "the linked runner acts on the working directory's repo" "$(cd "$F" && printf 'test:\n\techo LINKED-RAN\n' > Makefile && PATH="$SB:$PATH" test-suite-run 2>&1)" 'LINKED-RAN'
+t_has "the linked worktree tool lists the working directory's repo, not Harbor" "$(cd "$F" && PATH="$SB:$PATH" worktree list 2>&1)" "$(basename "$F")"
 t_done

@@ -1,0 +1,4 @@
+watches: **a PR this session opened has merged** (SPEC item 13): the Stop hook `hooks/session-state/session-state.sh` returns ONE continuation asking whether everything for it is finished, to be answered with `[cleanup-ok]`. Held back where nobody can answer, as `session.compact-ask` is
+schedule: **not scheduled.** It runs where its host runs; falsifier: `sh tests/session/state/stop.test.sh`
+notifies: the session itself: one Stop `additionalContext` stamped `[HARBOR GOVERNANCE <token>] [check:session.cleanup-ask] [route]`
+red: an unattended run is asked to confirm a cleanup. Disable: `touch ~/.local/state/harbor/cleanup-auto.off`; remove the file to re-enable
