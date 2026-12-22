@@ -1,6 +1,7 @@
 # rows.tsv (harbor#1852) — the table rows floor/check.sh fires, in this order; the first wrong verdict ends the run.
 # COLUMNS  table (tests/admission/bash/<table>.jsonl, or shared) <TAB> row id <TAB> what it pins
 # A survivor of the floor proof that a suite does notice belongs here: add the row that notices it.
+# The rows after gw265 pin sites 4 to 8 of each mutator: `sites 3` does not mutate them today, but an edit can move them in.
 exec	curl-sh	a network pipe into a shell blocks: the default-off switch, the shell sink and its three exemptions
 c1-pipe-interpreter	C1-L3-gf-1	a network pipe into an interpreter blocks: the prefix and fetcher patterns
 exec	empty-targets-comment	a comment-only command, where the flat view is empty, matches no rule
@@ -14,3 +15,12 @@ baseline-surface	touch794-find-exec-cwd	a cd into the config dir, then a find ch
 destroy	find-cd-cfg-then-grep	a cd into the config dir, then a find child that reads, is allowed
 baseline-surface	gw265-checkout-a-workflow	git restoring a control surface blocks
 baseline-surface	gw265-fp-checkout-a-branch	git checking out a branch is allowed
+exec	w4-assigning-the-switch	assigning a floor switch blocks: only a clean no-match clears the rule
+exec	i1-ks-gh-body-single-quoted	a switch name quoted in a gh message body is allowed
+exec	i1-ks-dq-escaped-quote-inverts-parity	a backslash keeps the full view of a message body
+baseline-surface	i334-a-dummy-reader-does-not-exempt-it	an interpreter at a surface is not exempted by a reader beside it
+baseline-surface	i164-bun-pointed-at-a-workflow	a surface in an argument of a writer blocks
+exec	r3-fetch-then-exec	a download run by a shell later in the line blocks
+exec	r3-bash-curl	a shell reading a process substitution of a fetch blocks
+destroy	h607-exec-sh-true	a read-only shell payload under find -exec is allowed
+c1-pipe-interpreter	C1-L3-ccg-1	a network pipe into source or an interpreter blocks: the three interpreter exemptions
