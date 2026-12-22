@@ -20,6 +20,10 @@
 # and a pure rename (the same bytes under a new name, in the work tree or committed) is neither.
 # GIT SAFETY: the hook runs outside the sandbox on a repo the agent can write, so every git call goes through library-git-safe.sh, which never reads
 # the repo's config or attributes (a filter, textconv, fsmonitor, hooksPath, pager or include.path there would run a program) and hashes bytes only.
+# WHOSE WRITES (harbor#1860): the checkout may be shared, so git alone cannot say which session wrote a path. A changed path is judged only when
+# the Stop payload's transcript (and its subagents/) names it, as the absolute path or the path under the project, in a tool call. Not seen: a
+# file a script or formatter writes without naming it, and one a command names with a space or a non-ASCII letter in it (an Edit or Write names it whole); so such a turn is
+# not sent back; no readable transcript keeps the git-only verdict.
 # FAILS OPEN: a linked worktree, a .git file or symlink, a split-index repo (unchecked, see library-git-safe.sh), no jq or git, no hook input, a project not in the registry, no snapshot for it, a repo of the floor itself, a state it cannot
 # read, a bound passed (snap 5 s, stop 8 s), any error: nothing is printed and the exit is 0. Registered = a row of the private layer's
 # repos.tsv (scope-roots.sh --repos); with no repos.tsv nothing is registered.
@@ -45,11 +49,11 @@ JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ="$(command -v jq 2>/dev/null || printf '')"
 [ -n "$JQ" ] || exit 0
 command -v git >/dev/null 2>&1 || exit 0
-# The payload is parsed once (harbor#1706). The session id comes first, so a newline inside it stays in SID and is refused below.
+# The payload is parsed once (harbor#1706); the last field carries a leading T so an empty path is not eaten by the substitution. The session id comes first, so a newline inside it stays in SID and is refused below.
 NL='
 '
-IN="$("$JQ" -r '(.session_id // ""), (.hook_event_name // "" | tostring), (.stop_hook_active // false | tostring)' 2>/dev/null)" || exit 0
-ACTIVE="${IN##*"$NL"}"; IN="${IN%"$NL"*}"; EVENT="${IN##*"$NL"}"; SID="${IN%"$NL"*}"
+IN="$("$JQ" -r '(.session_id // ""), (.hook_event_name // "" | tostring), (.stop_hook_active // false | tostring), "T" + (.transcript_path // "" | tostring)' 2>/dev/null)" || exit 0
+TRANSCRIPT="${IN##*"$NL"}"; TRANSCRIPT="${TRANSCRIPT#T}"; IN="${IN%"$NL"*}"; ACTIVE="${IN##*"$NL"}"; IN="${IN%"$NL"*}"; EVENT="${IN##*"$NL"}"; SID="${IN%"$NL"*}"
 case "$SID" in ''|*[!A-Za-z0-9._-]*) exit 0 ;; esac
 if [ "$MODE" = event ]; then
   case "$EVENT" in UserPromptSubmit) MODE=snap ;; Stop) MODE=stop ;; *) exit 0 ;; esac
@@ -61,7 +65,6 @@ LC_ALL=C; export LC_ALL
 TAB="$(printf '\t')"
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/member-tests.XXXXXX" 2>/dev/null)" || exit 0
-BOUNDED_PID=''
 trap 'rm -rf "$W"' EXIT
 trap 'exit 0' HUP INT TERM
 
@@ -196,6 +199,19 @@ snap_work() {
   return 0
 }
 
+# own_tokens -> $W/own.tok: what this session's tool calls (its subagents' too) name, one per line; non-zero with no transcript to read.
+# file_path and notebook_path go in whole, a command as its words, so a command naming a file with a space is not matched. What else is not
+# seen is in the header (harbor#1860).
+own_tokens() {
+  case "$TRANSCRIPT" in /*.jsonl) ;; *) return 1 ;; esac
+  [ -r "$TRANSCRIPT" ] || return 1
+  { grep -h '"tool_use"' "$TRANSCRIPT" "${TRANSCRIPT%.jsonl}"/subagents/*.jsonl 2>/dev/null || :; } > "$W/own.calls"
+  { echo '#'   # keeps the file non-empty for awk's FNR == NR
+    "$JQ" -Rr 'fromjson? | (.message.content? // [])[]? | select(type == "object" and .type == "tool_use") | .input | objects | (.file_path?, .notebook_path?) | strings' "$W/own.calls" 2>/dev/null || :
+    "$JQ" -Rr 'fromjson? | (.message.content? // [])[]? | select(type == "object" and .type == "tool_use") | .input | objects | .command? | strings' "$W/own.calls" 2>/dev/null | tr -c 'A-Za-z0-9._/+@=-' '\n' || :
+  } | sort -u > "$W/own.tok" || return 1
+}
+
 # changed_paths <checkout> <snapshot file> -> "present <path>" or "gone <path>" per path changed in the turn, a pure rename (same bytes, new name) left out.
 # A path is changed when its line is new or different since the prompt, or when commits made in the turn touched it. A path that was dirty at the
 # prompt and is clean now was committed (the commit diff names it) or reverted (not a change).
@@ -254,24 +270,37 @@ stop_work() {
   : > "$W/out"
   while IFS="$TAB" read -r _n _p; do [ -f "$STATE/$SID/$_n" ] && printf '%s\t%s\n' "$_n" "$_p"; done < "$W/projects" > "$W/snapped"
   states_of "$W/snapped" "$W/now.d"
+  HAVE_OWN=0; ! own_tokens || HAVE_OWN=1
   while IFS="$TAB" read -r _n _p; do
     [ -f "$STATE/$SID/$_n" ] || continue
     # The same state as at the prompt (HEAD and every dirty path with its hash) is no change: nothing more to read.
     ! same_state "$STATE/$SID/$_n" "$W/now.d/$_n" || continue
     changed_paths "$_p" "$STATE/$SID/$_n" "$W/now.d/$_n" | sort -u > "$W/changed" || continue
     awk -F'\t' '$1 == "present" { print $2 }' "$W/changed" > "$W/changed.present"   # a deleted path is neither a code change nor a test written
+    # Code counts only when this session wrote it (harbor#1860): its absolute or relative spelling is a word of the session's tool calls. A
+    # test counts whoever wrote it, since a command may name it shorter; with no transcript the git-only verdict stands.
+    cp "$W/changed.present" "$W/changed.own"
+    if [ "$HAVE_OWN" = 1 ]; then
+      awk -v root="$_p" 'FNR == NR { T[$0] = 1; next } { if ((root "/" $0) in T || $0 in T || ("./" $0) in T) print }' "$W/own.tok" "$W/changed.present" > "$W/changed.own"
+    fi
     : > "$W/code"; _t=0
     while IFS= read -r _f; do
       [ -n "$_f" ] || continue
       class_of "$_f"
-      case "$CLASS" in code) printf '%s\n' "$_f" >> "$W/code" ;; test) _t=1 ;; esac
+      case "$CLASS" in test) _t=1 ;; esac
     done < "$W/changed.present"
+    [ "$_t" -eq 0 ] || continue
+    while IFS= read -r _f; do
+      [ -n "$_f" ] || continue
+      class_of "$_f"
+      case "$CLASS" in code) printf '%s\n' "$_f" >> "$W/code" ;; esac
+    done < "$W/changed.own"
     [ -s "$W/code" ] && [ "$_t" -eq 0 ] || continue
     gs_open "$_p" "$W/g" || continue
     _nf="$(wc -l < "$W/code" | tr -d ' ')"
     _nl=20; [ "$_nf" -gt 1 ] || _nl="$(size_of "$_p" "$STATE/$SID/$_n" "$W/code")"   # the size only tells one small file from the rest
     _arch=full; { [ "$_nf" -le 1 ] && [ "$_nl" -lt 20 ]; } && _arch=trivial
-    _list="$(head -n 3 "$W/code" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"; [ "$_nf" -le 3 ] || _list="$_list and $((_nf - 3)) more"
+    _list="$(head -n 3 "$W/code" | sed 's/$/, /' | tr -d '\n' | sed 's/, $//')"; [ "$_nf" -le 3 ] || _list="$_list and $((_nf - 3)) more"
     printf 'member.tests: code changed in %s (%s) with no test. Add one now (company rules §8), by %s: red without the change, green with it, run by `sh tests/run.sh`. If no test fits, say why in one line.\n' "$_n" "$_list" "$(architecture "$_arch")" > "$W/out"
     return 0
   done < "$W/projects"

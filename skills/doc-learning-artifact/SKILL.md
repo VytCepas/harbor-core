@@ -51,7 +51,7 @@ check and editions; the numbers below come from it.
 | `answers.json` | one `{ index, source: "page" \| "card:<key>", quote }` per question, in order: the verbatim words (≤ 160 chars) that answer it |
 
 ```sh
-python3 kit/build.py <content-dir> ~/Deliverables/<date>-<slug>/<slug>.html
+python3 kit/build.py <content-dir> <deliverable folder>/<slug>.html
 python3 kit/answers_check.py <content-dir> [--against <full-content-dir>]
 uvx --with playwright python kit/check.py <that page> <screenshot-dir>
 python3 kit/test_kit.py [--browser]   # the kit's own gates, each against a planted fault
@@ -85,7 +85,7 @@ editions from one source: full, a 9-question-per-lecture core, and a final editi
 Pass `--fragment` when the page goes to a host that adds its own document skeleton (the Artifact tool does).
 
 **A large page with interactive widgets:** the Lithuanian 9th-grade physics + maths guide
-(`~/Deliverables/2026-10-03-fizmat-9/`) is the worked example:
+(deliverable folder `2026-10-03-fizmat-9`) is the worked example:
 - `src/widgets/core.js` is a widget toolkit (slider, plot, canvas, animation loop) and
   `src/widgets_check.py` proves every widget reacts to every control;
 - `src/assemble.py` merges per-unit files written by parallel builders, and `BRIEF.md` is
@@ -118,7 +118,8 @@ Read the CSS before you invent a class.
 - You viewed both `*-card.png` screenshots, because a pass is not an appearance.
 - `build.py` reports no unused cards.
 - **After changing the kit**, `test_kit.py --browser` exits 0.
-- The page sits in `~/Deliverables/<date>-<slug>/` and is handed over as a `file://` link.
+- The page sits in the deliverable folder (the one the task names, else the dated one of `CLAUDE.md`'s
+  deliverable rule) and is handed over as a `file://` link.
 - **A personal learning page is also live on the operator's public learning site, and its
   URL is in the hand-over.** University and self-study pages are published without asking
   (operator, 2026-11-25). Where the site lives is private-layer data, named in the operator's
