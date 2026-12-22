@@ -84,7 +84,8 @@ shelling out.
 "Analyse", "review", "assess", "examine", "audit" and "investigate" license a report, not a change; "fix",
 "refactor", "update", "implement" and "migrate" license modifications. Check the verb before you write.
 
-- **Change what was asked and nothing adjacent; leave working behaviour alone unprompted.**
+- **Change what was asked and nothing adjacent; leave working behaviour alone unprompted.** The test that
+  proves a change is part of it.
 - **Do not rate your own output** or add unsolicited scores.
 
 ---

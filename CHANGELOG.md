@@ -46,6 +46,8 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - The guard proof stops at 300 s and says what it left unproved; its floor target reads the suites' own rows (harbor#1852).
 - The `member.tests` Stop check judges only files this session named, so a shared checkout no longer blames it for others' edits.
 - TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
+- Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
+  benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
 
 ## [1.1.0] - 2026-12-15
 
