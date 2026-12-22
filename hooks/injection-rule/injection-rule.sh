@@ -495,8 +495,23 @@ HITS
 # PROVENANCE (harbor#327). A Read whose output is a slice of a file that is tracked in a
 # KNOWN repo (the session's, or a registered one) and unmodified vs HEAD is the repo's own
 # committed text. Never a path rule: an untracked, edited or foreign-repo file still fires.
-own_committed_file() { # <path> -> 0 iff tracked, clean, in a known repo and operator-reviewed; sets _oc_pd _oc_fn
+# The box's own instruction files, deployed under the config dir (CLAUDE.md, rules, skills, agents, commands): the sandbox denies the agent a write to every
+# one of them, so what a Read returns there is the operator's text, not fetched text. An allow-list, never the whole dir: projects/ holds spilled tool results
+# and fetched pages. A symlink, or a path that resolves outside the list, is not own (SPEC item 18; harbor#327 is the repo half).
+own_config_file() { # <path> -> 0 iff one of those files; sets _oc_pd _oc_fn
+  [ -z "$MR" ] || return 1
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  case "$1" in */*) _oc_pd="$(_phys "${1%/*}")" ;; *) return 1 ;; esac
+  _oc_fn="${1##*/}"; _oc_cfg="$(_phys "$CFG")"
+  case "$_oc_pd/$_oc_fn" in
+    "$_oc_cfg"/skills/synced/*) return 1 ;;   # account-synced skills: no repo reviewed that text
+    "$_oc_cfg/CLAUDE.md"|"$_oc_cfg"/rules/*|"$_oc_cfg"/skills/*|"$_oc_cfg"/agents/*|"$_oc_cfg"/commands/*) return 0 ;;
+  esac
+  return 1
+}
+own_committed_file() { # <path> -> 0 iff tracked, clean, in a known repo and operator-reviewed (or a config-dir instruction file); sets _oc_pd _oc_fn
   [ -z "$MR" ] || return 1   # member mode: the repo's own HEAD vouches for nothing the agent could have committed
+  if own_config_file "$1"; then return 0; fi
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   case "$1" in */*) _oc_pd="$(_phys "${1%/*}")" ;; *) _oc_pd="$(_phys .)" ;; esac; _oc_fn="${1##*/}"
   _oc_top="$(gs_env -C "$_oc_pd" rev-parse --show-toplevel 2>/dev/null || true)"; [ -n "$_oc_top" ] || return 1
@@ -659,6 +674,29 @@ fi
 # A `run:` script that spends the context-scoped key itself (agent-brief: full text once, a short line after) reads and appends to this ledger.
 HARBOR_CONTEXT_LEDGER="$SEEN"; export HARBOR_CONTEXT_LEDGER
 
+# THE NOTE'S CLASS (SPEC item 15): the front matter's `class:` is `route` (names the operator's standing tool: use it or say why not) or
+# `finding` (reports state), the one place a pack says it. The engine prints it beside the id, so no pack types it in its text. Absent or any
+# other value is `finding`, the class that asks nothing of the reader; tests/context/injection-rule/pack-class.test.sh holds every shipped pack to a stated one.
+note_class() { # -> _CLS
+  fm_get class
+  case "$FMV" in route|finding) _CLS="$FMV" ;; *) _CLS=finding ;; esac
+}
+
+# HARBOR_CONTEXT_NO_HUMAN (SPEC item 15): 1 when floor_no_human holds for this call (nobody can answer a prompt), else 0. ONE definition, the floor's own
+# function sourced from its library, never a copy; paid once a call and only when a `run:` script is about to start. Without the library: 0, human present.
+HARBOR_CONTEXT_NO_HUMAN=''
+no_human_load() {
+  [ -z "$HARBOR_CONTEXT_NO_HUMAN" ] || return 0
+  HARBOR_CONTEXT_NO_HUMAN=0
+  if [ -f "$SELF_DIR/library-admission.sh" ]; then
+    # shellcheck disable=SC2034 # DIR, FLOOR_IN, FLOOR_TOOL: read by library-admission.sh
+    if ( DIR="$SELF_DIR"; . "$SELF_DIR/library-admission.sh" >/dev/null 2>&1; FLOOR_TOOL="$TOOL"; FLOOR_IN="$PAYLOAD"; floor_no_human ) >/dev/null 2>&1; then
+      HARBOR_CONTEXT_NO_HUMAN=1
+    fi
+  fi
+  export HARBOR_CONTEXT_NO_HUMAN
+}
+
 NOTES=''
 USERMSG=''
 _GREP=/usr/bin/grep; [ -x "$_GREP" ] || _GREP=grep
@@ -685,8 +723,10 @@ _top() {
 log_rule() { # <advise|deny|shadow> <pack id or row token>
   [ -f "$SELF_DIR/library-admission.sh" ] || return 0
   ( DIR="$SELF_DIR"; . "$SELF_DIR/library-admission.sh" >/dev/null 2>&1
-    # shellcheck disable=SC2034 # FLOOR_TOOL, FLOOR_IN: read by library-admission.sh
-    FLOOR_TOOL="$TOOL"; FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
+    # shellcheck disable=SC2034 # FLOOR_TOOL: read by library-admission.sh
+    FLOOR_TOOL="$TOOL"
+    # shellcheck disable=SC2034 # FLOOR_IN: read by library-admission.sh
+    FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
 }
 # A sentinel the pack got wrong: <pack id>--<defect>, which no row token can equal (a row id never starts with `-`). Once a session,
 # or a bad table row writes a record on every tool call. d=shadow: recorded, not spoken.
@@ -923,7 +963,7 @@ prefilter() {
 DECISION=''; DREASON=''
 _SUBJ_OK=0; _SUBJ_CK=''
 # The sweep's one held line (harbor#1485): nothing about it is logged, remembered or spoken until the sweep ends with no deny.
-H_ID=''; H_ROW=''; H_LINE=''; H_NOTE=''; H_KEY=''; H_ONCE=''; H_CMODE=''; H_DIR=''; H_SPOKE=''; SPOKEN=''
+H_ID=''; H_ROW=''; H_LINE=''; H_NOTE=''; H_KEY=''; H_ONCE=''; H_CMODE=''; H_DIR=''; H_SPOKE=''; SPOKEN=''; H_CLASS=''
 while IFS="$TAB" read -r _file RT _reach; do
   [ -n "$_file" ] || continue
   _dir="${_file%/*}"
@@ -1009,6 +1049,7 @@ WHEN
     if [ -n "$_run" ]; then
       case "$_run" in /*|*..*) explain "skip $_id: run: must be a plain filename beside the pack"; continue ;; esac
       if [ ! -f "$_dir/$_run" ]; then explain "skip $_id: run: $_run not found in $_dir"; continue; fi
+      no_human_load; HARBOR_CONTEXT_MODE="$_cmode"; export HARBOR_CONTEXT_MODE
       _note="$(printf '%s' "$PAYLOAD" | (cd "${RT:-$REPO}" 2>/dev/null && sh "$_dir/$_run") 2>/dev/null || true)"
       # -- a `run:` pack may return a decision (harbor#254) --
       # Prose in additionalContext cannot stop a Bash call; the merge backstop's deny was silently disarmed through `--note`.
@@ -1017,7 +1058,7 @@ WHEN
       case "$_note" in
         'HARBOR-DECISION deny: '*)
           if [ "$EVENT" = PreToolUse ] && [ "$_cmode" != warn ] && [ "$_cmode" != shadow ]; then
-            DECISION=deny
+            DECISION=deny; DID="$_id"
             DREASON="${_note#HARBOR-DECISION deny: }"
             explain "DECIDE $_id: deny"
           else
@@ -1075,6 +1116,7 @@ WHEN
       if [ -n "$H_ID" ]; then explain "skip $_id: $H_ID holds this sweep's line"; continue; fi
       H_ID="$_id"; H_ROW="$_row"; H_LINE="$_line"; H_NOTE="$_note"; H_KEY="$_key"; H_ONCE="$_once"; H_CMODE="$_cmode"; H_DIR="$_dir"
       fm_get spoke; H_SPOKE="$FMV"
+      note_class; H_CLASS="$_CLS"
       continue
     fi
 
@@ -1089,7 +1131,8 @@ WHEN
     log_rule advise "$_id"
     # Each note names the rule that raised it, so an alert reaches its owner and off-switch in one
     # lookup (harbor#957): `<id>` is the front-matter id, which controls.tsv maps in its `emitted` column.
-    NOTES="$NOTES[context:$_id] $_note "
+    note_class
+    NOTES="$NOTES[context:$_id] [$_CLS] $_note "
     if [ "$_once" != never ]; then remember "$_key"; fi
 
     # `mode: notify` also speaks to the HUMAN (systemMessage): a line the operator reads never has to be believed by the model.
@@ -1110,7 +1153,7 @@ if [ -n "$H_ID" ] && [ "${DECISION:-}" != deny ]; then
     if [ "$MODE" = hook ]; then log_rule shadow "$H_ID-$H_ROW"; fi
   elif claim_line; then
     if [ "$MODE" = hook ]; then log_rule advise "$H_ID-$H_ROW"; fi
-    NOTES="$NOTES[context:$H_ID] $H_NOTE "
+    NOTES="$NOTES[context:$H_ID] [$H_CLASS] $H_NOTE "
     USERMSG="$USERMSG$H_LINE; "
     SPOKEN=1
   else
@@ -1160,8 +1203,9 @@ if [ "$_ctx" = no ]; then
 fi
 
 # A decision short-circuits the note; its reason travels as `permissionDecisionReason` (contracts/hooks.md).
+# It carries the deciding pack's id as a note does (harbor#1792), so a refusal names the row that disables it.
 if [ "${DECISION:-}" = deny ]; then
-  jq -cn --arg e "$EVENT" --arg r "$STAMP $DREASON" \
+  jq -cn --arg e "$EVENT" --arg r "$STAMP${DID:+ [context:$DID]} $DREASON" \
     '{hookSpecificOutput:{hookEventName:$e,permissionDecision:"deny",permissionDecisionReason:$r}}' \
     2>/dev/null || true
   exit 0

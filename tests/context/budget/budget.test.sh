@@ -196,4 +196,20 @@ t_section "11 · harbor#966: a cwd with a dot finds its store under the harness'
 DOT="$B/a/.worktrees/b_c/d"; mkdir -p "$DOT" "$CFG/projects/$(slug "$DOT")/memory"; fill "$CFG/projects/$(slug "$DOT")/memory/MEMORY.md" 7 m
 run "$DOT" 40000 "$B/dot.out"
 t_has "the cwd-keyed index is the one under the harness's key" "$(cat "$B/dot.out")" "projects/$(slug "$DOT")/memory/MEMORY.md"
+t_section "12 · the injection probe is not silenced by the injector's once-per-session ledger"
+# A fixed probe session id meant the second run onward measured 0 B for every `once: session` pack (4,116 B live).
+LH="$B/livehome"; LT="$B/livetree"; mkdir -p "$LH/.claude" "$LT/bin" "$LT/hooks/injection-rule"
+cp "$TOOL" "$LT/bin/context-budget.sh"; cp "$(dirname "$TOOL")/library-log.sh" "$(dirname "$TOOL")/library-fs.sh" "$LT/bin/"
+# The stub keeps a ledger the way the real injector does: a session id it has seen gets nothing.
+cat > "$LT/hooks/injection-rule/injection-rule.sh" <<'STUB'
+p="$(cat)"; sid="$(printf '%s' "$p" | sed -n 's/.*"session_id":"\([^"]*\)".*/\1/p')"
+if [ -n "$sid" ]; then grep -qx "$sid" "$STUB_LEDGER" 2>/dev/null && exit 0; printf '%s\n' "$sid" >> "$STUB_LEDGER"; fi
+printf '%0500d' 0
+STUB
+lrun() { ( cd "$POOR" && env HOME="$LH" CLAUDE_CONFIG_DIR="$LH/.claude" STUB_LEDGER="$B/stub-ledger" HARBOR_CONTEXT_CEILING=40000 sh "$LT/bin/context-budget.sh" ) > "$1" 2>&1; }
+injrow() { sed -n 's/^SessionStart injection (this cwd) *\([0-9][0-9]*\).*/\1/p' "$1" | head -1; }
+lrun "$B/live1.out"; lrun "$B/live2.out"
+t_eq "the first probe measures the injection" 500 "$(injrow "$B/live1.out")"
+t_eq "the second probe measures it too, not 0" 500 "$(injrow "$B/live2.out")"
+
 t_done

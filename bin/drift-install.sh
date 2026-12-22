@@ -56,13 +56,12 @@ while [ $# -gt 0 ]; do
 done
 
 # How the fixes below are spelled (also the stale verdicts' fix at the end): the live box is HOME/.claude.
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 _q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 _qn() { case "$1" in *[!A-Za-z0-9_./:=@%+,-]*|'') _q "$1" ;; *) printf '%s' "$1" ;; esac; }
 LIVE="$HOME/.claude"
-_target_spelling() { if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(_phys "$DIR")")"; fi; }
+_target_spelling() { if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(path_phys "$DIR")")"; fi; }
 _redeploy() { # the command that puts this repo's bytes back: deploy for the live box, the installers elsewhere
-  if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then printf 'sh %s/bin/deploy.sh --apply --live' "$(_qn "$REPO")"
+  if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then printf 'sh %s/bin/deploy.sh --apply --live' "$(_qn "$REPO")"
   else printf 'sh %s/bin/deploy-runtime-install.sh --apply %s && sh %s/bin/admission-install.sh --apply %s' \
          "$(_qn "$REPO")" "$(_target_spelling)" "$(_qn "$REPO")" "$(_target_spelling)"; fi
 }
@@ -71,7 +70,7 @@ _redeploy() { # the command that puts this repo's bytes back: deploy for the liv
 # without bin/ means no deploy (unless .harbor-manifest says one ran).
 if [ ! -d "$DIR/bin" ]; then
   if { [ ! -d "$DIR" ] || [ ! -f "$DIR/settings.json" ]; } && ! il_installed "$DIR"; then
-    if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then _fx="$(il_first_run_cmd "$REPO")"; _why=': the first-run step has not been taken'
+    if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then _fx="$(il_first_run_cmd "$REPO")"; _why=': the first-run step has not been taken'
     else _fx="none: the path given to --dir, which is not a config dir"; _why=''; fi
     [ -d "$DIR" ] && _w="no settings.json in $DIR" || _w="no config dir at $DIR"
     _die2 "$_w, so there is no install to compare$_why" "$_fx"

@@ -6,7 +6,7 @@ GC="$T_ROOT/bin/lint-pr.sh"
 LN="$T_ROOT/bin/lint-name.sh"
 GOODBODY="$T_TMP/good.md"
 { printf '%s\n' '**What:** stop exit-127 in admission (#949).' '**Touches:** bin/admission-bash.sh.' \
-    '**Breaks:** Nothing.' '**Tested:** suite green.' '**BPN:** not needed.' '**Merge:** ready once CI is green.'; } > "$GOODBODY"
+    '**Breaks:** Nothing.' '**Tested:** suite 12/0.' '**BPN:** not needed.' '**Merge:** ready once CI is green.'; } > "$GOODBODY"
 run() { sh "$GC" "$@" 2>&1; }
 good() { run --title 'fix(admission): stop exit-127' --body-file "$GOODBODY" --branch 'fix/949-admission-missing-hook' "$@"; }
 
@@ -53,11 +53,52 @@ out="$(HARBOR_SCOPE_ROOT="$B" sh "$GC" --title 'feat(PI-42): x' 2>&1)"; rc=$?
 t_eq "a block rule exits 1" 1 "$rc"
 t_has "and prints FAIL with its id" "$out" "FAIL: [name.commit]"
 
+t_section "the Touches line is judged against the diff (harbor#1847)"
+FX="$T_ROOT/fixtures/lint-pr"
+t_has "a body copied from another PR is flagged against its own files" "$(run --body-file "$FX/copied-body.md" --files "$FX/other-files.txt")" "[lint.pr-touches-diff]"
+t_has "the same body against the PR it describes is clean" "$(run --body-file "$FX/copied-body.md" --files "$FX/own-files.txt")" "0 failed, 0 warnings"
+mkdir -p "$T_TMP"; : > "$T_TMP/empty.txt"
+printf '%s\n' bin/gate-push.sh bin/lint-pr.sh skills/doc-atlas/SKILL.md > "$T_TMP/files.txt"
+touches() { sed "s|^\*\*Touches:\*\* .*|**Touches:** $1|" "$GOODBODY" > "$T_TMP/t.md"; run --body-file "$T_TMP/t.md" --files "${2:-$T_TMP/files.txt}"; }
+t_has "a path that is not in the diff is flagged" "$(touches 'bin/admission-bash.sh.')" "[lint.pr-touches-diff]"
+t_has "prose with no path is not judged" "$(touches 'the harness.')" "0 failed, 0 warnings"
+t_has "a brace group expands" "$(touches 'skills/{agent-routing,doc-atlas}/SKILL.md.')" "0 failed, 0 warnings"
+t_has "a glob matches" "$(touches 'bin/lint-*.')" "0 failed, 0 warnings"
+t_has "a directory covers its files" "$(touches 'skills/ (prose).')" "0 failed, 0 warnings"
+t_has "a prefix without its extension matches (bin/lint-pr is bin/lint-pr.sh)" "$(touches 'bin/lint-pr, prose.')" "0 failed, 0 warnings"
+t_has "a name that starts mid-word does not match (push.sh is not gate-push.sh)" "$(touches 'push.sh.')" "[lint.pr-touches-diff]"
+t_has "a word that starts with a wildcard is not judged" "$(touches '*.md, **/*.sh, {gate-push,none}.sh.')" "0 failed, 0 warnings"
+t_has "a near-miss that stops inside a name does not match" "$(touches 'bin/gate-pus, bin/gate.')" "[lint.pr-touches-diff]"
+t_has "a version number is not a path, so it is not judged" "$(touches 'bump to 0.10.1.')" "0 failed, 0 warnings"
+t_has "a bare file name matches its path" "$(touches 'gate-push.sh, ten suites.')" "0 failed, 0 warnings"
+t_has "backticks and :line are shed" "$(touches '`bin/lint-pr.sh:84`, prose.')" "0 failed, 0 warnings"
+t_has "one hit among misses is enough" "$(touches 'bin/none.sh, bin/gate-push.sh.')" "0 failed, 0 warnings"
+t_has "the list may come on stdin" "$(run --body-file "$T_TMP/t.md" --files - < "$T_TMP/files.txt")" "0 failed, 0 warnings"
+t_has "an empty list is a failed lookup, not judged" "$(touches 'bin/none.sh.' "$T_TMP/empty.txt")" "0 failed, 0 warnings"
+t_exit "a files list that is not there" 2 sh "$GC" --body-file "$GOODBODY" --files "$T_TMP/none.txt"
+
+t_section "the Tested line must carry evidence (harbor#1847)"
+tested() { sed "s|^\*\*Tested:\*\* .*|**Tested:** $1|" "$GOODBODY" > "$T_TMP/q.md"; run --body-file "$T_TMP/q.md"; }
+t_has "the TESTS_LINE placeholder is flagged" "$(tested 'TESTS_LINE')" "[lint.pr-tested-evidence]"
+t_has "prose with no evidence is flagged" "$(tested 'suite green.')" "[lint.pr-tested-evidence]"
+t_has "a count is evidence" "$(tested 'selftest 108 passed.')" "0 failed, 0 warnings"
+t_has "a link is evidence" "$(tested 'https://example.test/runs/latest.')" "0 failed, 0 warnings"
+t_has "a red-first statement is evidence" "$(tested 'red before the fix, green after.')" "0 failed, 0 warnings"
+t_has "red inside a word is not evidence" "$(tested 'covered the cases.')" "[lint.pr-tested-evidence]"
+t_has "an issue reference is not a count" "$(tested 'TODO (#1847), see #1847.')" "[lint.pr-tested-evidence]"
+t_has "a hash name and a date are not counts" "$(tested 'sha256 on 2026-12-21.')" "[lint.pr-tested-evidence]"
+printf '%s\n' '**What:** x (#949).' '**Touches:** bin/a.sh.' '**Breaks:** Nothing.' '**Tested:** TESTS_LINE' '**BPN:** none.' '**Merge:** ready after 3 reviews.' > "$T_TMP/stop.md"
+t_has "the Tested section stops at the next label" "$(run --body-file "$T_TMP/stop.md")" "[lint.pr-tested-evidence]"
+t_has "a mutation statement is evidence" "$(tested 'twelve mutants, each caught.')" "0 failed, 0 warnings"
+printf '%s\n' '**What:** x (#949).' '**Touches:** bin/a.sh.' '**Breaks:** Nothing.' '**Tested:**' '- 30 of 30 pass.' '**BPN:** none.' '**Merge:** ready.' > "$T_TMP/list.md"
+t_hasnt "a Tested list below the label counts" "$(run --body-file "$T_TMP/list.md")" "lint.pr-tested-evidence"
+
 t_section "usage"
 t_exit "no arguments" 2 sh "$GC"
 t_exit "an unknown flag" 2 sh "$GC" --nope
 t_exit "a body file that is not there" 2 sh "$GC" --title t --body-file "$T_TMP/none.md" --branch b
 t_exit "--help" 0 sh "$GC" --help
 t_red lint.pr-body-shape lint.pr-issue-link lint.pr-no-ai-attribution   # the falsifier this suite names for them (harbor#1422)
+t_red lint.pr-touches-diff lint.pr-tested-evidence   # the new rules' falsifier is the sections above (harbor#1847)
 t_red lint.pr-body-shape lint.pr-issue-link lint.pr-no-ai-attribution   # bin/lint-pr.sh runs outside the conventions linter, so its rules log here (harbor#1422)
 t_done
