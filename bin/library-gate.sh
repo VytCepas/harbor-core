@@ -13,6 +13,9 @@
 . "$HERE/library-fs.sh"   # fs_mtime, one spelling on BSD and GNU stat
 # shellcheck disable=SC2034 # GATE_TAB: read by gate-merge.sh
 GATE_TAB="$(printf '\t')"
+# The review record's full form, the one route every gate tool names: gate.review-evidence and gate.review-plan refuse less.
+# shellcheck disable=SC2034 # read by gate-review.sh and gate-merge.sh
+GATE_RECORD_FORM="gate-review record 0 '<summary>' --evidence <file holding each command run as '\$ <command>', its output and its exit code> --plan <PLAN.md> (or --no-plan '<why>')"
 GATE_MANIFEST=.agents/ship.config   # the ship contract §1: a repo opts in with this one file
 GATE_MANIFEST_OLD=.agents/ship.conf   # its name until harbor#1097: still read, and still protected, until 2026-11-15
 
