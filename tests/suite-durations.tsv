@@ -185,7 +185,7 @@
 15	tests/admission/bash/c1-r2-miscellaneous.test.sh
 15	tests/admission/bash/p14.test.sh
 15	tests/admission/confinement/covered.test.sh
-15	tests/admission/mutation-tier/mutation-tier.test.sh
+15	tests/admission/write-tier/write-tier.test.sh
 15	tests/ci/merge-stack/judged.test.sh
 15	tests/drift/wall/wall.test.sh
 15	tests/lint/module/rules.test.sh

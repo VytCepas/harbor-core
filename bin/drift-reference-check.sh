@@ -152,12 +152,11 @@ finding() { # <rule> <subject> <what-breaks> [<fix command>] — the fix is the 
 }
 
 # The command that installs <component>'s part of this dir: through deploy on the live box, the installer itself (--dir) elsewhere (harbor#809).
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 _sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 _install_fix() { # <component> <installer>
   _if_r="$(sh "$SELF/scope-roots.sh" --get HARBOR_SCOPE_REPO 2>/dev/null || :)"; [ -n "$_if_r" ] || _if_r="${HARBOR_SCOPE_REPO:-${PORT_ROOT:-$HOME/port}/harbor}"
   LIVE="$HOME/.claude"  # deploy's live target, whatever CLAUDE_CONFIG_DIR says: deploy refuses a differing one
-  if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then
+  if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then
     printf 'sh %s --apply --only %s --live' "$(_sq "$_if_r/bin/deploy.sh")" "$1"
   else
     _if_b="$SELF"; [ -f "$_if_b/$2.sh" ] || _if_b="$_if_r/bin"
