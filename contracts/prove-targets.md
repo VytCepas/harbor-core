@@ -55,7 +55,7 @@ resolves to itself; anything else resolves against the directory holding the
 | directive | value |
 |---|---|
 | `target` | the name; **must equal the file's basename minus `.target`** |
-| `subject-kind` | `posix-shell`, `python` or `markdown-contract` |
+| `subject-kind` | `posix-shell` or `markdown-contract` |
 | `lane` | `fast` or `deep` — a cost class, never a tier |
 | `cost` | integer, worst-case **seconds per checker run** |
 | `sites` | optional; default site cap per mutator class. Default 8, ceiling 64 |
@@ -169,14 +169,6 @@ unusual along an axis nobody cares about. No machine can judge relevance. C6
 asserts that `varies:` and `why:` **exist**, never that they are **true** — they
 are there so a reviewer can see the weakness instead of it being invisible. Do
 not read a green C6 as evidence that a control is a good one.
-
-## Changed lines, and a verdict per mutant
-
-`PROVE_LINES=a-b[,c-d]` makes only seed lines in those ranges mutation sites (posix-shell and python). It is derived by
-the run, never stored in a declaration: `prove-changed.sh` sets it to the changed functions of a changed file and
-writes a throwaway target per file. `--per-mutant` prints a KILLED, SURVIVED or COULD-NOT-LOOK line per mutant; a mutant
-that hangs, crashes, is inert or is left unrun by `--bounded` is COULD-NOT-LOOK on its own line and the sweep goes on,
-and the target still exits 4 when any mutant could not be looked at. The python canary is `raise SystemExit(7)`.
 
 ## The canary
 

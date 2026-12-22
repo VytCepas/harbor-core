@@ -10,8 +10,6 @@
 #         same suite reported none
 # AND ONE THAT JUDGES THE COMMAND THE FINAL MESSAGE HANDS OVER (harbor#1284):
 #   SG-3  it will not run where it lands; warn by default, see its block below
-# AND ONE THAT JUDGES THE TURN ITSELF:
-#   SG-4  this turn changed code and no test, check or script ran after the last change; warn by default, see its block below
 #
 # The transcript is the evidence, not the wording: a gate reading the assistant's prose is satisfied by a rewrite, the opposite of №2. Teeth are defensible here (unlike M5's FailureCapture) because both predicates are orderings over tool calls that happened or did not, not a judgement.
 #
@@ -46,35 +44,21 @@ TX="$(floor_field '.transcript_path')"
 command -v jq >/dev/null 2>&1 || exit 0
 
 # The event stream: one jq pass (~93 ms over an 1854-line transcript; a Stop hook that costs a second gets turned off). A tool result or prompt is split into lines only when it holds a literal one of its line rules requires (harbor#559: the same stream, 1.15 -> 0.71 s over 100 MB). Three record kinds, each carrying the tool_use id. The id is what makes SG-2 a fact: a verdict line is believed only when it came out of a command that RAN that suite, else `cat` of an old build log reads as a red suite. The RES branch filters inside jq (a tool result can be a whole file). `.text? // ""` and the array/scalar test on `.content`: both shapes occur. BGT carries a background task id and a Read of a task output file is a CMD record, so a background run pairs through the later read (SG_PAIR). A Read result `N<tab>` prefix is stripped.
-# SG-4 rides the same pass: T4W (a write tool's path) and T4B (a Bash command), each with its record's epoch, and UPR at each
-# prompt the operator typed, which starts a turn. A record with no timestamp carries 0.
 STREAM="$(jq -r '
-  def ep: ((.timestamp // "") | sub("\\.[0-9]+"; "") | (try fromdateiso8601 catch 0) | tostring);
   if .type=="assistant" then
-    ep as $ep |
     (.message.content[]? | select(.type=="tool_use") |
-      (if (.name=="Write" or .name=="Edit" or .name=="NotebookEdit")
+      if (.name=="Write" or .name=="Edit" or .name=="NotebookEdit")
         then "MUT\t-\t" + (.input.file_path // "")
       elif .name=="Bash"
         then "CMD\t" + (.id // "-") + "\t" + ((.input.command // "") | gsub("[\n\t]"; " "))
       elif .name=="Read" and ((.input.file_path // "") | test("/tasks/[A-Za-z0-9]+\\.output$"))
         then "CMD\t" + (.id // "-") + "\t" + .input.file_path
-      else empty end),
-      (if (.name=="Write" or .name=="Edit" or .name=="MultiEdit" or .name=="NotebookEdit")
-        then "T4W\t" + $ep + "\t" + (.input.file_path // .input.notebook_path // "")
-      elif (.name=="Agent" or .name=="Task")
-        then "T4A\t" + $ep + "\t-"
-      elif .name=="Bash"
-        then "T4B\t" + $ep + "\t" + ((.input.command // "") | gsub("\t"; " ") | gsub("\n"; "\u001e"))
-      else empty end))
+      else empty end)
   elif .type=="user" and (.message.content|type)=="string" then
     (.message.content | select(test("erged pull request ")) | split("\n")[]
       | select(test("[Mm]erged pull request [^ ]*#[0-9]+"))
-      | "PRM\t-\t" + (capture("[Mm]erged pull request (?<r>[^ ]*)#(?<n>[0-9]+)") | .r + "#" + .n)),
-    (select(.isMeta != true) | "UPR\t" + ep)
+      | "PRM\t-\t" + (capture("[Mm]erged pull request (?<r>[^ ]*)#(?<n>[0-9]+)") | .r + "#" + .n))
   elif .type=="user" then
-    (select(.isMeta != true and ([.message.content[]? | select(.type=="text")] | length) > 0
-            and ([.message.content[]? | select(.type=="tool_result")] | length) == 0) | "UPR\t" + ep),
     (.message.content[]? | select(.type=="tool_result") |
       (.tool_use_id // "-") as $id |
       (if (.content|type)=="array"
@@ -270,104 +254,7 @@ SG2="$(printf '%s\n' "$STREAM" | awk -F '\t' "$SG_SUITE_FN$SG_PAIR"'
   END { for (k in last) if (last[k]) print text[k] }
 ')"
 
-# ── SG-4 · this turn changed code and nothing ran after the last change (check-before-done) ─
-# The D-103 route names the check at a commit, push or PR open; a turn that edits and ends without one got nothing (the
-# 2026-12-22 bench: no task commits). Only what THIS session wrote counts (harbor#1860): a write tool's path, or a Bash command's
-# write target (OWN_SEG_AWK in library-git-safe.sh, shared with member-tests' own_tokens), with a code extension; a file another
-# writer or `git stash pop` changed is not the turn's. A Bash write counts only when the file exists and its mtime falls in the
-# turn. Only a path inside the session's repo (the cwd's git top) is its code; a scratchpad never is. An Agent or Task call after the
-# last write counts as the check (the subagent ran it). Evidence is any later segment, in the same command or a later one in shell order, that is not plainly something
-# else (read-only inspection, a write, a git state change: the reader's list of what is NOT a check, since a list of checkers
-# always misses one). Without library-git-safe.sh SG-4 is silent and says so on stderr (fails open).
-# Not caught: a write a program makes without naming the path (a generator's own output). It judges ONE TURN, so it has its own
-# once-per-turn key and never re-arms SG-1/SG-2's once-per-state key. Mode: block (the operator's default since 2026-12-22) sends
-# the turn back once; warn tells the operator only; off is silent. HARBOR_ADMISSION_SG4=off|warn|block, from the session's env.
-SG4_MODE="${HARBOR_ADMISSION_SG4:-block}"
-case "$SG4_MODE" in off|warn|block) ;; *) SG4_MODE=block ;; esac
-SG4=""; SG4_ROOT=""; SG4_TURN_ID=""
-SG4_CODE='\.(sh|bash|zsh|py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php|awk|lua|pl)$'
-# the reader lives beside the git library; without it nothing can say what ran, so SG-4 fails open
-OWN_SEG_AWK=""; [ ! -r "$DIR/library-git-safe.sh" ] || . "$DIR/library-git-safe.sh"
-if [ -z "$OWN_SEG_AWK" ] && [ "$SG4_MODE" != off ]; then
-  printf 'admission-stop: SG-4 (stop:check-before-done) skipped: %s/library-git-safe.sh is absent, so what ran cannot be read (fails open)\n' "$DIR" >&2
-  SG4_MODE=off
-fi
-if [ "$SG4_MODE" != off ]; then
-  # this turn: every T4 record after the last UPR; T0 is the turn's start (the prompt's epoch, else its first stamped record), N its number
-  SG4_TURN="$(printf '%s\n' "$STREAM" | awk -F '\t' '
-    $1 == "UPR" { buf = ""; t0 = $2 + 0; nt++; next }
-    $1 == "T4W" || $1 == "T4B" || $1 == "T4A" { buf = buf $0 "\n"; if (t0 == 0 && $2 + 0 > 0) t0 = $2 + 0 }
-    END { printf "T0\t%d\t%d\n%s", t0, nt, buf }')"
-  _sg4_t0="$(printf '%s\n' "$SG4_TURN" | awk -F '\t' '$1 == "T0" { print $2 + 0; exit }')"
-  SG4_TURN_ID="$(printf '%s\n' "$SG4_TURN" | awk -F '\t' '$1 == "T0" { print $3 "@" $2; exit }')"
-  SG4_ROOT="$(git -C "${_sg_cwd:-.}" rev-parse --show-toplevel 2>/dev/null)" || SG4_ROOT=""
-  # the same top as the cwd spells it (git prints the resolved one; /tmp against /private/tmp on macOS)
-  _sg4_pfx="$(git -C "${_sg_cwd:-.}" rev-parse --show-prefix 2>/dev/null)" || _sg4_pfx=""
-  _sg4_ltop="${_sg_cwd%/}"; [ -z "$_sg4_pfx" ] || _sg4_ltop="${_sg4_ltop%/"${_sg4_pfx%/}"}"
-  # T <path>: a write tool's, after the turn's last run; B <path>: a Bash write target after it
-  _sg4_un="$(printf '%s\n' "$SG4_TURN" | awk -F '\t' -v re="$SG4_CODE" -v cwd="${_sg_cwd:-.}" -v root="$SG4_ROOT" -v ltop="$_sg4_ltop" \
-      "$OWN_SEG_AWK"'
-    # code: a code extension inside the session repo (the git top of the cwd; the cwd when there is none), never a scratchpad
-    function code(p) { if (p !~ re || p ~ /\/scratchpad\//) return 0
-      if (root == "") return index(p, cwd "/") == 1
-      return index(p, root "/") == 1 || (ltop != "" && index(p, ltop "/") == 1) }
-    $1 == "T4A" { o++; run = o; next }   # a subagent call: it ran the check
-    $1 == "T4W" { o++; if (code($3)) tw[o] = $3; next }
-    $1 == "T4B" { o++; own_segs($3, cwd)
-      for (i = 1; i <= OS_N; i++) { o++; if (OS_K[i] == "R") run = o; else if (code(OS_V[i])) bw[o] = OS_V[i] } }
-    END { for (k in tw) if (k + 0 > run) print "T\t" tw[k]; for (k in bw) if (k + 0 > run) print "B\t" bw[k] }')"
-  # a Bash write target counts only when it is there and was written in this turn
-  if stat -c %Y / >/dev/null 2>&1; then _sg4_sf='-c'; _sg4_fmt='%Y'; else _sg4_sf='-f'; _sg4_fmt='%m'; fi
-  SG4="$(printf '%s\n' "$_sg4_un" | while IFS="$(printf '\t')" read -r _k _p; do
-      [ -n "$_p" ] || continue
-      if [ "$_k" = B ]; then
-        [ -f "$_p" ] || continue
-        _m="$(stat "$_sg4_sf" "$_sg4_fmt" "$_p" 2>/dev/null)" || continue
-        [ "${_sg4_t0:-0}" -eq 0 ] || [ "${_m:-0}" -ge "$_sg4_t0" ] 2>/dev/null || continue
-      fi
-      printf '%s\n' "$_p"; done | awk -v root="$SG4_ROOT" -v ltop="$_sg4_ltop" '
-    function rel(p) { if (root != "" && index(p, root "/") == 1) return substr(p, length(root) + 2)
-      if (ltop != "" && index(p, ltop "/") == 1) return substr(p, length(ltop) + 2); return p }
-    NF { print rel($0) }' | sort -u | head -n 5)"
-fi
-# sg4_cmd <root> <paths…> → the exact command that checks this tree: its own check verb, else its test runner, else a syntax check
-sg4_cmd() {
-  _r="$1"; shift
-  if [ -n "$_r" ] && { [ -f "$_r/justfile" ] || [ -f "$_r/Justfile" ]; } && "$FLOOR_GREP" -Eqs '^check([ :]|$)' "$_r/justfile" "$_r/Justfile"; then printf 'just check'
-  elif [ -n "$_r" ] && [ -f "$_r/bin/test-suite-run.sh" ] && [ -f "$_r/contracts/suite-paths.txt" ]; then
-    # the suites whose suite-paths row matches the path and whose text names the file, fastest first
-    _su="$(for _p in "$@"; do awk -v p="$_p" '
-        function re(g,   i, c, o) { o = ""; for (i = 1; i <= length(g); i++) { c = substr(g, i, 1)
-            if (c == "*") { if (substr(g, i + 1, 1) == "*") { o = o ".*"; i++ } else o = o "[^/]*" }
-            else if (index(".^$+(){}[]|\\?", c)) o = o "\\" c; else o = o c }
-          return "^" o "$" }
-        $0 !~ /^#/ && NF > 1 { for (i = 2; i <= NF; i++) if (p ~ re($i)) { print $1; break } }' "$_r/contracts/suite-paths.txt" \
-        | while IFS= read -r _t; do [ -f "$_r/$_t" ] && "$FLOOR_GREP" -qF -- "${_p##*/}" "$_r/$_t" && printf '%s\n' "$_t"; done; done \
-      | sort -u | while IFS= read -r _t; do printf '%s %s\n' "$(awk -v s="$_t" '$2 == s { print $1; exit }' "$_r/tests/suite-durations.tsv" 2>/dev/null)" "$_t"; done \
-      | sort -n | awk '{ print $NF }' | head -n 3 | tr '\n' ' ')"
-    _su="${_su% }"; printf 'sh bin/test-suite-run.sh --select %s' "${_su:-<the suite of each file you changed>}"
-  elif [ -n "$_r" ] && [ -f "$_r/package.json" ] && "$FLOOR_GREP" -qs '"test"' "$_r/package.json"; then
-    if [ -f "$_r/bun.lock" ] || [ -f "$_r/bun.lockb" ]; then printf 'bun test'; else printf 'npm test'; fi
-  elif [ -n "$_r" ] && { [ -f "$_r/pyproject.toml" ] || [ -f "$_r/setup.cfg" ]; }; then
-    if [ -f "$_r/uv.lock" ]; then printf 'uv run pytest'; else printf 'python3 -m pytest'; fi
-  elif [ -n "$_r" ] && [ -f "$_r/go.mod" ]; then printf 'go test ./...'
-  elif [ -n "$_r" ] && [ -f "$_r/Cargo.toml" ]; then printf 'cargo test'
-  elif [ -n "$_r" ] && [ -f "$_r/Makefile" ] && "$FLOOR_GREP" -Eqs '^test:' "$_r/Makefile"; then printf 'make test'
-  else
-    case "$1" in
-      *.sh) printf 'sh -n %s && sh %s' "$1" "$1" ;;
-      *.py) printf 'python3 %s' "$1" ;;
-      *) printf 'the test that exercises %s' "$1" ;;
-    esac
-  fi
-}
-SG4T=""
-if [ -n "$SG4" ]; then
-  # shellcheck disable=SC2046 # the paths are one per line, no spaces in a code path the gate names
-  SG4T="SG-4 [stop:check-before-done] this turn changed code ($(printf '%s' "$SG4" | tr '\n' ',' | sed 's/,$//; s/,/, /g')) and no test, check or script ran after the last change. Run \`$(sg4_cmd "$SG4_ROOT" $(printf '%s' "$SG4"))\` and read what it prints before you finish, or say plainly why it cannot run here."
-fi
-
-if [ -z "$SG1" ] && [ -z "$SG2" ] && [ -z "$SG3" ] && [ -z "$SG4" ]; then
+if [ -z "$SG1" ] && [ -z "$SG2" ] && [ -z "$SG3" ]; then
   floor_log_decision session allow stop-clean.meta || :
   exit 0
 fi
@@ -377,21 +264,15 @@ fi
 # SG-2 keys on the red suites' NAMES, not their counts, so a re-run that moves the counts is the same state. Given up: a different new failure in that suite goes unflagged until it is green once.
 SG2_NAMES="$(printf '%s\n' "$SG2" | awk "$SG_SUITE_FN"'{ c = index($0, ":"); if (c > 1) print suite_key(substr($0, 1, c - 1)) }' | sort -u | tr '\n' ';')"
 SG_KEY="$(printf 'SG1:%s|SG2:%s|SG3:%s' "$SG1" "$SG2_NAMES" "$(printf '%s' "$SG3" | sort | tr '\n' ';')" | floor_sha 2>/dev/null)"
-# SG-4 judges one turn, so its key is its own (the turn and its unverified paths) and never moves SG-1/SG-2's state key.
-SG4_KEY=""; [ -z "$SG4" ] || SG4_KEY="$(printf 'SG4:%s|%s' "$SG4_TURN_ID" "$(printf '%s' "$SG4" | tr '\n' ';')" | floor_sha 2>/dev/null)"
 SG_SID="$(floor_field '.session_id')"
 case "$SG_SID" in ''|*[!A-Za-z0-9_-]*) SG_SID='' ;; esac
 SG_SEEN=""
 if [ -n "$SG_KEY" ] && [ -n "$SG_SID" ]; then
   # Digests and a session id only, never a path or command text: this file lives under the private config dir.
   SG_SEEN="$(floor_config_dir)/.helm-stop-gate/$SG_SID"
-  if [ -f "$SG_SEEN" ]; then
-    ! "$FLOOR_GREP" -qxF -- "$SG_KEY" "$SG_SEEN" 2>/dev/null || { SG1=""; SG2=""; SG3=""; }
-    [ -z "$SG4_KEY" ] || ! "$FLOOR_GREP" -qxF -- "$SG4_KEY" "$SG_SEEN" 2>/dev/null || { SG4=""; SG4T=""; }
-    if [ -z "$SG1$SG2$SG3$SG4" ]; then
-      floor_log_decision session allow stop-already-said.meta || :
-      exit 0
-    fi
+  if [ -f "$SG_SEEN" ] && "$FLOOR_GREP" -qxF -- "$SG_KEY" "$SG_SEEN" 2>/dev/null; then
+    floor_log_decision session allow stop-already-said.meta || :
+    exit 0
   fi
 fi
 
@@ -408,7 +289,7 @@ MSG="$MSG (Stop fires at the end of every turn, so this refusal is raised ONCE f
 
 # The state is recorded BEFORE the verdict is emitted, so a caller that reads stdout and exits cannot leave the next turn refused for the same reason. Best-effort: if the record cannot be written the gate still blocks; `|| :` keeps that from becoming a non-zero exit.
 if [ -n "$SG_SEEN" ]; then
-  { mkdir -p "$(dirname "$SG_SEEN")" && { [ -z "$SG1$SG2$SG3" ] || printf '%s\n' "$SG_KEY"; [ -z "$SG4" ] || printf '%s\n' "$SG4_KEY"; } >> "$SG_SEEN"; } 2>/dev/null || :
+  { mkdir -p "$(dirname "$SG_SEEN")" && printf '%s\n' "$SG_KEY" >> "$SG_SEEN"; } 2>/dev/null || :
 fi
 
 # SG-3 speaks to the operator, who is the one about to run the command. In warn mode it
@@ -421,18 +302,13 @@ if [ -n "$SG3" ]; then
     $1 == "P3" { printf " `%s` calls bare gh, which under `!` runs as the App: use /opt/homebrew/bin/gh;", $2 }
     $1 == "P4" { n = $2; sub(/ .*/, "", n); c = $2; sub(/^[^ ]* /, "", c); printf " `%s` installs main while PR %s this session opened is unmerged: merge it first;", c, n }')"
 fi
-# SG-4 speaks to the model in block mode (the turn goes back once); in warn mode it is the operator's systemMessage.
-_sgw=""   # what warn mode tells the operator only
-[ "$SG3_MODE" = block ] || [ -z "$SG3T" ] || _sgw="$SG3T"
-[ "$SG4_MODE" = block ] || [ -z "$SG4T" ] || _sgw="${_sgw:+$_sgw }$SG4T"
-if [ -n "$SG1$SG2" ] || { [ "$SG3_MODE" = block ] && [ -n "$SG3T" ]; } || { [ "$SG4_MODE" = block ] && [ -n "$SG4T" ]; }; then
+if [ -n "$SG1$SG2" ] || [ "$SG3_MODE" = block ]; then
   [ -n "$SG1$SG2" ] || MSG="HELM STOP GATE — the turn was BLOCKED."
   [ "$SG3_MODE" != block ] || [ -z "$SG3T" ] || MSG="$MSG $SG3T"
-  [ "$SG4_MODE" != block ] || [ -z "$SG4T" ] || MSG="$MSG $SG4T"
-  jq -cn --arg m "$MSG" --arg o "$MSG${_sgw:+ }$_sgw" \
+  jq -cn --arg m "$MSG" --arg o "$MSG${SG3T:+ }$([ "$SG3_MODE" = block ] || printf '%s' "$SG3T")" \
     '{decision:"block", reason:$m, systemMessage:$o}' 2>/dev/null || exit 0
 else
-  jq -cn --arg o "$_sgw" '{systemMessage:$o}' 2>/dev/null || exit 0
+  jq -cn --arg o "$SG3T" '{systemMessage:$o}' 2>/dev/null || exit 0
 fi
 
 # One ledger record PER RULE that fired, not a fused id: audit-triage.sh ranks by rule token and a compound would rank as a never-before-seen rule.
@@ -441,9 +317,5 @@ fi
 if [ -n "$SG3" ]; then
   if [ "$SG3_MODE" = block ]; then floor_log_decision session gate handover-shell.meta || :
   else floor_log_decision session advise handover-shell.meta || :; fi
-fi
-if [ -n "$SG4" ]; then
-  if [ "$SG4_MODE" = block ]; then floor_log_decision session gate check-before-done.meta || :
-  else floor_log_decision session advise check-before-done.meta || :; fi
 fi
 exit 0

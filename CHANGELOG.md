@@ -13,21 +13,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`
-  line whose command is the row's, with its exit code), or says `--no-plan '<why>'`; the refusal names this session's plan
-  and its rows (check `gate.review-plan`, `HARBOR_GATE_REVIEW_PLAN`). `gate-review check` reports rows run of rows agreed.
-- `gate.review-plan`, `gate.review-evidence` and the Stop gate's SG-4 block by default (the operator's decision of
-  2026-12-22); `=warn` or `=off` in the session env softens or silences each.
-- `skills/test-strength/bin/prove-changed.sh` mutates the changed functions of each changed `bin/` shell or Python file
-  through `prove.sh` and runs only the suites that select and name the file, with a time limit, reporting KILLED,
-  SURVIVED or COULD-NOT-LOOK per mutant (check `test.changed-mutants`, on demand, born warn). `prove.sh` gains the
-  `python` subject kind, `PROVE_LINES` and `--per-mutant`.
-- The Stop gate's SG-4 names the repo's check when a turn changed code this session wrote, by a write tool or as a Bash
-  write target (shared with member-tests' whose-writes reader), and nothing ran after the last change in shell order
-  (`stop:check-before-done`, `HARBOR_ADMISSION_SG4`); it sends a turn back once and never re-arms SG-1/SG-2. Any later
-  command counts as the check unless it is plainly not one (inspection, a write, a git state change); quotes, here-strings and
-  temp files outside the tree are read as such; without `library-git-safe.sh` it is silent and says so.
-- Every gate tool names the review record's full form (`gate-review route`): `--evidence <file>` and `--plan` or `--no-plan`.
 - Retry cap (`context.retry-cap`, warn): the next push or CI wait on a PR whose CI went red on two heads since its last
   green, or the next suite run after the same suite failed on the same assertions twice in a row, gets a note to stop,
   report the two tries and ask. Its ledger is the event bus: `ci.verdict` from `ci-wait.sh` and `suite.verdict` from

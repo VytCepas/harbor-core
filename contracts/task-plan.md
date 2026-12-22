@@ -45,9 +45,7 @@ created: 2026-11-29
   2026-12-21 with no such row is malformed; the template's placeholder row does not count. `status-tasks.sh validation <PLAN.md>`
   prints the rows, one `command<TAB>expected` line each. The `audit` role (`contracts/agents.tsv`) takes these rows as its input,
   never the author's summary, and `gate-review record --plan <PLAN.md> --evidence <file>` refuses a record whose evidence file
-  does not carry every row's command. For a change that touches code the record must name its plan, with every row run (a `$ <command>`
-  line whose command is the row's, word for word, then its exit code), or say `--no-plan '<why>'` (check `gate.review-plan`, block; `status-tasks.sh plan <session>` is how it finds
-  this session's plan). Nothing runs a row for you: running a command from the plan it judges is DE-54's shape.
+  does not carry every row's command. Nothing runs a row for you: running a command from the plan it judges is DE-54's shape.
 - **The session closes its own plan.** It ticks boxes as the work moves and sets `status: done` when it delivers. A plan left
   `active` stays on the panel. That is the signal, not noise.
 
@@ -59,4 +57,3 @@ created: 2026-11-29
 | statusline, PLACE row | `status-tasks.sh token <session_id>` | this session's newest active plan only; dropped on the narrow tier |
 | a person or a session | `status-tasks.sh list [--all]` | the same rows as text |
 | the audit role, `gate-review record --plan` | `status-tasks.sh validation <PLAN.md>` | the Validation rows, command then expected outcome |
-| `gate-review record` (check `gate.review-plan`) | `status-tasks.sh plan <session_id>` | this session's newest active plan's path, nothing when it has none |

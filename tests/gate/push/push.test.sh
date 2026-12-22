@@ -149,19 +149,15 @@ git -C "$R" remote set-url origin https://github.com/acme/widgets.git
 git -C "$R" config "url.$REM.insteadOf" https://github.com/acme/widgets.git
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"
 gp() { _o="$(cd "$R" && sh bin/gate-push.sh origin 2>&1)"; _rc=$?; }
-printf '$ sh tests/x.test.sh\nx.test: 3 passed, 0 failed\n' > "$T_TMP/ev.txt"
-RECF="--evidence $T_TMP/ev.txt --no-plan fixture"   # the full record form: evidence, and no plan said with a reason
 remote() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
 gcf() { seq 1 "$2" > "$R/$1"; ( cd "$R" && git add -A ) && gc "$1"; }
 _was="$(remote)"; gcf a.txt 5; S5="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
 gp; t_eq "an unreviewed head is refused" 1 "$_rc"
 t_has "...by gate.push-review, naming the fan-out" "$_o" "[check:gate.push-review] no review covers"
-t_has "...and the record's full form, which the block-mode review gates accept" "$_o" "--evidence <file"
-t_has "...plan or no plan" "$_o" "--no-plan '<why>'"
 t_eq "...before any check ran, and nothing pushed" "$_n $_was" "$(runs) $(remote)"
-t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left' $RECF"
+t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left'"
 gp; t_eq "...and covers nothing" 1 "$_rc"
-t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed' $RECF"
+t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed'"
 git -C "$R" update-ref refs/remotes/origin/main "$S1"   # a base for the test-edits check to judge against
 gp; t_eq "the reviewed head pushes" "0 $S5" "$_rc $(remote)"
 t_has "...after the diff-decided test-edits check judged the branch (check gate.test-edits)" "$_o" "[check:gate.test-edits] no test deleted, skipped or thinned since"
@@ -178,7 +174,7 @@ t_exit "post on a head no record covers refuses" 1 sh -c "cd '$R' && sh bin/gate
 t_eq "...and posts nothing" "" "$(cat "$T_TMP/gh.log")"
 t_exit "a revision that does not exist is a usage error" 2 sh -c "cd '$R' && sh bin/gate-review.sh check no-such-rev"
 mv "$R/bin/check-test-edits.sh" "$T_TMP/cte.away"; gcf f.txt 1
-( cd "$R" && sh bin/gate-review.sh record 0 'check-missing case' $RECF ) >/dev/null 2>&1; gp
+( cd "$R" && sh bin/gate-review.sh record 0 'check-missing case' ) >/dev/null 2>&1; gp
 t_has "with the test-edits check missing the push says the tests were not judged, never silent" "$_o" "skip: [check:gate.test-edits]"
 rm -f "$T_TMP/cte.away"; git --git-dir="$REM" update-ref refs/heads/topic "$S40"   # the remote back where the next case expects it
 git -C "$R" reset -q --hard "$S40"
@@ -190,7 +186,7 @@ git -C "$R" update-ref refs/remotes/origin/main "$S5"
 t_exit "a review of a commit already on the default branch covers no new change" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
 git -C "$R" update-ref -d refs/remotes/origin/main
 printf 'x\n' >> "$R/a.txt"
-t_exit "a record of an uncommitted tree is refused" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 0 dirty $RECF"
+t_exit "a record of an uncommitted tree is refused" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 0 dirty"
 git -C "$R" checkout -q -- a.txt
 gcf d.txt 3; sed 's/if \[ ! -e "\${HARBOR_STATUS_DIR/if false \&\& [ ! -e "${HARBOR_STATUS_DIR/' "$GP" > "$R/bin/gate-push.sh"
 t_exit "M-PR1: the mutation applies" 1 cmp -s "$GP" "$R/bin/gate-push.sh"
@@ -208,21 +204,21 @@ cat > "$T_BIN/gh" <<EOF
 #!/bin/sh
 case "\$1 \$2" in "pr view") case "\$*" in *'.state=="OPEN"'*) [ "\$(cat "$T_TMP/pr-state")" = OPEN ] || exit 0 ;; esac; cat "$T_TMP/pr-body.md" ;; esac
 EOF
-gcf p1.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case' $RECF ) >/dev/null 2>&1; gp
+gcf p1.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case' ) >/dev/null 2>&1; gp
 t_eq "a PR body that does not fit the diff still pushes" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
 t_has "...and names the Touches rule" "$_o" "[lint.pr-touches-diff]"
 t_has "...and the Tested rule" "$_o" "[lint.pr-tested-evidence]"
 sed -i.bak 's|bin/not-in-this-diff.sh|p1.txt|; s|TESTS_LINE|suite 12/0|' "$T_TMP/pr-body.md"
-gcf p2.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 2' $RECF ) >/dev/null 2>&1; gp
+gcf p2.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 2' ) >/dev/null 2>&1; gp
 t_hasnt "a body that fits the diff prints no finding" "$_o" "[lint.pr-"
 printf MERGED > "$T_TMP/pr-state"; sed -i.bak 's|p1.txt|bin/not-in-this-diff.sh|' "$T_TMP/pr-body.md"
-gcf p2b.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body merged' $RECF ) >/dev/null 2>&1; gp
+gcf p2b.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body merged' ) >/dev/null 2>&1; gp
 t_hasnt "a merged PR on a reused branch name is not judged" "$_o" "[lint.pr-"
 printf OPEN > "$T_TMP/pr-state"; grep -v Touches "$T_TMP/pr-body.md" > "$T_TMP/pr-body2.md"; mv "$T_TMP/pr-body2.md" "$T_TMP/pr-body.md"
-gcf p2c.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body unlabelled' $RECF ) >/dev/null 2>&1; gp
+gcf p2c.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body unlabelled' ) >/dev/null 2>&1; gp
 t_hasnt "a body without a Touches line (another repo's PR) is not judged" "$_o" "[lint.pr-"
 printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
-gcf p3.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 3' $RECF ) >/dev/null 2>&1; gp
+gcf p3.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 3' ) >/dev/null 2>&1; gp
 t_eq "a gh that fails neither blocks the push nor prints a finding" "0 $(git -C "$R" rev-parse HEAD) 0" "$_rc $(remote) $(printf '%s' "$_o" | grep -c '\[lint.pr-')"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"
 git -C "$R" update-ref -d refs/remotes/origin/main
@@ -275,7 +271,7 @@ ggc() { ( cd "$G" && git add -A && git -c user.email=t@t.invalid -c user.name=t 
 gchk() { ( cd "$G" && sh bin/gate-review.sh check 2>/dev/null ); }
 seq 1 5 > "$G/shared.txt"; ggc base; git -C "$G" update-ref refs/remotes/origin/main HEAD
 git -C "$G" switch -q -c topic; seq 1 10 > "$G/own.txt"; ggc own
-( cd "$G" && sh bin/gate-review.sh record 0 'reviewed' $RECF ) >/dev/null 2>&1
+( cd "$G" && sh bin/gate-review.sh record 0 'reviewed' ) >/dev/null 2>&1
 git -C "$G" switch -q main; seq 1 500 > "$G/main.txt"; ggc "main moved"; git -C "$G" update-ref refs/remotes/origin/main HEAD
 git -C "$G" switch -q topic; git -C "$G" -c user.email=t@t.invalid -c user.name=t merge -q --no-edit main >/dev/null 2>&1
 t_eq "a clean merge of 500 lines from main needs no new review" "0" "$(gchk | sed -n 's/.*, \([0-9]*\) line(s) changed since/\1/p')"
@@ -302,7 +298,7 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
 t_has "...by gate.push-review" "$_o" "[check:gate.push-review] no review covers"
-( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' $RECF ) >/dev/null 2>&1
+( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
 t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no checks to verify"

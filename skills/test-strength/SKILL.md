@@ -76,14 +76,6 @@ guards, runs the gate, and reports every mutant the gate did not notice.
     sh skills/test-strength/bin/prove.sh <target>      measure one gate
     sh skills/test-strength/bin/prove.sh --self-test   prove the engine goes red
 
-On the code a change touches, not a declared gate:
-
-    sh skills/test-strength/bin/prove-changed.sh [--base <ref>] [--budget <s>] [bin/<file>...]
-
-Done looks like: every changed function of every changed `bin/` shell or Python file mutated, each mutant KILLED by
-the suites that select and name the file, none SURVIVED or COULD-NOT-LOOK. A survivor is quoted with its diff and the
-suite tightened, or said to be equivalent and why. Check `test.changed-mutants`, born warn.
-
 It discharges check 1 by construction (a survivor is a mutant that lived),
 check 2 by refusing to score a target that declares no valid-but-unusual
 control, and check 3 by reporting every empty class with a reason rather than a

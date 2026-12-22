@@ -285,7 +285,7 @@ run() {
   # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check gate.push-review; off: the file.
   if [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ]; then
     _rvw="$(sh "$HERE/gate-review.sh" check "$_sha")" \
-      || die "[check:gate.push-review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, $(sh "$HERE/gate-review.sh" route 2>/dev/null || printf 'gate-review record (gate-review route prints its form)'), then gate-push again"
+      || die "[check:gate.push-review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
     log_ok "[check:gate.push-review] $_rvw"
   fi
   # A test the branch deleted, skipped or thinned, decided from the diff (check gate.test-edits): a WARN, never a refusal.

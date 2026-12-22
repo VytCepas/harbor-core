@@ -32,11 +32,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 108 |
 | hook | hooks/ | component | source | living | 53 |
-| skill | skills/ | component | source | living | 80 |
+| skill | skills/ | component | source | living | 79 |
 | fixture | fixtures/ | element | source | living | 463 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
-| test | tests/ | component | source | living | 782 |
+| test | tests/ | component | source | living | 781 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -44,7 +44,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | script | bin/ | component | source | living | 332 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 121 |
+| reference | docs/reference/ | component | generated | generated | 119 |
 | explanation | docs/explanation/ | component | source | living | 107 |
 | (no kind) | - | - | - | - | 366 |
 
@@ -60,7 +60,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 117 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 373 | 27 | 9 |
+| `docs/` | 371 | 27 | 9 |
 | `fixtures/` | 463 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
@@ -71,11 +71,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `registries/` | 1 | 1 | 1 |
 | `relay/` | 4 | 1 | 1 |
 | `runners/` | 2 | 1 | 1 |
-| `skills/` | 80 | 10 | 1 |
+| `skills/` | 79 | 10 | 1 |
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 782 | 30 | 1 |
+| `tests/` | 781 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -85,12 +85,12 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | Family | Subsystem | Scripts | Tests | Docs | Other files | Checks | Controls |
 |---|---|---|---|---|---|---|---|
 | access | control-plane | 21 | 57 | 3 | 6 | 0 | 13 |
-| admission | control-plane | 28 | 105 | 0 | 7 | 0 | 187 |
+| admission | control-plane | 28 | 105 | 0 | 7 | 0 | 186 |
 | agent | control-plane | 1 | 2 | 0 | 16 | 0 | 0 |
 | alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 5 | 6 | 0 | 1 | 84 | 0 |
+| check | observability | 5 | 6 | 0 | 1 | 83 | 0 |
 | ci | coordination | 20 | 53 | 2 | 23 | 1 | 7 |
 | context | control-plane | 6 | 29 | 1 | 4 | 1 | 75 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
@@ -98,7 +98,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
 | eval | control-plane | 15 | 12 | 0 | 4 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
-| gate | control-plane | 20 | 18 | 0 | 9 | 0 | 6 |
+| gate | control-plane | 20 | 18 | 0 | 8 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
@@ -110,10 +110,10 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | proposal | proposal-pipeline | 2 | 3 | 0 | 1 | 0 | 0 |
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 15 | 0 | 0 |
-| skill | catalog | 5 | 20 | 0 | 8 | 1 | 18 |
+| skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
 | standard | policy-function | 18 | 29 | 141 | 10 | 14 | 65 |
 | status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
-| test | control-plane | 5 | 6 | 2 | 15 | 2 | 15 |
+| test | control-plane | 5 | 6 | 2 | 13 | 1 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
 
 ## Per family
@@ -454,7 +454,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/gate-merge-backstop.txt`
 - `docs/reference/check-rows/gate-repo-drift.txt`
 - `docs/reference/check-rows/gate-review-evidence.txt`
-- `docs/reference/check-rows/gate-review-plan.txt`
 - `docs/reference/check-rows/gate-test-edits.txt`
 - `hooks/commit-msg`
 - `hooks/pre-commit`
@@ -915,7 +914,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/test-suite-select.sh`
 - `contracts/test-contract.md`
 - `docs/audits/test-audit.md`
-- `docs/reference/check-rows/test-changed-mutants.txt`
 - `docs/reference/check-rows/test-fleet.txt`
 - `docs/reference/check-rows/test-guard-proof.txt`
 - `skills/test-strength/SKILL.md`
