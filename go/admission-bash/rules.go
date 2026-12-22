@@ -312,7 +312,7 @@ func (g *guard) rulesCatastrophic() {
 	if g.segHas(rmCmd, rmRecur, `^/+(@P?SUB@)+$`) {
 		g.block("rm -rf against the filesystem root", "rm-rf-root.argv")
 	}
-	if g.segHas(rmCmd, rmRecur, rmSys) {
+	if g.rmSysOperand() {
 		g.block("rm -rf against a system tree or an entire home directory", "rm-rf-systree.argv")
 	}
 }
@@ -473,6 +473,21 @@ func (g *guard) edOperatorVerb() bool {
 		}
 	}
 	return false
+}
+
+// rm_sys_operand
+func (g *guard) rmSysOperand() bool {
+	if !g.segHas(rmCmd, rmRecur, rmSys) {
+		return false
+	}
+	if !strings.Contains(g.segs, ":/dev/null") {
+		return true
+	}
+	segs := g.segs
+	defer func() { g.segs = segs }()
+	rest, _ := grepLines(`^SEGR:[0-9]+:[^:]*:/dev/null$`, false, true, segs+"\n")
+	g.segs = cs(rest)
+	return g.segHas(rmCmd, rmRecur, rmSys)
 }
 
 // _without_text_bodies: fn runs again on the command less the heredoc bodies hdDropTextBodies drops; every view is restored after

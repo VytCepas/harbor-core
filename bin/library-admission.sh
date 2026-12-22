@@ -2325,6 +2325,7 @@ floor_mention_view() {
           if (S[d] == "P" || C[i + 2] == "(") { bad = 1; exit }
           S[++d] = "P"; o = o "$("; i += 2; ws = 1; continue
         }
+        if (c == "$" && nx == "[") { bad = 1; exit }   # the old spelling of $(( )): a << in it opens no heredoc
         if (c == "$" && nx == "{") {
           k = i + 2; while (C[k] ~ /^[A-Za-z0-9_]$/) k++
           if (k == i + 2 || C[k] != "}") { bad = 1; exit }
