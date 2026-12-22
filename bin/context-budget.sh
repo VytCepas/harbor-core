@@ -5,8 +5,9 @@
 #   sh bin/context-budget.sh --check    fail if the DELIBERATE surface has moved
 #                                       off the last row of registries/context-baseline.tsv
 #   sh bin/context-budget.sh --record   append today's figure + instrument id; you write the why
-#   sh bin/context-budget.sh --ratchet  deploy gate: fail when the CORE surface (policy/constitution.md + tracked ambient
-#                                       skill descriptions, read from this checkout only) exceeds registries/context-ratchet.tsv
+#   sh bin/context-budget.sh --ratchet  deploy gate: fail when the CORE surface (policy/constitution.md, tracked ambient skill and
+#                                       command descriptions, this checkout's CLAUDE.md and its @imports, the repo-not-adopted
+#                                       note on a fixture; read from this checkout only) exceeds registries/context-ratchet.tsv
 #   sh bin/context-budget.sh --check --kind   also print kind=<match|grew|shrank|instrument-changed|
 #                                       no-baseline|unreadable|malformed> last on stdout: X3's subject (harbor#585)
 # (the --help extractor stops at the first blank comment line, so the usage block
@@ -72,9 +73,19 @@ desc_bytes() { # <file> -> bytes of the whole description: value
        END                        { print t+0 }' "$1"
 }
 
+# The bare `@path` import lines of a CLAUDE.md, one level, never above its directory (harbor#1010 PR 2, #1013, D-72: measured to load).
+imports_of() { # <dir> -> each imported path that exists, relative to <dir>
+  [ -f "$1/CLAUDE.md" ] || return 0
+  for _imp in $(sed -n 's/^@\([A-Za-z0-9._-][A-Za-z0-9._\/-]*\)[[:space:]]*$/\1/p' "$1/CLAUDE.md" | sort -u); do
+    case "$_imp" in */../*|../*) continue ;; esac
+    [ -f "$1/$_imp" ] && printf '%s\n' "$_imp"
+  done
+}
+
 # ── THE DEPLOY RATCHET (--ratchet) ──
-# Refuses only GROWTH past registries/context-ratchet.tsv (checked in, so a raise is a one-line edit whose commit says why). Covers only what this checkout controls: policy/constitution.md (what deploy installs as CLAUDE.md) plus ambient skill descriptions in skills/ and vendor/skills/; it reads nothing from ~/.claude, so CI and the box agree.
-# Left out on purpose (a false positive gets the guard switched off): the memory index (model-authored; memory-store-check.sh bounds it), plugin and command descriptions (operator-installed) and the SessionStart injection (moves ~10 KB with the caller's directory). All three stay in the report.
+# Refuses only GROWTH past registries/context-ratchet.tsv (checked in, so a raise is a one-line edit whose commit says why). Covers only what this checkout controls: policy/constitution.md (what deploy installs as CLAUDE.md), ambient skill descriptions in skills/ and vendor/skills/,
+# command descriptions in commands/ (deploy installs them; every session lists them) and this checkout's CLAUDE.md with its @imports (every session in this repo loads them); it reads nothing from ~/.claude, so CI and the box agree.
+# Left out on purpose (a false positive gets the guard switched off): the memory index (model-authored; memory-store-check.sh bounds it), plugin descriptions (operator-installed) and the live SessionStart injection (moves ~10 KB with the caller's directory; only the repo-not-adopted note is priced, on a fixture). All three stay in the report.
 if [ "$MODE" = ratchet ]; then
   RB="${HARBOR_CONTEXT_RATCHET_BASELINE:-$ROOT/registries/context-ratchet.tsv}"; RBN="${RB#$ROOT/}"
   rl="$(printf '%s\t%s\n' "$(bytes "$ROOT/policy/constitution.md")" policy/constitution.md)"
@@ -84,6 +95,33 @@ if [ "$MODE" = ratchet ]; then
     rl="$rl
 $(desc_bytes "$f")	skill description: $(basename "$d")"
   done
+  for f in "$ROOT"/commands/*.md; do
+    [ -f "$f" ] || continue
+    rl="$rl
+$(desc_bytes "$f")	command description: $(basename "$f" .md)"
+  done
+  # The repo-not-adopted SessionStart note, priced on a fixed two-repo fixture (one with no registry row, one governed=no): the live
+  # note moves with the disk, the fixture holds its prose and per-repo cost still, so a regrowth of either is red here.
+  _rna="$ROOT/context-rules/user/repo-not-adopted.sh"
+  if [ -f "$_rna" ]; then
+    _fx="$(mktemp -d "${TMPDIR:-/tmp}/ratchet-rna.XXXXXX")" || _fx=''
+    if [ -n "$_fx" ]; then
+      mkdir -p "$_fx/port/harbor-private" "$_fx/.claude"
+      for _r in newproj legacy gov; do mkdir -p "$_fx/port/$_r" && git -C "$_fx/port/$_r" init -q . 2>/dev/null; done
+      printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\ngov\tgov\tworkload\t-\t-\t-\t-\t-\tyes\t-\t-\nlegacy\tlegacy\tdata\t-\t-\t-\t-\t-\tno\t-\t-\n' \
+        > "$_fx/port/harbor-private/repos.tsv"
+      _rb="$(HOME="$_fx" CLAUDE_CONFIG_DIR="$_fx/.claude" PORT_ROOT="$_fx/port" HARBOR_SCOPE_REPO="$ROOT" sh "$_rna" 2>/dev/null | wc -c | tr -d ' ')"
+      rm -rf "$_fx"
+      rl="$rl
+${_rb:-0}	SessionStart note: repo-not-adopted (two-repo fixture)"
+    fi
+  fi
+  if [ -f "$ROOT/CLAUDE.md" ]; then
+    rl="$rl
+$(bytes "$ROOT/CLAUDE.md")	CLAUDE.md (this repo)"
+    for f in $(imports_of "$ROOT"); do rl="$rl
+$(bytes "$ROOT/$f")	$f (@import of CLAUDE.md)"; done
+  fi
   now="$(printf '%s\n' "$rl" | awk -F'\t' '{ t += $1 } END { print t+0 }')"
   if [ ! -f "$RB" ]; then
     log_fail "context ratchet: no baseline file $RBN, so nothing was compared"
@@ -222,13 +260,11 @@ fi
 
 # ── repo-scoped surfaces, which DO load and were never counted ──
 # `.claude/rules/*.md` declaring `alwaysApply: false` with `globs:` still load unconditionally (measured in a fresh headless session), so the frontmatter is inert here. Repo CLAUDE.md is injected too.
-# A bare `@path` import line in the repo's own CLAUDE.md is counted (harbor#1010 PR 2, #1013, D-72; measured 2026-10-28 with one headless session): one level, a file once.
+# A bare `@path` import line in the repo's own CLAUDE.md is counted (imports_of; measured 2026-10-28 with one headless session): one level, a file once.
 repo_amb=0; repo_n=0; imp_n=0
 if [ -f "$PWD/CLAUDE.md" ]; then
   repo_amb=$(( repo_amb + $(bytes "$PWD/CLAUDE.md") )); repo_n=$(( repo_n + 1 ))
-  for _imp in $(sed -n 's/^@\([A-Za-z0-9._-][A-Za-z0-9._\/-]*\)[[:space:]]*$/\1/p' "$PWD/CLAUDE.md" | sort -u); do
-    case "$_imp" in */../*|../*) continue ;; esac
-    [ -f "$PWD/$_imp" ] || continue
+  for _imp in $(imports_of "$PWD"); do
     repo_amb=$(( repo_amb + $(bytes "$PWD/$_imp") )); repo_n=$(( repo_n + 1 )); imp_n=$(( imp_n + 1 ))
   done
 fi
@@ -247,8 +283,9 @@ _injector="$ROOT/hooks/injection-rule/injection-rule.sh"
 _inject_bytes() { # <cwd> -> bytes the SessionStart injection would deliver there
   [ -d "$1" ] || { echo 0; return; }
   # `CLAUDE_CONFIG_DIR="$CFG"` is load-bearing: inject-hook.sh reads its packs from it, so without it the probe measures the LIVE box from inside a fixture.
+  # No session_id: the injector keys its once-per-session ledger on it, so a fixed probe id read 0 B from the second run on (and wrote a ledger into the live state dir).
   ( cd "$1" 2>/dev/null || exit 0
-    printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"context-budget-probe","cwd":"%s"}' "$1" \
+    printf '{"hook_event_name":"SessionStart","source":"startup","cwd":"%s"}' "$1" \
       | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_PROJECT_DIR="$1" sh "$_injector" 2>/dev/null | wc -c | tr -d ' ' ) 2>/dev/null || echo 0
 }
 # Only for the live config dir: CLAUDE_CONFIG_DIR does NOT isolate this surface (inject-hook.sh's second tier, $REPO/context-rules/<repo>, resolves under $HOME and loads the live packs

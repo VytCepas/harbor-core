@@ -118,7 +118,7 @@ Listed for the operator, who does not get the model's skill listing.
 | `access-ledger` | core | Which account to use on each system and what it cannot reach (ACCOUNTS.md).<br>_NOT FOR obtaining or storing a credential (the operator holds those), or a number that is wrong…_ |
 | `audit-claims` | core | A fresh-context verifier checks each claim of an answer against its source before it ships.<br>_NOT FOR a code diff (audit-review-fanout)._ |
 | `audit-review-fanout` | core | Review a code change with cheap reviewers on different lenses, then verify every finding; verified…<br>_NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)._ |
-| `doc-atlas` | core | A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify…<br>_NOT FOR a status write-up, a what-changed report, findings or test output (terminal, PR body or…_ |
+| `doc-atlas` | core | A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify…<br>_NOT FOR a status, findings or test report (terminal, PR body or repo doc), a projection of a…_ |
 | `doc-deliverable-contract` | core | Before writing anything a person outside this session will read, restate the contract (what the verb…<br>_NOT FOR the investigation itself (casefile), or the durable map (topology)._ |
 | `doc-learning-artifact` | core | The operator's page for learning a topic: a tab per section, clickable SVG diagrams, a saved-answer quiz,…<br>_NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or…_ |
 | `member-setup` | core | Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague,…<br>_NOT FOR a project's own CI._ |
@@ -133,7 +133,7 @@ A command is in no skill listing and you cannot invoke it; its file says what it
 | `/atlas` | core | Build or update an architecture atlas from archify specs, into a dated deliverable folder | `~/.claude/commands/atlas.md` |
 | `/context-budget` | core | What this session costs before the first word, against the ceiling — and what is not counted | `~/.claude/commands/context-budget.md` |
 | `/gate-merge` | core | Check a PR against the merge backstop, report the verdict, and stop for a decision | `~/.claude/commands/gate-merge.md` |
-| `/grilling` | core | Resolve the design tree before building it — the whole frontier, numbered, every option with its pros, cons and consequence, the… | `~/.claude/commands/grilling.md` |
+| `/grilling` | core | Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first | `~/.claude/commands/grilling.md` |
 | `/skill-catalog` | core | Everything installed, which tier it is in, and whether the box has drifted from the repo | `~/.claude/commands/skill-catalog.md` |
 
 ## Commands and tools — `harbor <verb>` and the `bin/` scripts agents call directly
@@ -253,7 +253,7 @@ does not carry the path sends you back to the top.
 - `/atlas` — `~/.claude/commands/atlas.md` — Build or update an architecture atlas from archify specs, into a dated deliverable folder
 - `/context-budget` — `~/.claude/commands/context-budget.md` — What this session costs before the first word, against the ceiling — and what is not counted
 - `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, report the verdict, and stop for a decision
-- `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building it — the whole frontier, numbered, every option with its pros, cons and consequence, the recommendation first, rounds until nothing is left unasked
+- `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first
 - `/skill-catalog` — `~/.claude/commands/skill-catalog.md` — Everything installed, which tier it is in, and whether the box has drifted from the repo
 - `harbor status` — see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
 - `memory.sh` — start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start — `memory <terms>`

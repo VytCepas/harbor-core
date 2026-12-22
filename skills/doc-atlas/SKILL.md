@@ -1,6 +1,6 @@
 ---
 name: doc-atlas
-description: "A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify specs into the deliverable folder. USE WHEN presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click. NOT FOR a status write-up, a what-changed report, findings or test output (terminal, PR body or repo doc), a projection of a TOPOLOGY.md (`topology`), or a page a person studies or learns a topic from (`doc-learning-artifact`)."
+description: "A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify specs into the deliverable folder. USE WHEN presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click. NOT FOR a status, findings or test report (terminal, PR body or repo doc), a projection of a TOPOLOGY.md (`topology`), or a page a person studies or learns a topic from (`doc-learning-artifact`)."
 argument-hint: [system to draw, or the deliverable folder to update]
 owns-content: 'topology-diagram\.sh|archify'
 ---
