@@ -126,6 +126,11 @@ log_ok "$ID recorded"
 
 [ "$PUSH" = "1" ] || { log_note "local only (-n)"; log_end; exit $?; }
 [ -n "$REPO" ] || { log_warn "the log repo has no GitHub origin — committed locally"; log_end; exit $?; }
+# harbor#1849: the same check as the Stop hook, so one idea cannot publish what the hook held back.
+if repo_public_held "$REPO" "$CFG/.worklog-visibility"; then
+  log_warn "$REPO is PUBLIC — committed locally, NOT pushed"
+  log_fix "gh repo edit $REPO --visibility private --accept-visibility-change-consequences"; log_end; exit $?
+fi
 _ir=0; idea_git push --quiet "https://github.com/${REPO}.git" main >/dev/null 2>&1 || _ir=$?
 case "$_ir" in
   0) log_ok "pushed" ;;
