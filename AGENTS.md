@@ -91,7 +91,7 @@ vendored skill-tools are TypeScript on Bun. Match the layer you are in.
 
 ## Tests and CI
 
-- **Suites:** `sh bin/test-suite-run.sh --select <suite-or-path>...` for the files you touched; a bare `--select` is CI's job. Never a hand-rolled loop over `contracts/suites.txt`: one ran nothing and reported green. Why, flags, where CI runs, the shared CPU: [docs/design/ci-tests-on-this-host.md](docs/design/ci-tests-on-this-host.md).
+- **Suites:** `sh bin/test-suite-fast.sh` for your changes (`--plan` to preview), `sh bin/test-suite-run.sh --select <suite-or-path>...` for named ones; a bare `--select` is CI's job. Never a hand-rolled loop over `contracts/suites.txt`: one ran nothing and reported green. Flags, where CI runs, shared CPU: [docs/design/ci-tests-on-this-host.md](docs/design/ci-tests-on-this-host.md).
 - **A test that cannot fail does not count:** break what it guards, watch it go red, restore it ([`skills/test-strength`](skills/test-strength/SKILL.md)).
 - **Sandbox:** a suite that clones the repo can fail inside the Claude sandbox only; rerun outside it before believing a red. Waiting on `bin/ci-governor.sh` is expected; another session's run is never yours to kill.
 

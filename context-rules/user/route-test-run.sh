@@ -37,7 +37,7 @@ while [ -n "$d" ] && [ "$d" != / ]; do
 done
 if [ -n "$HROOT" ]; then
   if command -v test-suite-run >/dev/null 2>&1; then R='test-suite-run'; else R='sh bin/test-suite-run.sh'; fi
-  hl_route route-test-run "Run Harbor's suites through its runner from the checkout root: \`$R --select <suite-or-path>\` (idle and hard timeouts, a CPU slot; \`--plan\` runs nothing). Does not fit? Say why in one line and run yours."
+  hl_route route-test-run "Run Harbor's suites through its runner from the checkout root: \`$R --select <suite-or-path>\` (idle and hard timeouts, a CPU slot; \`--plan\` runs nothing). For the edit-test loop, \`sh bin/test-suite-fast.sh\` runs only the few suites about the files you changed and prints the time. Does not fit? Say why in one line and run yours."
   exit 0
 fi
 

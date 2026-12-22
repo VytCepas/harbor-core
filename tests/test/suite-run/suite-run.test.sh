@@ -404,4 +404,34 @@ for _t in ci-wait test-suite-run worktree lint-pr gate-merge-check context-peers
 done
 t_has "the linked runner acts on the working directory's repo" "$(cd "$F" && printf 'test:\n\techo LINKED-RAN\n' > Makefile && PATH="$SB:$PATH" test-suite-run 2>&1)" 'LINKED-RAN'
 t_has "the linked worktree tool lists the working directory's repo, not Harbor" "$(cd "$F" && PATH="$SB:$PATH" worktree list 2>&1)" "$(basename "$F")"
+t_section "the retry cap's ledger: a session's first-run verdicts go on the bus as suite.verdict"
+EVD="$T_TMP/bus"; mkdir -p "$EVD"
+sv() { cat "$EVD"/*.jsonl 2>/dev/null | jq -r 'select(.kind == "suite.verdict") | [.subject, .data.session_id, (.data.exit | tostring), (.data.evidence | sub("tree=[0-9]+ "; ""))] | join(" ")'; }
+srun() { ( CLAUDE_CODE_SESSION_ID="${SID-S1}"; HARBOR_EVENT_DIR="$EVD"; HARBOR_TEST_SUITE_RERUN=0
+  export CLAUDE_CODE_SESSION_ID HARBOR_EVENT_DIR HARBOR_TEST_SUITE_RERUN; run -j 1 >/dev/null ); }
+mk sa 'echo "  FAIL: alpha" >&2; exit 1'; mk sb; man sa sb
+rm -f "$EVD"/*.jsonl; srun
+t_eq "a red: one row naming its assertions' digest; a green with no session red: none" \
+  "tests/x/sa.sh S1 1 sig=$(printf 'alpha\n' | cksum | cut -d' ' -f1)" "$(sv)"
+mk sa; srun
+t_eq "...and once it passes, the green is recorded, because this session has a red for it" "tests/x/sa.sh S1 0 sig=-" "$(sv | tail -n 1)"
+t_eq "...while the other green suite is still not" 0 "$(sv | grep -c 'tests/x/sb.sh' || :)"
+mk sa 'exit 4'; rm -f "$EVD"/*.jsonl; srun
+t_eq "a red with no assertion line: its exit is the signature" "tests/x/sa.sh S1 4 sig=exit4" "$(sv)"
+rm -f "$EVD"/*.jsonl; ( SID=''; srun )
+t_eq "control: no session id (a person's shell, CI): nothing" "" "$(sv)"
+rm -f "$EVD"/*.jsonl; ( SID='a;b'; srun )
+t_eq "control: a session id off the charset: nothing" "" "$(sv)"
+rm -f "$EVD"/*.jsonl; ( HARBOR_TEST_SUITE_VERDICT_EVENTS=0; export HARBOR_TEST_SUITE_VERDICT_EVENTS; srun )
+t_eq "the off switch HARBOR_TEST_SUITE_VERDICT_EVENTS=0: nothing" "" "$(sv)"
+# Review finding 1: a red that passes on the rerun (FLAKY) ends green, so it records the green, never a second red.
+mk sf 'c="$(cat "$0.n" 2>/dev/null || echo 0)"; c=$((c+1)); echo "$c" > "$0.n"; if [ $((c % 2)) = 1 ]; then echo "  FAIL: beta" >&2; exit 1; fi'
+man sf; rm -f "$EVD"/*.jsonl "$R/tests/x/sf.sh.n"
+fl() { ( CLAUDE_CODE_SESSION_ID=S1; HARBOR_EVENT_DIR="$EVD"; export CLAUDE_CODE_SESSION_ID HARBOR_EVENT_DIR; run -j 1 >/dev/null ); }
+fl; fl
+t_eq "red then green on the rerun, twice: no red is recorded, so the cap cannot count it" "" "$(sv | grep ' S1 1 ' || :)"
+mk sf 'echo "  FAIL: beta" >&2; exit 1'; fl
+mk sf 'c="$(cat "$0.n" 2>/dev/null || echo 0)"; c=$((c+1)); echo "$c" > "$0.n"; if [ $((c % 2)) = 1 ]; then echo "  FAIL: beta" >&2; exit 1; fi'
+rm -f "$R/tests/x/sf.sh.n"; fl
+t_eq "...and a FLAKY run after a REAL red records the green that resets it" "tests/x/sf.sh S1 0 sig=-" "$(sv | tail -n 1)"
 t_done

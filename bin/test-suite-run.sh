@@ -532,6 +532,31 @@ if [ "${HARBOR_TEST_SUITE_RERUN:-1}" != 0 ] && [ -s "$WORK/redo.rows" ]; then
   done < "$WORK/redo"
 fi
 
+# ── the retry cap's ledger (context-rules/user/retry-cap.md): an agent session's verdicts go on the bus ──
+# suite.verdict, subject the suite; data: the session, the exit, `tree=<cksum of this checkout> sig=<cksum of its
+# failing assertions>`. The verdict is the run's last word: a red the rerun turned green (FLAKY) is a green. Every red; a green only for a suite this session has a red for, so a full run costs a read,
+# not 600 emits. HARBOR_TEST_SUITE_VERDICT_EVENTS=0 emits nothing; no session id (a person's shell, CI) emits nothing.
+_sid="${CLAUDE_CODE_SESSION_ID:-}"
+case "$_sid" in ''|*[!A-Za-z0-9_-]*) _sid="" ;; esac
+if [ -n "$_sid" ] && [ "${HARBOR_TEST_SUITE_VERDICT_EVENTS:-1}" != 0 ] && command -v jq >/dev/null 2>&1; then
+  _tree="$(cd "$ROOT" && pwd -P | cksum | cut -d' ' -f1)"
+  _evd="${HARBOR_EVENT_DIR:-$HOME/.local/state/harbor/events}"
+  { ls "$_evd"/????-??-??.jsonl 2>/dev/null | tail -n 2 | while IFS= read -r _f; do cat "$_f"; done | grep -F "$_sid" | grep -F '"suite.verdict"' \
+      | jq -r --arg s "$_sid" 'select(.kind == "suite.verdict" and .data.session_id == $s and .data.exit != 0) | .subject' 2>/dev/null || :; } \
+    | sort -u > "$WORK/sess-red"
+  _emit() { sh "$DIR/event-bus.sh" emit suite.verdict "$1" --src suite-run \
+    --data "$(jq -cn --arg s "$_sid" --argjson e "$2" --arg ev "tree=$_tree sig=$3" '{session_id: $s, exit: $e, evidence: $ev}')" >/dev/null 2>&1 || :; }
+  awk -F '\t' '$1 == "pass" || $1 == "fail" { print $1 "\t" $3 "\t" $5 }' "$RES" | while IFS="$TAB" read -r _v _rc _s; do
+    if [ "$_v" = fail ] && [ "$(awk -F '\t' -v s="$_s" '$5 == s { print $1; exit }' "$WORK/res2" 2>/dev/null)" = pass ]; then _v=pass; fi
+    if [ "$_v" = fail ]; then
+      _names_of "$WORK/logs/$(printf '%s' "$_s" | tr '/' '_').log" > "$WORK/sig"
+      if [ -s "$WORK/sig" ]; then _g="$(cksum < "$WORK/sig" | cut -d' ' -f1)"; else _g="exit$_rc"; fi
+      case "$_rc" in ''|*[!0-9]*) _rc=1 ;; 0) _rc=1 ;; esac
+      _emit "${_s#./}" "$_rc" "$_g"   # the suite as contracts/suites.txt names it: `./tests/x` and `tests/x` are one suite
+    elif grep -qxF "${_s#./}" "$WORK/sess-red"; then _emit "${_s#./}" 0 -; fi
+  done
+fi
+
 # The tail of each failed suite's log, after the list, so the cause is on the page.
 awk -F '\t' '$1 == "fail" { print $5 }' "$RES" | while IFS= read -r _s; do
   log_head "tail of $_s"

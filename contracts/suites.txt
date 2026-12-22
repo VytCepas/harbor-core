@@ -661,3 +661,5 @@ tests/context/injection-rule/reroute-after-refusal.test.sh
 tests/eval/redteam-props/props.test.sh
 tests/context/injection-rule/route-design.test.sh
 tests/eval/guard-sample/sample.test.sh
+tests/context/injection-rule/retry-cap.test.sh
+tests/test/suite-fast/suite-fast.test.sh

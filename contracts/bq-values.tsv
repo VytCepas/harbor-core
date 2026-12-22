@@ -1558,3 +1558,7 @@ rule	1548	pr-touches-diff	live	standards/naming/controls.tsv, the id less its fa
 rule	1549	pr-tested-evidence	live	standards/naming/controls.tsv, the id less its family
 rule	1550	check.eval.guard-sample	live	standards/naming/controls.tsv
 rule	1551	eval.guard-sample	live	standards/naming/controls.tsv, the id less its family
+bus_kind	1552	ci.verdict	live	contracts/event-kinds.tsv
+bus_kind	1553	suite.verdict	live	contracts/event-kinds.tsv
+rule	1554	context.retry-cap	live	standards/naming/controls.tsv
+rule	1555	retry-cap	live	standards/naming/controls.tsv, the id less its family

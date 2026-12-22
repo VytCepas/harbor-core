@@ -13,6 +13,12 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- Retry cap (`context.retry-cap`, warn): the next push or CI wait on a PR whose CI went red on two heads since its last
+  green, or the next suite run after the same suite failed on the same assertions twice in a row, gets a note to stop,
+  report the two tries and ask. Its ledger is the event bus: `ci.verdict` from `ci-wait.sh` and `suite.verdict` from
+  `test-suite-run.sh`, written only in an agent session (off: `HARBOR_CI_VERDICT_EVENTS=0`, `HARBOR_TEST_SUITE_VERDICT_EVENTS=0`).
+- `sh bin/test-suite-fast.sh`: the fewest suites that are about the changed files, through the suite runner, with the
+  wall time; `bin/library-log.sh` goes from 519 selected suites to 2.
 - The constitution carries only what no guard, hook or skill reaches at the moment of use: 2,771 to 1,499 words, bold
   only on clause leads, no all-caps tier label (D-101). The rules for changing Harbor load from Harbor's `AGENTS.md`.
 - Push, merge and branch or worktree cleanup need no operator question in the constitution's asking rules; deleting

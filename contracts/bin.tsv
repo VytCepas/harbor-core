@@ -306,6 +306,7 @@ bin/status-network.sh	command	floor	the check status.network: on a metered netwo
 bin/status-disk.sh	command	floor	the check status.disk: free space on the Mac's data volume under a floor (30 GB), one checks.log line on a change and the statusline's DISK LOW.	harbor#1060
 bin/test-sandbox-make.sh	command	floor	build a disposable copy of ~/.claude's CONFIG surfaces for floor development. Everything in workstream B and K1/K2 runs against	harbor#33
 bin/test-suite-cache.sh	command	floor	a suite whose inputs already passed is reported cached, not re-run (harbor#1288)	harbor#1288
+bin/test-suite-fast.sh	command	floor	the fewest suites that cover the files you changed, through test-suite-run; a file that selects too many is left to CI (harbor#1870)	harbor#1870
 bin/test-suite-run.sh	command	floor	run many suites at once, longest first, and say which failed (harbor#679)	harbor#679
 bin/test-suite-select.sh	command	floor	which suites must a changeset run? (CI-2, harbor#150)	harbor#150
 bin/wait-for	command	floor	bounded, self-diagnosing wait for an EXTERNAL condition. BOX-1 · was UNTRACKED in ~/.local/bin until 2026-09-09 and is now here	-
