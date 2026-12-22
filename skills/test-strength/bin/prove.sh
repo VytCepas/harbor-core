@@ -13,6 +13,8 @@
 #
 #   --file <p.target>  --only ID[,ID]  --json  --keep  --require-scanners
 #   --bounded          stop at PROVE_BUDGET seconds of wall clock and name what was left unproved (exit 4)
+#   --per-mutant       one verdict line per mutant (KILLED, SURVIVED, COULD-NOT-LOOK); a mutant that hangs,
+#                      crashes or is inert is COULD-NOT-LOOK on its own line and the sweep goes on (prove-changed.sh)
 #   --live-triggers    opt in to subject-kind trigger-routing: REAL claude
 #                      sessions, real money, minutes of wall clock. Excluded
 #                      from --all and --lane without it, and COULD-NOT-LOOK
@@ -21,6 +23,8 @@
 # Environment: PROVE_TARGETS  PROVE_WORK  PROVE_BUDGET (per-target seconds)
 #              PROVE_RUN_TIMEOUT (per-run seconds; this box has no timeout(1))
 #              PROVE_ALLOW_EXTERNAL  HARBOR_SCOPE_ROOT
+#              PROVE_LINES  a-b[,c-d]: only seed lines in these ranges are mutation sites (posix-shell, python); a run
+#                           derives it, a declaration never stores it (prove-changed.sh sets it to the changed functions)
 #
 # WHY THIS EXISTS. skills/test-strength/SKILL.md states three checks and had no
 # mechanism, so nothing on this box could tell a checked suite from an unchecked
@@ -71,6 +75,8 @@ PROVE_WORK="${PROVE_WORK:-${TMPDIR:-/tmp}}"
 while :; do case "$PROVE_WORK" in */) PROVE_WORK="${PROVE_WORK%/}" ;; *) break ;; esac; done
 PROVE_BUDGET="${PROVE_BUDGET:-900}"
 PROVE_ALLOW_EXTERNAL="${PROVE_ALLOW_EXTERNAL:-0}"
+PROVE_LINES="${PROVE_LINES:-}"
+case "$PROVE_LINES" in *[!0-9,-]*) printf 'prove: PROVE_LINES wants a-b[,c-d], got %s\n' "$PROVE_LINES" >&2; exit 2 ;; esac
 TODAY="$(date +%F)"
 # THE FIELD SEPARATOR IS \034, NOT A TAB, AND THE REASON IS AN EMPTY FIELD.
 # `read` collapses runs of an IFS WHITESPACE character into one delimiter, so a
@@ -85,6 +91,7 @@ KEEP=0
 JSON=0
 REQUIRE_SCANNERS=0
 LIVE_TRIGGERS=0
+PER_MUTANT=0      # 1 under --per-mutant: a verdict line per mutant, and a mutant-level failure does not end the sweep
 ONLY=""
 BUDGETED=0        # 1 when the selection was --all/--lane, so the estimated cost must fit the budget
 BOUNDED=0         # 1 under --bounded: the budget is a deadline, and the run in flight is cut at it
@@ -239,6 +246,10 @@ posix-shell exit-neuter
 posix-shell negation-drop
 posix-shell alternation-drop
 posix-shell message-drop
+python py-comparison-flip
+python py-negation-drop
+python py-return-neuter
+python py-bool-flip
 trigger-routing trigger-phrase-drop
 trigger-routing use-when-drop
 trigger-routing negative-clause-drop
@@ -402,7 +413,7 @@ m_shell_span() { # mode seed want kind
   # scanner and differ only in the pattern and the rewrite. A per-mutator copy
   # of the comment/blank exclusion is seven chances to get the exclusion wrong
   # in one place and not the others.
-  awk -v mode="$1" -v want="$3" -v kind="$4" '
+  awk -v mode="$1" -v want="$3" -v kind="$4" -v lines="$PROVE_LINES" "$PROVE_LINES_AWK"'
     function flip(o) {
       if (o == "-gt") return "-ge"; if (o == "-ge") return "-gt"
       if (o == "-lt") return "-le"; if (o == "-le") return "-lt"
@@ -421,7 +432,7 @@ m_shell_span() { # mode seed want kind
     }
     {
       line = $0
-      if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/) { if (mode == "apply") print line; next }
+      if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/ || !inlines(FNR)) { if (mode == "apply") print line; next }
       # Thresholds only inside a bracket test. Everywhere else an integer is a
       # port number, a field index or a retry count, and widening it produces
       # noise a reviewer learns to skim past.
@@ -715,6 +726,61 @@ m_probe() { # mode seed want
   ' "$2"
 }
 
+# PROVE_LINES AS AN awk PRELUDE: inlines(n) is true when line n is in a range, or when no range is set. One copy,
+# shared by the shell scanner and the python one, so the two kinds cannot disagree about which lines are sites.
+PROVE_LINES_AWK='
+  function inlines(n,   i) { if (!_lr) { _nr = split(lines, _rg, ","); for (i = 1; i <= _nr; i++) { split(_rg[i], _ab, "-")
+      _lo[i] = _ab[1] + 0; _hi[i] = (_ab[2] == "" ? _ab[1] : _ab[2]) + 0 }; _lr = 1 }
+    if (_nr == 0) return 1
+    for (i = 1; i <= _nr; i++) if (n >= _lo[i] && n <= _hi[i]) return 1
+    return 0 }
+'
+
+# THE PYTHON KIND: the shell scanner's shape, pointed at Python syntax. A comparison is taken only with a space on
+# each side (`a == b`), so an annotation arrow, a shift or a keyword argument is never a site; a return is neutered
+# only when its brackets close on its own line, so the mutant parses and a kill is a test, not a SyntaxError.
+# Not seen: an operator inside a string literal is a site, and such a mutant is equivalent; say so if it survives.
+m_python() { # mode seed want kind(cmp|neg|ret|bool)
+  awk -v mode="$1" -v want="$3" -v kind="$4" -v lines="$PROVE_LINES" "$PROVE_LINES_AWK"'
+    function flip(o) {
+      if (o == "==") return "!="; if (o == "!=") return "=="
+      if (o == "<=") return "<";  if (o == "<")  return "<="
+      if (o == ">=") return ">";  if (o == ">")  return ">="
+      return o }
+    function closed(s,   t) { t = s; return gsub(/[(\[{]/, "", t) == gsub(/[)\]}]/, "", s) && s !~ /\\[ \t]*$/ }
+    BEGIN {
+      if (kind == "cmp")  re = " (==|!=|<=|>=|<|>) "
+      if (kind == "neg")  re = "(^|[ \t(=,\[])not[ \t]"
+      if (kind == "ret")  re = "return[ \t]+[^ \t#].*"
+      if (kind == "bool") re = "(^|[^A-Za-z0-9_.])(True|False)([^A-Za-z0-9_]|$)"
+    }
+    {
+      line = $0
+      if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/ || !inlines(FNR)) { if (mode == "apply") print line; next }
+      out = ""; rest = line
+      while (match(rest, re)) {
+        if (RLENGTH <= 0) break
+        pre = substr(rest, 1, RSTART - 1); tok = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+        if (kind == "ret") {
+          v = tok; sub(/^return[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+          if (v == "None" || !closed(v) || pre !~ /^[ \t]*$/) { out = out pre tok; continue }
+        }
+        cnt++
+        if (cnt == want) {
+          if (mode == "desc") { printf "line %d %s\n", FNR, substr(tok, 1, 52); exit }
+          if (kind == "cmp") { o = tok; gsub(/ /, "", o); tok = " " flip(o) " " }
+          else if (kind == "neg") tok = substr(tok, 1, length(tok) - 4)
+          else if (kind == "ret") tok = "return None"
+          else if (kind == "bool") { if (tok ~ /True/) sub(/True/, "False", tok); else sub(/False/, "True", tok) }
+        }
+        out = out pre tok
+      }
+      if (mode == "apply") print out rest
+    }
+    END { if (mode == "count") print cnt + 0 }
+  ' "$2"
+}
+
 _mut() {
   case "$2" in
     section-delete)       m_section "$1" "$3" "$4" delete ;;
@@ -737,6 +803,10 @@ _mut() {
     negation-drop)        m_shell_span "$1" "$3" "$4" neg ;;
     alternation-drop)     m_shell_span "$1" "$3" "$4" alt ;;
     message-drop)         m_shell_span "$1" "$3" "$4" msg ;;
+    py-comparison-flip)   m_python "$1" "$3" "$4" cmp ;;
+    py-negation-drop)     m_python "$1" "$3" "$4" neg ;;
+    py-return-neuter)     m_python "$1" "$3" "$4" ret ;;
+    py-bool-flip)         m_python "$1" "$3" "$4" bool ;;
     trigger-phrase-drop)  m_trigger "$1" "$3" "$4" phrase ;;
     use-when-drop)        m_trigger "$1" "$3" "$4" usewhen ;;
     negative-clause-drop) m_trigger "$1" "$3" "$4" notfor ;;
@@ -767,6 +837,10 @@ _nosite_reason() {
     negation-drop)       printf 'the seed carries no negated test or command' ;;
     alternation-drop)    printf 'the seed carries no quoted string with two or more alternation branches' ;;
     message-drop)        printf 'the seed carries no printf to stderr' ;;
+    py-comparison-flip)  printf 'the seed carries no spaced comparison operator' ;;
+    py-negation-drop)    printf 'the seed carries no not' ;;
+    py-return-neuter)    printf 'the seed carries no one-line return of a value' ;;
+    py-bool-flip)        printf 'the seed carries no True or False' ;;
     trigger-phrase-drop) printf 'the card has no USE WHEN clause in its frontmatter description' ;;
     use-when-drop)       printf 'the card has no USE WHEN clause in its frontmatter description' ;;
     negative-clause-drop) printf 'the card has no NOT FOR clause — nothing declares what it must NOT match' ;;
@@ -910,7 +984,7 @@ parse_target() { # $1 = .target path ; requires WORK to exist
 
   _base=$(basename "$TFILE" .target)
   [ "$T_NAME" = "$_base" ] || _perr "target name '$T_NAME' does not equal the file basename '$_base'"
-  case "$T_KIND" in posix-shell|markdown-contract|trigger-routing) ;; *) _perr "unknown subject-kind: $T_KIND" ;; esac
+  case "$T_KIND" in posix-shell|python|markdown-contract|trigger-routing) ;; *) _perr "unknown subject-kind: $T_KIND" ;; esac
   [ -n "$T_RTO" ] && case "$T_RTO" in ''|*[!0-9]*) _perr "run-timeout must be an integer: $T_RTO" ;; esac
   # THE ABLATION ARM IS THE ONLY THING THAT MAKES A TRIGGER RUN NON-ENDOGENOUS,
   # so it is REQUIRED for that kind and REFUSED for every other. Without it the
@@ -1068,7 +1142,7 @@ validate_controls() { # $1 = resolved seed path
     # declare the control proving its own waiver arm works. Discounting every
     # `#` refused that control; discounting every `#` EXCEPT a leading `#!`
     # keeps the guard and drops the false positive.
-    if [ "$T_KIND" = posix-shell ]; then
+    if [ "$T_KIND" = posix-shell ] || [ "$T_KIND" = python ]; then   # a `#` line is a comment in both
       # awk, not `sed -e '1!{...}'`: BSD sed did not apply the negated block and
       # the filter silently passed both files through unchanged, so the guard
       # stopped firing while still looking present. Measured here 2026-08-31.
@@ -1265,6 +1339,20 @@ _survivor_lines() {
     printf '      rerun  %s %s --only %s --keep\n' "$SELF_INVOCATION" "$T_NAME" "$_si"
   done < "$WORK/survivors"
 }
+# --per-mutant: every mutant that was due, one line each; one the deadline left unrun is COULD-NOT-LOOK by name
+_mutant_lines() {
+  awk -F "$SEP" '{ print $1 }' "$WORK/verdicts" > "$WORK/verdicts.ids"
+  printf '  MUTANTS    %d killed  %d survived  %d could-not-look\n' \
+    "$(/usr/bin/grep -c "${SEP}KILLED${SEP}" "$WORK/verdicts")" "$(/usr/bin/grep -c "${SEP}SURVIVED${SEP}" "$WORK/verdicts")" \
+    "$(( $(/usr/bin/grep -c "${SEP}COULD-NOT-LOOK${SEP}" "$WORK/verdicts") + $(/usr/bin/grep -vxF -f "$WORK/ran" "$WORK/todo" 2>/dev/null | /usr/bin/grep -vxF -f "$WORK/verdicts.ids" 2>/dev/null | /usr/bin/grep -c .) ))"
+  while IFS="$SEP" read -r _vi _vv _vm _vd; do
+    [ -n "$_vi" ] || continue
+    printf '    %-15s %-10s %-20s %s\n' "$_vv" "$_vi" "$_vm" "$_vd"
+  done < "$WORK/verdicts"
+  /usr/bin/grep -vxF -f "$WORK/ran" "$WORK/todo" 2>/dev/null | /usr/bin/grep -vxF -f "$WORK/verdicts.ids" 2>/dev/null | while IFS= read -r _vi; do
+    printf '    %-15s %-10s %s\n' COULD-NOT-LOOK "$_vi" 'not run: the time limit came first'
+  done
+}
 _recall_block() {
   printf '  GENERATED  %d/%d killed  %d inert  %d no-site  %d capped\n' \
     "$G_KILL" "$G_ELIG" "$G_INERT" "$G_NOSITE" "$G_CAPPED"
@@ -1307,7 +1395,8 @@ run_target() {
   T_START=$(date +%s)
   WORK="$WORKROOT/$(basename "$1" .target)"
   mkdir -p "$WORK/runs" "$WORK/mutants"
-  : > "$WORK/classes"; : > "$WORK/survivors"; : > "$WORK/dsurvivors"; : > "$WORK/todo"; : > "$WORK/ran"
+  : > "$WORK/classes"; : > "$WORK/survivors"; : > "$WORK/dsurvivors"; : > "$WORK/todo"; : > "$WORK/ran"; : > "$WORK/verdicts"
+  M_CNLRUN=0   # --per-mutant: mutants that ran and could not be looked at (hung, crashed): runs the counter must expect
   OOT=0
   G_KILL=0; G_ELIG=0; G_INERT=0; G_NOSITE=0; G_CAPPED=0
   D_KILL=0; D_ELIG=0; C_GREEN=0; C_TOTAL=0
@@ -1434,6 +1523,8 @@ run_target() {
   if [ -z "$VACUOUS" ]; then
     if [ "$T_KIND" = posix-shell ]; then
       printf '#!/usr/bin/env sh\nexit 7\n' > "$PLACE"
+    elif [ "$T_KIND" = python ]; then
+      printf 'raise SystemExit(7)\n' > "$PLACE"
     else
       : > "$PLACE"
     fi
@@ -1537,7 +1628,7 @@ run_target() {
       [ -n "$_pfx" ] || continue
       if [ "$_nsite" -eq 0 ]; then
         G_NOSITE=$((G_NOSITE + 1))
-        printf '%s\0340\0340\034no-site\034%s\n' "$_name" "$(_nosite_reason "$_name")" >> "$WORK/classes"
+        printf '%s\0340\0340\034no-site\034%s\n' "$_name" "$(_nosite_reason "$_name")${PROVE_LINES:+ in lines $PROVE_LINES}" >> "$WORK/classes"
         continue
       fi
       _capnote=""
@@ -1560,6 +1651,10 @@ run_target() {
         # the checker's refusal was guaranteed by the emptiness this engine
         # already writes at `: > "$PLACE"`, so the canary was counted a second
         # time under another name and nothing new was measured.
+        if [ ! -s "$_mf" ] && [ "$PER_MUTANT" = 1 ]; then
+          printf '%s\034COULD-NOT-LOOK\034%s\034empty mutant: an empty subject is the canary\n' "$_id" "$_name" >> "$WORK/verdicts"
+          _j=$((_j + 1)); continue
+        fi
         if [ ! -s "$_mf" ]; then
           VACUOUS="mutator $_name produced an empty mutant $_id — an empty subject IS the canary, so scoring it would count the canary twice"
           break
@@ -1567,6 +1662,10 @@ run_target() {
         # AN INERT MUTANT IS NEVER A FREE KILL. A recipe that matched nothing
         # produces a byte-identical copy; crediting the checker for refusing it
         # would be crediting it for refusing the seed, which it must not do.
+        if cmp -s "$SEED" "$_mf" && [ "$PER_MUTANT" = 1 ]; then
+          printf '%s\034COULD-NOT-LOOK\034%s\034inert: the recipe matched nothing\n' "$_id" "$_name" >> "$WORK/verdicts"
+          _j=$((_j + 1)); continue
+        fi
         if cmp -s "$SEED" "$_mf"; then
           G_INERT=$((G_INERT + 1)); INERT_IDS="$INERT_IDS $_id"
           _j=$((_j + 1)); continue
@@ -1574,6 +1673,12 @@ run_target() {
         diff -u "$SEED" "$_mf" > "$WORK/mutants/$_id.diff" 2>/dev/null
         cp "$_mf" "$PLACE"
         _run_checker "$_id"; _rc=$RC
+        if [ "$PER_MUTANT" = 1 ] && [ "$OOT" = 0 ] && { [ "$RUN_TIMED_OUT" = 1 ] || { [ "$_rc" != "$T_RED" ] && [ "$_rc" != "$T_GREEN" ]; }; }; then
+          _why="checker exited $_rc, neither green nor red"; [ "$RUN_TIMED_OUT" = 0 ] || _why="hung past PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s"
+          printf '%s\034COULD-NOT-LOOK\034%s\034%s: %s\n' "$_id" "$_name" "$_why" "$(_mut desc "$_name" "$SEED" "$_j" "$_arg" 2>/dev/null)" >> "$WORK/verdicts"
+          M_CNLRUN=$((M_CNLRUN + 1)); printf '%s\n' "$_id" >> "$WORK/ran"
+          _j=$((_j + 1)); continue
+        fi
         if [ "$RUN_TIMED_OUT" = 1 ]; then
           VACUOUS="$_id exceeded PROVE_RUN_TIMEOUT=${RUN_TO_SECS}s and was killed — a mutant that HANGS is not a mutant that was refused"
           break
@@ -1582,9 +1687,11 @@ run_target() {
         _ce=$((_ce + 1)); G_ELIG=$((G_ELIG + 1))
         if [ "$_rc" = "$T_RED" ]; then
           _ck=$((_ck + 1)); G_KILL=$((G_KILL + 1))
+          [ "$PER_MUTANT" = 0 ] || printf '%s\034KILLED\034%s\034%s\n' "$_id" "$_name" "$(_mut desc "$_name" "$SEED" "$_j" "$_arg" 2>/dev/null)" >> "$WORK/verdicts"
         elif [ "$_rc" = "$T_GREEN" ]; then
           _desc=$(_mut desc "$_name" "$SEED" "$_j" "$_arg" 2>/dev/null)
           printf '%s\034%s\034%s\n' "$_id" "$_name" "$_desc" >> "$WORK/survivors"
+          [ "$PER_MUTANT" = 0 ] || printf '%s\034SURVIVED\034%s\034%s\n' "$_id" "$_name" "$_desc" >> "$WORK/verdicts"
         else
           # A CRASH IS NOT A KILL. An exit that is neither green nor red says
           # the checker fell over, and counting it as a refusal manufactures
@@ -1656,10 +1763,14 @@ run_target() {
   # describing runs that did not happen.
   if [ -z "$VACUOUS" ] && [ "$CTL_RED" = 0 ]; then
     _nabl=0; [ -n "$T_ABLATE" ] && _nabl=1
-    _expect=$((1 + 1 + _nabl + C_TOTAL + APPLIED))
+    _expect=$((1 + 1 + _nabl + C_TOTAL + APPLIED + M_CNLRUN))
     if [ "$RUNS" -ne "$_expect" ]; then
       VACUOUS="run counter mismatch: $RUNS runs, expected $_expect (1 baseline + 1 canary + $_nabl ablation + $C_TOTAL controls + $APPLIED mutants)"
     fi
+  fi
+  # --per-mutant: a mutant that could not be looked at is named on its own line; the target still says it looked at less
+  if [ -z "$VACUOUS" ] && [ "$CTL_RED" = 0 ] && [ "$PER_MUTANT" = 1 ] && /usr/bin/grep -q "COULD-NOT-LOOK" "$WORK/verdicts"; then
+    VACUOUS="$(/usr/bin/grep -c "COULD-NOT-LOOK" "$WORK/verdicts" | tr -d ' ') mutant(s) could not be looked at; each is named under MUTANTS"
   fi
   if [ -z "$VACUOUS" ] && [ "$CTL_RED" = 0 ] && [ "$APPLIED" -eq 0 ]; then
     VACUOUS="zero mutants applied — nothing was measured"
@@ -1765,6 +1876,7 @@ emit_report() {
     [ "$OOT" = 0 ] || _survivor_lines   # what a cut run did find; no fraction, because it measured less than it planned
     printf '\n'
   fi
+  [ "$PER_MUTANT" = 0 ] || _mutant_lines
   [ -z "$STOPPED" ] || printf '  STOPPED    %s\n' "$STOPPED"
   printf '  VERDICT    %s  exit %d\n' "$VERDICT" "$TRC"
 }
@@ -2547,6 +2659,7 @@ while [ $# -gt 0 ]; do
     --mutators)  mutators_table; exit 0 ;;
     --coverage)  MODE=coverage; shift ;;
     --bounded)   BOUNDED=1; shift ;;
+    --per-mutant) PER_MUTANT=1; shift ;;
     --json)      JSON=1; shift ;;
     --keep)      KEEP=1; shift ;;
     --require-scanners) REQUIRE_SCANNERS=1; shift ;;

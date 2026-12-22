@@ -3,13 +3,14 @@
 # gate-merge.sh, in a repo whose ship.config says `agent-review required`, refuses an unprotected head with no
 # `agent-review` status and lands a protected one on it.
 #
-#   gate-review record <unfixed> <summary> [--evidence <file>] [--plan <PLAN.md>] [--lens <lens>=<confirmed>/<refuted>]...
+#   gate-review record <unfixed> <summary> [--evidence <file>] [--plan <PLAN.md> | --no-plan <why>] [--lens <lens>=<c>/<r>]...
 #                                            audit-review-fanout ran on HEAD (committed); <unfixed> = confirmed
 #                                            findings left unfixed, which must be 0 for the record to cover anything
 #   gate-review lenses                       per lens, from this repo's log: lens, runs, confirmed, refuted
 #   gate-review check [<rev>]                exit 0 when a record covers <rev> (default HEAD); stdout says which
 #   gate-review tier [<rev>]                 the review tier of <rev>'s change against the default branch: `TIER TAB operator|product|docs
 #                                            TAB lenses TAB risk` (D-107). docs needs no lens, product one, operator the full fan-out
+#   gate-review route                        the record's full form, the one every gate tool names (GATE_RECORD_FORM)
 #   gate-review post [<rev>] [<remote>]      set the `agent-review` commit status on <rev> from that record, in the
 #                                            GitHub repo <remote> (default origin) is configured as
 #
@@ -23,8 +24,16 @@
 # red/green verdict counts.
 # --plan <PLAN.md> holds the evidence to the task's `## Validation` rows (contracts/task-plan.md): every row's command must
 # appear in it, so the work is judged against what was agreed before it, not the summary. Nothing here runs a row (DE-54).
-# No --evidence: HARBOR_GATE_REVIEW_EVIDENCE=warn (the default; a control is born warn) records with a WARN, block refuses,
-# off is silent.
+# No --evidence: HARBOR_GATE_REVIEW_EVIDENCE=block (the default, by the operator's decision of 2026-12-22) refuses, warn records
+# with a WARN, off is silent.
+# PLAN (check gate.review-plan). A record for a change that touches code (any tier but docs; an unjudgeable tier counts as code)
+# names its plan with --plan, or says there was none with --no-plan '<why>', and the record keeps which. It fires here, at
+# `record`, not in gate-push or the Stop gate: this is the one moment the plan, the evidence and the agent writing the record
+# meet, and the fix is this same command with one more flag; gate-push only reads the record (`check` reports the plan cell)
+# and a refused record leaves the push uncovered, so block here reaches every push. Also judged: --no-plan while this session
+# (CLAUDE_CODE_SESSION_ID) has an active plan (status-tasks.sh plan), and a row whose command the evidence names but never
+# shows run as a `$ <command>` line. HARBOR_GATE_REVIEW_PLAN=block (the default since 2026-12-22) refuses, warn records with a WARN, off is silent. A row is run only when a
+# `$ ` line's command is the row's command word for word and an exit code or suite verdict follows it; the record keeps run/total.
 # LENSES. --lens <lens>=<confirmed>/<refuted>, once per lens that ran, appends to <git-common-dir>/gate-review-lenses.tsv
 # (at, sha, lens, confirmed, refuted); `lenses` sums it, so a lens that is mostly refuted can be seen and pruned.
 # MAIN'S LINES ARE NOT THE CHANGE (harbor#1278): counted from the reviewed commit with main merged in, so a clean
@@ -47,11 +56,13 @@ LOG_FD=2   # stdout carries only check's answer
 log_init gate-review
 . "$HERE/library-gate.sh"
 DELTA=200
-usage() { sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 # refuse <what> <fix> [exit]
 refuse() { log_fail "$1"; log_fix "$2"; log_end || :; exit "${3:-1}"; }
-EVMODE="${HARBOR_GATE_REVIEW_EVIDENCE:-warn}"
-case "$EVMODE" in off|warn|block) ;; *) EVMODE=warn ;; esac
+EVMODE="${HARBOR_GATE_REVIEW_EVIDENCE:-block}"
+case "$EVMODE" in off|warn|block) ;; *) EVMODE=block ;; esac
+PLMODE="${HARBOR_GATE_REVIEW_PLAN:-block}"
+case "$PLMODE" in off|warn|block) ;; *) PLMODE=block ;; esac
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | awk '{print $1}'; }
 # evidence_shape <file> → "red=N green=M" when the file holds a command with its exit code or a suite verdict; 1 when not.
 evidence_shape() {
@@ -61,7 +72,7 @@ evidence_shape() {
     match($0, /[0-9]+ passed, [0-9]+ failed/) { v = substr($0, RSTART, RLENGTH); sub(/^.* passed, /, "", v); if (v + 0 > 0) red++; else green++ }
     END { if (!ex && red + green == 0) exit 1; printf "red=%d green=%d", red, green }' "$1"
 }
-FIX="spawn audit-review-fanout's lenses on the branch in the background, keep working, fix what its verifiers confirm, commit, then: gate-review record 0 '<summary>'"
+FIX="spawn audit-review-fanout's lenses on the branch in the background, keep working, fix what its verifiers confirm, commit, then: $GATE_RECORD_FORM"
 
 store() {
   _gc="$(git rev-parse --git-common-dir 2>/dev/null)" || return 1
@@ -129,11 +140,12 @@ case "$cmd" in
   record)
     [ $# -ge 2 ] || usage
     _un="$1"; shift
-    _evf=""; _plan=""; _lenses=""; _words=""
+    _evf=""; _plan=""; _noplan=""; _np=0; _lenses=""; _words=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --evidence) [ $# -ge 2 ] || usage; _evf="$2"; shift 2 ;;
         --plan)     [ $# -ge 2 ] || usage; _plan="$2"; shift 2 ;;
+        --no-plan)  [ $# -ge 2 ] || usage; _np=1; _noplan="$(printf '%s' "$2" | tr '\t\n' '  ' | cut -c1-160)"; shift 2 ;;
         --lens)     [ $# -ge 2 ] || usage
                     printf '%s' "$2" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}=[0-9]{1,4}/[0-9]{1,4}$' || usage
                     _lenses="${_lenses:+$_lenses,}$2"; shift 2 ;;
@@ -144,6 +156,7 @@ case "$cmd" in
     case "$_un" in ''|*[!0-9]*) usage ;; esac
     [ -n "$_sum" ] || usage
     [ -z "$_plan" ] || [ -n "$_evf" ] || usage
+    [ "$_np" = 0 ] || { [ -z "$_plan" ] && [ -n "$(printf '%s' "$_noplan" | tr -d ' ')" ]; } || usage
     _s="$(rev HEAD)" || refuse "no commit to record a review of" "git commit, then gate-review record again" 2
     git diff --quiet HEAD -- 2>/dev/null || refuse "uncommitted tracked changes: a record is bound to a commit" "commit what the review judged, then gate-review record again"
     _st="$(store)" || refuse "not inside a git repository" "cd <repo>" 2
@@ -166,13 +179,58 @@ case "$cmd" in
     elif [ "$EVMODE" = warn ]; then
       log_warn "[check:gate.review-evidence] no --evidence: this record is the session's word. Next time pass --evidence <file> (red and green test output, or the command and its exit code). Off: HARBOR_GATE_REVIEW_EVIDENCE=off"
     fi
+    # gate.review-plan: the plan cell the record keeps, then the check itself (header, PLAN)
+    _plcell="-"
+    if [ -n "$_plan" ]; then
+      # A row is RUN only when a `$ ` line's command is the row's command, word for word, and an exit code or a suite verdict
+      # follows it before the next `$ ` line: a line that only mentions the command (`$ echo skipped: <cmd>`) is not a run.
+      _rf="$(mktemp "${TMPDIR:-/tmp}/gate-review-rows.XXXXXX")" || refuse "could not write a temp file" "ls -ld ${TMPDIR:-/tmp}"
+      printf '%s\n' "$_rows" | cut -f1 > "$_rf"
+      _unrun="$(awk '
+        function norm(x) { gsub(/[ \t\r]+/, " ", x); sub(/^ /, "", x); sub(/ $/, "", x); return x }
+        # the line itself, and each of its && or ; segments (`$ cd repo && sh tests/x.test.sh` runs `sh tests/x.test.sh`)
+        function close_block(   k, sg, j) { if (cmd != "" && shown) { ran[cmd] = 1; k = cmd; gsub(/&&|;/, "\n", k)
+            j = split(k, sg, "\n"); while (j > 0) { ran[norm(sg[j])] = 1; j-- } } cmd = ""; shown = 0 }
+        FNR == NR { if (NF) row[++n] = norm($0); next }
+        /^\$ / { close_block(); cmd = norm(substr($0, 3)); next }
+        /(^|[^a-z])(exit( code| status)?|rc) ?[:=]? ?[0-9]+/ || /[0-9]+ passed, [0-9]+ failed/ { shown = 1 }
+        END { close_block(); for (i = 1; i <= n; i++) if (!(row[i] in ran)) printf "%s; ", row[i]; else r++
+              printf "\n%d/%d\n", r, n }' "$_rf" "$_evf")"
+      rm -f "$_rf"
+      _plcell="plan:$(printf '%s\n' "$_unrun" | tail -n 1)"; _unrun="$(printf '%s\n' "$_unrun" | sed '$d')"
+    elif [ "$_np" = 1 ]; then _plcell="no-plan:$_noplan"; fi
+    if [ "$PLMODE" != off ]; then
+      case "$(tier "$_s")" in *"docs$(printf '\t')0"*) _code=0 ;; *) _code=1 ;; esac
+    else _code=0; fi
+    if [ "$_code" = 1 ]; then
+      _sp=""; [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || _sp="$(sh "$HERE/status-tasks.sh" plan "$CLAUDE_CODE_SESSION_ID" 2>/dev/null)" || _sp=""
+      _spr=""; [ -z "$_sp" ] || _spr="$(sh "$HERE/status-tasks.sh" validation "$_sp" 2>/dev/null | cut -f1 | awk 'NF { printf "%s`$ %s`", (n++ ? ", " : ""), $0 }')"
+      _plw=""; _plf=""
+      if [ -n "$_plan" ]; then
+        [ -z "$_unrun" ] || { _plw="the evidence names these Validation rows of $_plan but does not show them run: not shown run: ${_unrun%; }"
+          _plf="run each row's command exactly as the plan writes it and add it to $_evf as a '\$ <command>' line followed by its output and its exit code, then record again"; }
+      elif [ "$_np" = 1 ]; then
+        [ -z "$_sp" ] || { _plw="--no-plan, but this session has a plan at $_sp"
+          _plf="gate-review record $_un '<summary>' --plan $_sp --evidence <file>, the file showing each row run: ${_spr:-its Validation rows}"; }
+      elif [ -n "$_sp" ]; then
+        _plw="this change touches code and the record names no plan, though this session has one at $_sp"
+        _plf="gate-review record $_un '<summary>' --plan $_sp --evidence <file>, the file showing each row run as a command line and its output: ${_spr:-its Validation rows}"
+      else
+        _plw="this change touches code and the record names no task plan, so nothing holds the work to a check agreed before it"
+        _plf="record again with --plan <PLAN.md> --evidence <file> (the file showing each '## Validation' row run as '\$ <command>' and its output), or with --no-plan '<why this work had no plan>'"
+      fi
+      if [ -n "$_plw" ]; then
+        [ "$PLMODE" != block ] || refuse "[check:gate.review-plan] $_plw (HARBOR_GATE_REVIEW_PLAN=block)" "$_plf"
+        log_warn "[check:gate.review-plan] $_plw. Next: $_plf. Off: HARBOR_GATE_REVIEW_PLAN=off"
+      fi
+    fi
     mkdir -p "$_st" || refuse "could not create $_st" "ls -ld $(dirname "$_st")"
     _now="$(date +%s)"
     [ -z "$_evf" ] || { head -c 262144 "$_evf" > "$_st/$_s.evidence.tmp.$$" && mv "$_st/$_s.evidence.tmp.$$" "$_st/$_s.evidence"; } \
       || refuse "could not copy the evidence under $_st" "ls -ld $_st"
-    # Still tagged v1: the two new cells ride after the summary, so a gate-push or gate-merge still running the
+    # Still tagged v1: the new cells (evidence, lenses, plan) ride after the summary, so a gate-push or gate-merge still running the
     # previous gate-review (installed before a deploy) reads the record as before instead of refusing every push.
-    printf 'v1\t%s\t%s\t%s\t%s\t%s\n' "$_now" "$_un" "$_sum" "$_evsha${_evshape:+ $_evshape}" "${_lenses:--}" > "$_st/$_s.tmp.$$" \
+    printf 'v1\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_now" "$_un" "$_sum" "$_evsha${_evshape:+ $_evshape}" "${_lenses:--}" "$_plcell" > "$_st/$_s.tmp.$$" \
       && mv "$_st/$_s.tmp.$$" "$_st/$_s" || refuse "could not write the record under $_st" "ls -ld $_st"
     if [ -n "$_lenses" ]; then
       printf '%s\n' "$_lenses" | tr ',' '\n' | awk -F'[=/]' -v at="$_now" -v s="$_s" '{ printf "%s\t%s\t%s\t%s\t%s\n", at, s, $1, $2, $3 }' \
@@ -180,7 +238,7 @@ case "$cmd" in
     fi
     find "$_st" -type f -mtime +30 -exec rm -f {} + 2>/dev/null || :
     [ "$_un" = 0 ] || refuse "recorded $_un confirmed finding(s) left unfixed on $(s12 "$_s"): this record covers no push or merge" \
-      "fix them, commit, then gate-review record 0 '<summary>'"
+      "fix them, commit, then $GATE_RECORD_FORM"
     log_ok "recorded: $(s12 "$_s") reviewed, nothing confirmed left unfixed${_evf:+, evidence $(s12 "$_evsha") ($_evshape)}" ;;
   tier)
     _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review tier <rev>" 2
@@ -198,8 +256,15 @@ case "$cmd" in
     _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s")" "$FIX"
     set -f; set -- $_c; set +f
     printf 'reviewed at %s, %s line(s) changed since\n' "$(s12 "$1")" "$2"
-    if [ "$3" = - ]; then log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), no evidence (the session's word)"
-    else log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), evidence $(s12 "$3")"; fi ;;
+    _pc="$(cut -f7 "$(store)/$1" 2>/dev/null)"
+    case "$_pc" in
+      plan:*/*)  _pc="${_pc#plan:}"; _pc="plan: ${_pc%%/*} of ${_pc#*/} Validation row(s) run" ;;
+      plan:*)    _pc="plan: ${_pc#plan:} Validation row(s) run" ;;
+      no-plan:*) _pc="no plan: ${_pc#no-plan:}" ;;
+      *)         _pc="no plan stated" ;;
+    esac
+    if [ "$3" = - ]; then log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), no evidence (the session's word), $_pc"
+    else log_ok "$(s12 "$_s") is covered by the review of $(s12 "$1"), evidence $(s12 "$3"), $_pc"; fi ;;
   post)
     _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review post <rev> [<remote>]" 2
     _rm="${2:-origin}"
@@ -214,6 +279,7 @@ case "$cmd" in
     gh api -X POST "repos/$_slug/statuses/$_s" -f state=success -f context=agent-review -f description="$_d" >/dev/null \
       || refuse "could not set agent-review on $_s in $_slug" "the caller needs statuses: write on $_slug; then gate-review post $_s $_rm"
     log_ok "agent-review set on $(s12 "$_s") in $_slug: $_d" ;;
+  route) printf '%s\n' "$GATE_RECORD_FORM" ;;
   -h|--help) usage ;;
   *) usage ;;
 esac

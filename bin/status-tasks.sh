@@ -6,6 +6,8 @@
 #   sh status-tasks.sh list [--json] [--all]  the active plans (--all: every status), newest first: done/total, status, title, path
 #   sh status-tasks.sh token <session-id>     one line for the statusline: `task <slug> d/t` for that session's newest active
 #                                             plan, nothing when it has none
+#   sh status-tasks.sh plan <session-id>      the path of that session's newest active plan, nothing when it has none: where
+#                                             gate-review's plan check (gate.review-plan) finds the plan a record should name
 #   sh status-tasks.sh validation <PLAN.md>   the plan's `## Validation` rows, one `command<TAB>expected` line each: what the
 #                                             audit role runs and `gate-review record --plan` holds the evidence to
 #   Exit: 0 done · 1 a plan is malformed (list names it, never as 0/0; validation: no rows) · 2 usage or the root is unreadable
@@ -164,6 +166,11 @@ EOF
       n = split($9, a, "/"); slug = a[n - 1]; sub(/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-/, "", slug)
       if (length(slug) > 24) slug = substr(slug, 1, 23) "…"
       printf "task %s %d/%d\n", slug, $3, $4; exit }' ;;
+
+  plan)
+    [ $# -eq 1 ] || usage "plan takes <session-id>"
+    printf '%s' "$1" | grep -Eq '^[A-Za-z0-9-]+$' || exit 0
+    rows | awk -F '\t' -v s="$1" '$2 == "ok" && $5 == "active" && $6 == s { print $9; exit }' ;;
 
   validation)
     [ $# -eq 1 ] || usage "validation takes <PLAN.md>"

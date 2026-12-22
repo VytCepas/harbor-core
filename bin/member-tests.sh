@@ -199,18 +199,8 @@ snap_work() {
   return 0
 }
 
-# own_tokens -> $W/own.tok: what this session's tool calls (its subagents' too) name, one per line; non-zero with no transcript to read.
-# file_path and notebook_path go in whole, a command as its words, so a command naming a file with a space is not matched. What else is not
-# seen is in the header (harbor#1860).
-own_tokens() {
-  case "$TRANSCRIPT" in /*.jsonl) ;; *) return 1 ;; esac
-  [ -r "$TRANSCRIPT" ] || return 1
-  { grep -h '"tool_use"' "$TRANSCRIPT" "${TRANSCRIPT%.jsonl}"/subagents/*.jsonl 2>/dev/null || :; } > "$W/own.calls"
-  { echo '#'   # keeps the file non-empty for awk's FNR == NR
-    "$JQ" -Rr 'fromjson? | (.message.content? // [])[]? | select(type == "object" and .type == "tool_use") | .input | objects | (.file_path?, .notebook_path?) | strings' "$W/own.calls" 2>/dev/null || :
-    "$JQ" -Rr 'fromjson? | (.message.content? // [])[]? | select(type == "object" and .type == "tool_use") | .input | objects | .command? | strings' "$W/own.calls" 2>/dev/null | tr -c 'A-Za-z0-9._/+@=-' '\n' || :
-  } | sort -u > "$W/own.tok" || return 1
-}
+# own_tokens: in library-git-safe.sh, beside the Bash write-target scanner SG-4 uses (harbor#1860).
+
 
 # changed_paths <checkout> <snapshot file> -> "present <path>" or "gone <path>" per path changed in the turn, a pure rename (same bytes, new name) left out.
 # A path is changed when its line is new or different since the prompt, or when commits made in the turn touched it. A path that was dirty at the

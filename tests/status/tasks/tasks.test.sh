@@ -95,6 +95,13 @@ t_eq "a session id with a shell character gets nothing" "" "$(runs 'x' token 'x;
 plan 2026-11-09-a-very-long-slug-for-the-statusline-cap s-long active 0 1
 t_eq "a long slug is capped at 24 columns" "task a-very-long-slug-for-th… 0/1" "$(runs s-long token s-long)"
 t_exit "token with no argument is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" token
+
+t_section "plan: the path of this session's newest active plan, for gate-review's plan check"
+t_eq "this session's active plan path" "$ROOT/2026-11-06-mine/PLAN.md" "$(runs s-me plan s-me)"
+t_eq "another session's plan is not mine" "$ROOT/2026-11-07-theirs/PLAN.md" "$(runs s-other plan s-other)"
+t_eq "a session with no plan gets nothing" "" "$(runs s-none plan s-none)"
+t_eq "a session id with a shell character gets nothing" "" "$(runs 'x' plan 'x;rm')"
+t_exit "plan with no argument is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" plan
 t_exit "an unknown command is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" frobnicate
 
 t_done
