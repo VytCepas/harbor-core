@@ -8,7 +8,7 @@ scaffolds already hold new releases for 7 days: since harbor/D-97 (2026-12-07) t
 without the classifier too.
 
 **What the ask does.** Interactively it is Claude Code's own dialog. In auto mode `bin/admission-ask.sh` denies it,
-and the call runs once after the operator answers "Yes" to an AskUserQuestion that quotes the whole command
+and the call runs once after the operator answers "Yes" to an AskUserQuestion that quotes exactly that command between backticks
 (harbor#1545). Measured over the 30 days to 2026-11-29: 245 of 745,491 Bash calls named a package, about 8 a day.
 
 **Nothing restates these rows.** `bin/admission-deny.sh` builds the `permissions.ask` rules from the rows marked
