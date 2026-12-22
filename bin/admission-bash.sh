@@ -474,7 +474,14 @@ floor_seg_has "$RMCMD" "$RM_RECUR" "$RM_ROOT" \
 # brace alternative holding $IFS splits only in the table, which sees `/@SUB@` (harbor#1313).
 floor_seg_has "$RMCMD" "$RM_RECUR" '^/+(@P?SUB@)+$' \
   && floor_block bash "rm -rf against the filesystem root" rm-rf-root.argv
-floor_seg_has "$RMCMD" "$RM_RECUR" "$RM_SYS" \
+# harbor#1420: floor_seg_has reads redirect targets too, and `2>/dev/null` is not an operand; /dev/null as an argument still is.
+rm_sys_operand() {
+  floor_seg_has "$RMCMD" "$RM_RECUR" "$RM_SYS" || return 1
+  case "$FLOOR_SEGS" in *:/dev/null*) ;; *) return 0 ;; esac
+  ( FLOOR_SEGS="$(printf '%s\n' "$FLOOR_SEGS" | "$FLOOR_GREP" -Ev '^SEGR:[0-9]+:[^:]*:/dev/null$')" || exit 0  # no filter: the hit above stands
+    floor_seg_has "$RMCMD" "$RM_RECUR" "$RM_SYS" )
+}
+rm_sys_operand \
   && floor_block bash "rm -rf against a system tree or an entire home directory" rm-rf-systree.argv
 
 # A GLOB OR AN ANCESTOR REACHES A PROTECTED PATH (harbor#1313, L9): a glob in any component, or the parent dir itself, carried the gcloud store away unjudged. stdin is 'T:<id>:<u|->:<abs path>' targets then 'O:<verb>:<abs operand>' operands;
