@@ -63,6 +63,12 @@ t_eq "a flipped key is drift" drift "$(state)"
 cp "$T_TMP/good.json" "$M"
 mkdir -p "$PORT_ROOT/harbor-private"; printf 'confinement_strict = "true"\n' > "$PORT_ROOT/harbor-private/harbor.toml"
 t_has "harbor.toml closing the retry before the install re-runs" "$(dc)" "lacks: allowUnsandboxedCommands=false"
+t_has "...and the excluded remainder with it (D-100)" "$(dc)" "lacks: excludedCommands[]="
+sh "$INST" >/dev/null 2>&1
+t_eq "re-installed under strict: green, so the operator's flip raises no false drift (D-100)" "match true" "$(state) $(jq -r '.sandbox | has("excludedCommands")' "$M")"
+sed '/^exclude=/d' "$T_TMP/managed/harbor-confinement" > "$T_TMP/mk" && cp "$T_TMP/mk" "$T_TMP/managed/harbor-confinement"
+t_has "a marker missing its excluded rows is drift: the ledger would count those calls as confined" "$(dc)" "the marker's excluded rows are not what the compose has now"
+sh "$INST" >/dev/null 2>&1
 rm -f "$PORT_ROOT/harbor-private/harbor.toml"
 printf 'confinement_skip = "true"\n' > "$PORT_ROOT/harbor-private/harbor.toml"
 t_has "harbor.toml turning the P3 skip on before the install re-runs" "$(dc)" "the marker's P3 skip is not what harbor.toml asks for now (the install would write it on)"
