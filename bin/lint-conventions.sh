@@ -6176,7 +6176,7 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
   _ij_fm "$f" | sed -n 's/^when:[[:space:]]*//p' | while IFS= read -r _w; do
     _w="${_w#not }"
     case "${_w%% *}" in
-      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|writes-file|repo-has|tool-is|source-is|injected-instruction) ;;
+      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|repo-has|tool-is|source-is|injected-instruction) ;;
       *) _advp '  VIOLATION [context.pack-shape] unknown predicate "%s": %s\n' "${_w%% *}" "$_rel" >&2
          printf 'x' >> "${TMPDIR:-/tmp}/ij1.$$" ;;
     esac
@@ -7496,23 +7496,6 @@ if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
   if printf '%s' "$_pt_out" | grep -q 'WARN:'; then
     bad policy.clause-traced "$(printf '%s' "$_pt_out" | grep 'WARN:' | sed 's/^ *//' | tr '\n' ' ')" policy/clauses.tsv
   fi
-fi
-}
-
-# ── policy.control-traced · a control the branch adds names the clause it serves, or says why none (harbor#1848) ───────────
-# Only what the branch adds: most of the older controls are lints that serve no clause. No base is said, never silence.
-rule_policy_control_traced() {
-rule "policy.control-traced every control new since the base is named by a clause or has a reason in policy/unclaused.tsv (harbor#1848)"
-if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
-  if ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then say "  skip: not a git tree, so there is no branch to ask what it added"; return 0; fi
-  _pn_rc=0; _pn_out="$(sh "$ROOT/bin/policy-check.sh" --root "$ROOT" --trace-up --added 2>&1)" || _pn_rc=$?
-  case "$_pn_rc" in
-    0) ;;
-    1) bad policy.control-traced "$(printf '%s' "$_pn_out" | grep 'WARN:' | sed 's/^ *//' | tr '\n' ' ')" policy/clauses.tsv ;;
-    *) _pn_r="${LINT_REDLOG:-}"; LINT_REDLOG=""   # "could not look" is not the rule going red
-       _advn policy.control-traced bin/policy-check.sh; _advp '  ADVISORY [policy.control-traced] unchecked: %s\n' "$(printf '%s' "$_pn_out" | grep -m1 'FAIL:' | sed 's/^ *FAIL: //')" >&2
-       LINT_REDLOG="$_pn_r" ;;
-  esac
 fi
 }
 

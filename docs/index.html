@@ -614,7 +614,7 @@ every box rule fired twice.</figcaption>
 </figure>
 
 <h4>The predicate vocabulary</h4>
-<p class="derived">Read from the vocabulary gate in <code>hooks/injection-rule/injection-rule.sh</code>: <code>always</code> <code>cmd-prefix</code> <code>cmd-word</code> <code>cmd-contains</code> <code>path-contains</code> <code>content-contains</code> <code>payload-contains</code> <code>writes-file</code> <code>repo-has</code> <code>tool-is</code> <code>source-is</code> <code>injected-instruction</code> — plus <code>not &lt;predicate&gt;</code>, which inverts any of them.</p>
+<p class="derived">Read from the vocabulary gate in <code>hooks/injection-rule/injection-rule.sh</code>: <code>always</code> <code>cmd-prefix</code> <code>cmd-word</code> <code>cmd-contains</code> <code>path-contains</code> <code>content-contains</code> <code>payload-contains</code> <code>repo-has</code> <code>tool-is</code> <code>source-is</code> <code>injected-instruction</code> — plus <code>not &lt;predicate&gt;</code>, which inverts any of them.</p>
 <p>It is fixed, and it is not a language. Every predicate compares a value
 <em>from the payload</em> against a pattern <em>from the pack</em>, and the payload
 value is only ever the subject of a <code>case</code> — never the pattern. Nothing
@@ -833,7 +833,7 @@ already had in mind.</p>
 <tr><td>box</td><td><code>hold-push.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains push</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>index-first.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>large-tool-result.md</code></td><td><code>PostToolUse</code></td><td><code>always</code></td><td>session</td></tr>
-<tr><td>box</td><td><code>library-first.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|await|strptime|d{4}|isinstance|not is_|not _is_|typeof<br>payload-contains file_path|.py|.js|.ts|.sh|.bash|.mjs|.cjs|.mts|.cts<br>writes-file</code></td><td>match</td></tr>
+<tr><td>box</td><td><code>library-first.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|await|strptime|d{4}|isinstance|not is_|not _is_|typeof</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>lithuanian-prose.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains ą|č|ę|ė|į|š|ų|ū|ž|Ą|Č|Ę|Ė|Į|Š|Ų|Ū|Ž|\u01</code></td><td>context</td></tr>
 <tr><td>box</td><td><code>long-wait-process-exists.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep|wait</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>name-note-create.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>match</td></tr>
@@ -848,13 +848,12 @@ already had in mind.</p>
 <tr><td>box</td><td><code>route-check-before-done.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains commit|push|pr create</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>route-ci-wait.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains gh pr checks|gh run watch</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-credential.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
-<tr><td>box</td><td><code>route-module-shape.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains file_path|.py|.js|.mjs|.ts|.sh|.bash<br>writes-file</code></td><td>match</td></tr>
+<tr><td>box</td><td><code>route-module-shape.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>match</td></tr>
 <tr><td>box</td><td><code>route-new-script.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-pr-open.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains pr create|mr create</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-rename-delete.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains git mv|git rm|git -C</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-site-fetch.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains http</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-test-run.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains test|pytest|jest|vitest|tox|nox|rspec|check|spec|verify|mocha|ctest|phpunit</code></td><td>session</td></tr>
-<tr><td>box</td><td><code>route-test-with-change.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>route-wait-sleep.md</code></td><td><code>PreToolUse</code></td><td><code>payload-contains sleep</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>session-title-missing.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
 <tr><td>box</td><td><code>sheets-write-route.md</code></td><td><code>PreToolUse</code></td><td><code>always</code></td><td>session</td></tr>
@@ -1238,7 +1237,6 @@ build, because a rule that blocks ordinary work gets switched off.</p>
 <tr><td><code>skill.agent-architecture</code></td><td>every skill that spawns agents names an architecture of contracts/agent-architectures.tsv; the register is well formed and no agent verifies its own claims (harbor#1278)</td></tr>
 <tr><td><code>policy.clause-anchored</code></td><td>every bold-led clause of policy/constitution.md has a row in policy/clauses.tsv and every row a clause (harbor#1026)</td></tr>
 <tr><td><code>policy.clause-traced</code></td><td>every clause row holds known values, and names an existing control or judgment (harbor#1026)</td></tr>
-<tr><td><code>policy.control-traced</code></td><td>every control new since the base is named by a clause or has a reason in policy/unclaused.tsv (harbor#1848)</td></tr>
 <tr><td><code>policy.enforcement-covered</code></td><td>every clause has an enforcement pair, moments and modes are known, a pair binds at its earliest checkable moment, and a block pair earned it (harbor#1028)</td></tr>
 <tr><td><code>policy.enforcement-current</code></td><td>docs/policy/enforcement.md is the matrix policy/enforcement.tsv generates (harbor#1028)</td></tr>
 <tr><td><code>lint.dev-paths</code></td><td>core code naming a dev-layer path only goes down (contracts/lint-dev-paths-baseline.txt, harbor#1275)</td></tr>
@@ -1451,7 +1449,6 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-105</code></td><td>A comment is a short why with an issue ref; a comment that excuses a workaround is a finding</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 <tr><td><code>D-106</code></td><td>Guard rewordings are generated, a message body is a document, and a reroute after a refusal is observed</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 <tr><td><code>D-107</code></td><td>Outcome metrics, CI cost and a middle review tier</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
-<tr><td><code>D-108</code></td><td>A new control names the clause it serves, or says why it serves none</td><td>accepted</td><td>2026-12-22</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -1607,9 +1604,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/context/injection-rule/default-way-route.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/default-way-* tests/context/injection-rule/default-way-route.test.sh tests/lib/core.sh fixtures/admission-corpus.jsonl</code></td></tr>
 <tr><td><code>tests/context/injection-rule/default-way-deny.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/default-way-* tests/context/injection-rule/default-way-deny.test.sh tests/lib/core.sh fixtures/admission-corpus.jsonl</code></td></tr>
 <tr><td><code>tests/context/injection-rule/toolchain-owner.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/toolchain-* context-rules/user/route-lib.sh tests/context/injection-rule/toolchain-owner.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/library-first-bash.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/library-first* context-rules/user/route-lib.sh context-rules/user/bash-writes.awk tests/context/injection-rule/library-first-bash.test.sh tests/context/injection-rule/library-first-fixture.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/library-first.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/library-first* context-rules/user/route-lib.sh context-rules/user/bash-writes.awk tests/context/injection-rule/library-first.test.sh tests/context/injection-rule/library-first-fixture.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/repo-not-adopted.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/repo-not-adopted* context-rules/user/route-lib.sh bin/scope-repo-sources.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv standards/naming/repo-kinds.tsv tests/context/injection-rule/repo-not-adopted.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/context/injection-rule/library-first.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/library-first* context-rules/user/route-lib.sh tests/context/injection-rule/library-first.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/context/injection-rule/repo-not-adopted.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/repo-not-adopted* bin/scope-repo-sources.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv standards/naming/repo-kinds.tsv tests/context/injection-rule/repo-not-adopted.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-rule/ci-verdict-for-session.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/ci-verdict-for-session* bin/session-react-lib.sh bin/session-ci-watch.sh tests/context/injection-rule/ci-verdict-for-session.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-rule/skill-first-use.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/* skills/agent-routing/SKILL.md tests/context/injection-rule/skill-first-use.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-rule/name-note.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/lint-name.sh bin/library-log.sh standards/naming/* context-rules/* tests/context/injection-rule/name-note.test.sh tests/lib/core.sh bin/standard-register.sh</code></td></tr>
@@ -1627,8 +1623,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/gate/merged-check/merged-check.test.sh</code></td><td><code>bin/gate-merged-check.sh bin/library-log.sh tests/gate/merged-check/merged-check.test.sh bin/worktree.sh bin/govern-hook.sh bin/deploy-install-stamp.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/context/injection-install/injection-install.test.sh</code></td><td><code>bin/context-injection-install.sh tests/context/injection-install/injection-install.test.sh bin/govern-token.sh hooks/injection-rule/injection-rule.sh bin/pin-instructions.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/memory/store-check/store-check.test.sh</code></td><td><code>bin/memory-store-check.sh tests/memory/store-check/store-check.test.sh bin/context-budget.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/budget/budget.test.sh</code></td><td><code>bin/context-budget.sh tests/context/budget/budget.test.sh tests/lib/core.sh registries/context-baseline.tsv contracts/env.tsv</code></td></tr>
-<tr><td><code>tests/context/ratchet/ratchet.test.sh</code></td><td><code>bin/context-budget.sh context-rules/user/repo-not-adopted.sh context-rules/user/route-lib.sh tests/context/ratchet/ratchet.test.sh tests/lib/core.sh bin/library-log.sh bin/deploy.sh registries/context-ratchet.tsv policy/constitution.md</code></td></tr>
+<tr><td><code>tests/context/budget/budget.test.sh</code></td><td><code>bin/context-budget.sh tests/context/budget/budget.test.sh tests/lib/core.sh registries/context-baseline.tsv</code></td></tr>
+<tr><td><code>tests/context/ratchet/ratchet.test.sh</code></td><td><code>bin/context-budget.sh tests/context/ratchet/ratchet.test.sh tests/lib/core.sh bin/library-log.sh bin/deploy.sh registries/context-ratchet.tsv policy/constitution.md</code></td></tr>
 <tr><td><code>tests/skill/usage/usage.test.sh</code></td><td><code>bin/skill-usage.sh tests/skill/usage/usage.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/plan-generate/plan-generate.test.sh</code></td><td><code>bin/status-plan-generate.sh bin/library-log.sh tests/status/plan-generate/plan-generate.test.sh docs/reports/platform-build-tickets.md tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/status/observe/digest.test.sh</code></td><td><code>bin/library-admission.sh bin/admission-cloud.sh bin/admission-destroy.sh bin/admission-normalize.awk tests/status/observe/digest.test.sh tests/lib/core.sh</code></td></tr>
@@ -1726,7 +1722,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>hooks/reply-handover/reply-handover.test.sh</code></td><td><code>hooks/reply-handover/reply-handover.sh hooks/reply-handover/reply-handover.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>hooks/reply-shape/reply-shape.test.sh</code></td><td><code>hooks/reply-shape/reply-shape.sh hooks/reply-shape/reply-shape.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/session/subagent/check.test.sh</code></td><td><code>hooks/session-subagent-check/session-subagent-check.sh hooks/reply-shape/reply-shape.sh tests/session/subagent/check.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/session/agents/registry.test.sh</code></td><td><code>contracts/agents.tsv context-rules/user/subagent-contract.* tests/session/agents/registry.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/session/agents/registry.test.sh</code></td><td><code>contracts/agents.tsv context-rules/user/subagent-contract.md tests/session/agents/registry.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/priority.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/box.test.sh</code></td><td><code>bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/event/bus/emit.test.sh</code></td><td><code>bin/event-bus.sh bin/library-log.sh bin/harbor tests/event/bus/* tests/lib/core.sh</code></td></tr>
@@ -2093,13 +2089,11 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/eval/quality/scoring.test.sh</code></td><td><code>bin/eval-quality.sh bin/library-log.sh tests/eval/quality/scoring.test.sh tests/lib/core.sh evals/quality/* contracts/eval-route.tsv docs/agent/INDEX.md</code></td></tr>
 <tr><td><code>tests/context/injection-rule/reroute-after-refusal.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/reroute-after-refusal.* tests/context/injection-rule/reroute-after-refusal.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/redteam-props/props.test.sh</code></td><td><code>bin/eval-redteam-corpus.sh bin/eval-redteam-props.jq bin/admission-* bin/library-admission.sh bin/deploy-harden.sh go/admission-bash/* tests/guards/* tests/admission/bash/*.jsonl contracts/redteam-baseline.tsv contracts/verbs* tests/eval/redteam-props/props.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/route-design.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/route-module-shape* context-rules/user/route-check-before-done* context-rules/user/route-lib.sh context-rules/user/bash-writes.awk tests/context/injection-rule/route-design.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/route-test-with-change.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/route-test-with-change* context-rules/user/route-lib.sh tests/context/injection-rule/route-test-with-change.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/context/injection-rule/route-design.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh context-rules/user/route-module-shape* context-rules/user/route-check-before-done* context-rules/user/route-lib.sh tests/context/injection-rule/route-design.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/eval/guard-sample/sample.test.sh</code></td><td><code>bin/eval-guard-sample.sh bin/eval-guard-sample.py tests/eval/guard-sample/sample.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/skill/prove/changed.test.sh</code></td><td><code>tests/skill/prove/changed.test.sh tests/lib/core.sh skills/test-strength/* bin/test-suite-select.sh bin/library-log.sh standards/naming/controls.tsv</code></td></tr>
 <tr><td><code>tests/context/injection-rule/retry-cap.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/user/retry-cap.* context-rules/user/route-lib.sh tests/context/injection-rule/retry-cap.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/test/suite-fast/suite-fast.test.sh</code></td><td><code>bin/test-suite-fast.sh bin/test-suite-run.sh bin/test-suite-select.sh bin/library-log.sh tests/test/suite-fast/suite-fast.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/context/injection-rule/agent-scratch.test.sh</code></td><td><code>hooks/injection-rule/injection-rule.sh context-rules/user/subagent-contract.* tests/context/injection-rule/agent-scratch.test.sh tests/lib/core.sh</code></td></tr>
 </tbody></table>
 </div>
 

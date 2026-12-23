@@ -8,7 +8,7 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 T="$T_TMP"; CFG="$CLAUDE_CONFIG_DIR"; U="$T_ROOT/context-rules/user"; BOX="$CFG/context-rules/user"
 mkdir -p "$BOX" "$CFG/bin" "$T/home/port/harbor/bin"
-cp "$U"/route-module-shape.* "$U"/route-check-before-done.* "$U/route-lib.sh" "$U/bash-writes.awk" "$BOX/"
+cp "$U"/route-module-shape.* "$U"/route-check-before-done.* "$U/route-lib.sh" "$BOX/"
 cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT/bin/library-admission.sh" "$T_ROOT/bin/admission-normalize.awk" "$CFG/bin/" 2>/dev/null
 : > "$T/home/port/harbor/bin/lint-module-shape.sh"; : > "$T/home/port/harbor/bin/gate-review.sh"
 R="$T/repo"; mkdir -p "$R/src" "$R/tests"; git -C "$R" init -q . 2>/dev/null
@@ -26,8 +26,8 @@ run() { # <payload file>
   NOTE="$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)"
 }
 write() { N=$((N + 1)); jq -nc --arg f "$R/$1" --arg s "ds$N" '{hook_event_name:"PreToolUse",tool_name:"Edit",session_id:$s,cwd:"'"$R"'",tool_input:{file_path:$f,old_string:"a",new_string:"b"}}' > "$T/in.json"; run "$T/in.json"; }
-bash_() { # <command> <transcript>; a fresh session unless SID is set
-  N=$((N + 1)); jq -nc --arg c "$1" --arg tp "$2" --arg s "${SID:-ds$N}" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:$s,cwd:"'"$R"'",transcript_path:$tp,tool_input:{command:$c}}' > "$T/in.json"; run "$T/in.json"; }
+bash_() { # <command> <transcript>
+  N=$((N + 1)); jq -nc --arg c "$1" --arg tp "$2" --arg s "ds$N" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:$s,cwd:"'"$R"'",transcript_path:$tp,tool_input:{command:$c}}' > "$T/in.json"; run "$T/in.json"; }
 tool() { jq -nc --arg n "$1" --arg k "$2" --arg v "$3" '{type:"assistant",message:{content:[{type:"tool_use",name:$n,input:{($k):$v}}]}}'; }
 
 t_section "route-module-shape"
@@ -38,30 +38,6 @@ t_red context.route-module-shape   # the long file above fired it
 write tests/test_big.py; t_eq "a long test is silent" "" "$NOTE"
 write src/new.py;       t_eq "a new file is silent (route-new-script owns it)" "" "$NOTE"
 write src/big.md;       t_eq "a long markdown file is silent" "" "$NOTE"
-# The same files through Bash (harbor#1801), in the shapes the bench logs hold.
-bash_ "cat >> src/big.py <<'EOF'
-def total(rows):
-    return sum(rows)
-EOF" ''; t_has "a heredoc appended to the long module draws the note" "$NOTE" '[context:route-module-shape]'
-bash_ "sed -i '' 's/^x1 = 1\$/x1 = 2/' src/big.py" ''; t_has "sed -i on it draws the note" "$NOTE" '[context:route-module-shape]'
-bash_ "python3 - <<'E'
-p='src/big.py'
-s=open(p).read()
-s=s.replace('x1 = 1','x1 = 2')
-open(p,'w').write(s)
-E" ''; t_has "a Python heredoc that rewrites it draws the note" "$NOTE" '[context:route-module-shape]'
-cp "$R/src/big.py" "$R/src/big2.py"; SID=once-m
-bash_ "echo 'a = 1' >> src/big.py" '';    t_has "one session: the first Bash write of big.py speaks" "$NOTE" '[context:route-module-shape]'
-bash_ "echo 'b = 2' >> src/big.py" '';    t_eq "  a second one, by another command, is silent" "" "$NOTE"
-bash_ "echo 'b = 2' >> src/big.py; echo 'c = 3' >> src/big2.py" ''; t_has "  another long file in the same session speaks" "$NOTE" 'big2.py is already'
-unset SID
-bash_ "cat src/big.py; sed -n '1,40p' src/big.py 2>/dev/null" ''; t_eq "reading it is silent" "" "$NOTE"
-bash_ "python3 src/big.py > out.txt" '';  t_eq "running it into a text file is silent" "" "$NOTE"
-bash_ "cat >> notes.md <<'E'
-src/big.py > src/big.py
-E" '';                                    t_eq "a markdown heredoc that names it is silent" "" "$NOTE"
-bash_ "echo 'x' >> src/small.py" '';      t_eq "a short module is silent" "" "$NOTE"
-bash_ "echo 'x' >> tests/test_big.py" ''; t_eq "a long test is silent" "" "$NOTE"
 
 t_section "route-check-before-done"
 { tool Read file_path a.py; tool Edit file_path a.py; tool Bash command 'ls'; } > "$T/tp-unchecked"

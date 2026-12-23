@@ -1568,7 +1568,3 @@ bus_kind	1552	ci.verdict	live	contracts/event-kinds.tsv
 bus_kind	1553	suite.verdict	live	contracts/event-kinds.tsv
 rule	1554	context.retry-cap	live	standards/naming/controls.tsv
 rule	1555	retry-cap	live	standards/naming/controls.tsv, the id less its family
-rule	1570	policy.control-traced	live	standards/naming/controls.tsv
-rule	1571	control-traced	live	standards/naming/controls.tsv, the id less its family
-rule	1572	context.route-test-with-change	live	standards/naming/controls.tsv
-rule	1573	route-test-with-change	live	standards/naming/controls.tsv, the id less its family

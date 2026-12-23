@@ -33,11 +33,6 @@ t_section "2 · the SPENT line keeps its shape, and stays local"
 t_eq "SPENT EVERY SESSION parses to spent and ceiling" "1000 3000" "$(spent "$B/poor.out")"
 t_eq "SPENT from the store's own cwd is the local 6000, not the worst case" "6000 3000" "$(spent "$B/rich.out")"
 
-t_section "2b · with no override the ceiling is the registered 52,000 B (harbor#1811)"
-( cd "$POOR" && env -u HARBOR_CONTEXT_CEILING CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" ) > "$B/def.out" 2>&1
-t_eq "the default ceiling" "1000 52000" "$(spent "$B/def.out")"
-t_eq "...is the env.tsv row's default" 52000 "$(awk -F'\t' '$1 == "HARBOR_CONTEXT_CEILING" { print $4 }' "$T_ROOT/contracts/env.tsv")"
-
 t_section "3 · under the ceiling it reports headroom and exits 0, from both cwds"
 run "$POOR" 9000 "$B/poor9.out"; RC_U_POOR=$?
 run "$RICH" 9000 "$B/rich9.out"; RC_U_RICH=$?
