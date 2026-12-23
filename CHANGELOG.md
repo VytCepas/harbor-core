@@ -13,6 +13,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.
+  The rest of the linter is CI's; `HARBOR_GATE_PREPUSH_FULL=1` runs all of it and the selected suites before the push (harbor#1706).
+- `personal 0` or `org ORG 0` in `.harbor-ci-runners` keeps that account's CI off GitHub's runners, the 1st of the month included.
 - One wrong block ends (harbor#1420): a recursive delete whose stderr goes to `/dev/null` is no longer read as deleting it. One
   gap closes: `<<` inside `$[ ]` no longer hides the lines after it from the gate rule (harbor#1850).
 - A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`
@@ -55,6 +58,8 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - `context.project-pointer` and `context.repo-not-adopted` are silent in a run nobody attends and outside the workspace root.
 - Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
   benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
+- `lint-pr`, run inside a scaffolded repo, accepts that repo's own PR title and branch form (`type(KEY-12): …`, `type: …`), which its CI
+  enforces; it failed every such PR before (harbor#1706).
 - Every subagent gets its own scratch directory, made at its start and named in its contract note, and a brief that sends
   scratch to `$TMPDIR` or `/tmp` itself draws an item in the agent-brief note with the `mktemp -d` form (harbor#1876).
 - `test-strength` opens at the start of a fix or new behaviour, and the moment index says so; the skill catalog says for each
