@@ -33,7 +33,9 @@ set -eu
 # harbor#813: no dirname fork. A failed or unresolvable $(dirname) left SELF_DIR at the cwd, reading ./projects.tsv from it.
 case "$0" in */*) SELF_DIR="${0%/*}" ;; *) SELF_DIR=. ;; esac
 REG="$SELF_DIR/projects.tsv"
-[ -f "$REG" ] || exit 0
+[ -f "$REG" ] && [ -f "$SELF_DIR/route-lib.sh" ] || exit 0
+. "$SELF_DIR/route-lib.sh"
+hl_operator_here || exit 0   # silent where nobody attends, and in a tree outside the workspace root (harbor#1801)
 
 # PHYSICAL PATHS ON BOTH SIDES, and this was a real defect before the suite found
 # it. `git rev-parse --show-toplevel` resolves symlinks; the registry's row for the measurement repo (resolved through the repo registry)

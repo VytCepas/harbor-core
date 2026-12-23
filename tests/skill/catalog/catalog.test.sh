@@ -436,4 +436,13 @@ t_exit "restored, green again" 0 own
 t_exit "--live also asks the box: a PATH name not installed is red" 1 own --live
 rm -f "$R2/bin/waiter.sh"
 t_exit "RED: a shim whose script is gone" 1 own
+t_section "the shipped rows: a fix starts at test-strength, and each Yard twin says where it applies (harbor#1811)"
+SIT="$(awk -F'\t' '$1 == "test-strength" { print $2 }' "$T_ROOT/contracts/skill-book-router.tsv")"
+t_eq "the test-strength row opens with the START of a fix or new behaviour" "Start a bug fix or new behaviour" "$(printf '%s' "$SIT" | cut -c1-32)"
+book "$T_TMP/neutral" >/dev/null
+twin() { awk -F' *[|] *' -v y="\`$1\`" '$2 == y && NF == 6 && $4 != "" && $5 != "" { print $3 }' "$TRACKED"; }  # <yard skill> -> Harbor's side, only when both "where" cells are filled
+t_eq "verify-test-strength: its Harbor side, and where each applies" '`test-strength`' "$(twin verify-test-strength)"
+t_eq "review" '`audit-review-fanout`' "$(twin review)"
+t_eq "save-memory" '`memory <terms>` (a command)' "$(twin save-memory)"
+t_eq "status" '`harbor status`, `status-suggest-scan`' "$(twin status)"
 t_done

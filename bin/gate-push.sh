@@ -304,13 +304,12 @@ run() {
   # the pre-push hook's own checks (its default set, or HARBOR_GATE_PREPUSH_FULL=1's), the same the dry run would. A repo's .git/config is write-denied there,
   # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. A hook that queues each
   # check through ci-governor could wait once per check, all on the one token git read when it connected: one slot around the
-  # push makes that a single wait (harbor#1865). A hook that never queues gets no slot, and
-  # without HARBOR_GATE_PREPUSH_FULL=1 none does. The token has 55+ minutes left when the
+  # push makes that a single wait (harbor#1865). A hook that never queues gets no slot. The token has 55+ minutes left when the
   # command starts (hooks/access-confinement) and cannot be renewed inside it. The checks took 27 and 38 minutes on 2026-12-21,
   # so a queue that left under 30 stops before them. Checks that alone outlive the login still end in an HTTP 401.
   if ! { make_key && read_key >/dev/null; }; then
     log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
-    if [ -z "$_q" ] && [ "${HARBOR_GATE_PREPUSH_FULL:-0}" = 1 ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
+    if [ -z "$_q" ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
       log_note "taking one CPU slot before git connects"
       exec sh "$HERE/ci-governor.sh" run -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
     fi
