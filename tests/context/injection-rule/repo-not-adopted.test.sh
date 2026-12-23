@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # repo-not-adopted.test.sh (harbor#1278) — the session-start finding through the real engine. A git checkout at depth 1 of
-# PORT_ROOT with no registry row, or with a governed=no row, is named with its `harbor repo adopt` command; a governed repo,
+# PORT_ROOT with no registry row, or with a governed=no row, is named, with one `harbor repo adopt` template; a governed repo,
 # a directory with no .git, the private layer and a dot directory are not; nothing at all is said when none is left. The list
 # is bin/scope-repo-sources.sh --not-adopted's, and a copy of it with the .git test broken turns the fire case silent.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
@@ -30,17 +30,20 @@ start() { # → the engine's note for one fresh session start, in $NOTE
 t_section "a repo harbor does not govern is named, with the command that adopts it"
 start
 t_has "the note is the pack's" "$NOTE" "[context:repo-not-adopted]"
-t_has "a git dir with no registry row is named with its adopt command" "$NOTE" \
-  "newproj (no registry row): harbor repo adopt newproj --kind <repo-kind>"
-t_has "a governed=no row is named with the kind the registry holds" "$NOTE" \
-  "legacy (registered, governed=no): harbor repo adopt legacy --kind data"
+t_has "a git dir with no registry row is named" "$NOTE" "No registry row: newproj."
+t_has "a governed=no row is named with the kind the registry holds" "$NOTE" "Registered, governed=no: legacy (data)"
 t_has "…and says adopt leaves its governed cell to the operator" "$NOTE" "its governed cell stays no"
-t_has "the kinds are the register's" "$NOTE" "<repo-kind> is one of: control-plane data fleet-controller scaffolder workload."
-t_has "the workspace root is shown as ~, never an absolute home" "$NOTE" "Repos under ~/port that harbor does not govern yet"
+t_has "one adopt template, not a command per repo" "$NOTE" "harbor repo adopt <repo> --kind <repo-kind>"
+t_eq "the template is said once" 1 "$(printf '%s' "$NOTE" | grep -o 'harbor repo adopt' | wc -l | tr -d ' ')"
+t_has "the kinds are the register's" "$NOTE" "(kinds: control-plane data fleet-controller scaffolder workload)"
+t_has "the workspace root is shown as ~, never an absolute home" "$NOTE" "2 repo(s) under ~/port are not governed by harbor"
 t_has "the run is left to the operator" "$NOTE" "leave the run to them"
+t_has "the detail keeps its route" "$NOTE" "harbor repo list"
+# The note is paid at every session start, so its size is held: two repos once cost ~400 B, a dozen ~1.7 KB.
+t_eq "two repos fit in 600 B" yes "$([ "$(printf '%s' "$NOTE" | wc -c)" -le 600 ] && echo yes || echo "no, $(printf '%s' "$NOTE" | wc -c)")"
 
 t_section "what is governed, not a repo, or never a registry row stays silent"
-t_hasnt "a governed repo" "$NOTE" "gov ("
+t_eq "a governed repo" no "$(printf '%s' "$NOTE" | grep -Eq '(^|[ ,:])gov([ ,.(]|$)' && echo yes || echo no)"
 t_hasnt "a directory with no .git" "$NOTE" "notrepo"
 t_hasnt "the private layer (a reserved id, never a repos.tsv row)" "$NOTE" "harbor-private"
 t_hasnt "a dot directory (.worktrees, .hidden)" "$NOTE" ".hidden"
@@ -55,7 +58,7 @@ start
 t_eq "no registry (scope-repo-sources exits 3): no note" "" "$NOTE"
 printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\n' > "$PV/repos.tsv"
 start
-t_has "a registry with a header and no row (a fresh box) names every git dir, as the disk is all there is to compare" "$NOTE" "newproj (no registry row)"
+t_has "a registry with a header and no row (a fresh box) names every git dir, as the disk is all there is to compare" "$NOTE" "No registry row: "
 rm "$PV/repos.tsv"
 { printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\n'
   row gov workload yes; row legacy data no; } > "$PV/repos.tsv"
@@ -75,6 +78,6 @@ start
 t_eq "the broken scan finds no git dir, so the whole note goes silent" "" "$NOTE"
 HARBOR_SCOPE_REPO="$T_ROOT"
 start
-t_has "restored, it is named again" "$NOTE" "newproj (no registry row)"
+t_has "restored, it is named again" "$NOTE" "No registry row: newproj."
 
 t_done
