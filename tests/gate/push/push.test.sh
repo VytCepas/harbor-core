@@ -330,14 +330,15 @@ rm -f "$RED"
 # harbor#1865: one slot around the push, not one wait per check on git's token. The stub governor logs what each slot runs.
 cat > "$R/bin/ci-governor.sh" <<EOF
 #!/usr/bin/env sh
-echo "\$*" >> "$T_TMP/slots"; shift
-if [ "\$1" = --out ]; then _o="\$2"; shift 3; exec "\$@" > "\$_o" 2>&1; fi
-shift; exec "\$@"
+echo "\$*" >> "$T_TMP/slots"; shift; _o=
+while [ "\$1" != -- ]; do [ "\$1" != --out ] || { _o="\$2"; shift; }; shift; done; shift
+if [ -n "\$_o" ]; then exec "\$@" > "\$_o" 2>&1; fi; exec "\$@"
 EOF
 gc sandboxed-slot; SL="$(git -C "$R" rev-parse HEAD)"
 ( cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin >/dev/null 2>&1 ); _rc=$?
 t_eq "with a governor the sandboxed push still lands" "0 $SL" "$_rc $(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
 t_has "...its first slot holds the whole push, so the wait is over before git connects" "$(sed -n 1p "$T_TMP/slots")" "gate-push.sh --queued "
+t_has "...and it queues ahead of suites (harbor#1877)" "$(sed -n 1p "$T_TMP/slots")" "run --first -- "
 # The default push must not wait for a slot: its checks are short, and the wait spent the login (2026-12-22).
 gc sandboxed-default; SF="$(git -C "$R" rev-parse HEAD)"; : > "$T_TMP/slots"; _n="$(runs)"
 _o="$(cd "$R" && HARBOR_GATE_PREPUSH_FULL=0 XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1)"; _rc=$?
@@ -347,8 +348,9 @@ t_eq "...and runs only the linter's leak rules" 0 "$(tail -n +"$((_n + 1))" "$RU
 # This stub waits by back-dating --queued <epoch>. The login that counts is the remote owner's, found through orgs.tsv.
 cat > "$R/bin/ci-governor.sh" <<'EOF'
 #!/usr/bin/env sh
-shift; if [ "$1" = --out ]; then _o="$2"; shift 3; exec "$@" > "$_o" 2>&1; fi
-shift; if [ "${3:-}" = --queued ]; then _g="$2"; _t="$4"; shift 4; set -- sh "$_g" --queued $((_t - ${WAITED:-0})) "$@"; fi
+shift; _o=; while [ "$1" != -- ]; do [ "$1" != --out ] || { _o="$2"; shift; }; shift; done; shift
+if [ -n "$_o" ]; then exec "$@" > "$_o" 2>&1; fi
+if [ "${3:-}" = --queued ]; then _g="$2"; _t="$4"; shift 4; set -- sh "$_g" --queued $((_t - ${WAITED:-0})) "$@"; fi
 exec "$@"
 EOF
 LG="$T_TMP/login"; mkdir -p "$LG"; printf 'acme\tAcme-Org\n' > "$LG/orgs.tsv"

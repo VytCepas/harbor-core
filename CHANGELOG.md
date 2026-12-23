@@ -58,6 +58,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - `context.project-pointer` and `context.repo-not-adopted` are silent in a run nobody attends and outside the workspace root.
 - Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
   benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
+- `ci-governor.sh run --cost <CPU-seconds>`: a command under 30 waits 20 s at most for a slot, and the suite runner passes
+  each suite's known cost; `--first` puts a push ahead of suites; the waiting message names the holder, its age and the
+  longest wait, once. A tick frees a slot whose reused pid a sandboxed run could not check (harbor#1877).
 - `lint-pr`, run inside a scaffolded repo, accepts that repo's own PR title and branch form (`type(KEY-12): …`, `type: …`), which its CI
   enforces; it failed every such PR before (harbor#1706).
 - Every subagent gets its own scratch directory, made at its start and named in its contract note, and a brief that sends
