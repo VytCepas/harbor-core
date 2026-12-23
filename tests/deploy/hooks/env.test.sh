@@ -82,10 +82,8 @@ t_has "pre-push wraps the FULL-mode direct suite run" "$(cat "$PP")" \
 t_has "pre-push wraps the linter" "$(cat "$PP")" \
   '_quiet sh "$ROOT/bin/lint-conventions.sh"'
 t_has "pre-push wraps the floor smoke" "$(cat "$PP")" \
-  '_direct env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh"'
-t_has "_direct scrubs" "$(cat "$PP")" '_direct() { hook_scrub_run "$@" >/dev/null 2>&1; }'
-t_has "pre-push wraps the leak rules" "$(cat "$PP")" 'hook_scrub_run HARBOR_LINT_GOVERNED=1 sh "$ROOT/bin/lint-conventions.sh" --only "$_r"'
-t_eq "…and lint-conventions.sh is dispatched exactly twice, both scrubbed (no third, unguarded copy)" 2 \
+  '_quiet env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh"'
+t_eq "…and lint-conventions.sh is dispatched exactly once (no second, unguarded copy)" 1 \
   "$(grep -c 'sh "$ROOT/bin/lint-conventions.sh"' "$PP")"
 t_eq "…and tests/admission/baseline/baseline.test.sh is dispatched exactly once" 1 \
   "$(grep -c 'sh "$ROOT/tests/admission/baseline/baseline.test.sh"' "$PP")"
@@ -141,8 +139,6 @@ cat > "$FR2/bin/lint-conventions.sh" <<EOF
 if [ -n "\${GIT_DIR:-}" ] || [ -n "\${GIT_WORK_TREE:-}" ] || [ -n "\${GIT_INDEX_FILE:-}" ]; then
   : > "$MARK_L"
 fi
-printf '%s\n' "\$*" >> "$T_TMP/lint-args"
-[ "\$*" = "--only \${LINT_RED:-none}" ] && { echo "VIOLATION [\$2] planted"; exit 1; }
 exit 0
 EOF
 cat > "$FR2/tests/admission/baseline/baseline.test.sh" <<EOF
@@ -162,22 +158,7 @@ LOCAL_SHA="$(git -C "$FR2" rev-parse HEAD)"
 ( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
     | GIT_DIR="$FR2/.git" sh hooks/pre-push ) >"$T_TMP/pp.out" 2>&1
 _pp_rc=$?
-t_eq "the default push runs the linter's five leak rules and no other rule" "5 0" "$(grep -c '^--only ' "$T_TMP/lint-args") $(grep -vc '^--only ' "$T_TMP/lint-args")"
-( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
-    | GIT_DIR="$FR2/.git" LINT_RED=lint.leaks sh hooks/pre-push ) >"$T_TMP/ppr.out" 2>&1
-t_eq "a red leak rule refuses the default push" 1 "$?"
-t_has "...and says which rule and why" "$(cat "$T_TMP/ppr.out")" 'VIOLATION [lint.leaks] planted'
-printf '#!/bin/sh\necho slot >> "%s"\nshift 4; exec "$@"\n' "$T_TMP/slots" > "$FR2/bin/ci-governor.sh"
-( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" | GIT_DIR="$FR2/.git" sh hooks/pre-push ) >"$T_TMP/pps.out" 2>&1
-t_has "with a governor present the default push still runs the floor smoke" "$(cat "$T_TMP/pps.out")" 'run   floor-test.sh smoke  ok'
-t_eq "...and nothing in it asks for a CPU slot" no "$([ -f "$T_TMP/slots" ] && echo yes || echo no)"
-( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 sh hooks/pre-push ) >/dev/null 2>&1
-t_eq "control: a FULL push does ask" yes "$([ -f "$T_TMP/slots" ] && echo yes || echo no)"
-rm -f "$FR2/bin/ci-governor.sh"
-( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
-    | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 sh hooks/pre-push ) >"$T_TMP/ppf.out" 2>&1
-t_eq "a FULL push exits 0" 0 "$?"
-t_has "a FULL push runs the linter (sanity)"      "$(cat "$T_TMP/ppf.out")" 'run   lint-conventions.sh'
+t_has "the fixture runs the linter (sanity)"      "$(cat "$T_TMP/pp.out")" 'run   lint-conventions.sh'
 t_has "the fixture runs the floor smoke (sanity)" "$(cat "$T_TMP/pp.out")" 'run   floor-test.sh smoke'
 t_eq "hooks/pre-push itself exits 0 (both children ran and passed)" 0 "$_pp_rc"
 t_hasnt "the dispatch never reports FAILED (a broken dispatch is not a pass)" "$(cat "$T_TMP/pp.out")" 'FAILED'
@@ -193,10 +174,6 @@ rm -f "$MARK_L" "$MARK_F"
 ( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
     | GIT_DIR="$FR2/.git" HARBOR_SCOPE_CACHE_DIR="$T_TMP/gov-cache" sh hooks/pre-push ) >"$T_TMP/pp2.out" 2>&1
 _pp_rc=$?
-( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
-    | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 HARBOR_SCOPE_CACHE_DIR="$T_TMP/gov-cache" sh hooks/pre-push ) >"$T_TMP/ppf2.out" 2>&1
-t_eq "a FULL push exits 0 with the governor in the path" 0 "$?"
-t_has "...and runs the linter through it" "$(cat "$T_TMP/ppf2.out")" 'run   lint-conventions.sh'
 t_eq "hooks/pre-push exits 0 with the governor in the path" 0 "$_pp_rc"
 t_has "...and still runs the floor smoke" "$(cat "$T_TMP/pp2.out")" 'run   floor-test.sh smoke'
 t_hasnt "...without a FAILED" "$(cat "$T_TMP/pp2.out")" 'FAILED'

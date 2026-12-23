@@ -220,7 +220,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_GATE_BRANCH` | value | `main` | Protected branch the merge gate checks against; defaults to main, set by the stack gate to the repo's default branch | gate |  | tests only |
 | `HARBOR_GATE_ENFORCE_ANCESTRY` | switch | none | When 1 the gate runs its ancestry proof even for a config dir that is not the account's live ~/.claude (sandbox install) | gate |  | tests only |
 | `HARBOR_GATE_OPERATOR_GH` | path | `computed` | Path of the operator's real gh binary that gate-pr-plan uses; defaults to the REAL path the gh shim execs | gate |  | tests only |
-| `HARBOR_GATE_PREPUSH_FULL` | switch | `0` | set to 1 to make the pre-push hook run the whole linter and the full selected suite set, not only its short checks | gate |  | tests only |
+| `HARBOR_GATE_PREPUSH_FULL` | switch | `0` | set to 1 to make the pre-push hook run the full selected suite set instead of only the pushed range | gate |  | tests only |
 | `HARBOR_GATE_PUSH_CAPTURE` | handoff | none | File gate-push sets during its dry-run push so the pre-push hook writes the remote and ref lines there and exits | gate |  | tests only |
 | `HARBOR_GATE_PUSH_TTL` | tuning | `3600` | Seconds a recorded green gate result stays valid for gate-push.sh before the full checks rerun (default 3600) | gate |  | tests only |
 | `HARBOR_GATE_REHEARSE_DIR` | path | `$HOME/.cache/merge-stack` | Directory for the merge-stack rehearsal's scratch clone; defaults to ~/.cache/merge-stack | gate |  | tests only |

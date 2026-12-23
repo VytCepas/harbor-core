@@ -13,9 +13,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.
-  The rest of the linter is CI's; `HARBOR_GATE_PREPUSH_FULL=1` runs all of it and the selected suites before the push (harbor#1706).
-- `personal 0` or `org ORG 0` in `.harbor-ci-runners` keeps that account's CI off GitHub's runners, the 1st of the month included.
 - One wrong block ends (harbor#1420): a recursive delete whose stderr goes to `/dev/null` is no longer read as deleting it. One
   gap closes: `<<` inside `$[ ]` no longer hides the lines after it from the gate rule (harbor#1850).
 - A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`

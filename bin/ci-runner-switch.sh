@@ -14,9 +14,6 @@
 # THE 1ST (UTC) sets `github-hosted` without reading the bill: the month's usage is a day old at most, and a bill that
 # will not answer must not pin the Mac for the first day of a fresh allowance. Every other day a failed read changes NOTHING.
 #
-# NEVER HOSTED: `personal 0`, or `org ORG 0`, in $CLAUDE_CONFIG_DIR/.harbor-ci-runners keeps that account's checks on its own runners every
-# day, the 1st included, and reads no bill: the included minutes are then left for the jobs pinned to GitHub's runners (deploys).
-#
 # THE BUDGET is a config value, default 0: the file $CLAUDE_CONFIG_DIR/.harbor-ci-budget holding `minutes N` or `usd N`
 # (Linux is $0.008 a minute, so 1 dollar is 125 minutes), or the env HARBOR_CI_BUDGET_MIN. Absent means 0.
 #
@@ -107,8 +104,7 @@ if [ -n "$ORG" ]; then
     exit 0
   }
   USED=0; NEWMONTH=false
-  if [ "$CAP" -eq 0 ]; then :   # never hosted: nothing to read
-  elif [ "$DAY" = 01 ]; then NEWMONTH=true
+  if [ "$DAY" = 01 ]; then NEWMONTH=true
   else
     "$GH" api "/orgs/$ORG/settings/billing/usage?year=$YEAR&month=$MONTH_N" > "$T/bill.json" 2>/dev/null || ounread "the org billing usage read"
     jq -e '.usageItems | type == "array"' "$T/bill.json" >/dev/null 2>&1 || ounread "the org billing usage read (not a usage list)"
@@ -116,8 +112,7 @@ if [ -n "$ORG" ]; then
       "$T/bill.json" 2>/dev/null || true)"
     case "$USED" in ''|*[!0-9]*) ounread "the org billing usage read (no minutes in it)" ;; esac
   fi
-  if [ "$CAP" -eq 0 ]; then WANT=self-hosted; WHY="cap 0: never hosted"
-  elif [ "$NEWMONTH" = true ]; then WANT=github-hosted; WHY="new month"
+  if [ "$NEWMONTH" = true ]; then WANT=github-hosted; WHY="new month"
   elif [ "$USED" -ge "$CAP" ]; then WANT=self-hosted; WHY="$USED/$CAP minutes, at or over the cap"
   else WANT=github-hosted; WHY="$USED/$CAP minutes, under the cap"; fi
   if [ "$PRINT" = 1 ]; then
@@ -178,20 +173,18 @@ CUR="$GV"
 
 # ── the allowance follows the account's plan (harbor#1060: Pro -> Free on 2026-10-05 took 1,000 minutes away) ──
 # Included private-repo Actions minutes a month. The 1st reads no bill, so a plan that will not answer there costs nothing.
-NEVER="$(awk '$1 == "personal" && $2 == "0" { print 1; exit }' "$CFG/.harbor-ci-runners" 2>/dev/null || true)"
 PLAN="$("$GH" api user --jq '.plan.name' 2>/dev/null || true)"; PLAN="$(printf '%s' "$PLAN" | tr -d ' \r\n' | tr 'A-Z' 'a-z')"
 case "$PLAN" in
   free) INCLUDED=2000 ;;
   pro)  INCLUDED=3000 ;;
-  *) [ "$DAY" = 01 ] || [ "$NEVER" = 1 ] || unread "the plan read (plan '${PLAN:-none}')"; INCLUDED=0 ;;
+  *) [ "$DAY" = 01 ] || unread "the plan read (plan '${PLAN:-none}')"; INCLUDED=0 ;;
 esac
 ALLOW=$((INCLUDED + BUDGET))
 THRESH=$(( (ALLOW * PCT + 99) / 100 ))      # the smallest whole minute count that is at least PCT percent
 
 # ── the month's usage ──────────────────────────────────────────────────────────────────
 USED=0; NEWMONTH=false
-if [ "$NEVER" = 1 ]; then :   # never hosted: nothing to read
-elif [ "$DAY" = 01 ]; then
+if [ "$DAY" = 01 ]; then
   NEWMONTH=true
 else
   "$GH" api "/users/$BUSER/settings/billing/usage?year=$YEAR&month=$MONTH_N" > "$T/bill.json" 2>/dev/null || unread "the billing usage read"
@@ -208,8 +201,7 @@ else
 fi
 
 # ── the decision ────────────────────────────────────────────────────────────────────────
-if [ "$NEVER" = 1 ]; then WANT=self-hosted; WHY="personal 0: never hosted"
-elif [ "$NEWMONTH" = true ]; then WANT=github-hosted; WHY="new month"
+if [ "$NEWMONTH" = true ]; then WANT=github-hosted; WHY="new month"
 elif [ "$USED" -ge "$THRESH" ]; then WANT=self-hosted; WHY="$USED/$ALLOW minutes, at or over $PCT%"
 else WANT=github-hosted; WHY="$USED/$ALLOW minutes, under $PCT%"; fi
 

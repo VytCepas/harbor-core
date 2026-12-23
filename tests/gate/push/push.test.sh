@@ -12,8 +12,6 @@ gc() { git -C "$R" -c user.email=t@t.invalid -c user.name=t commit -q --allow-em
 runs() { if [ -f "$RUNS" ]; then grep -c . "$RUNS"; else echo 0; fi; }
 
 git init -q --bare "$REM" >/dev/null 2>&1
-# The stub linter below is the check these cases count, and FULL mode is where the hook runs it; the default mode has its own section.
-export HARBOR_GATE_PREPUSH_FULL=1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
@@ -24,7 +22,7 @@ mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review
 printf '# none\n' > "$R/contracts/suites.txt"
 cat > "$R/bin/lint-conventions.sh" <<EOF
 #!/usr/bin/env sh
-echo "run \$*" >> "$RUNS"
+echo run >> "$RUNS"
 [ ! -f "$RED" ]
 EOF
 git -C "$R" config core.hooksPath hooks
@@ -74,8 +72,8 @@ cp "$T_TMP/lib.bak" "$R/hooks/lib.sh"
 cp "$R/hooks/pre-push" "$T_TMP/pp.bak"; printf '\n# edited\n' >> "$R/hooks/pre-push"
 t_eq "the hook itself changed" 1 "$(chk "$LINE")"
 cp "$T_TMP/pp.bak" "$R/hooks/pre-push"
-t_eq "a declared env var changes the check set (FULL mode, then not)" 1 \
-  "$( ( cd "$R" && printf '%s\n' "$LINE" | HARBOR_GATE_PREPUSH_FULL=0 sh bin/gate-push.sh check origin "$REM" >/dev/null 2>&1 ); echo $?)"
+t_eq "a declared env var changes the check set (FULL mode)" 1 \
+  "$( ( cd "$R" && printf '%s\n' "$LINE" | HARBOR_GATE_PREPUSH_FULL=1 sh bin/gate-push.sh check origin "$REM" >/dev/null 2>&1 ); echo $?)"
 t_eq "control after the restores: it skips again" 0 "$(chk "$LINE")"
 
 t_section "a hand-written record does not skip: the tag needs the key"
@@ -338,12 +336,6 @@ gc sandboxed-slot; SL="$(git -C "$R" rev-parse HEAD)"
 ( cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin >/dev/null 2>&1 ); _rc=$?
 t_eq "with a governor the sandboxed push still lands" "0 $SL" "$_rc $(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
 t_has "...its first slot holds the whole push, so the wait is over before git connects" "$(sed -n 1p "$T_TMP/slots")" "gate-push.sh --queued "
-# The default push must not wait for a slot: its checks are short, and the wait spent the login (2026-12-22).
-gc sandboxed-default; SF="$(git -C "$R" rev-parse HEAD)"; : > "$T_TMP/slots"; _n="$(runs)"
-_o="$(cd "$R" && HARBOR_GATE_PREPUSH_FULL=0 XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1)"; _rc=$?
-t_eq "the default sandboxed push lands" "0 $SF" "$_rc $(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
-t_eq "...takes no CPU slot" "" "$(cat "$T_TMP/slots")"
-t_eq "...and runs only the linter's leak rules" 0 "$(tail -n +"$((_n + 1))" "$RUNS" | grep -vc -- "--only" || :)"
 # This stub waits by back-dating --queued <epoch>. The login that counts is the remote owner's, found through orgs.tsv.
 cat > "$R/bin/ci-governor.sh" <<'EOF'
 #!/usr/bin/env sh

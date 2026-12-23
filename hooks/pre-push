@@ -8,9 +8,7 @@
 # Why push, not commit: pre-commit already pays for the guard smoke suite when a floor surface is staged; running the whole selected set per commit gets `--no-verify`'d routinely and protects nothing (2.11). Push is once per branch and the last point before CI spends the runner.
 # The selector (bin/test-suite-select.sh, contracts/suite-paths.txt) does the conditionality; reimplementing it here would be a silent second copy of CI's policy.
 # The default is narrow (harbor#7): bin/eval-hook-replay.sh --commits showed the selector returns a median 24 of 25 suites, which would be `--no-verify`'d within a week and duplicates CI.
-# So: the generated-file check, the linter's leak rules (a leak in pushed history cannot be fixed by a red CI), plus the guard smoke suite when a floor
-# surface is in the pushed range. None queues for a CPU slot. HARBOR_GATE_PREPUSH_FULL=1 runs the whole linter and the full selected set. The rest of the linter is CI's by default: on a busy Mac it took 27 min after a
-# 6 min queue (2026-12-22), longer than the login git reads before this hook, and CI runs the same linter on every PR in 4-5 min.
+# So: the conventions linter plus the guard smoke suite when a floor surface is in the pushed range; HARBOR_GATE_PREPUSH_FULL=1 runs the full selected set (the runner is serialised, so a red push blocks every queued branch).
 # Removed notes: docs/explanation/code-cases/hooks-pre-push.md
 set -eu
 ROOT="$(git rev-parse --show-toplevel)"
@@ -46,22 +44,6 @@ fi
 _quiet() { # <cmd…> — env VAR=val as a prefix when the check needs one
   if [ -f "$ROOT/bin/ci-governor.sh" ]; then hook_scrub_run sh "$ROOT/bin/ci-governor.sh" run --out /dev/null -- "$@"
   else hook_scrub_run "$@" >/dev/null 2>&1; fi
-}
-
-_direct() { hook_scrub_run "$@" >/dev/null 2>&1; }  # no slot: a short check never waits behind a suite
-
-# The linter's rules on private paths, identity, credentials and commit attribution, side by side: about 10 s on a busy Mac. lint.domain is slow, and
-# bin/ci-mirror.sh judges it before anything is public.
-_leaks() {
-  _lt="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-leaks.XXXXXX")" || return 1
-  for _r in lint.leaks lint.no-home-path lint.sibling-literals lint.credential-reads git.no-ai-attribution; do
-    ( hook_scrub_run HARBOR_LINT_GOVERNED=1 sh "$ROOT/bin/lint-conventions.sh" --only "$_r" >"$_lt/$_r" 2>&1 && : >"$_lt/$_r.ok" ) &
-  done
-  wait; _lr=0
-  for _r in lint.leaks lint.no-home-path lint.sibling-literals lint.credential-reads git.no-ai-attribution; do
-    [ -f "$_lt/$_r.ok" ] || { _lr=1; printf '\n          %s is red:\n' "$_r"; tail -n 12 "$_lt/$_r" | sed 's/^/            /'; }
-  done
-  rm -rf "$_lt"; return "$_lr"
 }
 
 # One run per input (harbor#1278): a check whose pass gate-push recorded for this exact input (the working tree, HEAD,
@@ -127,13 +109,8 @@ fi
 
 # control: git.pre-push-suites
 if [ "${HARBOR_GATE_PREPUSH_FULL:-0}" = 1 ]; then
-  echo "pre-push: FULL mode — the conventions linter and every suite bin/test-suite-select.sh picks for this push."
-  [ -z "${HARBOR_TEST_CHANGED:-}" ] || printf '%s\n' "${HARBOR_TEST_CHANGED:-}" | sed 's/^/          /'
-  # Guarded for existence: a repo without the linter must not have pushes rejected.
-  # control: git.pre-push-lint
-  if [ -f "$ROOT/bin/lint-conventions.sh" ]; then
-    _once lint-conventions lint-conventions.sh _quiet sh "$ROOT/bin/lint-conventions.sh" || _rc=1
-  fi
+  echo "pre-push: FULL mode — every suite bin/test-suite-select.sh picks for this push."
+  [ -n "${HARBOR_TEST_CHANGED:-}" ] && printf '%s\n' "${HARBOR_TEST_CHANGED:-}" | sed 's/^/          /'
   while IFS= read -r _s; do
     case "$_s" in ''|\#*) continue ;; esac
     # A path entry is relative to the repo root; a bare name lives in bin/ (harbor#695).
@@ -146,10 +123,14 @@ if [ "${HARBOR_GATE_PREPUSH_FULL:-0}" = 1 ]; then
     fi
   done < "$ROOT/contracts/suites.txt"
 else
-  echo "pre-push: the linter's leak rules, and the guard smoke suite if a floor surface moved; the rest is CI's."
-  echo "          (HARBOR_GATE_PREPUSH_FULL=1 runs the whole linter and every selected suite here.)"
+  echo "pre-push: conventions + the guard smoke suite if a floor surface moved."
+  echo "          (HARBOR_GATE_PREPUSH_FULL=1 for every selected suite — median 24 of 25 here.)"
+  # The only local run of the linter (it moved out of pre-commit: it is repo-wide, so not filterable by staged path). Guarded for existence: a repo without it must not have pushes rejected.
   # control: git.pre-push-lint
-  if [ -f "$ROOT/bin/lint-conventions.sh" ]; then _once lint-leaks 'the leak rules' _leaks || _rc=1; fi
+  if [ -f "$ROOT/bin/lint-conventions.sh" ]; then
+    _once lint-conventions lint-conventions.sh _quiet sh "$ROOT/bin/lint-conventions.sh" || _rc=1
+  fi
+
   # Same trigger as pre-commit, over the whole pushed RANGE. `case` globs, not grep (this box's grep is a ugrep wrapper).
   _floor=0; _floor_ran=0
   for _p in ${HARBOR_TEST_CHANGED:-}; do
@@ -160,7 +141,7 @@ else
   # control: git.pre-push-admission-smoke
   if [ "$_floor" = 1 ] && [ -f "$ROOT/tests/admission/baseline/baseline.test.sh" ]; then
     _floor_ran=1
-    _once floor-smoke 'floor-test.sh smoke' _direct env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh" || _rc=1
+    _once floor-smoke 'floor-test.sh smoke' _quiet env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh" || _rc=1
   fi
   # Count exactly the manifest suites this run did not execute (lint-conventions.sh is not in suites.txt; the floor smoke is).
   # `grep -c` exits 1 on zero matches and `set -eu` would abort the push after every check passed: `|| true` is required.
@@ -176,7 +157,7 @@ printf 'pre-push: %s check(s) run,%s %s suite(s) NOT run here — CI runs the se
 if [ "$_rc" -ne 0 ]; then
   echo ""
   echo "pre-push: a selected suite is RED. Fix it, or push deliberately with --no-verify." >&2
-  echo "          Re-run it for its output: sh <suite path>; the guard smoke: T_SMOKE=1 sh tests/admission/baseline/baseline.test.sh" >&2
+  echo "          Re-run one by name for its output:  sh bin/<suite>.sh" >&2
   exit 1
 fi
 exit 0
