@@ -159,7 +159,9 @@ if [ "${1:-}" = "--_one" ]; then
   # One local CPU slot per suite through bin/ci-governor.sh (harbor#1032): the suite's output still goes to
   # its log, the governor's "waiting for a slot" to the terminal. Under Actions it is a plain run.
   # The terminal is fd 2 by dup, never /dev/stderr by name: the confinement refuses that open (harbor#555).
-  if [ -f "$DIR/ci-governor.sh" ]; then set -- sh "$DIR/ci-governor.sh" run --out "$_log" -- sh "$(_path "$_s")"; _sink=""
+  # The cost it knows goes along: a small suite waits a short time only (harbor#1877); an unknown one gives no hint.
+  _cs="$(awk -F '\t' -v s="${_s#./}" '$2 == s && $1 ~ /^[0-9]+$/ { print $1; exit }' "$DUR" 2>/dev/null || :)"
+  if [ -f "$DIR/ci-governor.sh" ]; then set -- sh "$DIR/ci-governor.sh" run --out "$_log" ${_cs:+--cost "$_cs"} -- sh "$(_path "$_s")"; _sink=""
   else set -- sh "$(_path "$_s")"; _sink="$_log"; fi
   # THE LIMIT IS FOR A HANG, NOT FOR A SLOW RUN (harbor#1149): the suite is cut off when its log has not
   # grown for _SR_TMO seconds, or after _SR_HARD in all. A wall-clock limit failed four suites that were

@@ -311,7 +311,7 @@ run() {
     log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
     if [ -z "$_q" ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
       log_note "taking one CPU slot before git connects"
-      exec sh "$HERE/ci-governor.sh" run -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
+      exec sh "$HERE/ci-governor.sh" run --first -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
     fi
     if [ -n "$_q" ] && [ $(( $(date +%s) - _q )) -ge 300 ]; then
       _ll="$(login_left "$_remote")"

@@ -40,10 +40,17 @@ if [ -f "$_hk_here/../bin/gate-push.sh" ]; then
   exec < "$_gp_in"; rm -f "$_gp_in"
 fi
 
-# One CPU slot per check through bin/ci-governor.sh; output discarded, the governor's waiting line stays on stderr. No governor or state dir: run directly.
+# One CPU slot per check through bin/ci-governor.sh, ahead of suites (--first: git holds a login meanwhile); output kept in $_qo for _red_lines, the governor's waiting line stays on stderr. No governor or state dir: run directly.
+# This hook can be newer than $ROOT's governor (core.hooksPath runs it from the main checkout), and an older one runs an option it does not know as the command: --first only where the file reads it.
+_gf=''; if grep -q -- '--first)' "$ROOT/bin/ci-governor.sh" 2>/dev/null; then _gf=--first; fi
 _quiet() { # <cmd…> — env VAR=val as a prefix when the check needs one
-  if [ -f "$ROOT/bin/ci-governor.sh" ]; then hook_scrub_run sh "$ROOT/bin/ci-governor.sh" run --out /dev/null -- "$@"
-  else hook_scrub_run "$@" >/dev/null 2>&1; fi
+  if [ -f "$ROOT/bin/ci-governor.sh" ]; then hook_scrub_run sh "$ROOT/bin/ci-governor.sh" run --out "$_qo" $_gf -- "$@"
+  else hook_scrub_run "$@" > "$_qo" 2>&1; fi
+}
+_red_lines() { # a red check's failing lines (else its last ones), 20 at most, each cut at 300: a 15-minute lint is not run twice to learn why
+  [ -s "$_qo" ] || return 0
+  _rl="$(grep -aE '^[[:space:]]*(FAIL|VIOLATION)' "$_qo" | head -n 20)"; [ -n "$_rl" ] || _rl="$(tail -n 20 "$_qo")"
+  printf '%s\n' "$_rl" | LC_ALL=C tr -d '\001-\010\013-\037\177' | LC_ALL=C cut -c1-300 | sed 's/^/          /'
 }
 
 # One run per input (harbor#1278): a check whose pass gate-push recorded for this exact input (the working tree, HEAD,
@@ -58,10 +65,11 @@ _once() { # <check id> <label> <cmd…>: prints the row; returns the check's sta
   _ran=$(( _ran + 1 ))
   printf '          run   %s' "$_olb"
   if "$@"; then printf '  ok\n'; [ -z "$_odg" ] || sh "$_gp" passed "$_oid" "$_odg" 2>/dev/null || :; return 0; fi
-  printf '  FAILED\n'; return 1
+  printf '  FAILED\n'; _red_lines; return 1
 }
 _ow="$(mktemp "${TMPDIR:-/tmp}/pre-push-why.XXXXXX")" || _ow=/dev/null
-trap 'rm -f "$_ow"' EXIT
+_qo=/dev/null; [ "$_ow" = /dev/null ] || _qo="$_ow.out"
+trap '[ "$_ow" = /dev/null ] || rm -f "$_ow" "$_qo"' EXIT
 
 # The range comes from stdin (<local ref> <local sha> <remote ref> <remote sha>): the remote sha is what the remote has NOW, fresher than origin/<base>. An all-zero remote sha (new branch) falls through to the selector's default.
 # A push of only deletions has no subject (harbor#575): the decision is over the WHOLE push, since `git push origin :old main` deletes one ref and publishes another.

@@ -48,6 +48,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
 - Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
   benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
+- `ci-governor.sh run --cost <CPU-seconds>`: a command under 30 waits 20 s at most for a slot, and the suite runner passes
+  each suite's known cost; `--first` puts a push ahead of suites; the waiting message names the holder, its age and the
+  longest wait, once. A tick frees a slot whose reused pid a sandboxed run could not check (harbor#1877).
 
 ## [1.1.0] - 2026-12-15
 
