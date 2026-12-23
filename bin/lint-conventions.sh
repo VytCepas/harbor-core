@@ -6897,9 +6897,9 @@ if [ -n "$_c2_ere" ] && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
          # and then the check looked at ONE of them, so a box with commit-msg
          # symlinked by hand and the other two missing stayed silent. That gap
          # became load-bearing on 2026-09-05, when the conventions linter moved
-         # out of pre-commit and into pre-push: pre-push is now the ONLY local
-         # run of it, so an uninstalled pre-push means no local linting at all,
-         # silently. Derived from hooks/ by listing it, so a fourth hook is
+         # out of pre-commit and into pre-push: pre-push is the ONLY local run of
+         # its leak rules, so an uninstalled pre-push means none runs before a
+         # push, silently. Derived from hooks/ by listing it, so a fourth hook is
          # covered by existing rather than by someone remembering this line.
          #
          # THE PROSE NAMES NO HOOK, deliberately. It read "commit-msg is what
