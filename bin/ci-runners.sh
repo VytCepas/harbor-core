@@ -12,7 +12,7 @@
 # an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00; manual: harbor run ci.runner-tidy).
 # THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
-# org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
+# org ORG [cap] [runners N], personal 0 (ci-runner-switch.sh: never hosted), limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
 # logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
 # idle-down MINUTES (default 30, 0 off; read by ci-governor.sh only, which switches idle runners off when runners_auto_down=1, its default, and `up --apply` wakes
 # it so its idle clock starts; `tick` neither stops runners nor suggests it).

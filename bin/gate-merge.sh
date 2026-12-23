@@ -36,7 +36,7 @@ rc=0; gate_classify "$GATE_ROOT" <"$GATE_TMP/paths" >"$GATE_TMP/protected" || rc
 # `agent-review required`: every head needs the review fan-out's status, and a protected one lands on it (D-99).
 AGR="$(gate_conf "$GATE_ROOT" agent-review | head -1)"; AGOK=no
 [ -z "$AGR" ] || ! gate_agent_reviewed "$A" || AGOK=yes
-AGFIX="spawn audit-review-fanout on the branch, fix what it confirms, gate-review record 0 '<summary>', then gate-push (it sets agent-review on the head)"
+AGFIX="spawn audit-review-fanout on the branch, fix what it confirms, $GATE_RECORD_FORM, then gate-push (it sets agent-review on the head)"
 case "$rc" in
   0) log_ok "$R#$N at $A touches no protected path ($(grep -c . "$GATE_TMP/paths") path(s))"
      [ -z "$AGR" ] || [ "$AGOK" = yes ] || { gate_ledger merge-auto "$R $N $A" refused-unreviewed

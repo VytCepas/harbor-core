@@ -15,6 +15,7 @@
 # Exit 0 done, 1 refused, 2 usage, 3 unchecked (a tool or a source is missing, so nothing was judged).
 set -eu
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+# shellcheck disable=SC2034 # BQ_HERE: read by library-bq.sh
 BQ_HERE="$HERE"
 LOG_FD=2; export LOG_FD
 . "$HERE/library-log.sh"
