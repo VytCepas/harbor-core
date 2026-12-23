@@ -4,7 +4,7 @@
 #   sh lint-pr.sh --title <t> --body-file <f|-> --branch <b> [--files <f|->]     any one of the three, or all
 #
 # The title is judged as a commit subject and the branch as a branch, both by `lint-name.sh --check`
-# (surfaces commit and branch); run inside a scaffolded repo, that repo's own form is accepted too. The body must carry the six labelled lines, a #<n> issue reference and
+# (surfaces commit and branch). The body must carry the six labelled lines, a #<n> issue reference and
 # no AI attribution (the pattern is hooks/commit-msg's, the one lint C2 reads too). The Tested line must carry evidence;
 # given --files (the changed paths, one per line), the Touches line must name a path in that diff: each word is cut at its
 # first * ? or { and the prefix must end at a path boundary or an extension dot, so `bin/lint-pr` matches bin/lint-pr.sh (harbor#1847).
@@ -63,28 +63,8 @@ finding() { # <rule> <message>
     *) log_warn "[$1] $2" ;;
   esac
 }
-# In a scaffolded checkout (contracts/marker.md) the repo's own title and branch form is accepted too: its CI enforces the title
-# and that both carry the same issue key (yard's validate-pr.yml), its push hook the branch. Harbor's own checkout, one that
-# opted out, and one whose marker cannot be read get Harbor's form only.
-OWN=0; _rt="$(git rev-parse --show-toplevel 2>/dev/null)" || _rt=''
-# The verdict is the shared marker walk's, and only for a marker at this repo's own root.
-# shellcheck disable=SC2034 # CLAUDE_PROJECT_DIR: read by library-admission.sh
-if [ -n "$_rt" ] && [ -r "$_rt/.agents/config.yaml" ] && [ ! -f "$_rt/standards/naming/controls.tsv" ] \
-  && ( CLAUDE_PROJECT_DIR="$_rt"; . "$SRC/library-admission.sh" 2>/dev/null || exit 1
-       floor_in_repo && [ "$HARBOR_ADMISSION_MARKER_DIR" = "$_rt" ] ) >/dev/null 2>&1; then OWN=1; fi
-repo_form() { # <surface> <name>
-  [ "$OWN" -eq 1 ] || return 1
-  case "$1" in
-    commit) _re='^(feat|fix|chore|docs|test)(\([A-Z][A-Z0-9]{1,9}-[0-9]+\))?!?: [^ ]' ;;
-    branch) _re='^(feat|fix|chore|docs|test)/[A-Za-z0-9._/-]+$' ;;
-    *) return 1 ;;
-  esac
-  printf '%s\n' "$2" | grep -qE "$_re"
-}
-issue_key() { printf '%s\n' "$1" | sed -nE 's#^[a-z]+[(/]([A-Z][A-Z0-9]{1,9}-[0-9]+)[)-].*#\1#p'; } # <title or branch>
 # lint-name's WARN and FAIL lines carry "[rule] subject — message"; re-emit each under this tool's own mode lookup.
 surface() { # <surface> <name>
-  ! repo_form "$1" "$2" || return 0
   sh "$ROOT/bin/lint-name.sh" --check "$1" "$2" < /dev/null > "$T/ln" 2>&1 || :
   awk '/^  (WARN|FAIL): \[[a-z0-9.-]+\] / { l = $0; sub(/^  (WARN|FAIL): \[/, "", l); r = l; sub(/\].*$/, "", r); sub(/^[^]]*\] /, "", l); print r " " l }' "$T/ln" > "$T/found"
   while IFS= read -r _l; do finding "${_l%% *}" "${_l#* }"; done < "$T/found"
@@ -93,12 +73,6 @@ surface() { # <surface> <name>
 log_head "pr"
 [ "$HAVE_T" -eq 0 ] || surface commit "$TITLE"
 [ "$HAVE_R" -eq 0 ] || surface branch "$BRANCH"
-if [ "$HAVE_T$HAVE_R" = 11 ] && repo_form commit "$TITLE"; then   # a title already refused gets no second finding
-  _kt="$(issue_key "$TITLE")"; _kb="$(issue_key "$BRANCH")"
-  if [ "$_kt" = "$_kb" ]; then :
-  elif [ -n "$_kt" ]; then finding name.branch "the title carries $_kt, the branch ${_kb:-no issue key}: this repo's CI wants <type>/$_kt-<slug>"
-  else finding name.commit "the branch carries $_kb, the title no issue key: this repo's CI wants <type>($_kb): <subject>"; fi
-fi
 if [ "$HAVE_B" -eq 1 ]; then
   for _lab in What Touches Breaks Tested BPN Merge; do
     grep -qE "^\*\*$_lab:\*\* ." "$T/body" || finding lint.pr-body-shape "the body has no \`**$_lab:** …\` line (six labelled lines: What, Touches, Breaks, Tested, BPN, Merge)"

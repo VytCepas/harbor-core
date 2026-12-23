@@ -26,7 +26,7 @@ Retry with backoff, date parsing, input validation and the like are solved probl
 library, or hands the case to the existing controller as a config row, and writes only the thin adapter. A
 hand-rolled version is written only after checking that no library fits, and the change says so.
 
-*Check.* `context.library-first`: a write-time note, born warn, that names the library when a Write or Edit adds a
+*Check.* `context.library-first`: a write-time note, born warn, that names the library when a Write, Edit or Bash write adds a
 hand-rolled retry loop, date parse or validation chain to `.py`, `.js`/`.ts` or `.sh` source. The problems are data:
 one detector per row of `context-rules/user/library-first.tsv`. It fires where Harbor's injection hook is installed;
 `contracts/member-context-rules.tsv` has no row for it, so a member laptop does not get it. Beyond those detectors,

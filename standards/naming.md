@@ -160,7 +160,7 @@ the tool that forces it.**
    row there is red (`name.registry-shape`).
 2. **Lint:** `bin/lint-name.sh`, one POSIX `sh` + `awk` file, so yard can vendor it into any repo with no
    toolchain.
-   - In harbor it runs as lint rule N4 of `bin/lint-conventions.sh`, so in CI, and at pre-push with `HARBOR_GATE_PREPUSH_FULL=1`. Write time is
+   - In harbor it runs as lint rule N4 of `bin/lint-conventions.sh`, so at pre-push and in CI. Write time is
      harbor#978; pre-commit does not run it.
    - `--check <surface> <name>` judges one name, `--changed` the names a branch adds or changes, `--added` only the
      paths it adds, and the default run the whole tree. `--format findings` prints the `kind TAB id TAB subject`

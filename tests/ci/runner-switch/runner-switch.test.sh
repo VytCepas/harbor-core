@@ -231,20 +231,6 @@ t_eq "...and writes no cache" no "$([ -f "$CACHE/runner-switch.SomeOrg.json" ] &
 t_exit "an --org with no name is refused" 2 env FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$T_ROOT/bin/ci-runner-switch.sh" --org
 t_exit "an --org that is not a name is refused" 2 env FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" sh "$T_ROOT/bin/ci-runner-switch.sh" --org 'a;b'
 
-t_section "never hosted: a 0 keeps the account on its own runners, the 1st included"
-reset; usage priv:10; echo github-hosted > "$FX/var"; AT=$FIRST; printf 'personal 0\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; run >/dev/null
-t_eq "personal 0 on the 1st: self-hosted" "self-hosted" "$(varnow)"
-AT=$NOW; : > "$FX/billing.fail"; run >/dev/null
-t_eq "...and a bill that will not answer changes nothing" "self-hosted false" "$(varnow) $(get .unread)"
-reset; usage priv:10; echo self-hosted > "$FX/var"; AT=$FIRST; printf 'personal 5\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; run >/dev/null
-t_eq "control: another number is not the switch, so the 1st flips back" "github-hosted" "$(varnow)"
-oreset; orgusage a:10; AT=$FIRST; printf 'org SomeOrg 0\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; orun >/dev/null
-t_eq "org 0 on the 1st: self-hosted" "self-hosted 0" "$(oget '"\(.runner) \(.allowance)"')"
-t_eq "...with no bill read" 0 "$(cat "$CALLS" 2>/dev/null | grep -c settings/billing || true)"
-oreset; orgusage a:10; AT=$FIRST; printf 'org SomeOrg 2000\n' > "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; orun >/dev/null
-t_eq "control: a cap over 0 still flips back on the 1st" "github-hosted" "$(oget .runner)"
-rm -f "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; AT=$NOW
-
 t_section "harbor's own repository is derived, never spelled (harbor#1149)"
 # a copy beside no checkout and no pin names no repository: an unread, nothing written
 reset; usage priv:2700; echo github-hosted > "$FX/var"

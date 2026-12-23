@@ -168,6 +168,7 @@ tests/context/injection-rule/decision-question.test.sh
 tests/context/injection-rule/default-way-route.test.sh
 tests/context/injection-rule/default-way-deny.test.sh
 tests/context/injection-rule/toolchain-owner.test.sh
+tests/context/injection-rule/library-first-bash.test.sh
 tests/context/injection-rule/library-first.test.sh
 tests/context/injection-rule/repo-not-adopted.test.sh
 tests/context/injection-rule/ci-verdict-for-session.test.sh
@@ -660,7 +661,9 @@ tests/eval/quality/scoring.test.sh
 tests/context/injection-rule/reroute-after-refusal.test.sh
 tests/eval/redteam-props/props.test.sh
 tests/context/injection-rule/route-design.test.sh
+tests/context/injection-rule/route-test-with-change.test.sh
 tests/eval/guard-sample/sample.test.sh
 tests/skill/prove/changed.test.sh
 tests/context/injection-rule/retry-cap.test.sh
 tests/test/suite-fast/suite-fast.test.sh
+tests/context/injection-rule/agent-scratch.test.sh
