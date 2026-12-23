@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # The four places a repo is known (harbor#1430): repos.tsv, projects.tsv, yard markers and fleet discovery. scope-repo-sources.sh prints
 # each repo present in one and missing from another, and context.repo-sources-agree reads the same verdict as an advisory. The fleet CLI
-# is a stub that lists every top-level directory carrying .agents/config.yaml, as fleet's own discovery does.
+# is a stub that lists every top-level directory carrying .agents/config.yaml, as fleet's own discovery does. The marker column is
+# floor_in_repo's verdict at the repo (contracts/marker.md), so it reads the same file and parts from fleet only on a symlink.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 unset CLAUDECODE HARBOR_DEPLOY_ACTIVE
 S="$T_ROOT/bin/scope-repo-sources.sh"
@@ -21,7 +22,10 @@ STUB
 chmod +x "$T/fleet"; HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$T/fleet"; export HARBOR_SCOPE_FLEET_CONTROLLER_BIN
 run() { sh "$S" "$@" 2>/dev/null; }
 code() { sh "$S" "$@" >/dev/null 2>&1; echo "exit $?"; }
-mkrepo() { mkdir -p "$PORT_ROOT/$1/.agents"; : > "$PORT_ROOT/$1/.agents/config.yaml"; [ "${2:-marker}" != marker ] || { mkdir -p "$PORT_ROOT/$1/.claude"; : > "$PORT_ROOT/$1/.claude/project-init.md"; }; }
+mkrepo() { mkdir -p "$PORT_ROOT/$1/.agents"; : > "$PORT_ROOT/$1/.agents/config.yaml"; }  # the marker yard writes today (contracts/marker.md)
+# A symlinked marker: fleet's discovery follows it, floor_in_repo refuses it, so the marker column alone goes missing.
+unmark() { mv "$PORT_ROOT/$1/.agents/config.yaml" "$PORT_ROOT/$1/.agents/real.yaml"; ln -s real.yaml "$PORT_ROOT/$1/.agents/config.yaml"; }
+remark() { rm "$PORT_ROOT/$1/.agents/config.yaml"; mv "$PORT_ROOT/$1/.agents/real.yaml" "$PORT_ROOT/$1/.agents/config.yaml"; }
 # id path kind remote topology interaction note domain governed owner covers
 row() { printf '%s\t%s\t%s\t-\t-\t-\t-\t-\t%s\t-\t%s\n' "$1" "$2" "${3:-workload}" "${4:-yes}" "${5:--}"; }
 
@@ -49,16 +53,22 @@ t_eq "the matrix shows alpha in all four" "alpha${TAB}alpha${TAB}workload${TAB}y
 t_eq "an ungoverned repo is expected in the registry alone" "" "$(run | grep ungov)"
 
 t_section "a repo present in one source and missing from another is a line naming both"
-rm "$PORT_ROOT/beta/.claude/project-init.md"
-t_eq "a governed repo with no yard marker" "beta${TAB}present: registry,projects.tsv,fleet${TAB}missing: marker" "$(run)"
+unmark beta
+t_eq "a governed repo with no yard marker (a symlinked one)" "beta${TAB}present: registry,projects.tsv,fleet${TAB}missing: marker" "$(run)"
 t_eq "…exit 1" "exit 1" "$(code)"
-: > "$PORT_ROOT/beta/.claude/project-init.md"
+mkdir -p "$PORT_ROOT/beta/.claude"; : > "$PORT_ROOT/beta/.claude/project-init.md"
+t_eq "the legacy marker under .claude/ still counts (beside a refused symlink)" "" "$(run)"
+rm "$PORT_ROOT/beta/.claude/project-init.md"
+: > "$PORT_ROOT/beta/.agents/project-init.md"
+t_eq "yard's own marker under .agents/ counts (floor_in_repo's set)" "" "$(run)"
+rm "$PORT_ROOT/beta/.agents/project-init.md"
+remark beta
 printf 'alpha\t~/port/alpha\twhat alpha answers\n' > "$RULES/projects.tsv"
 t_eq "a governed repo with covers and no projects.tsv row" "beta${TAB}present: registry,marker,fleet${TAB}missing: projects.tsv" "$(run)"
 printf 'alpha\t~/port/alpha\twhat alpha answers\nbeta\t~/port/beta\twhat beta answers\n' > "$RULES/projects.tsv"
-rm "$PORT_ROOT/beta/.agents/config.yaml"
+rm "$PORT_ROOT/beta/.agents/config.yaml"; : > "$PORT_ROOT/beta/.agents/project-init.md"
 t_eq "a governed repo fleet's discovery does not find" "beta${TAB}present: registry,projects.tsv,marker${TAB}missing: fleet" "$(run)"
-: > "$PORT_ROOT/beta/.agents/config.yaml"
+rm "$PORT_ROOT/beta/.agents/project-init.md"; : > "$PORT_ROOT/beta/.agents/config.yaml"
 mkrepo zarija
 t_eq "a marker and a fleet berth with no registry row (the zarija shape)" "zarija${TAB}present: marker,fleet${TAB}missing: registry" "$(run)"
 rm -rf "$PORT_ROOT/zarija"
@@ -69,9 +79,9 @@ t_eq "restored, it is green again" "exit 0" "$(code)"
 
 t_section "an unreachable fleet CLI leaves that column unchecked and the others compared"
 t_eq "exit 0 with the fleet down and the rest agreeing" "exit 0" "$(fleet_stub_down=1 code)"
-rm "$PORT_ROOT/alpha/.claude/project-init.md"
+rm "$PORT_ROOT/alpha/.agents/config.yaml"
 t_has "…and a real delta is still found" "$(fleet_stub_down=1 run)" "alpha${TAB}present: registry,projects.tsv${TAB}missing: marker"
-: > "$PORT_ROOT/alpha/.claude/project-init.md"
+: > "$PORT_ROOT/alpha/.agents/config.yaml"
 
 t_section "--not-adopted: each git checkout at depth 1 with no registry row or a governed=no row (harbor#1278)"
 t_eq "no git checkout harbor lacks: nothing" "" "$(run --not-adopted)"
@@ -97,10 +107,10 @@ t_section "the lint rule context.repo-sources-agree is an advisory over the same
 M="$T/mini"; mkdir -p "$M/bin" "$M/contracts" "$M/standards/naming"; cp "$T_ROOT"/bin/*.sh "$M/bin/"; cp "$T_ROOT"/contracts/roots.tsv "$M/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$M/standards/naming/"
 t_hasnt "agreeing sources: no advisory" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY"
 t_eq "…and no violation" 0 "$(vcount "$(lint1 context.repo-sources-agree "$M")")"
-rm "$PORT_ROOT/alpha/.claude/project-init.md"
+unmark alpha
 t_has "a disagreement is an advisory naming the repo and the source" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY [context.repo-sources-agree] alpha present: registry,projects.tsv,fleet, missing: marker"
 t_eq "…and never a violation (born warn)" 0 "$(vcount "$(lint1 context.repo-sources-agree "$M")")"
-: > "$PORT_ROOT/alpha/.claude/project-init.md"
+remark alpha
 rm -rf "$PV"
 t_hasnt "with no registry the rule says nothing (it did not look; the tool exits 3)" "$(lint1 context.repo-sources-agree "$M")" "ADVISORY"
 

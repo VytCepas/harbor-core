@@ -128,4 +128,24 @@ printf '#!/bin/sh\nfor a in "$@"; do case "$a" in %s) if [ "${LC_ALL:-}" = C ]; 
 mkses locale "$LIVE_PID" "$TMP" "$REC_UTC" busy localeses
 # The locale is under test, not the timezone: the stub answers the C form only to a reader that pins LC_ALL=C, so this holds on a UTC host (CI) too.
 t_has "a live session is listed although the ambient locale spells the start day-first" "$(env -u LC_ALL -u LC_TIME PATH="$TMP/stub:$PATH" HARBOR_SESSION_REGISTRY_DIR="$TMP/sessions" HARBOR_CONTEXT_PEERS_DIR="$TMP/peers" sh "$FS" 2>&1)" "localeses"
+t_section "at SessionStart only a peer in this session's own tree reaches the model, stamped, id'd and classed (SPEC items 13, 15)"
+rm -f "$TMP/sessions"/*.json 2>/dev/null; rm -rf "$TMP/peers"; answering_ps
+RES="$T_ROOT/bin/context-resolve.sh"; TA="$TMP/treeA"; TB="$TMP/treeB"
+for _t in "$TA" "$TB"; do mkdir -p "$_t"; git -C "$_t" init -q . 2>/dev/null; done
+TA="$(cd "$TA" && pwd -P)"; TB="$(cd "$TB" && pwd -P)"
+mkses shared "$LIVE_PID" "$TA" "$REC_UTC" busy alpha
+CFGR="$TMP/cfgr"; mkdir -p "$CFGR/bin" "$CFGR/sessions"; cp "$T_ROOT/bin/govern-token.sh" "$CFGR/bin/"; printf 'salt\n' > "$CFGR/.helm-govern-salt"
+rsv() { # <project dir> -> the SessionStart additionalContext
+  printf '{"hook_event_name":"SessionStart","session_id":"me-1","cwd":"%s"}' "$1" | PATH="$TMP/stub:$PATH" CLAUDE_CONFIG_DIR="$CFGR" CLAUDE_PROJECT_DIR="$1" \
+    HARBOR_SESSION_REGISTRY_DIR="$TMP/sessions" HARBOR_CONTEXT_PEERS_DIR="$TMP/peers" sh "$RES" 2>/dev/null | jq -r '.hookSpecificOutput.additionalContext // empty'
+}
+_tk="$(CLAUDE_CONFIG_DIR="$CFGR" sh "$T_ROOT/bin/govern-token.sh" --token me-1)"
+_o="$(rsv "$TA")"
+t_has "a peer in the same tree is named to the model" "$_o" "$LIVE_PID"
+t_has "...stamped with this session's token, the registry id and the class" "$_o" "[HARBOR GOVERNANCE $_tk] [check:session.peers] [finding] Other live"
+t_eq "a peer in another tree says nothing to the model" "" "$(rsv "$TB" | grep -F 'Other live' || true)"
+
+mkdir -p "$TMP/off"; : > "$TMP/off/session-peers.off"
+t_eq "the off switch silences the note" "" "$(HARBOR_STATUS_DIR="$TMP/off" rsv "$TA" | grep -F 'Other live' || true)"
+t_red check.session-peers
 t_done

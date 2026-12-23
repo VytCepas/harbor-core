@@ -230,7 +230,7 @@ if [ -z "$TIER" ] && floor_seg_degraded; then
   fi
   if [ -n "$_cblind" ]; then
     TIER=CATASTROPHIC; BLIND=1; SHAPE="flat"
-    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Re-run it under the cap, or the operator runs it themselves as a \`!\` command, which is not a tool call"
+    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Split it into calls under the cap"
   fi
 fi
 
@@ -266,6 +266,21 @@ case "$_cdv" in
   *)     { floor_log_decision cloud "$_cdv" "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :   # shadow, warn or off: recorded, allowed
          exit 0 ;;
 esac
+# harbor/D-102: in auto mode an ask reaches the classifier, not the operator, so a data-destroying ask is a deny on every
+# try, the identical retry included (DE-44), until the operator's AskUserQuestion yes quoting the exact command
+# (floor_question_yes); that yes lets one run through. Identity and Tag Manager asks are not deletes and keep their ask.
+_YESNOTE=""
+if [ "$DECISION" = ask ] && [ "$(floor_field '.permission_mode')" = auto ]; then
+  case "$TIER" in
+    SOFT|NGKUBE|NGTF|NGAWS)
+      if floor_question_yes "$(floor_field '.transcript_path')" "$CMD"; then
+        { floor_log_decision cloud allow "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :
+        exit 0
+      fi
+      DECISION=deny
+      _YESNOTE=" In auto mode an ask reaches the classifier, not the operator, so it is denied: ask the operator with AskUserQuestion, with exactly the whole command between backticks; a plain \"Yes\", or the option \"Yes, run it once\", lets that exact call through once, for 30 min (harbor/D-102)." ;;
+  esac
+fi
 # PER SHAPE: the argv tail ("Reads are never gated") is FALSE for the degraded block, where the tokenizer cannot see the verb.
 if [ "$BLIND" = 1 ]; then
   MSG="$REASON."
@@ -292,8 +307,11 @@ elif [ "$TIER" = IDENTITY ]; then
   case "$REASON" in 'gcloud auth login —'*) : ;; *) _PIN="" ;; esac
   MSG="$REASON. $_ACTNOTE Confirm a HUMAN intends this. $ID_HINT$_PIN$_NHNOTE"
 else
-  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE"
+  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE$_YESNOTE"
 fi
+
+# A deny says what to do next; a Tag Manager version already names its own command.
+if [ "$DECISION" = deny ] && { [ "$TIER" != GTMSTD ] || [ "$NOHUMAN" = 1 ]; }; then MSG="$MSG $(floor_deny_tail "cloud:$_crule")"; fi
 
 # PreToolUse JSON contract: exit 0, decision on stdout. "ask" prompts the user;
 # "deny" blocks and feeds the reason back to the model.
