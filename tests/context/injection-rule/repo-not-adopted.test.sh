@@ -4,10 +4,10 @@
 # a directory with no .git, the private layer and a dot directory are not; nothing at all is said when none is left. The list
 # is bin/scope-repo-sources.sh --not-adopted's, and a copy of it with the .git test broken turns the fire case silent.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-unset CLAUDECODE
+unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT
 T="$T_TMP"; CFG="$CLAUDE_CONFIG_DIR"; U="$T_ROOT/context-rules/user"; BOX="$CFG/context-rules/user"
 mkdir -p "$BOX" "$CFG/bin"
-cp "$U/repo-not-adopted.md" "$U/repo-not-adopted.sh" "$BOX/"
+cp "$U/repo-not-adopted.md" "$U/repo-not-adopted.sh" "$U/route-lib.sh" "$BOX/"
 cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT/bin/library-admission.sh" "$CFG/bin/"
 # The installed pack finds the harbor checkout by HARBOR_SCOPE_REPO, as on a box whose checkout is not PORT_ROOT/harbor.
 HARBOR_SCOPE_REPO="$T_ROOT"; export HARBOR_SCOPE_REPO
@@ -22,8 +22,8 @@ gitdir gov; gitdir newproj; gitdir legacy; gitdir harbor-private; gitdir .hidden
 N=0
 start() { # → the engine's note for one fresh session start, in $NOTE
   N=$((N + 1))
-  NOTE="$(printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"rna%s"}' "$N" \
-    | CLAUDE_PROJECT_DIR="$T" /bin/sh "$CFG/bin/injection-rule.sh" 2>/dev/null \
+  NOTE="$(printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"rna%s"%s}' "$N" "${EXTRA:-}" \
+    | CLAUDE_PROJECT_DIR="${AT:-$PORT_ROOT/gov}" /bin/sh "$CFG/bin/injection-rule.sh" 2>/dev/null \
     | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)"
 }
 
@@ -47,6 +47,18 @@ t_eq "a governed repo" no "$(printf '%s' "$NOTE" | grep -Eq '(^|[ ,:])gov([ ,.(]
 t_hasnt "a directory with no .git" "$NOTE" "notrepo"
 t_hasnt "the private layer (a reserved id, never a repos.tsv row)" "$NOTE" "harbor-private"
 t_hasnt "a dot directory (.worktrees, .hidden)" "$NOTE" ".hidden"
+
+t_section "it speaks to an operator at the workspace, and to nobody else (harbor#1801, DE-46)"
+AT="$PORT_ROOT"; start; t_has "a session at the workspace root" "$NOTE" "[context:repo-not-adopted]"
+AT="$HOME"; start; t_has "a session above it (the home folder)" "$NOTE" "[context:repo-not-adopted]"
+mkdir -p "$T/elsewhere" "$HOME/portable"
+AT="$T/elsewhere"; start; t_eq "a session in a tree outside the workspace root is silent" "" "$NOTE"
+AT="$HOME/portable"; start; t_eq "  and so is a sibling whose name begins like the root's" "" "$NOTE"
+AT=''
+EXTRA=',"permission_mode":"bypassPermissions"'; start; t_eq "a run no human can answer (floor_no_human) is silent" "" "$NOTE"; EXTRA=''
+CLAUDE_CODE_ENTRYPOINT=sdk-cli; export CLAUDE_CODE_ENTRYPOINT; start; t_eq "a headless entrypoint is silent" "" "$NOTE"
+CLAUDE_CODE_ENTRYPOINT=cli; start; t_has "  and an interactive one is not" "$NOTE" "[context:repo-not-adopted]"
+unset CLAUDE_CODE_ENTRYPOINT
 
 t_section "nothing is said when every repo is governed, or when nothing can be compared"
 { printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\n'

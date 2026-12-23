@@ -18,7 +18,8 @@ stays in that one script.
 
 ADVISORY: a finding, never an order. Adopting writes into the repo and the registry, so the note tells the agent
 to name the command to the operator, not to run it. Silent when the list is empty, when the script is absent or
-fails, or when there is no registry (exit 3).
+fails, or when there is no registry (exit 3). Silent too in a run nobody attends and in a session outside the workspace root
+(hl_operator_here, route-lib.sh): the baseline bench drew it in every unattended session (harbor#1801, DE-46).
 
 Falsifier: tests/context/injection-rule/repo-not-adopted.test.sh (fires on a fixture git dir with no row and on a
 governed=no row, silent on a governed repo, a non-git dir and the private layer, and red when the .git test breaks).
