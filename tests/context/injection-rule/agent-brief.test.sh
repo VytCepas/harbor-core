@@ -62,56 +62,6 @@ t_eq "sonnet on the same code change: silent" "" "$(note)"
 call 'Goal: add a regression test for the --days window. Done when the suite passes. Only touch the test. Report back.' haiku
 t_has "writing a test counts as changing code" "$(note)" 'an effort'
 
-t_section "scratch sent to the shared temp root (harbor#1876)"
-OK='Goal: list the stale branches. Done when each is named. Constraint: read-only. Report back a table.'
-SCR='an own scratch directory'
-while IFS= read -r _b; do
-  [ -n "$_b" ] || continue
-  call "$OK $_b"; t_has "named: $_b" "$(note)" "$SCR"
-done <<'BRIEFS'
-Scratch files only under $TMPDIR.
-Scratch files only under `$TMPDIR`, never in the repo.
-Do not edit the repo, scratch only in "${TMPDIR}".
-Scratch: /tmp
-Your scratch directory is $TMPDIR.
-Put temporary files in /tmp and delete them after.
-Keep all scratch work under $TMPDIR/.
-Use /tmp for scratch.
-Temp files go to /private/tmp.
-Scratch goes in /tmp/claude-501, nothing else does.
-Do not write anything outside $TMPDIR.
-Write only under $TMPDIR.
-Read-only: change nothing, write no files outside $TMPDIR.
-BRIEFS
-call "$OK Scratch files only under \$TMPDIR."
-t_has "the note gives the ready form" "$(note)" 'mktemp -d "$TMPDIR/<agent>.XXXXXX"'
-t_hasnt "and names nothing else" "$(note)" 'constraints ('
-t_eq "and is no denial" "" "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""')"
-while IFS= read -r _b; do
-  [ -n "$_b" ] || continue
-  call "$OK $_b"; t_eq "silent: $_b" "" "$(note)"
-done <<'BRIEFS'
-Scratch: work only in a directory you made with `mktemp -d "$TMPDIR/a12.XXXXXX"`; $TMPDIR is shared.
-Scratch goes under $TMPDIR, in the directory you made with mktemp -d "$TMPDIR/a12.XXXXXX".
-Scratch files only under /private/tmp/claude-501/-Users-x-port/0a1b/scratchpad.
-Read /tmp/fleet.json first.
-Read the log in /tmp, then name the failing step.
-Find which suite leaves temporary files in /tmp and fix it.
-Explain why the scratch files under $TMPDIR were deleted on Tuesday.
-The installer writes temp files to /tmp; make it use its own directory.
-Never put scratch files in /tmp.
-Keep scratch in the worktree, never in $TMPDIR.
-Scratch must not go in /tmp.
-Check that $TMPDIR is quoted in every script that makes a temporary file.
-Compare /tmp/a.txt with /tmp/b.txt.
-Replace the hardcoded /tmp in bin/x.sh with ${TMPDIR:-/tmp}.
-The hook fails on mktemp. Make temp files go under `${TMPDIR:-/tmp}` and prove it.
-The template goes in /tmp today; move it to the state directory.
-The scratch directory is /tmp today; move it to the state directory.
-Your scratch directory is $TMPDIR/a12.Xy3.
-Audit how the scripts clean temporary directories in /tmp after a crash.
-BRIEFS
-
 t_section "it informs and never denies"
 call 'Look at the branches.' ''
 t_eq "a worst-case brief carries no permissionDecision" "" "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""')"

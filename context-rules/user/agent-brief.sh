@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # 96-agent-brief (harbor#953): inform when an Agent call's brief lacks a done/outcome statement,
-# constraints or an output location, sends scratch to the shared temp root, or sets no model. It prints a note, never a decision:
+# constraints or an output location, or sets no model. It prints a note, never a decision:
 # the HARBOR-DECISION sentinel appears nowhere below, so this cannot block a call.
 #
 # THE WORD LISTS ARE GENEROUS ON PURPOSE. A false positive on a good brief is a defect (the
@@ -35,30 +35,6 @@ has '(constraint|must not|must never|never|do not|don'"'"'t|only|without|read-on
   || add 'constraints (what it must not touch or do)'
 has '(write (it |them |the |your )?[a-z ]{0,30}(to|into|in) |save (it |them |the |your )?[a-z ]{0,30}(to|as|in) |output|return(s|ed)? |reply with|report back|respond with|deliver|[~./][A-Za-z0-9._-]+/[A-Za-z0-9._/-]+|\.(md|json|tsv|csv|txt|html)\b)' \
   || add 'an output location (a file path, or the shape of the reply)'
-
-# harbor#1876: scratch sent to the shared temp root itself, where a name an agent picks has been another session's directory. Only a
-# DIRECTIVE to the bare root counts: a path below it, a `mktemp -d` form, a brief about temp files, and the `${TMPDIR:-/tmp}` of code stay silent.
-shared_scratch() {
-  ! has 'mktemp -d' || return 1
-  _s='(scratch|temp(orary)?|throwaway|intermediate)'
-  _in='(only |just )?(in|into|to|under|below|inside|within|at) (only )?'
-  _r='["`'"'"'(]?(\$TMPDIR|\$\{TMPDIR\}|(/private)?/tmp(/claude-[0-9]+)?)/?["`'"'"')]*'
-  _e='([ ,;:!?]|$|\.([ "]|$))'
-  _c='(^|[.;,:!?(*-] *|(and|then|please|you may|you can) )'   # where a clause starts, so an imperative and not a description
-  _v='(put|keep|write|save|store|place|create|make|leave|do|work)'
-  # A negated match ("scratch must not go in /tmp") is dropped; "nothing outside <root>" is the one negation that sends work there.
-  has "(nothing|no files?|not (write|create|put)|never (write|create|put))[^.;,]{0,30} outside (of )?$_r$_e" && return 0
-  printf '%s' "$PROMPT" | LC_ALL=C /usr/bin/grep -Eio \
-    -e "(^|[^a-z])$_s([^.;,a-z][^.;,]{0,40})?( only| go| goes| belongs?| stays?|:) ?($_in)?$_r$_e" \
-    -e "$_c$_v [^.;,]{0,20}$_s([^.;,a-z][^.;,]{0,30})? $_in$_r$_e" \
-    -e "$_c((all|any|your) )?$_s( [a-z]+){0,2} $_in$_r( only)?([,;.]|\$)" \
-    -e "${_c}use $_r (for|as) [^.;,]{0,30}$_s" \
-    -e "(^|[^a-z])your $_s (dir(ectory)?|folder|space) is $_r$_e" \
-    -e "$_c$_v ([a-z]+ ){0,3}only (in|to|under|inside|within) $_r$_e" 2>/dev/null \
-    | LC_ALL=C /usr/bin/grep -Eivq "(^|[^a-z])(not|never|no|avoid|instead|rather)([^a-z]|\$)|n't"
-}
-! shared_scratch \
-  || add 'an own scratch directory ($TMPDIR and /tmp are shared by every session; give the agent `mktemp -d "$TMPDIR/<agent>.XXXXXX"`)'
 
 # Reuse agent-model.sh for the model check, so its exemptions are not copied here.
 # A leading deny sentinel means "no tier chosen"; its text is not forwarded.

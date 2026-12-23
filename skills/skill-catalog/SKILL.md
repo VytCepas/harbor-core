@@ -38,7 +38,7 @@ sibling.
 |---|---|
 | I do not know what exists for this yet | you are reading it — scan the tables below |
 | Start a vague, large or many-part ask | `/grilling` |
-| Start a bug fix or new behaviour (its failing test comes before the code), cite a green test, or trust a test you just wrote | `test-strength` |
+| Fix a bug or add behaviour (test first), cite a green test, or trust a test you just wrote | `test-strength` |
 | Which account, which login, what am I allowed to touch | `access-ledger` |
 | Hand work to a helper agent, or pick its model and effort | `agent-routing` |
 | Give an answer that decides something: a number, exists or absent, a recommendation, "done" | `audit-claims` |
@@ -65,14 +65,16 @@ would be destroyed by the next regeneration, which is exactly why the book was
 called unusable as a router. Editing the data fixes that; editing the book does
 not.
 
-**Four Yard skills sit beside a Harbor one** (Yard's workflow plugin; harbor#1811). Which applies where:
+**In a repo Yard scaffolded, two skills have a Yard twin** (its workflow plugin; harbor#1811). Inside that repo the
+repo's skill wins on workflow, the constitution's deferral; everywhere else the Harbor skill applies:
 
-| Yard skill | Harbor's side | In a repo Yard scaffolded | Anywhere else |
-|---|---|---|---|
-| `verify-test-strength` | `test-strength` | Yard's: it mutates one module and strengthens its tests until mutants die | Harbor's: it mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
-| `review` | `audit-review-fanout` | Yard's, one reviewer, for the repo's own flow; a push through `gate-push` still needs the Harbor review record | Harbor's: a lens fan-out with a verifier per finding |
-| `save-memory` | `memory <terms>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store | Harbor's |
-| `status` | `harbor status`, `status-suggest-scan` | Both, not twins: Yard's reports the repo's git state and tasks; Harbor's report the box's counts, and what a person keeps doing by hand | Harbor's |
+| Yard skill | Harbor skill | The difference |
+|---|---|---|
+| `verify-test-strength` | `test-strength` | Yard mutates one module and strengthens its tests until mutants die; Harbor mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
+| `review` | `audit-review-fanout` | Yard is one reviewer; Harbor is a lens fan-out (every lens at the standard tier) with a verifier per finding, and `gate-push` requires it |
+
+Two Yard skills only look like twins: `save-memory` writes the repo's own `.agents/memory/`, not the box store
+(`memory <terms>` reads that), and `status` reports the repo's git state and tasks, as `harbor status` does for the box.
 
 ## Slice it — do not read it end to end
 

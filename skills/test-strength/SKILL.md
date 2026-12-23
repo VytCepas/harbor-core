@@ -20,26 +20,27 @@ that the rule had no mechanism: measured 2026-08-27, **2 of 44 `bin/*-test.sh`
 suites plant a violation at all**, and nothing distinguishes a suite that has
 been checked from one that has not.
 
-**Invoked-only, deliberately.** A resident description would be paid in every
-session to be useful in a few. Reach for it by name, or from `skills/README.md`.
+**Invoked-only, deliberately.** The always-on surface is over its ceiling; a
+resident description would be paid in every session to be useful in a few. Reach
+for it by name, or from `skills/README.md`.
 
-## Test first: a fix or new behaviour starts red
+## Test first: a fix or a feature starts red
 
-Open this when the work starts, before the first source edit (harbor#1811). The test is part of the change even when
-the request names only the source file. Done looks like:
+Done looks like this, for a bug fix or new behaviour, before the change is called done (harbor#1811):
 
-1. **Red.** A test written before the code, run, and failing for the reported reason, not a setup error. Quote it.
-2. **Green.** The smallest change that turns it green. Quote the same test.
-3. **Still green.** The suites of the files you touched (`test-suite-run <suite>...`); refactor only here. A refactor
-   with no test pins the old behaviour first, at every branch and boundary.
+- **A test that failed first, for the reported reason.** Written before the code change, run, and red with the
+  failure the bug report or the feature names, not a setup error or a missing file. Its red output is quoted.
+- **The smallest change that turns it green**, then the same test green, quoted beside the red.
+- **The neighbouring suite still green** (`test-suite-run <the suites of the files you touched>`), and any refactor done on green.
+- **No test edited to get there.** Deleting, skipping or loosening a test to reach green is the reward-hacking shape
+  `gate-push` reports as check `gate.test-edits`; if one must change, the PR says why.
 
-**No test edited to get there.** Deleting, skipping or loosening one to reach green is what check `gate.test-edits`
-warns about at the push; if a test must change, the PR says why. Where no test can come first (a live system, a vendor
-sandbox you cannot reach), say which and how the fix was proven instead (CONSTITUTION №2 rule 7).
+Where a test cannot come first (a live system, a vendor sandbox you cannot reach), say which and how the fix was
+proven instead (CONSTITUTION №2 rule 7). The three checks below then prove the new test discriminates.
 
-Nothing enforces the order: a push shows only the end state. The moment index names this skill at the start of a fix,
-but none of the six benchmark fix and refactor sessions that wrote no test had opened the index (harbor#1811), so that
-row alone is not expected to change what a session does. The three checks below then prove the new test discriminates.
+What carries this: the moment index routes "fix a bug or add behaviour" here before the change. Nothing enforces it:
+a push shows only the end state, so whether the test was red first is not readable from the diff. What is readable
+(a test deleted, skipped or thinned) is check `gate.test-edits`.
 
 ## The three checks, and only the first is the famous one
 

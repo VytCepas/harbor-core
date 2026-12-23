@@ -3,9 +3,67 @@
 # hand-rolled answer to a solved problem (a retry loop, date parsing, a validation chain) to .py, .js/.ts or .sh source gets a note
 # naming the vetted library (warn), or is refused (block). Silent: a file that already imports the library, tests, comments and
 # docstrings, lines the file already had, polls that are no retry, a chain below its minimum, a file that is not source.
-# The same through a Bash write: library-first-bash.test.sh.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-. "$(dirname "$0")/library-first-fixture.sh"
+T="$T_TMP"; CFG="$CLAUDE_CONFIG_DIR"; U="$T_ROOT/context-rules/user"; BOX="$CFG/context-rules/user"
+P="$U/library-first.sh"; ROWS="$U/library-first.tsv"
+mkdir -p "$BOX" "$CFG/bin"
+cp "$U/library-first.md" "$U/library-first.sh" "$U/library-first.tsv" "$U/route-lib.sh" "$BOX/"
+cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT/bin/library-admission.sh" "$CFG/bin/"
+R="$T/repo"; mkdir -p "$R/tests" "$R/src"; git -C "$R" init -q . 2>/dev/null
+
+ctl() { printf 'context.library-first\t%s\tinjection\t-\t-\truntime\tpreventive\texperimental\t-\tcontext\t-\tlibrary-first\tx\n' "$1" > "$T/controls.tsv"
+        HARBOR_CONTEXT_CONTROLS="$T/controls.tsv"; export HARBOR_CONTEXT_CONTROLS; }
+N=0
+call() { # <tool> <path under the repo> <new> [old] — a fresh session each call, so once: match never hides a case
+  N=$((N + 1))
+  jq -nc --arg t "$1" --arg f "$R/$2" --arg c "$3" --arg o "${4:-}" --arg s "${SID:-t$N}" \
+    'if $t == "Edit" then {hook_event_name:"PreToolUse",tool_name:$t,session_id:$s,tool_input:{file_path:$f,old_string:$o,new_string:$c}}
+     elif $t == "MultiEdit" then {hook_event_name:"PreToolUse",tool_name:$t,session_id:$s,
+       tool_input:{file_path:$f,edits:[{old_string:"a",new_string:"x = 1"},{old_string:$o,new_string:$c}]}}
+     else {hook_event_name:"PreToolUse",tool_name:$t,session_id:$s,tool_input:{file_path:$f,content:$c}} end' > "$T/in.json"
+  OUT="$(CLAUDE_PROJECT_DIR="$R" /bin/sh "$CFG/bin/injection-rule.sh" < "$T/in.json" 2>"$T/err")"
+}
+note()     { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null; }
+decision() { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null; }
+reason()   { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null; }
+# Every fire case also records the row it hit, so a tsv row with no fire case here is red below.
+fires()  { call "$@"; t_has "fires: $1 $2" "$(note)" '[context:library-first]'
+           printf '%s' "$3" | sh "$P" --judge "$R/$2" | awk -F'\t' -v l="$(lang "$2")" '{ print $1 "\t" l }' >> "$T/covered"; }
+silent() { call "$@"; t_eq "silent: $1 $2" "" "$(note)$(decision)"; }
+lang() { case "$1" in *.py) echo py ;; *.sh) echo sh ;; *) echo js ;; esac; }
+
+RETRY='import time
+
+
+def call_with_retry(fn, attempts=3, base_delay=0.1):
+    last = None
+    for attempt in range(attempts):
+        try:
+            return fn()
+        except Exception as exc:
+            last = exc
+            time.sleep(base_delay * 2 ** attempt)
+    raise last'
+DATES='from datetime import datetime
+
+FORMATS = ["%Y-%m-%d", "%B %d, %Y", "%d %b %Y %H:%M"]
+
+
+def parse_timestamp(text):
+    for fmt in FORMATS:
+        try:
+            return datetime.strptime(text.strip(), fmt)
+        except ValueError:
+            continue
+    raise ValueError(text)'
+VALID='def load_settings(raw):
+    if not isinstance(raw.get("host"), str) or not raw["host"]:
+        raise ValueError("host")
+    if not isinstance(raw.get("port"), int) or not 1 <= raw["port"] <= 65535:
+        raise ValueError("port")
+    if "debug" in raw and not isinstance(raw["debug"], bool):
+        raise ValueError("debug")
+    return raw'
 
 t_section "warn: a note naming the library, never a refusal"
 ctl warn
@@ -270,19 +328,7 @@ silent Write src/fetch.sh 'curl --retry 5 --retry-all-errors -fsS "$URL" -o out.
 for i in 1 2 3; do curl -fsS "$URL" && break; sleep 2; done'
 silent Write src/types.d.ts "$RETRY"
 
-t_section "once: match — one note a file a session, by whichever tool; another file speaks"
-SID=once-b
-bcall "cat > $R/src/o.py <<'E'
-$RETRY
-E"; t_has "a Bash write of o.py speaks" "$(note)" '[context:library-first]'
-bcall "cat >> $R/src/o.py <<'E'
-$DATES
-E"; t_eq "  a second Bash write of o.py is silent, though the command differs" "" "$(note)"
-call Write src/o.py "$DATES"; t_eq "  and so is a Write of it" "" "$(note)"
-call Write src/p.py "$RETRY"; t_has "  a Write of p.py speaks" "$(note)" '[context:library-first]'
-bcall "cat > $R/src/p.py <<'E'
-$DATES
-E"; t_eq "  and silences the Bash write after it" "" "$(note)"
+t_section "once: match — one note a file a session; another file speaks"
 SID=once-1
 call Write src/a.py "$RETRY"; t_has "the first hand-roll in a.py speaks" "$(note)" '[context:library-first]'
 call Write src/a.py "$DATES"; t_eq "  a second write of a.py in the same session is silent" "" "$(note)"
@@ -316,11 +362,6 @@ NOL="$T/nolib"; mkdir -p "$NOL"; cp "$U/library-first.sh" "$U/library-first.tsv"
 alarm "no route-lib" "$(HARBOR_CONTEXT_MODE=block sh "$NOL/library-first.sh" < "$T/al.json" 2>&1)"
 AWKF="$T/awkfail"; mkdir -p "$AWKF"; printf '#!/bin/sh\nexit 2\n' > "$AWKF/awk"; chmod +x "$AWKF/awk"
 alarm "awk fails" "$(HARBOR_CONTEXT_MODE=block PATH="$AWKF:$PATH" sh "$P" < "$T/al.json" 2>&1)"
-jq -nc --arg c "cat > $R/src/client.py <<'E'
-$RETRY
-E" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:"al",tool_input:{command:$c}}' > "$T/alb.json"
-NOB="$T/nobw"; mkdir -p "$NOB"; cp "$U/library-first.sh" "$U/library-first.tsv" "$U/route-lib.sh" "$NOB/"
-alarm "no bash-writes.awk" "$(HARBOR_CONTEXT_MODE=block sh "$NOB/library-first.sh" < "$T/alb.json" 2>&1)"
 t_exit "judge: usage is exit 2" 2 sh "$P" --judge
 t_exit "judge: a failing awk is exit 3, never a clean verdict" 3 env PATH="$AWKF:$PATH" sh -c 'sh "$1" --judge "$2" < /dev/null' _ "$P" "$R/src/x.py"
 

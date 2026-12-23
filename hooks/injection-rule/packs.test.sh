@@ -4,7 +4,6 @@
 # denies end to end through context-rules/repo (harbor#173, #181, #184, #254, #315).
 . "$(dirname "$0")/../../tests/lib/core.sh"; t_init
 . "$T_ROOT/tests/context/injection-rule/fixture.sh"
-unset CLAUDE_CODE_ENTRYPOINT PORT_ROOT   # the caller's own would silence the pointer for another reason (harbor#1801)
 BOX="$T/boxcfg"; mkdir -p "$BOX/context-rules/user"; cp -R "$T_ROOT"/context-rules/user/. "$BOX/context-rules/user/"
 # The untitled-session note fires on every first tool call; its own cases live in fixtures/injection-rule/notes.tsv (harbor#1257).
 : > "$BOX/session-title.off"
@@ -16,9 +15,6 @@ while IFS="$(printf '\t')" read -r _rn _rp _rest; do
   case "$_rp" in '~/'*) mkdir -p "$HOME/${_rp#'~/'}" ;; esac
 done < "$BOX/context-rules/user/projects.tsv"
 firebox() { fire_cfg "$BOX" "$1"; }
-fireport() { # <payload>: from the workspace root, as the operator's sessions start; the project pointer is silent outside it (harbor#1801)
-  printf '%s' "$1" | CLAUDE_CONFIG_DIR="$BOX" CLAUDE_PROJECT_DIR="$HOME/port" sh "$SUT" 2>/dev/null
-}
 
 t_section "8 · the shipped box packs route"
 t_has "the subagent contract routes" "$(firebox '{"hook_event_name":"SubagentStart","session_id":"b1"}')" 'hand-back call where one exists'
@@ -34,7 +30,7 @@ t_has "the subagent contract states its rules neutrally of the context (#321)" "
 t_has "the compaction carry routes on source=compact" \
   "$(firebox '{"hook_event_name":"SessionStart","source":"compact","session_id":"b2"}')" 'rebuilt by compaction'
 t_hasnt "the compaction carry is silent on source=startup" \
-  "$(fireport '{"hook_event_name":"SessionStart","source":"startup","session_id":"b2b"}')" 'rebuilt by compaction'
+  "$(firebox '{"hook_event_name":"SessionStart","source":"startup","session_id":"b2b"}')" 'rebuilt by compaction'
 t_eq "PreCompact, context-less, emits nothing rather than rejected JSON" "" "$(firebox '{"hook_event_name":"PreCompact","session_id":"b2c"}')"
 t_eq "PostCompact is context-less too" "" "$(firebox '{"hook_event_name":"PostCompact","session_id":"b2d"}')"
 CTXCFG="$T/ctxcfg"; mkdir -p "$CTXCFG/context-rules/user"
@@ -46,9 +42,8 @@ for _ev in UserPromptExpansion PostModelSwitch Notification; do
 done
 t_eq "PostCompact with a pack on it still emits nothing" "" "$(fire_cfg "$CTXCFG" '{"hook_event_name":"PostCompact","session_id":"ctxprobe"}')"
 t_has "the detector routes" "$(firebox "$(resp_ev Read "$QUIET_FIXTURE" b3)")" 'addressed to whatever is'
-_b4="$(fireport '{"hook_event_name":"SessionStart","session_id":"b4"}')"
+_b4="$(firebox '{"hook_event_name":"SessionStart","session_id":"b4"}')"
 t_has "the project pointer routes, counting REGISTERED projects (harbor#181)" "$_b4" 'REGISTERED project(s)'
-t_eq "  and is silent in a session outside the workspace root" "" "$(firebox '{"hook_event_name":"SessionStart","session_id":"b4o"}')"
 t_hasnt "the pointer no longer claims a count of the box" "$_b4" 'project(s) on this box'
 
 t_section "8 · the \$VAR pack, and the heredoc false positive it shipped with"
@@ -95,7 +90,7 @@ _firstdir="$HOME/${_firstrel#'~/'}"; git -C "$_firstdir" init -q . >/dev/null 2>
 _pp="$(printf '%s' '{"hook_event_name":"SessionStart","session_id":"b5"}' \
   | CLAUDE_CONFIG_DIR="$BOX" CLAUDE_PROJECT_DIR="$_firstdir" sh "$SUT" 2>/dev/null)"
 # The legacy needle "$_first: " matched no format the pointer prints; the list entry is "- name (".
-t_has "from outside every project the pointer lists $_first" "$(fireport '{"hook_event_name":"SessionStart","session_id":"b5o"}')" "- $_first ("
+t_has "from outside every project the pointer lists $_first" "$(firebox '{"hook_event_name":"SessionStart","session_id":"b5o"}')" "- $_first ("
 t_hasnt "the pointer omits the project the session stands in ($_first)" "$_pp" "- $_first ("
 gone "the repo-skills pointer is silent with no hidden skills" \
   "$(firebox '{"hook_event_name":"SessionStart","session_id":"b6"}')" 'cannot see and cannot invoke'

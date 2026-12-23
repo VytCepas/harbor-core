@@ -9,7 +9,7 @@ set -eu
 ROOT="${1:?usage: note-size.sh <repo root>}"
 ROOT="$(cd "$ROOT" && pwd -P)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/note-bytes.XXXXXX")"; trap 'rm -rf "$T"' EXIT
-CFG="$T/cfg"; HOME="$T/home"; CLAUDE_CODE_TMPDIR="$T"; export HOME CLAUDE_CODE_TMPDIR; SK="$CFG/skills"; REPO="$T/repo"
+CFG="$T/cfg"; HOME="$T/home"; export HOME; SK="$CFG/skills"; REPO="$T/repo"
 mkdir -p "$CFG/context-rules/user" "$CFG/bin" "$REPO" "$SK/alpha" "$HOME/port/harbor" "$HOME/port/demo"
 cp "$ROOT"/context-rules/user/* "$CFG/context-rules/user/"
 cp "$ROOT/hooks/injection-rule/injection-rule.sh" "$ROOT"/bin/library-*.sh "$ROOT/bin/admission-normalize.awk" "$CFG/bin/"
