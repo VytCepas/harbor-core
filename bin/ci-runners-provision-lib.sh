@@ -260,6 +260,7 @@ _off_write() {
 power_on() {
   if "$DOCKER" ps -q >/dev/null 2>&1; then [ ! -f "$OFF_STAMP" ] || INCGOV=1; return 0; fi
   INCGOV=1
+  # shellcheck disable=SC2034 # POWER_SKIP: read by ci-runners.sh
   if [ "$APPLY" != 1 ]; then log_note "docker does not answer: would start Colima ($COLIMA start), then every runner"; log_note "dry run: pass --apply to do it"; POWER_SKIP=1; return 0; fi
   _nm=""; [ ! -r "$NET_MODE" ] || read -r _ne _nm _nw < "$NET_MODE" 2>/dev/null || :
   [ "$_nm" != metered ] || log_warn "the network is metered: every job downloads its toolchain again, over mobile data"

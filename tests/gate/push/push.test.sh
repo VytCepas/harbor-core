@@ -15,8 +15,8 @@ git init -q --bare "$REM" >/dev/null 2>&1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
-cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-review.sh" "$R/bin/"
-# The sections before the last test the pass record, not the review gate: push.review is off until then (D-99).
+cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
+# The sections before the last test the pass record, not the review gate: gate.push-review is off until then (D-99).
 mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"
 printf '# none\n' > "$R/contracts/suites.txt"
@@ -142,23 +142,30 @@ t_eq "control: the recorded foreign push skips" 0 "$(fchk)"
 printf 'lint\n' > "$F/recipe.txt"
 t_eq "the declared cmd's output changed (a recipe edit)" 1 "$(fchk)"
 
-t_section "the review comes first: no covering gate-review record, no push (D-99, check push.review)"
+t_section "the review comes first: no covering gate-review record, no push (D-99, check gate.push-review)"
 rm -f "$HOME/.local/state/harbor/push-review.off"
 # post names the GitHub repo the pushed remote is configured as; git rewrites that URL to the local bare remote
 git -C "$R" remote set-url origin https://github.com/acme/widgets.git
 git -C "$R" config "url.$REM.insteadOf" https://github.com/acme/widgets.git
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"
 gp() { _o="$(cd "$R" && sh bin/gate-push.sh origin 2>&1)"; _rc=$?; }
+printf '$ sh tests/x.test.sh\nx.test: 3 passed, 0 failed\n' > "$T_TMP/ev.txt"
+RECF="--evidence $T_TMP/ev.txt --no-plan fixture"   # the full record form: evidence, and no plan said with a reason
 remote() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
 gcf() { seq 1 "$2" > "$R/$1"; ( cd "$R" && git add -A ) && gc "$1"; }
 _was="$(remote)"; gcf a.txt 5; S5="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
 gp; t_eq "an unreviewed head is refused" 1 "$_rc"
-t_has "...by push.review, naming the fan-out" "$_o" "[check:push.review] no review covers"
+t_has "...by gate.push-review, naming the fan-out" "$_o" "[check:gate.push-review] no review covers"
+t_has "...and the record's full form, which the block-mode review gates accept" "$_o" "--evidence <file"
+t_has "...plan or no plan" "$_o" "--no-plan '<why>'"
 t_eq "...before any check ran, and nothing pushed" "$_n $_was" "$(runs) $(remote)"
-t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left'"
+t_exit "a record with a confirmed finding left unfixed says so" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 1 'one bug left' $RECF"
 gp; t_eq "...and covers nothing" 1 "$_rc"
-t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed'"
+t_exit "a clean review is recorded" 0 sh -c "cd '$R' && sh bin/gate-review.sh record 0 'nine lenses, 2 confirmed, both fixed' $RECF"
+git -C "$R" update-ref refs/remotes/origin/main "$S1"   # a base for the test-edits check to judge against
 gp; t_eq "the reviewed head pushes" "0 $S5" "$_rc $(remote)"
+t_has "...after the diff-decided test-edits check judged the branch (check gate.test-edits)" "$_o" "[check:gate.test-edits] no test deleted, skipped or thinned since"
+git -C "$R" update-ref -d refs/remotes/origin/main
 t_has "...and gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/widgets/statuses/$S5 -f state=success -f context=agent-review -f description=reviewed at $(printf %s "$S5" | cut -c1-12), +0 line(s) since, 0 unfixed"
 gcf b.txt 40; gp; t_eq "a 40-line fix after the review is covered" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
 S40="$(git -C "$R" rev-parse HEAD)"
@@ -170,6 +177,10 @@ t_exit "201 are not" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
 t_exit "post on a head no record covers refuses" 1 sh -c "cd '$R' && sh bin/gate-review.sh post HEAD origin"
 t_eq "...and posts nothing" "" "$(cat "$T_TMP/gh.log")"
 t_exit "a revision that does not exist is a usage error" 2 sh -c "cd '$R' && sh bin/gate-review.sh check no-such-rev"
+mv "$R/bin/check-test-edits.sh" "$T_TMP/cte.away"; gcf f.txt 1
+( cd "$R" && sh bin/gate-review.sh record 0 'check-missing case' $RECF ) >/dev/null 2>&1; gp
+t_has "with the test-edits check missing the push says the tests were not judged, never silent" "$_o" "skip: [check:gate.test-edits]"
+rm -f "$T_TMP/cte.away"; git --git-dir="$REM" update-ref refs/heads/topic "$S40"   # the remote back where the next case expects it
 git -C "$R" reset -q --hard "$S40"
 printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
 gcf e.txt 2; gp; t_eq "a failed post does not undo the push" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
@@ -179,13 +190,42 @@ git -C "$R" update-ref refs/remotes/origin/main "$S5"
 t_exit "a review of a commit already on the default branch covers no new change" 1 sh -c "cd '$R' && sh bin/gate-review.sh check"
 git -C "$R" update-ref -d refs/remotes/origin/main
 printf 'x\n' >> "$R/a.txt"
-t_exit "a record of an uncommitted tree is refused" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 0 dirty"
+t_exit "a record of an uncommitted tree is refused" 1 sh -c "cd '$R' && sh bin/gate-review.sh record 0 dirty $RECF"
 git -C "$R" checkout -q -- a.txt
 gcf d.txt 3; sed 's/if \[ ! -e "\${HARBOR_STATUS_DIR/if false \&\& [ ! -e "${HARBOR_STATUS_DIR/' "$GP" > "$R/bin/gate-push.sh"
 t_exit "M-PR1: the mutation applies" 1 cmp -s "$GP" "$R/bin/gate-push.sh"
 ( cd "$R" && git update-index --assume-unchanged bin/gate-push.sh )
 gp; t_eq "M-PR1: with the gate cut, an unreviewed head pushes" 0 "$_rc"
 cp "$GP" "$R/bin/gate-push.sh"
+
+t_section "an open PR's body is judged against the pushed diff, never refusing the push (harbor#1847)"
+ln -sf "$T_ROOT/bin/lint-pr.sh" "$R/bin/lint-pr.sh"
+git -C "$R" update-ref refs/remotes/origin/main "$S1"
+printf '%s\n' '**What:** x (#1).' '**Touches:** bin/not-in-this-diff.sh.' '**Breaks:** Nothing.' '**Tested:** TESTS_LINE' '**BPN:** none.' '**Merge:** ready.' > "$T_TMP/pr-body.md"
+printf OPEN > "$T_TMP/pr-state"
+# the stub honours the OPEN filter the way gh's --jq would: a merged PR prints no body
+cat > "$T_BIN/gh" <<EOF
+#!/bin/sh
+case "\$1 \$2" in "pr view") case "\$*" in *'.state=="OPEN"'*) [ "\$(cat "$T_TMP/pr-state")" = OPEN ] || exit 0 ;; esac; cat "$T_TMP/pr-body.md" ;; esac
+EOF
+gcf p1.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case' $RECF ) >/dev/null 2>&1; gp
+t_eq "a PR body that does not fit the diff still pushes" "0 $(git -C "$R" rev-parse HEAD)" "$_rc $(remote)"
+t_has "...and names the Touches rule" "$_o" "[lint.pr-touches-diff]"
+t_has "...and the Tested rule" "$_o" "[lint.pr-tested-evidence]"
+sed -i.bak 's|bin/not-in-this-diff.sh|p1.txt|; s|TESTS_LINE|suite 12/0|' "$T_TMP/pr-body.md"
+gcf p2.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 2' $RECF ) >/dev/null 2>&1; gp
+t_hasnt "a body that fits the diff prints no finding" "$_o" "[lint.pr-"
+printf MERGED > "$T_TMP/pr-state"; sed -i.bak 's|p1.txt|bin/not-in-this-diff.sh|' "$T_TMP/pr-body.md"
+gcf p2b.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body merged' $RECF ) >/dev/null 2>&1; gp
+t_hasnt "a merged PR on a reused branch name is not judged" "$_o" "[lint.pr-"
+printf OPEN > "$T_TMP/pr-state"; grep -v Touches "$T_TMP/pr-body.md" > "$T_TMP/pr-body2.md"; mv "$T_TMP/pr-body2.md" "$T_TMP/pr-body.md"
+gcf p2c.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body unlabelled' $RECF ) >/dev/null 2>&1; gp
+t_hasnt "a body without a Touches line (another repo's PR) is not judged" "$_o" "[lint.pr-"
+printf '#!/bin/sh\nexit 1\n' > "$T_BIN/gh"
+gcf p3.txt 1; ( cd "$R" && sh bin/gate-review.sh record 0 'pr-body case 3' $RECF ) >/dev/null 2>&1; gp
+t_eq "a gh that fails neither blocks the push nor prints a finding" "0 $(git -C "$R" rev-parse HEAD) 0" "$_rc $(remote) $(printf '%s' "$_o" | grep -c '\[lint.pr-')"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"
+git -C "$R" update-ref -d refs/remotes/origin/main
 
 t_section "one run per input: a check that passed on this exact input is not run again (harbor#1278)"
 # A verify run (capture set) goes past the push record, so each dry run reaches the per-check reuse.
@@ -230,12 +270,12 @@ t_eq "the key unreadable (a sandboxed push): it runs" "$((_n + 1))" "$(runs)"
 mv "$T_TMP/key.bak" "$_k"; rm -f "$R/u2.txt"
 
 t_section "a merge of the default branch is not the PR's change: only what main did not bring counts (harbor#1278)"
-G="$T_TMP/gr"; git init -q -b main "$G" >/dev/null 2>&1; mkdir -p "$G/bin"; cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$G/bin/"
+G="$T_TMP/gr"; git init -q -b main "$G" >/dev/null 2>&1; mkdir -p "$G/bin"; cp "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$G/bin/"
 ggc() { ( cd "$G" && git add -A && git -c user.email=t@t.invalid -c user.name=t commit -q -m "$1" ) >/dev/null 2>&1; }
 gchk() { ( cd "$G" && sh bin/gate-review.sh check 2>/dev/null ); }
 seq 1 5 > "$G/shared.txt"; ggc base; git -C "$G" update-ref refs/remotes/origin/main HEAD
 git -C "$G" switch -q -c topic; seq 1 10 > "$G/own.txt"; ggc own
-( cd "$G" && sh bin/gate-review.sh record 0 'reviewed' ) >/dev/null 2>&1
+( cd "$G" && sh bin/gate-review.sh record 0 'reviewed' $RECF ) >/dev/null 2>&1
 git -C "$G" switch -q main; seq 1 500 > "$G/main.txt"; ggc "main moved"; git -C "$G" update-ref refs/remotes/origin/main HEAD
 git -C "$G" switch -q topic; git -C "$G" -c user.email=t@t.invalid -c user.name=t merge -q --no-edit main >/dev/null 2>&1
 t_eq "a clean merge of 500 lines from main needs no new review" "0" "$(gchk | sed -n 's/.*, \([0-9]*\) line(s) changed since/\1/p')"
@@ -261,13 +301,77 @@ NS="$(git -C "$N" rev-parse HEAD)"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T_TMP/gh.log" > "$T_BIN/gh"; chmod +x "$T_BIN/gh"; : > "$T_TMP/gh.log"
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "an unreviewed head is still refused with no hook" 1 "$_rc"
-t_has "...by push.review" "$_o" "[check:push.review] no review covers"
-( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' ) >/dev/null 2>&1
+t_has "...by gate.push-review" "$_o" "[check:gate.push-review] no review covers"
+( cd "$N" && sh "$T_ROOT/bin/gate-review.sh" record 0 'reviewed' $RECF ) >/dev/null 2>&1
 _o="$(cd "$N" && sh "$GP" origin 2>&1)"; _rc=$?
 t_eq "a reviewed head exits 0 with no hook" 0 "$_rc"
 t_has "...says there were no checks to verify" "$_o" "no pre-push hook here: no checks to verify"
 t_eq "...the remote has the sha" "$NS" "$(git -C "$NREM" rev-parse refs/heads/topic 2>/dev/null)"
 t_has "...and the head gets the agent-review status" "$(cat "$T_TMP/gh.log")" "api -X POST repos/acme/nohook/statuses/$NS -f state=success -f context=agent-review"
+
+t_section "harbor/D-100: inside the sandbox the key is out of reach, and the push runs the hook's checks"
+# A `secrets` that is a file, not a directory: the key can be neither made nor read, as under the session sandbox.
+mkdir -p "$T_TMP/nokey/harbor"; : > "$T_TMP/nokey/harbor/secrets"; : > "$HOME/.local/state/harbor/push-review.off"
+gc sandboxed; SB="$(git -C "$R" rev-parse HEAD)"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh -u origin 2>&1)"; _rc=$?
+t_eq "it pushes instead of refusing" 0 "$_rc"
+t_has "...and says why the checks ran at the push" "$_o" "is out of reach here (the sandbox)"
+t_eq "...the hook ran the checks once, during the push" "$((_n + 1))" "$(runs)"
+t_eq "...the remote has the sha" "$SB" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
+t_eq "...and no pass was recorded for it" no "$([ -f "$(git -C "$R" rev-parse --absolute-git-dir)/gate-push/$SB" ] && echo yes || echo no)"
+gc sandboxed-red; : > "$RED"; _n="$(runs)"
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1)"; _rc=$?
+t_eq "a red check still refuses the push" 1 "$_rc"
+t_hasnt "...so the remote does not move" "$(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)" "$(git -C "$R" rev-parse HEAD)"
+t_has "...and the fix tells a red check from an expired login" "$_o" "HTTP 401 above: the login expired"
+rm -f "$RED"
+# harbor#1865: one slot around the push, not one wait per check on git's token. The stub governor logs what each slot runs.
+cat > "$R/bin/ci-governor.sh" <<EOF
+#!/usr/bin/env sh
+echo "\$*" >> "$T_TMP/slots"; shift
+if [ "\$1" = --out ]; then _o="\$2"; shift 3; exec "\$@" > "\$_o" 2>&1; fi
+shift; exec "\$@"
+EOF
+gc sandboxed-slot; SL="$(git -C "$R" rev-parse HEAD)"
+( cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin >/dev/null 2>&1 ); _rc=$?
+t_eq "with a governor the sandboxed push still lands" "0 $SL" "$_rc $(git -C "$REM" rev-parse refs/heads/topic 2>/dev/null)"
+t_has "...its first slot holds the whole push, so the wait is over before git connects" "$(sed -n 1p "$T_TMP/slots")" "gate-push.sh --queued "
+# This stub waits by back-dating --queued <epoch>. The login that counts is the remote owner's, found through orgs.tsv.
+cat > "$R/bin/ci-governor.sh" <<'EOF'
+#!/usr/bin/env sh
+shift; if [ "$1" = --out ]; then _o="$2"; shift 3; exec "$@" > "$_o" 2>&1; fi
+shift; if [ "${3:-}" = --queued ]; then _g="$2"; _t="$4"; shift 4; set -- sh "$_g" --queued $((_t - ${WAITED:-0})) "$@"; fi
+exec "$@"
+EOF
+LG="$T_TMP/login"; mkdir -p "$LG"; printf 'acme\tAcme-Org\n' > "$LG/orgs.tsv"
+git -C "$R" config remote.origin.url https://github.com/acme/r.git; git -C "$R" config "url.$REM.insteadOf" https://github.com/acme/r.git
+login() { printf '%s\nnot-a-token\n' $(($(date +%s) + $2 * 60 + 30)) > "$LG/gh-$1"; }  # <account> <minutes left>
+queued() { ( cd "$R" && WAITED="$1" HARBOR_ACCESS_CONFINEMENT_CACHE="$LG" XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin 2>&1 ); }
+at() { git -C "$REM" rev-parse refs/heads/topic 2>/dev/null; }
+gc sandboxed-queued; SQ="$(git -C "$R" rev-parse HEAD)"; login Acme-Org 25; login Other 55
+_n="$(runs)"; _o="$(queued 1800)"; _rc=$?
+t_eq "a queue that spent the login: refused, no check run, nothing pushed" "1 $_n $SL" "$_rc $(runs) $(at)"
+t_has "...and the fix is to run it again" "$_o" "run gate-push again now, as is"
+login Acme-Org 31; login Other 0; queued 1440 >/dev/null; _rc=$?
+t_eq "enough login left after a queue: pushed, whatever another account's login says" "0 $SQ" "$_rc $(at)"
+gc sandboxed-short; SS="$(git -C "$R" rev-parse HEAD)"; login Acme-Org 20; queued 0 >/dev/null; _rc=$?
+t_eq "a short login with no queue is not refused: running again would not renew it" "0 $SS" "$_rc $(at)"
+# Over the 200 lines an earlier section's review still covers.
+rm -f "$HOME/.local/state/harbor/push-review.off"; seq 1 300 > "$R/unreviewed.txt"; git -C "$R" add unreviewed.txt; gc sandboxed-unreviewed
+_o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh --queued "$(date +%s)" "$(git rev-parse HEAD):topic" origin 2>&1)"; _rc=$?
+t_eq "the second start called by hand still refuses a head with no review" "1 $SS" "$_rc $(at)"
+t_has "...by the same check" "$_o" "[check:gate.push-review]"
+: > "$HOME/.local/state/harbor/push-review.off"
+git -C "$R" switch -q -c other; _o="$(cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh --queued "$(date +%s)" "$(git rev-parse HEAD):topic" origin 2>&1)"; _rc=$?
+t_eq "the checkout switched to another branch in the queue: neither branch is pushed" "1 $SS none" \
+  "$_rc $(at) $(git -C "$REM" rev-parse -q --verify refs/heads/other || echo none)"
+t_has "...and the refusal names both" "$_o" "moved to other at"
+git -C "$R" switch -q topic
+printf '#!/bin/sh\necho hook-ran >> "%s"\n' "$T_TMP/plain-hook" > "$R/hooks/pre-push"; git -C "$R" add hooks/pre-push; gc plain-hook
+rm -f "$T_TMP/slots"; ( cd "$R" && XDG_CACHE_HOME="$T_TMP/nokey" sh bin/gate-push.sh origin >/dev/null 2>&1 ); _rc=$?
+t_eq "a repo whose hook never queues is pushed with no slot, so it does not start to wait" "0 hook-ran no" \
+  "$_rc $(cat "$T_TMP/plain-hook" 2>/dev/null) $([ -e "$T_TMP/slots" ] && echo yes || echo no)"
+rm -f "$R/bin/ci-governor.sh" "$HOME/.local/state/harbor/push-review.off"
 
 t_section "gate-review through its PATH shim finds its library (the ~/.local/bin link)"
 mkdir -p "$T_TMP/shim"; ln -s "$T_ROOT/bin/gate-review.sh" "$T_TMP/shim/gate-review"
