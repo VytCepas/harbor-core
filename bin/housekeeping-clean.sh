@@ -175,7 +175,7 @@ done
 # LIVE_DIR, not a bare path, and lint D1 draws exactly this line: naming the live
 # dir in order to COMPARE it is the sanctioned idiom; reading or writing state
 # through a hardcoded path is not. Nothing here operates on LIVE_DIR.
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
+_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }   # not path_phys: lint deploy.live-flag reads this script alone
 LIVE_DIR="$HOME/.claude"
 CFG_IS_LIVE=0
 [ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ] && CFG_IS_LIVE=1
@@ -1211,5 +1211,6 @@ if [ "$JSON" -eq 0 ]; then
   log_end; exit $?
 fi
 # --json is data on stdout: the FAIL goes to stderr and the exit code carries it.
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 if [ -s "$TMPD/apply-failed" ]; then LOG_FD=2; report_apply_failed; log_end; exit 1; fi
 exit 0

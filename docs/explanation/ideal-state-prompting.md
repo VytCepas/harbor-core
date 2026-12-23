@@ -6,8 +6,9 @@ status: unreviewed
 
 # Ideal-state prompting — the reasoning
 
-**On-demand.** The rule is in [policy/constitution.md](../../policy/constitution.md)
-§ *Ideal-state prompting*. These sentences moved out of it on 2026-11-01
+**On-demand.** The rule is in [AGENTS.md](../../AGENTS.md)
+§ *Ideal-state prompting*, with its gist in
+[policy/constitution.md](../../policy/constitution.md). These sentences moved out of it on 2026-11-01
 (harbor#1392), when the resident file was cut to 15 KB.
 
 **Load when:** writing or reviewing a skill, an agent brief or a workflow stage.

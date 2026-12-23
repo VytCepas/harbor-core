@@ -138,6 +138,7 @@ Added 2026-09-24 for harbor#581. Decision (A): the repo wins on workflow, conven
 | `hooks/memory-harvest/memory-harvest.sh` | `floor_engine_stand_down` | engine | reconciling the work log into memory, only on `worklog: off` | harbor#954 |
 | `bin/context-resolve.sh` | `floor_in_repo` | report | nothing: it records the session's verdict | — |
 | `bin/context-peers.sh` | `floor_in_repo` | report | nothing: it prints each session's verdict | — |
+| `bin/scope-repo-sources.sh` | `floor_in_repo` | report | nothing: it reads whether each repo carries the marker, for the repo audit | harbor#1809 |
 
 **The tiers.**
 - `project`: a workflow, convention or tooling rule, which (A) lets the repo own.
