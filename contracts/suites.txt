@@ -271,7 +271,6 @@ tests/admission/bash/gate.test.sh
 tests/admission/self-edit/self-edit.test.sh
 tests/admission/bash/bash.test.sh
 tests/doc/index-generate/index-generate.test.sh
-tests/skill/eval-runners/eval-runners.test.sh
 tests/skill/catalog/catalog.test.sh
 tests/skill/catalog/usage-feed.test.sh
 tests/skill/atlas/zones.test.sh

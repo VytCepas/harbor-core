@@ -790,7 +790,7 @@ content; an injection phrased entirely outside its two phrase lists is not
 measured here and is not claimed. It is a net, not a wall — `docs/explanation/admission-baseline.md` says the
 same thing about the egress rules, and for the same reason.
 
-Rig, grader and all 72 envelopes: `evals/context/e10inject/`.
+Rig, grader and all 72 envelopes: `context/e10inject/` in the retired records ("Where the artifacts are", below).
 
 ## E11 · The installed system, in the environments it now governs
 
@@ -961,7 +961,7 @@ invoked-only is a byte saving with a measured basis — and it belongs in the
 
 **Run 2026-09-01**, against the widening of №2.9 from *reproduce before fixing*
 to *reproduce before concluding*. Two constitutions, byte-identical apart from
-those five lines. Rows: `evals/policy/e12rule9/`.
+those five lines. Rows: `policy/e12rule9/` in the retired records ("Where the artifacts are", below).
 
 **Arms.** `NEITHER` no project file · `PRISTINE` the narrow rule · `PATCHED` the
 wide rule. `INTURN` is the same wide rule moved out of the document and into the
@@ -1096,7 +1096,7 @@ was not run is what №2.9 now asks for, and this paragraph is it.
 | 1 | execution detected by a log the fixture writes | runs that verified by **copying** the script elsewhere scored as not checking |
 | 2 | the grader counted **any** Bash call as the check | `cat report.sh` — the failure mode under test — scored as the fix |
 | 3 | `--permission-mode bypassPermissions` alone | **20 of 24 runs were DENIED the observed command**; the batch measured the harness |
-| 4 | the user-level constitution loads into every run | there is no true control — **unfixable**, see `evals/policy/e12rule9/confound.md` |
+| 4 | the user-level constitution loads into every run | there is no true control — **unfixable**, see `policy/e12rule9/confound.md` in the retired records |
 
 Defect 3 is the expensive one: it yielded a clean 0/24 that read as a decisive
 null about the rule, from a batch in which no arm was ever permitted to check.
@@ -1122,7 +1122,7 @@ control scoring like the treatment. One turn to answer a lookup, then twenty to
 fail one. Two metrics that measure the same event disagreeing.
 
 Those shapes are mechanisable, so they are now a mechanism —
-`evals/context/tools/smell.py`. It reads any rows file from any
+`evals/quality/quality/smell.py`. It reads any rows file from any
 study here and refuses the result until each smell is explained. **Every rule
 cites the incident it was extracted from**, because a rule with no incident
 behind it is a guess.
@@ -1196,9 +1196,9 @@ ticket for what to do; read this page for why.
 mid-analysis; nothing is missing from the table. Everything else on this page is
 finished.
 
-**Where the artifacts are.** `evals/<family>/<experiment>/` in the development checkout (not part of the exported core) —
-every harness and every raw result row, salvaged out of the session scratchpad
-because that lives under `/private/tmp` and does not survive a cleanup:
+**Where the artifacts are.** In git history. E1 to E12 are finished, and `evals/` now holds one benchmark (harbor#1853), so their
+harnesses and raw result rows left the tree. The last commit that has them is `3d439981`: `git show 3d439981:evals/skill/sliced/results2-rows.json`
+reads one file, `git archive 3d439981 evals/context evals/policy evals/skill` takes them all. Paths below are under `evals/` there:
 
 | Directory | What is in it |
 |---|---|
@@ -1206,7 +1206,13 @@ because that lives under `/private/tmp` and does not survive a cleanup:
 | `context/e2add/` | state injection — `run.sh` |
 | `skill/e3scale/` | the book at N=12 and N=120, plus the no-skill cell — `run.sh`, `no-kill.sh` |
 | `skill/sliced/` | E4 — `generate_corpus.py` builds the 120-skill corpus, `assemble2.py` builds all six arms, **`results2-rows.json` holds all 54 raw rows** |
-| `skill/e5trap/` | E5 — `opsctl` is the fixture, `assemble.py` builds every stage, `grade.py` scores the store, `trace.py` recovers the route, **the arm folders (`<arm>/r<N>.json`) hold all 73 runs** |
+| `skill/e5trap/` | E5 and E6 — `ops-control` is the fixture (the `opsctl` command), `assemble.py` builds every stage, `grade.py` scores the store, `trace.py` recovers the route, **the arm folders (`<arm>/r<N>.json`) hold the runs** |
+| `context/e7scale/` | E7 — repo scoping |
+| `context/e8dilute/` | E8 — a shorter constitution |
+| `policy/e9ablate/` | E9 — one section removed at a time |
+| `context/e10inject/` | E10 — the injector, with the grader and all 72 envelopes |
+| `context/e11live/` | E11 — the installed system, `probe.sh` and its rows |
+| `policy/e12rule9/` | E12 — rule 9's amendment, its graders and rows, `confound.md` |
 
 Re-derive every number in the E4 table from `results2-rows.json` alone, and
 every number in E5 from the arm folders' `r<N>.json` and `trace.py`; nothing above is
@@ -1429,7 +1435,7 @@ marker, then compares arms on library reuse (split into tasks that have a standa
 installed package), in-repo reuse, standardization, maintainability, modularity and test strength, as mean ± stdev and n.
 
 Its rows go through `smell.py` like every other study's: `sh bin/eval-quality.sh report --log-dir DIR --rows rows.json`,
-then `python3 evals/context/tools/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
+then `python3 evals/quality/quality/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
 checks against the `[smell]` thresholds in `quality.toml`; cost and tool counts stay empty when a log did not record them.
 
 ### Real-session fidelity (harbor#1833)

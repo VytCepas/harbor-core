@@ -271,7 +271,6 @@ tests/deploy/deploy/uninstall.test.sh bin/deploy.sh bin/deploy-restore.sh bin/de
 tests/deploy/install-lib/install-lib.test.sh  bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*
 tests/doc/index-generate/index-generate.test.sh bin/doc-index-generate.sh bin/library-log.sh tests/doc/index-generate/index-generate.test.sh tests/lib/core.sh
-tests/skill/eval-runners/eval-runners.test.sh evals/* fixtures/eval-runners/* tests/skill/eval-runners/eval-runners.test.sh tests/lib/core.sh
 tests/skill/catalog/catalog.test.sh bin/skill-catalog.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh contracts/roots.tsv contracts/skill-book-router.tsv skills/skill-catalog/SKILL.md contracts/agent-tools.tsv contracts/cli.md bin/harbor tests/skill/catalog/catalog.test.sh contracts/shims.tsv commands/* docs/agent/INDEX.md tests/lib/core.sh
 tests/skill/catalog/usage-feed.test.sh bin/skill-catalog.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh contracts/roots.tsv contracts/catalog-non-tools.tsv tests/skill/catalog/usage-feed.test.sh tests/lib/core.sh
 tests/skill/atlas/zones.test.sh skills/doc-atlas/build/build.py tests/skill/atlas/zones.test.sh tests/lib/core.sh

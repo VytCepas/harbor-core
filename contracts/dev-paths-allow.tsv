@@ -56,7 +56,6 @@ tests/lint/leaks/ratchet.test.sh	*	writes or excludes its own fixture of that na
 tests/lint/module/rules.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/lint/findings/findings.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/session/state/stop.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
-tests/skill/eval-runners/eval-runners.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/standard/relation/graph.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/status/obligations/surface.test.sh	*	writes or excludes its own fixture of that name in a temp tree, or names it in a label; green in a core-only clone (2026-10-17)
 tests/doc/decision/table.test.sh	docs/generated/status.md	the export has no dev layer, so no docs/generated/status.md marks the tree that tracks the page deploy-push built

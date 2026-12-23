@@ -105,8 +105,6 @@ register.agents-review-tiers-tsv	register	.agents/review-tiers.tsv	control-plane
 register.context-rules-user-default-way-route-tsv	register	context-rules/user/default-way-route.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.context-rules-user-library-first-tsv	register	context-rules/user/library-first.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.hooks-manifest-tsv	register	hooks/*/manifest.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
-register.evals-skill-e5trap-corpus-manifest-tsv	register	evals/skill/e5trap/corpus-manifest.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
-register.evals-context-e11live-rows-tsv	register	evals/context/e11live/rows.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.vendored-registry-tsv	register	vendor/naming/registry/*.tsv	*	core	no	the vendored copy itself: it is the delivery of the rows above, not an item to deliver
 register.vendored-manifest-tsv	register	vendor/naming/MANIFEST.tsv	*	core	no	the vendored copy itself: it is the delivery of the rows above, not an item to deliver
 register.vendored-scaffolder-manifest-tsv	register	vendor/scaffolder/MANIFEST.tsv	*	core	no	the scaffolder templates a member laptop renders, vendored with their hashes (bin/standard-vendor-scaffolder.sh)

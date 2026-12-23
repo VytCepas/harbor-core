@@ -33,10 +33,10 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | decision-record | docs/decisions/ | element | source | dated | 109 |
 | hook | hooks/ | component | source | living | 53 |
 | skill | skills/ | component | source | living | 80 |
-| fixture | fixtures/ | element | source | living | 515 |
+| fixture | fixtures/ | element | source | living | 512 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
-| test | tests/ | component | source | living | 786 |
+| test | tests/ | component | source | living | 785 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -61,7 +61,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `context-rules/` | 121 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
 | `docs/` | 374 | 27 | 9 |
-| `fixtures/` | 515 | 14 | 1 |
+| `fixtures/` | 512 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
 | `launchd/` | 8 | 5 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 786 | 30 | 1 |
+| `tests/` | 785 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -110,7 +110,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | proposal | proposal-pipeline | 2 | 3 | 0 | 1 | 0 | 0 |
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 15 | 0 | 0 |
-| skill | catalog | 5 | 20 | 0 | 8 | 1 | 18 |
+| skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
 | standard | policy-function | 18 | 29 | 142 | 10 | 14 | 65 |
 | status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
 | test | control-plane | 5 | 6 | 2 | 15 | 2 | 15 |
@@ -943,7 +943,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `context-rules/` | 98 |
 | `contracts/` | 105 |
 | `docs/` | 138 |
-| `fixtures/` | 275 |
+| `fixtures/` | 272 |
 | `go/` | 23 |
 | `hooks/` | 35 |
 | `mods/` | 7 |

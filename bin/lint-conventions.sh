@@ -2617,10 +2617,8 @@ rule "test.suite-in-manifest every tracked *-test.sh is in the suite manifest, a
 # is listed by NAME; anywhere else, by its path from the repo root, which
 # bin/test-suite-select.sh --run resolves the same way.
 #
-# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds eval corpora and the
-# fixtures an eval shipped with (e5trap's gate-test.sh writes a hooktest dir
-# beside itself). They are evidence for docs/reports/evals.md, run by the eval that owns
-# them, never a gate on this repo's code.
+# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds the benchmark's tasks and the
+# fixtures they ship with. The benchmark runs them, never a gate on this repo's code.
 if [ -f "$_MAN" ]; then
   _c3l="${TMPDIR:-/tmp}/c3.$$"
   if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then

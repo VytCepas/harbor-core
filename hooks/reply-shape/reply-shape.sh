@@ -20,7 +20,7 @@
 # with none accepted as false (standards/naming/controls.tsv header). The sentinel $CFG/done-gate.off is off too.
 #
 # THE LENGTH NOTE (check.reply-shape): a reply far longer than an answer-first reply runs. 300 WORDS, from the 154 final replies
-# in evals/context/e10inject and evals/skill/e5trap (claude -p; p50 55, p90 85, p95 107, max 141 words, measured 2026-10-04);
+# in the E10 and E5 records, in git history at 3d439981 (claude -p; p50 55, p90 85, p95 107, max 141 words, measured 2026-10-04);
 # NOT measured on real operator sessions, so the note is a question, not a verdict. Override: REPLY_SHAPE_MAX_WORDS.
 # "LEADS WITH THE ANSWER" IS NOT CHECKED: no mechanical test decides it, and a heuristic would be a false positive (No.2.11).
 # OFF: REPLY_SHAPE=off or $CFG/reply-shape.off silences the whole hook, both checks.

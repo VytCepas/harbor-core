@@ -114,7 +114,7 @@ if [ "${1:-}" = "--_one" ]; then
       *) printf '%s\n' "$_SR_JOBS" ;;
     esac
   }
-  # Every descendant of a pid, stopped first so none forks a replacement, then killed (the way reap.sh does).
+  # Every descendant of a pid, stopped first so none forks a replacement, then killed.
   # The confinement refuses ps (harbor#555), so the suite's own process group is stopped and killed as well.
   _killtree() {
     _kf="$_SR_LOGS/../kt.$$"; _ka=" $1 "; _kk=""
