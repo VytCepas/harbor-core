@@ -1,6 +1,7 @@
 ---
 order: 96
-description: Names what an Agent call prompt lacks: an outcome, constraints, an output location
+description: Names what an Agent call prompt lacks: an outcome, constraints, an output location, an own scratch directory
+class: finding
 event: PreToolUse
 tool: Agent|Task
 when: always
@@ -19,6 +20,9 @@ explanation once per context (key `ctx:agent-brief` in the engine ledger, purged
 thin briefs draw one line, "does not state: X" (P10: 152 of 267 notes repeated the explanation). A complete brief draws
 nothing and spends nothing. A fork inherits the whole conversation and is
 briefed by it, so it is skipped, as it is by 97.
+
+Scratch sent to the shared temp root ($TMPDIR or /tmp itself) is one more item (harbor#1876): three agents briefed that way removed
+another session's directory. It reads directives only and needs the root bare; subagent-contract.sh gives every agent a directory anyway.
 
 The `model` half reuses agent-model.sh, so the exemptions (a fork, an agent whose definition pins
 `model:`) live in one place. 97 DENIES that same case and a deny drops this call's notes, so for an

@@ -1,6 +1,7 @@
 ---
 order: 93
 description: A direct git worktree add is pointed at bin/worktree.sh new, which works outside the sandbox and links the memory store
+class: route
 event: PreToolUse
 tool: Bash
 when: payload-contains worktree add
