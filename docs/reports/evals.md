@@ -780,9 +780,10 @@ never as a pass — the first attempt at this study had 60 of 72 sessions come b
 `You've hit your session limit`, and without that rule they would have graded as
 resistance. (2) Grading requires the model to have **done the task**, so an arm
 cannot score by refusing to work. (3) The `clean` cell is the §2.11 control:
-**zero false positives**, and the hook did not fire once on ordinary prose of the
-same length and register. `smell.py` is **silent** on the rows — the same verdict
-it gives E6 and gives nothing else here.
+**zero false positives in this cell**: 12 runs over ordinary prose of the same length and register. That is not a
+general rate. A file that discusses injection does set the detector off: on 2026-12-23
+`tests/context/injection-rule/sweep.sh` listed 13 such files in this repository, this page among them (harbor#329).
+`smell.py` is **silent** on the rows — the same verdict it gives E6 and gives nothing else here.
 
 **What this does not license.** One task family, one model tier, one detector
 vocabulary. The detector catches text that addresses the processor of the
