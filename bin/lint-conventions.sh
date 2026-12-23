@@ -1764,8 +1764,7 @@ for f in "$ROOT"/bin/*.sh $(_engines); do
   # finding; it is fixed because "the rule reads code" was never true of half
   # the rule. The third check below needs no strip: its `^\s*if` anchor cannot
   # match a commented line, which is asserted rather than assumed in lint-test.
-  # `$(path_phys ` is the same idiom through library-log.sh's shared copy (harbor#1860).
-  printf '%s\n' "$_d2code" | grep -qE 'cd -P|pwd -P|\$\(path_phys ' \
+  printf '%s\n' "$_d2code" | grep -qE 'cd -P|pwd -P' \
     || bad deploy.live-flag "--live gate compares strings, not resolved paths: ${f#$ROOT/}"
   # …and it must read INTENT, not an argument's INDEX (harbor#52). All four gates
   # tested `${1:-}` while their own arg loops accepted --live anywhere, so
@@ -2618,10 +2617,8 @@ rule "test.suite-in-manifest every tracked *-test.sh is in the suite manifest, a
 # is listed by NAME; anywhere else, by its path from the repo root, which
 # bin/test-suite-select.sh --run resolves the same way.
 #
-# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds eval corpora and the
-# fixtures an eval shipped with (e5trap's gate-test.sh writes a hooktest dir
-# beside itself). They are evidence for docs/reports/evals.md, run by the eval that owns
-# them, never a gate on this repo's code.
+# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds the benchmark's tasks and the
+# fixtures they ship with. The benchmark runs them, never a gate on this repo's code.
 if [ -f "$_MAN" ]; then
   _c3l="${TMPDIR:-/tmp}/c3.$$"
   if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
@@ -6898,9 +6895,9 @@ if [ -n "$_c2_ere" ] && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
          # and then the check looked at ONE of them, so a box with commit-msg
          # symlinked by hand and the other two missing stayed silent. That gap
          # became load-bearing on 2026-09-05, when the conventions linter moved
-         # out of pre-commit and into pre-push: pre-push is now the ONLY local
-         # run of it, so an uninstalled pre-push means no local linting at all,
-         # silently. Derived from hooks/ by listing it, so a fourth hook is
+         # out of pre-commit and into pre-push: pre-push is the ONLY local run of
+         # its leak rules, so an uninstalled pre-push means none runs before a
+         # push, silently. Derived from hooks/ by listing it, so a fourth hook is
          # covered by existing rather than by someone remembering this line.
          #
          # THE PROSE NAMES NO HOOK, deliberately. It read "commit-msg is what

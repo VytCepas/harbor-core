@@ -46,6 +46,29 @@ t_has "a body with no #<n> warns" "$(run --title 'fix(admission): x' --body-file
 t_section "a branch that breaks it warns"
 t_has "a bad branch names its rule" "$(run --title 'fix(admission): x' --body-file "$GOODBODY" --branch 'Feature/foo')" "[name.branch]"
 
+t_section "a scaffolded repo's own title and branch form wins there (harbor#1706)"
+SC="$T_TMP/scaffold"; mkdir -p "$SC/.agents" "$T_TMP/bare"; echo 'project_key: PI' > "$SC/.agents/config.yaml"
+git -C "$SC" init -q; git -C "$T_TMP/bare" init -q
+there() { ( cd "$1" && sh "$GC" --title "$2" --branch "$3" 2>&1 ); }
+t_has "the keyed form is clean" "$(there "$SC" 'feat(PI-42): x' 'feat/PI-42-one-path')" "0 failed, 0 warnings"
+t_has "the no-issue form is clean" "$(there "$SC" 'chore: x' 'chore/pre-push-lint-only')" "0 failed, 0 warnings"
+t_has "Harbor's own form is still clean there" "$(there "$SC" 'fix(admission): x' 'fix/949-x')" "0 failed, 0 warnings"
+t_has "a type the repo's CI refuses is not" "$(there "$SC" 'wip(PI-42): x' 'fix/949-x')" "[name.commit]"
+t_has "a branch its push hook refuses is not" "$(there "$SC" 'chore: x' 'Feature/foo')" "[name.branch]"
+t_has "a repo with no marker gets Harbor's form" "$(there "$T_TMP/bare" 'feat(PI-42): x' 'fix/949-x')" "[name.commit]"
+t_has "a keyed title on a branch with no key is flagged: its CI refuses the pair" "$(there "$SC" 'feat(PI-42): x' 'feat/slug')" "[name.branch]"
+t_has "so is another issue's key" "$(there "$SC" 'feat(PI-42): x' 'feat/PI-99-y')" "[name.branch]"
+t_has "so is a keyed branch under a title with none" "$(there "$SC" 'feat: x' 'feat/PI-42-y')" "[name.commit]"
+for _opt in 'scope: user' 'context: ambient' "scope:$(printf '\t')user" '"scope" : "user"  # why'; do
+  printf '%s\n' 'project_key: PI' "$_opt" > "$SC/.agents/config.yaml"
+  t_has "one that opted out ($_opt) gets Harbor's form" "$(there "$SC" 'feat(PI-42): x' 'fix/949-x')" "[name.commit]"
+done
+
+mv "$SC/.agents/config.yaml" "$T_TMP/real.yaml"; echo 'project_key: PI' > "$T_TMP/real.yaml"; ln -s "$T_TMP/real.yaml" "$SC/.agents/config.yaml"
+t_has "a symlinked marker is no marker (contracts/marker.md)" "$(there "$SC" 'feat(PI-42): x' 'fix/949-x')" "[name.commit]"
+rm -f "$SC/.agents/config.yaml"; echo 'project_key: PI' > "$SC/.agents/config.yaml"
+t_eq "a legacy bracket title is one finding, not two" 1 "$(there "$SC" '[PI-42][feat] x' 'feat/PI-42-y' | grep -c 'FAIL: \[')"
+
 t_section "only a block rule fails the run"
 B="$T_TMP/blockroot"; mkdir -p "$B/standards" "$B/hooks"; cp -R "$T_ROOT/bin" "$B/bin"; cp -R "$T_ROOT/standards/naming" "$B/standards/naming"; cp "$T_ROOT/hooks/commit-msg" "$B/hooks/"
 sed 's/^name.commit\t[a-z]*/name.commit\tblock/' "$T_ROOT/standards/naming/controls.tsv" > "$B/standards/naming/controls.tsv"

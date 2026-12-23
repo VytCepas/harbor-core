@@ -89,7 +89,6 @@ for _c in "$_self_dir" "${HARBOR_SCOPE_BIN:-}" "${PORT_ROOT:-$HOME/port}/harbor/
 done
 if [ -n "$_lld" ]; then
   . "$_lld/library-log.sh"
-  # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
   LOG_FD=2; log_init harbor
 fi
 _fail127() { # <what failed, and where> <the command that fixes it>

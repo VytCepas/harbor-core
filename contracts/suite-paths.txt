@@ -259,6 +259,7 @@ tests/ci/governor/ladder.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/
 tests/ci/governor/liveness.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/priority.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/box.test.sh bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
+tests/ci/governor/queue.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/policy/constitution-install/constitution-install.test.sh bin/policy-constitution-install.sh tests/policy/constitution-install/constitution-install.test.sh bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh
 tests/test/lib/lib.test.sh  tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/*
 tests/test/lib/check.test.sh  tests/*.sh tests/*.jq tests/*.jsonl bin/admission-* bin/library-admission.sh contracts/suites.txt
@@ -271,7 +272,6 @@ tests/deploy/deploy/uninstall.test.sh bin/deploy.sh bin/deploy-restore.sh bin/de
 tests/deploy/install-lib/install-lib.test.sh  bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*
 tests/doc/index-generate/index-generate.test.sh bin/doc-index-generate.sh bin/library-log.sh tests/doc/index-generate/index-generate.test.sh tests/lib/core.sh
-tests/skill/eval-runners/eval-runners.test.sh evals/* fixtures/eval-runners/* tests/skill/eval-runners/eval-runners.test.sh tests/lib/core.sh
 tests/skill/catalog/catalog.test.sh bin/skill-catalog.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh contracts/roots.tsv contracts/skill-book-router.tsv skills/skill-catalog/SKILL.md contracts/agent-tools.tsv contracts/cli.md bin/harbor tests/skill/catalog/catalog.test.sh contracts/shims.tsv commands/* docs/agent/INDEX.md tests/lib/core.sh
 tests/skill/catalog/usage-feed.test.sh bin/skill-catalog.sh bin/library-log.sh bin/scope-roots.sh bin/deploy-install-lib.sh contracts/roots.tsv contracts/catalog-non-tools.tsv tests/skill/catalog/usage-feed.test.sh tests/lib/core.sh
 tests/skill/atlas/zones.test.sh skills/doc-atlas/build/build.py tests/skill/atlas/zones.test.sh tests/lib/core.sh

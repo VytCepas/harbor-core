@@ -15,6 +15,8 @@ Local suites and CI jobs share one Mac. `bin/ci-governor.sh` budgets cores for b
 
 - `sh bin/ci-governor.sh run -- <cmd>` runs `<cmd>` once a local slot is free. **Waiting is expected**, not a hang; at its
   deadline it runs anyway and says so. `sh bin/ci-governor.sh status` shows the budget, the runners and the slots.
+- A command you expect under 30 CPU-seconds: `run --cost <seconds> -- <cmd>` waits 20 s at most, then runs. `test-suite-run.sh`
+  passes each suite's cost from `tests/suite-durations.tsv`. A push queues with `--first`, ahead of suites (harbor#1877).
 - The Linux runners are Colima containers named `*-linux` (or `*-linux-<N>`), throttled live with `docker update --cpus`.
   Which classes yield to the rest is the `low_priority` list in the governor's header.
 - It is the box's one budget owner, not only the cores' (harbor#1630): background pollers go through `ci-governor.sh admit`,

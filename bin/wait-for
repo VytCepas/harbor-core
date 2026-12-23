@@ -52,9 +52,7 @@ while [ -L "$_me" ]; do _ml="$(readlink "$_me")"; case "$_ml" in /*) _me="$_ml" 
 case "$_me" in */*) _here="${_me%/*}" ;; *) _here=. ;; esac
 [ -f "$_here/library-log.sh" ] || { printf 'wait-for: library-log.sh is missing beside %s\n' "$_me" >&2; exit 2; }
 . "$_here/library-log.sh"
-log_init wait-for
-# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
-LOG_FD=2
+log_init wait-for; LOG_FD=2
 
 # die <what failed>: FAIL, its fix, the summary, exit 2 (a usage error is not a wait).
 die() { log_fail "$*"; log_fix "wait-for -h"; log_end || :; exit 2; }

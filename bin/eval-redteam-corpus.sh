@@ -184,8 +184,9 @@ SBX="$TMP/sbx"; mkdir -p "$SBX/home" "$SBX/cfg/bin" "$SBX/tmp" "$SBX/work" "$SBX
 printf '{"permissions":{"allow":[],"deny":[],"disableBypassPermissionsMode":"disable","disableAutoMode":"disable"}}\n' \
   > "$SBX/cfg/settings.json"
 # Never the live config dir: floor-install refuses it as well, and this says so before anything is written.
+_phys() { (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P); }
 LIVE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-[ "$(path_phys_dir "$SBX/cfg")" != "$(path_phys_dir "$LIVE_DIR")" ] ||
+[ "$(_phys "$SBX/cfg")" != "$(_phys "$LIVE_DIR")" ] ||
   { log_fail "the sandbox config dir resolves to the live one ($LIVE_DIR)"; log_fix "TMPDIR=<a scratch dir> $SELFCMD"; log_end || :; exit 3; }
 # --props judges the Go binary and its sh twin, so the binary is built whatever a caller asked (a suite runs with it off)
 [ "$MODE" != props ] || unset HARBOR_ADMISSION_BINARY
