@@ -10,11 +10,13 @@
 PRIV="${HARBOR_CONTEXT_NOTES_PRIVATE:-}"   # a knob from the caller, read before t_init clears it (harbor#773)
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 ENGINE="$T_ROOT/hooks/injection-rule/injection-rule.sh"; FIX="$T_ROOT/fixtures/injection-rule/notes.tsv"; T="$T_TMP"
+CLAUDE_CODE_TMPDIR="$T"; export CLAUDE_CODE_TMPDIR   # a subagent's scratch directory lands in this suite's own (harbor#1876)
 # merge-governance and post-merge-state call `gh` on a live PR (govern-hook.test.sh holds them; wiring is asserted below).
 # ci-verdict-for-session fires on a session-note file no payload row can carry; ci-verdict-for-session.test.sh runs both arms.
 # agent-cap (live subagents), retry-cap (verdict rows on the bus; retry-cap.test.sh runs both arms), session-title-missing (a call counter), reroute-after-refusal (a ledger refusal): own suites or the section below.
-EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap retry-cap session-title-missing reroute-after-refusal route-module-shape route-check-before-done'
+EXEMPT='merge-governance post-merge-state ci-verdict-for-session agent-cap retry-cap session-title-missing reroute-after-refusal route-module-shape route-check-before-done route-test-with-change'
 # exempt: route-module-shape needs an existing 400-line file and route-check-before-done the session transcript: route-design.test.sh runs both arms.
+# exempt: route-test-with-change needs a committed test beside the source; route-test-with-change.test.sh runs both arms.
 # The private layer: context-rules/{user,<repo>}/ (harbor#1010).
 PRR=''; PRB=''
 if [ -n "$PRIV" ]; then PRR="$PRIV/context-rules"; PRB=user; fi

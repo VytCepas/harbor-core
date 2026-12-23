@@ -67,8 +67,34 @@ t_has "--self-test judges every fixture" "$(pc --self-test)" "0 failed"
 for d in "$FX"/*/; do
   n="${d%/}"; n="${n##*/}"; IFS='	' read -r a w < "${d}case"
   if [ "$w" = none ]; then t_eq "$n: green" 0 "$(cd "$d" && sh "$PC" --root "$d" $a >/dev/null 2>&1; echo $?)"
+  elif [ "$w" = unchecked ]; then t_eq "$n: unchecked, never green" 3 "$(cd "$d" && sh "$PC" --root "$d" $a >/dev/null 2>&1; echo $?)"
   else t_has "$n: raises policy.$w" "$(cd "$d" && sh "$PC" --root "$d" $a 2>&1)" "[policy.$w]"; fi
 done
+
+t_section "a control new since the base names the clause it serves, or says why none (harbor#1848)"
+G="$T_TMP/added"; mkdir -p "$G/policy" "$G/standards/naming"
+cp "$FX/red-control-unnamed/policy/clauses.tsv" "$G/policy/"; cp "$FX/red-control-unnamed/base/standards/naming/controls.tsv" "$G/standards/naming/"
+g() { git -C "$G" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1; }
+g init -b main; g add -A; g commit -m base; g checkout -b feat
+t_eq "a branch that adds no control: green, though the base holds one no clause names" 0 "$(prc --root "$G" --trace-up --added main)"
+cp "$FX/red-control-unnamed/standards/naming/controls.tsv" "$G/standards/naming/"
+t_eq "an added control no clause names: red against a git base" 1 "$(prc --root "$G" --trace-up --added main)"
+t_has "...naming the new control" "$(pc --root "$G" --trace-up --added main)" "[policy.control-unnamed] fx.two"
+t_hasnt "...and not the unnamed one the base already had" "$(pc --root "$G" --trace-up --added main)" "fx.old"
+t_eq "the default base is HARBOR_CI_BASE" 1 "$(HARBOR_CI_BASE=main; export HARBOR_CI_BASE; prc --root "$G" --trace-up --added)"
+cp "$FX/pass-control-reasoned/policy/unclaused.tsv" "$G/policy/"
+t_eq "a reason row clears it" 0 "$(prc --root "$G" --trace-up --added main)"
+rm "$G/policy/unclaused.tsv"; cp "$FX/pass-control-named/policy/clauses.tsv" "$G/policy/"
+t_eq "a clause naming it clears it" 0 "$(prc --root "$G" --trace-up --added main)"
+g checkout main; g checkout -B feat; cp "$FX/red-control-unnamed/policy/clauses.tsv" "$G/policy/"; g add -A; g commit -m added; g checkout main
+grep -v '^fx.old' "$FX/red-control-unnamed/base/standards/naming/controls.tsv" > "$G/standards/naming/controls.tsv"; g add -A; g commit -m "main retires fx.old"; g checkout feat
+t_has "a base that moved on: the added control is still red" "$(pc --root "$G" --trace-up --added main)" "[policy.control-unnamed] fx.two"
+t_hasnt "...and one main has since dropped is not new: judged from the merge-base" "$(pc --root "$G" --trace-up --added main)" "fx.old"
+t_eq "no such base: unchecked, never green" 3 "$(prc --root "$G" --trace-up --added no-such-ref)"
+t_has "...and says nothing was judged" "$(pc --root "$G" --trace-up --added no-such-ref)" "no base to compare against"
+t_eq "an unknown argument is a usage error" 2 "$(prc --no-such-argument)"
+t_eq "--added without --trace-up is a usage error" 2 "$(prc --added main)"
+t_eq "every row of the real policy/unclaused.tsv says why" "" "$(awk -F'\t' '!/^#/ && $1 != "id" { r = $2; gsub(/[[:space:]]/, "", r); if (r == "" || r == "-") print $1 }' "$T_ROOT/policy/unclaused.tsv")"
 
 t_section "the deployed constitution is judged by the same anchors"
 t_eq "the real deployed anchors need no row more than the source has" 0 "$(prc --deployed "$T_ROOT/policy/constitution.md")"

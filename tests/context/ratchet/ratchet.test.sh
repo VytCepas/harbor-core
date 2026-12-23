@@ -64,7 +64,7 @@ t_section "3c · the repo-not-adopted SessionStart note is priced on its fixture
 G="$T_TMP/gtree"; mkdir -p "$G/bin" "$G/registries" "$G/context-rules/user" "$G/contracts" "$G/standards/naming" "$G/policy"
 cp "$T_ROOT"/bin/*.sh "$G/bin/"
 cp "$TOOL" "$G/bin/context-budget.sh"; cp "$T_ROOT/contracts/roots.tsv" "$G/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$G/standards/naming/"
-cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$G/context-rules/user/"; fill "$G/policy/constitution.md" 1000
+cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$T_ROOT/context-rules/user/route-lib.sh" "$G/context-rules/user/"; fill "$G/policy/constitution.md" 1000
 grt() { ( cd "$G" && HARBOR_CONTEXT_RATCHET_BASELINE="$G/registries/context-ratchet.tsv" sh bin/context-budget.sh --ratchet ) > "$T_TMP/gout" 2>&1; }
 printf '# h\n1000\t2026-12-22\twhy\n' > "$G/registries/context-ratchet.tsv"; grt
 NOTEB="$(sed -n 's/.*core always-on surface is \([0-9]*\) B.*/\1/p' "$T_TMP/gout")"
@@ -76,6 +76,12 @@ t_eq "the mutant differs (the sed hit)" yes "$(cmp -s "$T_ROOT/context-rules/use
 grt; RC=$?
 t_eq "a longer note: exit" 1 "$RC"
 t_has "...by the bytes it grew" "$(cat "$T_TMP/gout")" "(+$(printf ', and say it twice so the note grows' | wc -c | tr -d ' ') B)"
+CLAUDE_CODE_ENTRYPOINT=sdk-cli; export CLAUDE_CODE_ENTRYPOINT; cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$G/context-rules/user/"; grt; RC=$?
+t_eq "a headless run prices it the same: exit" 0 "$RC"; unset CLAUDE_CODE_ENTRYPOINT
+t_has "...at the same number" "$(cat "$T_TMP/gout")" "at the $NOTEB B recorded"
+printf '#!/bin/sh\nexit 0\n' > "$G/context-rules/user/repo-not-adopted.sh"; grt; RC=$?
+t_eq "a note that prints nothing is not priced at 0, it is refused: exit" 1 "$RC"
+t_has "...and says why" "$(cat "$T_TMP/gout")" "priced at 0 B"
 
 t_section "4 · a missing or unreadable baseline refuses rather than passing"
 rm -f "$F/registries/context-ratchet.tsv"; rt; RC=$?

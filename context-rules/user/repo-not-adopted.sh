@@ -2,6 +2,8 @@
 # repo-not-adopted.sh (harbor#1278) - at session start, each repo under PORT_ROOT harbor does not govern, with its adopt command.
 # The list is bin/scope-repo-sources.sh --not-adopted's; this only words it. Silent on an empty list and on any failure.
 case "$0" in */*) _H="${0%/*}" ;; *) _H=. ;; esac
+. "$_H/route-lib.sh" 2>/dev/null || exit 0
+hl_operator_here || exit 0   # the note asks the operator to act: silent where nobody attends, and outside the workspace (harbor#1801)
 # Run from a checkout the scripts are beside this file; installed, they are in the harbor checkout.
 _B="$_H/../../bin"
 [ -f "$_B/scope-repo-sources.sh" ] && [ -f "$_H/../../contracts/roots.tsv" ] || _B="${HARBOR_SCOPE_REPO:-${PORT_ROOT:-$HOME/port}/harbor}/bin"

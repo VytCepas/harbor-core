@@ -11,6 +11,13 @@
 #   hl_tool <name> <rel>   print the command that runs an owner here: the PATH name when `command -v` finds it, else
 #                      `sh <checkout>/<rel>`; fail (print nothing) when neither resolves, so the pack stays silent
 #   hl_other <script>  0 iff the sibling pack script would speak for this same payload (one note per call, not two)
+#   hl_writes <dir>    the files a Bash call writes, one line each: <n> TAB <absolute path>, and the text it adds in <dir>/<n>
+#                      (bash-writes.awk beside this file says what it reads and what it leaves silent). Non-zero: it could not run.
+#                      A bound it hit is said on stderr, which the engine shows under --explain
+#   hl_once <id> <path>    0 the first time this session a pack speaks about a path: the engine's own `once: match` key for a
+#                      Write of that path, so a file draws one note however it is written (the engine keys a Bash call on its command)
+#   hl_operator_here   0 iff somebody attends this run and it stands in the workspace root's tree, or above it: the two
+#                      session-start notes meant for the operator are silent otherwise (DE-46)
 #   hl_no_human        0 iff nobody can answer a prompt in this run
 #   hl_question_yes    0 iff the operator answered "Yes" to an AskUserQuestion quoting this exact command, under 30 min ago,
 #                      and no run of that command has completed since: the yes an asked hold takes, one run per yes (harbor/D-102)
@@ -73,6 +80,33 @@ hl_segs() {
               if (delim != "") { if (C[i] == delim) delim = ""; continue }
               if (i in H) delim = H[i]
               w = C[i]; sub(/.*\//, "", w); printf "%s\t%s\n", w, A[i] } }' ) 2>/dev/null || :
+}
+
+hl_writes() { # <dir>
+  [ -f "$HL_DIR/bash-writes.awk" ] || return 1
+  [ "${#HL_CMD}" -le 262144 ] || { printf 'bash-writes: not read: a command past 256 KB\n' >&2; return 0; }
+  _bw="$(printf '%s\n' "$HL_CMD" | LC_ALL=C BW_CWD="${HL_CWD:-$PWD}" BW_DIR="$1" awk -f "$HL_DIR/bash-writes.awk" 2>/dev/null)" || return 1
+  case "$_bw" in "0$(printf '\t')"*) printf 'bash-writes: stopped at %s; what came before it was read\n' "$(printf '%s\n' "$_bw" | sed -n '1s/^0.//p')" >&2
+    _bw="$(printf '%s\n' "$_bw" | sed 1d)" ;; esac
+  [ -z "$_bw" ] || printf '%s\n' "$_bw"
+}
+
+hl_once() { # <pack id> <path>; no ledger (no session id, --explain) speaks every time, as the engine does
+  [ -n "${HARBOR_CONTEXT_LEDGER:-}" ] || return 0
+  _k="$(printf '%s' "$2" | cksum)"; _k="$1:${_k% *}${_k#* }"
+  if [ -f "$HARBOR_CONTEXT_LEDGER" ] && grep -qxF "$_k" "$HARBOR_CONTEXT_LEDGER" 2>/dev/null; then return 1; fi
+  printf '%s\n' "$_k" >> "$HARBOR_CONTEXT_LEDGER" 2>/dev/null || :
+}
+
+hl_operator_here() {
+  [ "${HARBOR_CONTEXT_NO_HUMAN:-}" != 1 ] || return 1
+  case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk-*) return 1 ;; esac   # claude -p and the SDK, the test session-title-missing makes
+  _h="${HOME:-/nonexistent}"
+  _w="$(CDPATH='' cd -P -- "${PORT_ROOT:-$_h/port}" 2>/dev/null && pwd -P)" || return 0   # no such folder: cannot tell, so speak
+  _c="$(pwd -P)"
+  case "$_c/" in "$_w"/*) return 0 ;; esac
+  case "$_w/" in "${_c%/}"/*) return 0 ;; esac   # a session at the home folder spans every project: the case the pointer was built for (E7)
+  return 1
 }
 
 hl_root() {
