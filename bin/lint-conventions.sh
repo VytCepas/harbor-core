@@ -1764,7 +1764,8 @@ for f in "$ROOT"/bin/*.sh $(_engines); do
   # finding; it is fixed because "the rule reads code" was never true of half
   # the rule. The third check below needs no strip: its `^\s*if` anchor cannot
   # match a commented line, which is asserted rather than assumed in lint-test.
-  printf '%s\n' "$_d2code" | grep -qE 'cd -P|pwd -P' \
+  # `$(path_phys ` is the same idiom through library-log.sh's shared copy (harbor#1860).
+  printf '%s\n' "$_d2code" | grep -qE 'cd -P|pwd -P|\$\(path_phys ' \
     || bad deploy.live-flag "--live gate compares strings, not resolved paths: ${f#$ROOT/}"
   # …and it must read INTENT, not an argument's INDEX (harbor#52). All four gates
   # tested `${1:-}` while their own arg loops accepted --live anywhere, so

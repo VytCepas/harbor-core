@@ -175,10 +175,9 @@ done
 # LIVE_DIR, not a bare path, and lint D1 draws exactly this line: naming the live
 # dir in order to COMPARE it is the sanctioned idiom; reading or writing state
 # through a hardcoded path is not. Nothing here operates on LIVE_DIR.
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }   # not path_phys: lint deploy.live-flag reads this script alone
 LIVE_DIR="$HOME/.claude"
 CFG_IS_LIVE=0
-[ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ] && CFG_IS_LIVE=1
+[ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ] && CFG_IS_LIVE=1
 if [ "$APPLY" -eq 1 ] && [ "$CFG_IS_LIVE" -eq 1 ] && [ "$LIVE" -eq 0 ]; then
   LOG_FD=2
   log_fail "refusing to act on the live config dir without an explicit --live ($CFG)"
@@ -633,12 +632,12 @@ live_sid() { live_sessions; awk -F'\t' -v s="$1" '$1 == s {f = 1} END {exit !f}'
 link_phys() {
   __p="$1"; __i=0
   while [ -L "$__p" ] && [ "$__i" -lt 16 ]; do
-    __p="$(_phys "${__p%/*}")/${__p##*/}"
+    __p="$(path_phys "${__p%/*}")/${__p##*/}"
     __t="$(readlink "$__p" 2>/dev/null)" || return 1
     case "$__t" in /*) __p="$__t" ;; *) __p="${__p%/*}/$__t" ;; esac
     __i=$((__i + 1))
   done
-  if [ -d "$__p" ]; then _phys "$__p"; else printf '%s/%s' "$(_phys "${__p%/*}")" "${__p##*/}"; fi
+  if [ -d "$__p" ]; then path_phys "$__p"; else printf '%s/%s' "$(path_phys "${__p%/*}")" "${__p##*/}"; fi
 }
 
 # The install root is roots.tsv's HARBOR_SCOPE_LOCAL_BIN (ROOT1 checks this default), based at the scanned home.
@@ -651,7 +650,7 @@ install_links() {
   done > "$TMPD/installs"
   return 0
 }
-install_link() { install_links; awk -F'\t' -v w="$(_phys "$1")" '$1 == w || index($1, w "/") == 1 {print $2; f = 1; exit} END {exit !f}' "$TMPD/installs"; }
+install_link() { install_links; awk -F'\t' -v w="$(path_phys "$1")" '$1 == w || index($1, w "/") == 1 {print $2; f = 1; exit} END {exit !f}' "$TMPD/installs"; }
 
 days() {
   case "${1:-}" in ''|*[!0-9]*) printf '0'; return 0 ;; esac
