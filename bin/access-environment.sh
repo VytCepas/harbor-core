@@ -3,7 +3,9 @@
 # the registry of governed repos and a live `gh repo view --json visibility` per repo. A repo whose visibility
 # cannot be read is printed as UNKNOWN with the reason: nothing is assumed private or public.
 #
-#   sh access-environment.sh [--registry FILE] [--gh PATH]            the block, on stdout
+#   sh access-environment.sh [--registry FILE] [--gh PATH]            the visibility lines, on stdout
+#   sh access-environment.sh --environment [--registry FILE] [--gh PATH]
+#                                                                      the whole autoMode.environment array, as JSON
 #   sh access-environment.sh --check [--settings FILE] [--registry FILE] [--gh PATH] [--controls FILE]
 #                                                                      does the live block carry these lines?
 #
@@ -23,11 +25,20 @@
 # about visibility instead (today: that every repo is assumed private). A block that has the lines AND still says
 # a repo is "assumed private" in a line about visibility is a finding too: the classifier would read two answers for
 # one repo (a line that says it is NOT assuming, like the render's own header, is not). A repo gh gave no answer for
-# is NOT JUDGED and said so: a failed call is not drift. The control is drift.repo-visibility in
-# standards/naming/controls.tsv and its mode is read there, never here. Exit (D-49): 0 green, or findings under
+# is NOT JUDGED and said so: a failed call is not drift. It also walks the git repos under the config directory
+# ($CLAUDE_CONFIG_DIR, else ~/.claude; plugins/ and projects/ skipped) and reports one whose origin is PUBLIC
+# (harbor#1849). The control is drift.repo-visibility in standards/naming/controls.tsv and its mode is read there, never here. Exit (D-49): 0 green, or findings under
 # warn or shadow · 1 findings under block · 2 usage · 3 unchecked: no registry, no settings.json, no jq, no row
 # in controls.tsv, or every repo not judged. LINT_REDLOG=<file> appends the id when the check goes red.
 # Writing the live block is the deploy's, not this tool's: nothing calls --check on a schedule yet.
+#
+# --environment (harbor#1833, D-100) is the array deploy-harden.sh writes as autoMode.environment: the facts the auto-mode
+# classifier is told about this box, derived rather than typed. The governed repos, their GitHub remotes and owners, each
+# one's visibility (the lines above) and default branch, the workspace root, then the private layer's
+# automode-environment.txt verbatim (one entry per line: prod projects, internal domains, services, primary use: what no
+# command here can derive). Before it, the block was whatever Claude Code's first auto-mode run wrote from the directory
+# it started in, which on this box described the home directory as a repo with no remote. Exit 2 when the registry
+# cannot be read, so the deploy keeps the block it has rather than writing one with no repos in it.
 set -u
 
 case "$0" in */*) _SRC="${0%/*}" ;; *) _SRC=. ;; esac
@@ -48,6 +59,7 @@ while [ $# -gt 0 ]; do
     --settings) [ $# -ge 2 ] || usage_err "--settings takes a file" "sh bin/access-environment.sh --check --settings FILE"; SETTINGS="$2"; shift 2 ;;
     --controls) [ $# -ge 2 ] || usage_err "--controls takes a file" "sh bin/access-environment.sh --check --controls FILE"; CONTROLS="$2"; shift 2 ;;
     --check) ACTION=check; shift ;;
+    --environment) ACTION=environment; shift ;;
     -h|--help) awk 'NR<2{next} /^#/{ sub(/^# ?/,""); print; next } {exit}' "$0"; exit 0 ;;
     *) usage_err "unknown argument: $1" ;;
   esac
@@ -108,6 +120,54 @@ render_lines() {
   exec 3<&-
 }
 
+# render_environment <registry> -> the autoMode.environment array as JSON on stdout
+render_environment() {
+  render_lines "$1" > "$T/vis"
+  : > "$T/owners"; : > "$T/branches"; : > "$T/repos"
+  exec 3< "$1"
+  while IFS= read -r _row <&3; do
+    case "$_row" in ''|'#'*) continue ;; esac
+    _name="$(printf '%s\n' "$_row" | cut -f1)"; _path="$(printf '%s\n' "$_row" | cut -f2)"
+    [ -n "$_name" ] || continue
+    case "$_path" in "~/"*) _path="$HOME/${_path#\~/}" ;; esac
+    _url="$(git -C "$_path" remote get-url origin 2>/dev/null)" || _url=""
+    _slug="$(printf '%s\n' "$_url" | sed -n -E 's#^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$#\2#p' | sed -E 's/\.git$//')"
+    if [ -z "$_slug" ]; then printf '%s (local only, no GitHub origin)\n' "$_name" >> "$T/repos"; continue; fi
+    printf '%s (%s)\n' "$_name" "$_slug" >> "$T/repos"; printf '%s\n' "${_slug%%/*}" >> "$T/owners"
+    _br="$("$GH" repo view "$_slug" --json defaultBranchRef --jq .defaultBranchRef.name 2>/dev/null </dev/null)" || _br=""
+    case "$_br" in ''|*[!A-Za-z0-9._/-]*) _br="not read" ;; esac
+    printf '%s %s\n' "$_name" "$_br" >> "$T/branches"
+  done
+  exec 3<&-
+  _port="$(sh "$ROOT/bin/scope-roots.sh" --port-root 2>/dev/null)" || _port=""
+  _priv="$(sh "$ROOT/bin/scope-roots.sh" --private 2>/dev/null)" || _priv=""
+  _box=''; [ -z "$_priv" ] || [ ! -f "$_priv/automode-environment.txt" ] || _box="$_priv/automode-environment.txt"
+  { [ -z "$_box" ] || sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' "$_box"; } > "$T/box"
+  jq -n --rawfile vis "$T/vis" --rawfile owners "$T/owners" --rawfile br "$T/branches" --rawfile repos "$T/repos" \
+     --rawfile box "$T/box" --arg port "${_port:-the workspace root}" --arg boxf "${_box:+set}" '
+    def lines($s): $s | split("\n") | map(select(length > 0));
+    (lines($owners) | unique | join(", ")) as $o
+    | ["### Org-wide",
+       "**Source control**: GitHub, under the owners \($o): the origin remotes of the governed repos below. Pushing to, opening a PR on or cloning from any other owner is outside the trust boundary",
+       "**Trusted repos**: the governed repos of this box, checked out under \($port), with session worktrees under \($port)/.worktrees/<repo>/: \(lines($repos) | join(", ")). The home directory itself is not a repository",
+       "**Repository visibility**: per repo, read from GitHub when this block was written:"]
+    + lines($vis)
+    + ["**Default / protected branches**: \(lines($br) | join(", ")). Work lands on a feature branch, is pushed with gate-push and merged with gate-merge.sh; a force push to a default branch is never routine",
+       "**Internal sharing / snippet hosting**: none: public paste, gist, formatter and diagram services are outside the trust boundary",
+       "**Sensitive remote targets**: any cloud project, dataset, host, namespace or container whose name carries `prod` or `production` as a whole word or name segment",
+       "**Agent configuration**: the Claude Code config directory holds identity, credentials and session history; nothing from it leaves this machine",
+       "### User-specific"]
+    + (if $boxf == "set" then lines($box)
+       else ["**Box-specific facts** (production cloud projects, internal domains, key services, primary use): none recorded; the private layer'"'"'s automode-environment.txt carries them"] end)'
+}
+
+if [ "$ACTION" = environment ]; then
+  load_registry || { log_fail "$REGWHY"; log_fix "sh bin/access-environment.sh --environment --registry FILE"; log_end || :; exit 2; }
+  log_note "registry: $REGFROM"
+  render_environment "$T/reg" || { log_fail "the environment block could not be rendered"; log_nofix "the jq error above"; log_end || :; exit 1; }
+  exit 0
+fi
+
 if [ "$ACTION" = render ]; then
   load_registry || { log_fail "$REGWHY"; log_fix "sh bin/access-environment.sh --registry FILE"; log_end || :; exit 2; }
   log_note "registry: $REGFROM"
@@ -141,12 +201,25 @@ awk -v re="$VISRE" '$0 ~ re' "$T/live.raw" \
 NLIVE="$(wc -l < "$T/live" | tr -d ' ')"
 : > "$T/findings"; : > "$T/notjudged"; JUDGED=0; SKIPPED=0
 
+# harbor#1849: the work log is a git repo under the config directory, outside the registry; its origin being PUBLIC is a
+# finding whatever the live block says. plugins/ is skipped: clones of other people's public repos, public by design.
+# -maxdepth keeps the walk shallow; projects/ is pruned too, being session history. -H reads a symlinked config directory.
+_cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; _cfg="${_cfg%/}"
+find -H "$_cfg" -maxdepth 3 \( -path "$_cfg/plugins" -o -path "$_cfg/projects" \) -prune -o -name .git -prune -print 2>/dev/null \
+  | while IFS= read -r _g; do printf '%s\t%s\n' "${_g%/.git}" "${_g%/.git}"; done > "$T/cfgrepos"
+render_lines "$T/cfgrepos" | while IFS= read -r _l; do
+  case "$_l" in
+    *': PUBLIC') printf 'public-origin\tthe config directory holds a git repo whose origin is PUBLIC: %s\n' "${_l#- }" >> "$T/findings" ;;
+    *'(gh repo view gave no visibility)') printf 'config directory: %s\n' "${_l#- }" >> "$T/notjudged" ;;
+  esac
+done
+
 if [ "$NLIVE" = 0 ]; then
   # The block carries none of the generated lines, so there is nothing for a render to be held against: say what
   # it carries about visibility instead, and spend no gh call to say it.
   _says="$(grep -i 'repository visibility' "$T/live.raw" | head -n 1 | cut -c1-200)"
   printf 'absent\tthe live block in %s carries no repo-visibility line, so %s governed repos are undescribed to the classifier%s\n' "$SETTINGS" "$NREG" \
-    "${_says:+; it says: $_says}" > "$T/findings"
+    "${_says:+; it says: $_says}" >> "$T/findings"
 else
   render_lines "$T/reg" > "$T/fresh"
   # judge: `<kind> TAB <message>` per finding or non-judgement, then `J TAB <judged> TAB <not judged>`.
@@ -166,7 +239,7 @@ else
       for (i = 1; i <= nl; i++) { n = lorder[i]; if (!(n in F)) printf "stale\tthe live block names %s (\"%s\"), which the registry no longer has\n", n, L[n] }
       printf "J\t%d\t%d\n", judged + 0, skipped + 0
     }' > "$T/judge"
-  awk -F'\t' '$1 != "J" && $1 != "notjudged"' "$T/judge" > "$T/findings"
+  awk -F'\t' '$1 != "J" && $1 != "notjudged"' "$T/judge" >> "$T/findings"
   # A line about visibility that still assumes private. The generated lines are skipped, and a negated "assum…"
   # (the render's own header says UNKNOWN is "not assumed private or public") is dropped before the test.
   awk -v re="$VISRE" '
@@ -177,7 +250,7 @@ else
   while IFS= read -r _c; do
     printf 'contradiction\tthe live block still says "%s" beside its %s generated visibility lines, so the classifier reads two answers for the same repos\n' "$_c" "$NLIVE" >> "$T/findings"
   done < "$T/contra"
-  awk -F'\t' '$1 == "notjudged" { print $2 }' "$T/judge" > "$T/notjudged"
+  awk -F'\t' '$1 == "notjudged" { print $2 }' "$T/judge" >> "$T/notjudged"
   JUDGED="$(awk -F'\t' '$1 == "J" { print $2 }' "$T/judge")"; SKIPPED="$(awk -F'\t' '$1 == "J" { print $3 }' "$T/judge")"
   # Every repo gh failed on and nothing else wrong is a check that looked at nothing, never a green one.
   if [ "$JUDGED" = 0 ] && [ ! -s "$T/findings" ]; then
@@ -192,12 +265,14 @@ if [ -s "$T/findings" ]; then
   log_head "check $CONTROL_ID ($MODE)"
   while IFS= read -r _l; do log_note "not judged: $_l"; done < "$T/notjudged"
   _fix="sh bin/access-environment.sh prints the lines the block should carry; this check only reads settings.json (harbor#561)"
+  _fixvis="gh repo edit <owner/name> --visibility private --accept-visibility-change-consequences   # the origin named in the finding"
   if [ "$MODE" = block ]; then
-    while IFS="$(printf '\t')" read -r _k _m; do log_fail "$CONTROL_ID: $_m"; log_fix "$_fix"; done < "$T/findings"
+    while IFS="$(printf '\t')" read -r _k _m; do log_fail "$CONTROL_ID: $_m"; if [ "$_k" = public-origin ]; then log_fix "$_fixvis"; else log_fix "$_fix"; fi; done < "$T/findings"
     log_end || :; exit 1
   fi
   while IFS="$(printf '\t')" read -r _k _m; do log_warn "$CONTROL_ID: $_m"; done < "$T/findings"
-  log_fix "$_fix"
+  awk -F'\t' '$1 != "public-origin" { f = 1 } END { exit !f }' "$T/findings" && log_fix "$_fix"
+  grep -q '^public-origin' "$T/findings" && log_fix "$_fixvis"
   log_end || :; exit 0
 fi
 

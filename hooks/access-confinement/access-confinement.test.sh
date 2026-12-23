@@ -11,7 +11,7 @@ sed -e "s|^C=.*|C=\"$C\"|" -e "s|^APPD=.*|APPD=\"$APPD\"|" -e "s|^IDS=.*|IDS=\"$
 t_eq "CONTROL: the copy's pins point at the fixture" 5 "$(grep -cE "^(C|APPD|IDS|GCX|MK)=\"$T_TMP" "$HOOK")"
 cat > "$APPD/mint-token.sh" <<'EOF'
 #!/bin/sh
-a="${1:-VytCepas}"; echo "mint $a" >> "$CALLS"
+a="${1:-VytCepas}"; echo "mint $a ${2:-}" >> "$CALLS"
 printf '%s\ntok-%s\n' $(($(date +%s) + 3600)) "$a" > "$(dirname "$0")/token-$a"; echo "tok-$a"
 EOF
 cat > "$T_BIN/gcx" <<'EOF'
@@ -52,6 +52,17 @@ t_eq "a token minted before is refreshed near expiry on any call" 3 "$(calls min
 t_eq "...with the new one" tok-VytCepas "$(sed -n 2p "$C/gh-VytCepas")"
 run 'echo legit; agh-tool run' >/dev/null
 t_eq "a word that only contains gh is not gh" 3 "$(calls mint)"
+# harbor#1865: git holds one token through its pre-push queue and checks, so a push gets one with 55 minutes left.
+half() { printf '%s\nhalf\n' $(($(date +%s) + 1800)) | tee "$C/gh-VytCepas" > "$C/gh-Acme-Org"; }
+half; run 'gh pr list; git status' >/dev/null
+t_eq "half an hour left is enough for any other command" "half 3" "$(sed -n 2p "$C/gh-VytCepas") $(calls mint)"
+run 'gate-push -u origin' >/dev/null
+t_eq "...but gate-push gets a new one" "tok-VytCepas 5" "$(sed -n 2p "$C/gh-VytCepas") $(calls mint)"
+t_has "...asked for with 55 minutes left, or the mint hands back its cached one" "$(cat "$LOG")" "mint VytCepas 3300"
+half; run 'git -C /r push origin b' >/dev/null
+t_eq "...and so does a plain git push" "tok-VytCepas 7" "$(sed -n 2p "$C/gh-VytCepas") $(calls mint)"
+run 'git push' >/dev/null
+t_eq "...a new one is not minted twice" 7 "$(calls mint)"
 
 t_section "gcloud: the role the command names, CLI first, then ADC"
 run 'gcx tools gcloud projects list' >/dev/null
