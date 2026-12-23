@@ -126,6 +126,7 @@ own_tokens() {
 # install and ln. Words are read with quotes respected, so a `>` or `;` inside quotes is text; a heredoc body is text, never a
 # segment (`<<<` is a here-string, not a heredoc); `cd <dir>` moves dir for what follows. A segment's run comes before its
 # redirect, which it writes while running. Not seen: a write a program makes without naming the path on its command line.
+# shellcheck disable=SC2034 # OWN_SEG_AWK: read by admission-stop.sh
 OWN_SEG_AWK='
 function own_abs(p, d) { if (p ~ /^\//) return p; sub(/^\.\//, "", p); return d "/" p }
 function own_add(k, v) { OS_N++; OS_K[OS_N] = k; OS_V[OS_N] = v }
