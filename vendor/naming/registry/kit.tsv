@@ -94,6 +94,7 @@ register.contracts-standard-coverage-tsv	register	contracts/standard-coverage.ts
 register.contracts-verbs-tsv	register	contracts/verbs.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.policy-clauses-tsv	register	policy/clauses.tsv	control-plane	hub	no	the constitution as a register, one row per clause (harbor#1026); the control plane keeps it
 register.policy-enforcement-tsv	register	policy/enforcement.tsv	control-plane	hub	no	which control enforces which clause (harbor#1028); the control plane keeps it
+register.policy-unclaused-tsv	register	policy/unclaused.tsv	control-plane	hub	no	which new control serves no clause, and why (harbor#1848); the control plane keeps it
 register.schedule-exempt-tsv	register	schedule-exempt.tsv?	control-plane	hub	no	a control-plane register of repos whose scheduled workflows the box register does not carry (private layer)
 register.registries-context-baseline-tsv	register	registries/context-baseline.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.registries-context-ratchet-tsv	register	registries/context-ratchet.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
@@ -104,8 +105,6 @@ register.agents-review-tiers-tsv	register	.agents/review-tiers.tsv	control-plane
 register.context-rules-user-default-way-route-tsv	register	context-rules/user/default-way-route.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.context-rules-user-library-first-tsv	register	context-rules/user/library-first.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.hooks-manifest-tsv	register	hooks/*/manifest.tsv	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
-register.evals-skill-e5trap-corpus-manifest-tsv	register	evals/skill/e5trap/corpus-manifest.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
-register.evals-context-e11live-rows-tsv	register	evals/context/e11live/rows.tsv?	control-plane	hub	no	a control-plane register (policy, hooks, evals, context)
 register.vendored-registry-tsv	register	vendor/naming/registry/*.tsv	*	core	no	the vendored copy itself: it is the delivery of the rows above, not an item to deliver
 register.vendored-manifest-tsv	register	vendor/naming/MANIFEST.tsv	*	core	no	the vendored copy itself: it is the delivery of the rows above, not an item to deliver
 register.vendored-scaffolder-manifest-tsv	register	vendor/scaffolder/MANIFEST.tsv	*	core	no	the scaffolder templates a member laptop renders, vendored with their hashes (bin/standard-vendor-scaffolder.sh)

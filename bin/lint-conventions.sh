@@ -2617,10 +2617,8 @@ rule "test.suite-in-manifest every tracked *-test.sh is in the suite manifest, a
 # is listed by NAME; anywhere else, by its path from the repo root, which
 # bin/test-suite-select.sh --run resolves the same way.
 #
-# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds eval corpora and the
-# fixtures an eval shipped with (e5trap's gate-test.sh writes a hooktest dir
-# beside itself). They are evidence for docs/reports/evals.md, run by the eval that owns
-# them, never a gate on this repo's code.
+# ONE PREFIX IS EXEMPT, AND IT IS DATA: evals/ holds the benchmark's tasks and the
+# fixtures they ship with. The benchmark runs them, never a gate on this repo's code.
 if [ -f "$_MAN" ]; then
   _c3l="${TMPDIR:-/tmp}/c3.$$"
   if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
@@ -6176,7 +6174,7 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
   _ij_fm "$f" | sed -n 's/^when:[[:space:]]*//p' | while IFS= read -r _w; do
     _w="${_w#not }"
     case "${_w%% *}" in
-      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|repo-has|tool-is|source-is|injected-instruction) ;;
+      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|writes-file|repo-has|tool-is|source-is|injected-instruction) ;;
       *) _advp '  VIOLATION [context.pack-shape] unknown predicate "%s": %s\n' "${_w%% *}" "$_rel" >&2
          printf 'x' >> "${TMPDIR:-/tmp}/ij1.$$" ;;
     esac
@@ -6897,9 +6895,9 @@ if [ -n "$_c2_ere" ] && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
          # and then the check looked at ONE of them, so a box with commit-msg
          # symlinked by hand and the other two missing stayed silent. That gap
          # became load-bearing on 2026-09-05, when the conventions linter moved
-         # out of pre-commit and into pre-push: pre-push is now the ONLY local
-         # run of it, so an uninstalled pre-push means no local linting at all,
-         # silently. Derived from hooks/ by listing it, so a fourth hook is
+         # out of pre-commit and into pre-push: pre-push is the ONLY local run of
+         # its leak rules, so an uninstalled pre-push means none runs before a
+         # push, silently. Derived from hooks/ by listing it, so a fourth hook is
          # covered by existing rather than by someone remembering this line.
          #
          # THE PROSE NAMES NO HOOK, deliberately. It read "commit-msg is what
@@ -7496,6 +7494,23 @@ if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
   if printf '%s' "$_pt_out" | grep -q 'WARN:'; then
     bad policy.clause-traced "$(printf '%s' "$_pt_out" | grep 'WARN:' | sed 's/^ *//' | tr '\n' ' ')" policy/clauses.tsv
   fi
+fi
+}
+
+# ── policy.control-traced · a control the branch adds names the clause it serves, or says why none (harbor#1848) ───────────
+# Only what the branch adds: most of the older controls are lints that serve no clause. No base is said, never silence.
+rule_policy_control_traced() {
+rule "policy.control-traced every control new since the base is named by a clause or has a reason in policy/unclaused.tsv (harbor#1848)"
+if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
+  if ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then say "  skip: not a git tree, so there is no branch to ask what it added"; return 0; fi
+  _pn_rc=0; _pn_out="$(sh "$ROOT/bin/policy-check.sh" --root "$ROOT" --trace-up --added 2>&1)" || _pn_rc=$?
+  case "$_pn_rc" in
+    0) ;;
+    1) bad policy.control-traced "$(printf '%s' "$_pn_out" | grep 'WARN:' | sed 's/^ *//' | tr '\n' ' ')" policy/clauses.tsv ;;
+    *) _pn_r="${LINT_REDLOG:-}"; LINT_REDLOG=""   # "could not look" is not the rule going red
+       _advn policy.control-traced bin/policy-check.sh; _advp '  ADVISORY [policy.control-traced] unchecked: %s\n' "$(printf '%s' "$_pn_out" | grep -m1 'FAIL:' | sed 's/^ *FAIL: //')" >&2
+       LINT_REDLOG="$_pn_r" ;;
+  esac
 fi
 }
 

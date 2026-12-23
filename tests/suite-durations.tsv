@@ -207,7 +207,6 @@
 13	tests/gate/approval/merge.test.sh
 13	tests/hub/events/send.test.sh
 13	tests/scope/registry/repo.test.sh
-13	tests/skill/eval-runners/eval-runners.test.sh
 13	tests/standard/kit/kit.test.sh
 13	tests/status/statusline/machine.test.sh
 13	tests/status/suggest/e2e.test.sh

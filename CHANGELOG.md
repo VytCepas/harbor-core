@@ -13,6 +13,11 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.
+  The rest of the linter is CI's; `HARBOR_GATE_PREPUSH_FULL=1` runs all of it and the selected suites before the push (harbor#1706).
+- `personal 0` or `org ORG 0` in `.harbor-ci-runners` keeps that account's CI off GitHub's runners, the 1st of the month included.
+- One wrong block ends (harbor#1420): a recursive delete whose stderr goes to `/dev/null` is no longer read as deleting it. One
+  gap closes: `<<` inside `$[ ]` no longer hides the lines after it from the gate rule (harbor#1850).
 - A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`
   line whose command is the row's, with its exit code), or says `--no-plan '<why>'`; the refusal names this session's plan
   and its rows (check `gate.review-plan`, `HARBOR_GATE_REVIEW_PLAN`). `gate-review check` reports rows run of rows agreed.
@@ -46,11 +51,21 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - The guard proof stops at 300 s and says what it left unproved; its floor target reads the suites' own rows (harbor#1852).
 - The `member.tests` Stop check judges only files this session named, so a shared checkout no longer blames it for others' edits.
 - TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
+- The first write to a source file, in a repo that has tests and with no test changed yet, gets a note that the test is part of
+  the change and what a strong one asserts (`context.route-test-with-change`, warn; harbor#1811).
+- `context.library-first` and `context.route-module-shape` (warn) also see a file written through Bash: a heredoc, a redirect,
+  `tee`, `sed -i` or a Python heredoc that names its path. What cannot be read is silent (harbor#1801).
+- `context.project-pointer` and `context.repo-not-adopted` are silent in a run nobody attends and outside the workspace root.
 - Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
   benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
-- `ci-governor.sh run --cost <CPU-seconds>`: a command under 30 waits 20 s at most for a slot, and the suite runner passes
-  each suite's known cost; `--first` puts a push ahead of suites; the waiting message names the holder, its age and the
-  longest wait, once. A tick frees a slot whose reused pid a sandboxed run could not check (harbor#1877).
+- `lint-pr`, run inside a scaffolded repo, accepts that repo's own PR title and branch form (`type(KEY-12): …`, `type: …`), which its CI
+  enforces; it failed every such PR before (harbor#1706).
+- Every subagent gets its own scratch directory, made at its start and named in its contract note, and a brief that sends
+  scratch to `$TMPDIR` or `/tmp` itself draws an item in the agent-brief note with the `mktemp -d` form (harbor#1876).
+- `test-strength` opens at the start of a fix or new behaviour, and the moment index says so; the skill catalog says for each
+  of the four Yard skills beside a Harbor one which applies in a repo Yard scaffolded and which elsewhere (harbor#1811).
+- `policy-check.sh --trace-up --added` and the lint `policy.control-traced` (warn): a new control names the clause it serves,
+  or gives a reason in `policy/unclaused.tsv` (D-108).
 
 ## [1.1.0] - 2026-12-15
 

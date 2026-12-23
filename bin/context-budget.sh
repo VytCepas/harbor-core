@@ -110,8 +110,14 @@ $(desc_bytes "$f")	command description: $(basename "$f" .md)"
       for _r in newproj legacy gov; do mkdir -p "$_fx/port/$_r" && git -C "$_fx/port/$_r" init -q . 2>/dev/null; done
       printf 'id\tpath\tkind\tremote\ttopology\tinteraction\tnote\tdomain\tgoverned\towner\tcovers\ngov\tgov\tworkload\t-\t-\t-\t-\t-\tyes\t-\t-\nlegacy\tlegacy\tdata\t-\t-\t-\t-\t-\tno\t-\t-\n' \
         > "$_fx/port/harbor-private/repos.tsv"
-      _rb="$(HOME="$_fx" CLAUDE_CONFIG_DIR="$_fx/.claude" PORT_ROOT="$_fx/port" HARBOR_SCOPE_REPO="$ROOT" sh "$_rna" 2>/dev/null | wc -c | tr -d ' ')"
+      # From inside the fixture's workspace, attended: the note is silent anywhere else (hl_operator_here, route-lib.sh).
+      _rb="$(cd "$_fx/port" && HOME="$_fx" CLAUDE_CONFIG_DIR="$_fx/.claude" PORT_ROOT="$_fx/port" HARBOR_SCOPE_REPO="$ROOT" HARBOR_CONTEXT_NO_HUMAN=0 \
+        CLAUDE_CODE_ENTRYPOINT=cli sh "$_rna" 2>/dev/null | wc -c | tr -d ' ')"
       rm -rf "$_fx"
+      if [ "${_rb:-0}" -eq 0 ]; then
+        log_fail "context ratchet: the repo-not-adopted note priced at 0 B on its fixture, so its growth would not be seen"
+        log_fix "sh context-rules/user/repo-not-adopted.sh   # run from the workspace root: it must print the note"; log_end || :; exit 1
+      fi
       rl="$rl
 ${_rb:-0}	SessionStart note: repo-not-adopted (two-repo fixture)"
     fi

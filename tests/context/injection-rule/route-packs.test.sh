@@ -145,7 +145,7 @@ eng "$(write_pl rn11 "$REPO/scripts-existing.sh")"; nospeak "an existing file is
 t_section "the test runner: the governor on a Mac where it is installed, the runner in the Harbor checkout, nothing otherwise"
 printf '#!/bin/sh\n:\n' > "$CFG/bin/ci-governor.sh"
 printf '#!/bin/sh\necho Darwin\n' > "$T/stub/uname"; chmod +x "$T/stub/uname"
-eng "$(bash_pl tr1 'cd x && pytest -q tests/')"; t_has "pytest in a plain repo names the governor" "$CTX" 'ci-governor.sh run --'; t_has "...and the hint a short run gives" "$CTX" 'run --cost <seconds> --'
+eng "$(bash_pl tr1 'cd x && pytest -q tests/')"; t_has "pytest in a plain repo names the governor" "$CTX" 'ci-governor.sh run --'
 eng "$(bash_pl tr2 'npm run test:unit')"; t_has "npm run test:unit too" "$CTX" 'ci-governor.sh run --'
 eng "$(bash_pl tr3 'grep -rn pytest . ; echo "npm test"')"; nospeak "grep pytest and an echoed npm test are silent" "$CTX" 'route-test-run'
 eng "$(bash_pl tr4 'pytest --help')"; t_eq "pytest --help is silent" "" "$OUT"

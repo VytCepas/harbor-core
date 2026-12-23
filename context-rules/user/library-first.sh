@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# library-first.sh (harbor#1809) — a Write or Edit that adds a hand-rolled answer to a solved problem (a retry loop, date parsing,
+# library-first.sh (harbor#1809) — a Write, Edit or Bash file write (harbor#1801) that adds a hand-rolled answer to a solved problem (a retry loop, date parsing,
 # a validation chain) to source code names the vetted library or the existing controller first. The problems are rows of
 # library-first.tsv beside this file; this reads the call, keeps what the call adds, and words the note or hold.
 # Off switch: the controls.tsv row's mode to shadow, or delete this pack and reinstall the rules (control row context.library-first).
@@ -107,7 +107,32 @@ fi
 command -v jq >/dev/null 2>&1 || alarm "jq is not on PATH"
 . "$_H/route-lib.sh" || alarm "route-lib.sh failed to load"
 hl_init
-case "${HL_TOOL:-}" in Write|Edit|MultiEdit) ;; *) exit 0 ;; esac
+case "${HL_TOOL:-}" in Write|Edit|MultiEdit|Bash) ;; *) exit 0 ;; esac
+
+workdir() { W="$(mktemp -d "${TMPDIR:-/tmp}/library-first.XXXXXX")" || alarm "mktemp failed"; trap 'rm -rf "$W"' EXIT INT TERM; }
+# The note names the problem, its line and the libraries from the row: the written text is never echoed.
+speak() { # <path>; the findings are in $W/hits
+  N="$(wc -l < "$W/hits" | tr -d ' ')"
+  IFS="$(printf '\t')" read -r _p LN LIBS WHAT < "$W/hits"
+  MORE=''
+  [ "$N" -le 1 ] || MORE=" It also adds $(sed 1d "$W/hits" | cut -f4 | paste -sd';' - | sed 's/;/; /g')."
+  hl_route library-first "This $HL_TOOL adds $WHAT to ${1##*/} (line $LN of the text it writes), a solved problem.$MORE Library first: use $LIBS, or the controller this repo already has for it, and write only the thin adapter; the skill-catalog skill lists what this box has. If the hand-roll must stay, say why in the commit."
+}
+
+if [ "$HL_TOOL" = Bash ]; then
+  workdir
+  hl_writes "$W" > "$W/paths" || alarm "bash-writes.awk is missing beside the pack, or failed"
+  while IFS="$(printf '\t')" read -r _n F; do
+    LANG_="$(lang_of "$F")"
+    [ -n "$LANG_" ] && [ -s "$W/$_n" ] || continue
+    DISK=''; [ -f "$F" ] && DISK="$F"   # lines the file already holds are not added by this call
+    judge "$LANG_" "$DISK" "$DISK" < "$W/$_n" > "$W/hits" 2>/dev/null || alarm "awk failed judging ${F##*/}"
+    [ -s "$W/hits" ] && hl_once library-first "$F" || continue
+    speak "$F"; break
+  done < "$W/paths"
+  exit 0
+fi
+
 hl_more
 F="${HL_FP:-}"
 [ -n "$F" ] || exit 0
@@ -115,8 +140,7 @@ case "$F" in /*) ;; *) F="${HL_CWD:-$PWD}/$F" ;; esac
 LANG_="$(lang_of "$F")"
 [ -n "$LANG_" ] || exit 0
 
-W="$(mktemp -d "${TMPDIR:-/tmp}/library-first.XXXXXX")" || alarm "mktemp failed"
-trap 'rm -rf "$W"' EXIT INT TERM
+workdir
 : > "$W/old"
 case "$HL_TOOL" in
   Write) printf '%s' "$HL_P" | jq -r '.tool_input.content // "" | strings' > "$W/new" 2>/dev/null || alarm "jq could not read the written content"
@@ -129,11 +153,4 @@ case "$HL_TOOL" in
 esac
 DISK=''; [ -f "$F" ] && DISK="$F"
 judge "$LANG_" "$DISK" "$W/old" < "$W/new" > "$W/hits" 2>/dev/null || alarm "awk failed judging ${F##*/}"
-[ -s "$W/hits" ] || exit 0
-
-# The note names the problem, its line and the libraries from the row: the written text is never echoed.
-N="$(wc -l < "$W/hits" | tr -d ' ')"
-IFS="$(printf '\t')" read -r _p LN LIBS WHAT < "$W/hits"
-MORE=''
-[ "$N" -le 1 ] || MORE=" It also adds $(sed 1d "$W/hits" | cut -f4 | paste -sd';' - | sed 's/;/; /g')."
-hl_route library-first "This $HL_TOOL adds $WHAT to ${F##*/} (line $LN of the text it writes), a solved problem.$MORE Library first: use $LIBS, or the controller this repo already has for it, and write only the thin adapter; the skill-catalog skill lists what this box has. If the hand-roll must stay, say why in the commit."
+[ ! -s "$W/hits" ] || speak "$F"

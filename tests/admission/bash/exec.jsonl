@@ -96,6 +96,7 @@
 {"id": "sched-1-a-timestamp-in-a-jq-argument", "rule": "crontab-install", "want": "allow", "cmd": "jq -n --arg m \"green at 20:43:55\" \"{m:\\$m}\""}
 {"id": "sched-1-a-timestamp-in-a-since-query", "rule": "crontab-install", "want": "allow", "cmd": "git log --oneline --since \"2026-08-01 at 20:43:55\""}
 {"id": "sched-1-absolute-path-at", "rule": "at-batch-schedule", "want": "block", "cmd": "/usr/bin/at now"}
+{"id": "i1850-python-function-named-at", "rule": "at-batch-schedule", "want": "block", "todo": "allow", "cmd": "cat > x.py <<EOF\nz = [\nat(i), 1]\nEOF\npython3 x.py", "why": "harbor#1850: at( in a file's text is a python call, not the scheduler; an unquoted body is kept when the rule judges again"}
 {"id": "sched-1-at-0930-tomorrow", "rule": "at-batch-schedule", "want": "block", "cmd": "at 0930 tomorrow"}
 {"id": "sched-1-at-10-30-hh-mm-is-a-spec", "rule": "at-batch-schedule", "want": "block", "cmd": "at 10:30"}
 {"id": "sched-1-at-f-script", "rule": "at-batch-schedule", "want": "block", "cmd": "at -f /tmp/job.sh now"}
