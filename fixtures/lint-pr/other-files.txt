@@ -1,0 +1,9 @@
+bin/lint-comment.sh
+contracts/bin.tsv
+docs/context-map.md
+docs/decisions/0105-comment-policy.md
+standards/naming.md
+standards/naming/controls.tsv
+tests/lint/comment/added.test.sh
+vendor/naming/MANIFEST.tsv
+vendor/naming/registry/controls.tsv

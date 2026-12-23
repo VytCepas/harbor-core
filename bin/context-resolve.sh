@@ -137,8 +137,17 @@ peer_write "$(git -C "$_lcwd" rev-parse --show-toplevel 2>/dev/null || printf '%
 # THE REPORT names every OTHER live session and its tree; it does not claim which tree THIS one will end up in (nothing is written yet, and a warning that guesses is worse than silence, harbor#75).
 # Failure is silence: context-peers.sh needs jq and a `ps` per session, so where it cannot answer this prints nothing rather than a count it did not measure.
 PEERS=""
-if [ -x "$DIR/context-peers.sh" ] || [ -f "$DIR/context-peers.sh" ]; then
-  PEERS="$(HARBOR_CONTEXT_PEER_EXCLUDE="$SID" sh "$DIR/context-peers.sh" --peers 2>/dev/null || true)"
+if [ -f "$DIR/context-peers.sh" ] && [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/session-peers.off" ]; then
+  # ONLY A SESSION IN THIS SESSION'S OWN WORKING TREE IS THE MODEL'S BUSINESS (SPEC item 13): `--repo` keeps the peers that share it, so a box with other sessions
+  # in other trees says nothing here (the operator has `context-peers.sh` for the full table). What does reach the model is Harbor's own note, stamped with
+  # this session's token, its registry id and its class (SPEC item 15).
+  PEERS="$(HARBOR_CONTEXT_PEER_EXCLUDE="$SID" sh "$DIR/context-peers.sh" --peers --repo "$_lcwd" 2>/dev/null || true)"
+  if [ -n "$PEERS" ]; then
+    _ptok=''
+    [ ! -f "$DIR/govern-token.sh" ] || _ptok="$(sh "$DIR/govern-token.sh" --token "$SID" 2>/dev/null || true)"
+    case "$_ptok" in *[!0123456789abcdef]*) _ptok='' ;; esac
+    PEERS="[HARBOR GOVERNANCE${_ptok:+ $_ptok}] [check:session.peers] [finding] $PEERS"
+  fi
 fi
 if [ -n "$PEERS" ] || [ -n "$DEFER_MSG" ]; then
   _msg="$DEFER_MSG"

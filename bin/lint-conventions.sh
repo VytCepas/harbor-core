@@ -249,7 +249,7 @@ _x8_repo_time() { # <file in $ROOT> -> epoch seconds, or empty
 # which is the same file again.
 _admission_guards() {
   for _ag in "$ROOT"/bin/admission-*.sh "$ROOT"/bin/library-admission.sh "$ROOT"/bin/guard-*.sh; do   # a guard-*.sh that is a file, not a shim, is still a guard
-    case "${_ag##*/}" in admission-hook.sh|admission-deny-hash.sh|admission-mutation-tier.sh|admission-observe-report.sh|admission-decide.sh|admission-replay.sh) continue ;; esac   # the last two are called, not wired: a decision function and a replay tool (harbor#1030)
+    case "${_ag##*/}" in admission-hook.sh|admission-deny-hash.sh|admission-write-tier.sh|admission-observe-report.sh|admission-decide.sh|admission-replay.sh) continue ;; esac   # the last two are called, not wired: a decision function and a replay tool (harbor#1030)
     case "${_ag##*/}" in admission-deny.sh|admission-equivalence.sh|admission-install.sh|admission-observe.sh|admission-remove.sh|admission-verify.sh|admission-decider-set.sh) continue ;; esac   # the floor-* tools W7 renamed; decider-set is read, never wired (harbor#1097)
     [ -f "$_ag" ] && [ ! -L "$_ag" ] && printf '%s\n' "$_ag"
   done
@@ -934,7 +934,7 @@ _S4_HOOKS="admission-hook admission-observe context-resolve annotate-web prod-gu
 worklog-push memory-harvest injection-rule eval-replay-worker admission-bash
 admission-egress admission-self-edit admission-integrity admission-cloud admission-destroy library-admission
 admission-deliverables admission-api-route admission-ask
-admission-stop session-verdicts audit-triage failure-observe statusline ticket-note reply-shape library-log deploy-install-lib library-fs library-alert library-hub library-git-safe library-board library-pack-version library-clipboard ci-runners-fleet-lib ci-runners-provision-lib ci-runners-github-lib ci-runners-watch-lib library-gate audit-stream-lib session-react-lib"
+admission-stop session-verdicts audit-triage failure-observe statusline ticket-note reply-shape reply-handover library-log deploy-install-lib library-fs library-alert library-hub library-git-safe library-board library-pack-version library-clipboard ci-runners-fleet-lib ci-runners-provision-lib ci-runners-github-lib ci-runners-watch-lib library-gate audit-stream-lib session-react-lib"
 for f in "$ROOT"/bin/*.sh $(_engines); do
   [ -f "$f" ] || continue
   [ -L "$f" ] && continue   # a rename shim (harbor#961) answers under its new name
@@ -1978,7 +1978,7 @@ fi
 
 # ── TS1 · the TypeScript tool tree stays zero-setup and writes nothing ──────
 # D1 (harbor#6) adds the repo's FIRST first-party TypeScript. It sits in the Bun
-# skill-tool layer, not the floor layer (policy/constitution.md § Operational rules —
+# skill-tool layer, not the floor layer (AGENTS.md § Language by layer —
 # "language by layer, not by decree"), and two properties are what make it safe
 # to keep in a governance repo. Neither is self-evident from reading the code,
 # and both are one line away from being false:
@@ -6176,7 +6176,7 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
   _ij_fm "$f" | sed -n 's/^when:[[:space:]]*//p' | while IFS= read -r _w; do
     _w="${_w#not }"
     case "${_w%% *}" in
-      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|repo-has|tool-is|source-is|injected-instruction) ;;
+      always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|writes-file|repo-has|tool-is|source-is|injected-instruction) ;;
       *) _advp '  VIOLATION [context.pack-shape] unknown predicate "%s": %s\n' "${_w%% *}" "$_rel" >&2
          printf 'x' >> "${TMPDIR:-/tmp}/ij1.$$" ;;
     esac
@@ -7499,6 +7499,23 @@ if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
 fi
 }
 
+# ── policy.control-traced · a control the branch adds names the clause it serves, or says why none (harbor#1848) ───────────
+# Only what the branch adds: most of the older controls are lints that serve no clause. No base is said, never silence.
+rule_policy_control_traced() {
+rule "policy.control-traced every control new since the base is named by a clause or has a reason in policy/unclaused.tsv (harbor#1848)"
+if [ -f "$ROOT/bin/policy-check.sh" ] && [ -f "$ROOT/policy/clauses.tsv" ]; then
+  if ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then say "  skip: not a git tree, so there is no branch to ask what it added"; return 0; fi
+  _pn_rc=0; _pn_out="$(sh "$ROOT/bin/policy-check.sh" --root "$ROOT" --trace-up --added 2>&1)" || _pn_rc=$?
+  case "$_pn_rc" in
+    0) ;;
+    1) bad policy.control-traced "$(printf '%s' "$_pn_out" | grep 'WARN:' | sed 's/^ *//' | tr '\n' ' ')" policy/clauses.tsv ;;
+    *) _pn_r="${LINT_REDLOG:-}"; LINT_REDLOG=""   # "could not look" is not the rule going red
+       _advn policy.control-traced bin/policy-check.sh; _advp '  ADVISORY [policy.control-traced] unchecked: %s\n' "$(printf '%s' "$_pn_out" | grep -m1 'FAIL:' | sed 's/^ *FAIL: //')" >&2
+       LINT_REDLOG="$_pn_r" ;;
+  esac
+fi
+}
+
 # ── policy.enforcement-covered · every clause binds at a named moment in a named mode (harbor#1028) ──────────────────────
 rule_policy_enforcement_covered() {
 rule "policy.enforcement-covered every clause has an enforcement pair, moments and modes are known, a pair binds at its earliest checkable moment, and a block pair earned it (harbor#1028)"
@@ -8021,6 +8038,49 @@ for _md_h in $SKILL_HOMES; do
 done
 }
 
+# ── skill.frontmatter-parses · every skill's frontmatter is YAML a real parser accepts (warn) ──
+# The harness drops a block that does not parse ("\." in double quotes), so trigger text and hidden flag are lost unseen by awk.
+# The parser is Bun's. No bun, or fewer files judged than given: unchecked. Off: mode shadow on its controls.tsv row.
+rule_skill_frontmatter_parses() {
+rule "skill.frontmatter-parses every tracked skill's frontmatter is YAML a real parser accepts, with a text name and description"
+set --
+for _fy_h in $SKILL_HOMES; do
+  for _fy_f in "$_fy_h"/*/SKILL.md; do [ ! -f "$_fy_f" ] || set -- "$@" "$_fy_f"; done
+done
+[ "$#" -gt 0 ] || return 0
+_fy_o=''
+! command -v bun >/dev/null 2>&1 || _fy_o="$(bun -e '
+  const tab = "\t"; let n = 0;
+  for (const f of process.argv.slice(1).filter((a) => a.endsWith("/SKILL.md"))) {
+    const t = await Bun.file(f).text(); let why = "";
+    const m = t.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/);
+    if (!m) why = "has no frontmatter block closed by ---";
+    else if (typeof Bun.YAML?.parse !== "function") break;
+    else try {
+      const d = Bun.YAML.parse(m[1]);
+      if (!d || typeof d !== "object" || Array.isArray(d)) why = "frontmatter is not a map of keys";
+      else {
+        const b = ["name", "description"].filter((k) => k in d && typeof d[k] !== "string");
+        const c = Object.keys(d).filter((k) => typeof d[k] === "string" && /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(d[k]));
+        if (b.length) why = "frontmatter parses " + b.join(" and ") + " as something other than text: quote the value";
+        else if (c.length) why = "frontmatter " + c.join(" and ") + " decodes to a control character (a backslash inside double quotes): use single quotes";
+      }
+    } catch (e) { why = "frontmatter is not YAML (" + String(e.message).split("\n")[0] + "): single-quote a value that holds a backslash, a [ or a colon"; }
+    n++; if (why) console.log("BAD" + tab + f + tab + why);
+  }
+  console.log("JUDGED" + tab + n);' "$@" 2>/dev/null || :)"
+if [ "$(printf '%s\n' "$_fy_o" | sed -n 's/^JUDGED	//p')" != "$#" ]; then
+  _advn skill.frontmatter-parses bun; _advp '  ADVISORY [skill.frontmatter-parses] unchecked: bun is absent or could not judge all %s SKILL.md files, so this rule verified NOTHING (install bun)\n' "$#" >&2
+  return 0
+fi
+while IFS='	' read -r _fy_k _fy_p _fy_w; do
+  [ "$_fy_k" = BAD ] || continue
+  bad skill.frontmatter-parses "${_fy_p#"$ROOT"/} $_fy_w" "${_fy_p#"$ROOT"/}"
+done <<FYAML
+$_fy_o
+FYAML
+}
+
 # ── skill.cited-path-exists · a repo path a description cites resolves (harbor#1010, block) ──
 # A description is what a session reads when it cannot open the skill, so a `bin/x.sh` that no longer exists sends it to a
 # dead end with confidence. Only a backticked token that is a plain repo-relative path is judged: `~/...`, absolute paths,
@@ -8211,7 +8271,7 @@ awk -F'\t' 'FILENAME == ARGV[1] { if ($0 !~ /^#/ && $3 == "check") { k = ($12 !=
   /^## Register/ { on = 1; next } on && /^## / { on = 0 }
   on && /^\| `/ {
     n = split($0, c, "|"); id = c[2]; gsub(/[ `]/, "", id); sc = c[4]; seen[id] = 1
-    f = ""; if (match(sc, /tests\/[A-Za-z0-9_.\/-]+\.test\.sh/)) f = substr(sc, RSTART, RLENGTH)
+    f = ""; if (match(sc, /(tests|hooks)\/[A-Za-z0-9_.\/-]+\.test\.sh/)) f = substr(sc, RSTART, RLENGTH)  # a hook keeps its suite beside it
     if (!(id in ROW)) { print id "\tchecks.md has the check and controls.tsv has no row for it"; next }
     r = (RED[id] == "" ? "-" : RED[id])
     if (f != "" && r != f) print ROW[id] "\tthe schedule cell names the falsifier " f " and red_proof is " r
@@ -8238,6 +8298,15 @@ if [ -f "$ROOT/bin/skill-catalog.sh" ] && [ -f "$ROOT/contracts/agent-tools.tsv"
     printf '%s\n' "$_ct_out" | sed -n 's/^ *FAIL: //p' | while IFS= read -r _ct_l; do
       _adv skill.catalog-covers-tools "$_ct_l"; printf '  ADVISORY [skill.catalog-covers-tools] %s\n' "$_ct_l" >&2
     done
+  fi
+  # the moment index's owners (drift.index-owners): a NO row is a command the index sends a session to that does not resolve here
+  if [ -f "$ROOT/contracts/skill-book-router.tsv" ]; then
+    _ct_ow="$(sh "$ROOT/bin/skill-catalog.sh" --owners 2>&1)"; _ct_orc=$?
+    if [ "$_ct_orc" -eq 1 ]; then
+      printf '%s\n' "$_ct_ow" | grep '^NO' | while IFS= read -r _ct_l; do
+        _adv drift.index-owners "$_ct_l"; printf '  ADVISORY [drift.index-owners] %s\n' "$_ct_l" >&2
+      done
+    fi
   fi
 fi
 }

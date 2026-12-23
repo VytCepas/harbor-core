@@ -186,6 +186,21 @@ else
   fi
 fi
 
+# 11. The moment index's routes (harbor#1809): every row names a tool or skill THIS box has. In CI the check asks only the
+#     checkout, so a route to a skill or shim this box never installed read green everywhere. Needs the registers beside it.
+#     Born warn, as the wall is: drift.index-owners is warn in standards/naming/controls.tsv.
+if skipped routes; then :  # it reads the config dir's skills and commands, which the precondition says are absent
+elif [ -f "$HERE/skill-catalog.sh" ] && [ -f "$HERE/../contracts/agent-tools.tsv" ]; then
+  sh "$HERE/skill-catalog.sh" --owners --live < /dev/null > "$W/routes" 2>&1; _r=$?
+  _no="$(sed -n 's/^NO	\([^	]*\)	.*/\1/p' "$W/routes" | head -n 3 | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+  case "$_r" in
+    0) log_ok "$ID routes — $(sed -n 's/^  ok: //p' "$W/routes" | head -n 1) on this box [check:drift.index-owners]" ;;
+    1) log_warn "$ID routes — $(sed -n 's/^  FAIL: //p' "$W/routes" | head -n 1) on this box: ${_no:-see the report} [check:drift.index-owners]"
+       log_fix "sh $HERE/skill-catalog.sh --owners --live (one line per route), then sh $HERE/deploy.sh --apply --live" ;;
+    *) log_warn "$ID routes — skill-catalog.sh could not judge (exit $_r) [check:drift.index-owners]"; log_fix "sh $HERE/skill-catalog.sh --owners --live" ;;
+  esac
+else log_skip "$ID routes — needs the repo checkout, and $HERE is not one [check:drift.index-owners]"; fi
+
 # ── the opt-in probes: the real-system coverage the hermetic suites stub (harbor#667) ─────────────
 if [ "$PROBES" -eq 0 ]; then
   for _p in probe:secret probe:live-dir probe:browser; do

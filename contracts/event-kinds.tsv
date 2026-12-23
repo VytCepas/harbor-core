@@ -26,6 +26,8 @@ pr.merged	terminal	<owner>/<repo>#<n>	bin/status-obligations.sh bin/gate-merge-c
 pr.closed	terminal	<owner>/<repo>#<n>	bin/status-obligations.sh	the reconcile saw GitHub report the PR CLOSED unmerged
 ci.job.start	start	<owner>/<repo>:<run_id>:<job>	bin/ci-governor.sh bin/ci-governor-hook.sh	a job began on a runner this box hosts
 ci.job.done	terminal	<owner>/<repo>:<run_id>:<job>	bin/ci-governor.sh bin/ci-governor-hook.sh	a job finished on a runner this box hosts: the moment to read a PR's checks
+ci.verdict	point	<owner>/<repo>#<n>	bin/ci-wait.sh	an agent session read a settled CI verdict (data: session_id, exit 0 green or 1 red, evidence `branch=<head> sha=<head sha>`); the retry cap's ledger
+suite.verdict	point	the suite path	bin/test-suite-run.sh	an agent session's first run of a suite ended (data: session_id, exit, evidence `tree=<cksum of the checkout> sig=<cksum of its failing assertions>`); every red, and a green only after this session's red; the retry cap's ledger
 obligation.open	start	the obligation id	bin/eval-redteam-corpus.sh	an obligation opened (a handoff to the operator; also `harbor event emit`)
 obligation.close	terminal	the obligation id	bin/eval-redteam-corpus.sh	an obligation closed
 approval.open	start	the approvals queue id	bin/library-gate.sh	a gated action waits for the operator's approval (harbor#1018)

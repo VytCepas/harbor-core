@@ -20,33 +20,28 @@
 #   later_why     why the pair binds later than checkable_at, or - when it does not
 #
 # PROMOTION is one cell in a person's PR, allowed only after the pair went red once (the control's red_proof names the suite that
-# watched it) and ran 28 days in a lower mode. RETIREMENT deprecates the clause or control with a successor, never deletes the row.
+# watched it) and ran 28 days in a lower mode. RETIREMENT of a control deprecates it with a successor, never deletes the row; a
+# retired clause takes its pairs with it, and its decision record names the control that took each over (harbor/D-101).
 id	clause	moment	mode	control	since	promoted_by	checkable_at	later_why
 pre.1/doc.constitution-abstract	pre.1	pr	block	doc.constitution-abstract	-	grandfathered	pr	-
 pre.2/judgment	pre.2	judgment	-	-	-	-	judgment	-
 n1.1/judgment	n1.1	judgment	-	-	-	-	judgment	-
 n1.2/judgment	n1.2	judgment	-	-	-	-	judgment	-
-n1.3/check.reply-shape	n1.3	schedule	warn	check.reply-shape	-	-	schedule	-
-n1.4/judgment	n1.4	judgment	-	-	-	-	judgment	-
+n1.3/check.done-gate	n1.3	schedule	warn	check.done-gate	-	-	schedule	-
 n1.5/judgment	n1.5	judgment	-	-	-	-	judgment	-
-n2.1/check.reply-shape	n2.1	schedule	warn	check.reply-shape	-	-	schedule	-
+n2.1/check.done-gate	n2.1	schedule	warn	check.done-gate	-	-	schedule	-
+n2.1/check.subagent-done-gate	n2.1	schedule	warn	check.subagent-done-gate	-	-	schedule	-
 n2.2/judgment	n2.2	judgment	-	-	-	-	judgment	-
 n2.3/judgment	n2.3	judgment	-	-	-	-	judgment	-
 n2.4/judgment	n2.4	judgment	-	-	-	-	judgment	-
-n2.5/judgment	n2.5	judgment	-	-	-	-	judgment	-
 n2.6/judgment	n2.6	judgment	-	-	-	-	judgment	-
 n2.7/judgment	n2.7	judgment	-	-	-	-	judgment	-
-n2.8/judgment	n2.8	judgment	-	-	-	-	judgment	-
 n2.9/judgment	n2.9	judgment	-	-	-	-	judgment	-
-n2.10/check.rule-health	n2.10	schedule	warn	check.rule-health	-	-	schedule	-
 n2.11/judgment	n2.11	judgment	-	-	-	-	judgment	-
-n2.12/judgment	n2.12	judgment	-	-	-	-	judgment	-
-n2.13/judgment	n2.13	judgment	-	-	-	-	judgment	-
 n3.1/judgment	n3.1	judgment	-	-	-	-	judgment	-
 n3.2/judgment	n3.2	judgment	-	-	-	-	judgment	-
 n3.3/judgment	n3.3	judgment	-	-	-	-	judgment	-
 n3.4/judgment	n3.4	judgment	-	-	-	-	judgment	-
-n3.5/judgment	n3.5	judgment	-	-	-	-	judgment	-
 n3.6/judgment	n3.6	judgment	-	-	-	-	judgment	-
 n4.1/admission.external-content-label	n4.1	write	warn	admission.external-content-label	-	-	write	-
 n4.1/context.external-content-is-data	n4.1	session	warn	context.external-content-is-data	-	-	session	-
@@ -56,17 +51,9 @@ n4.4/judgment	n4.4	judgment	-	-	-	-	judgment	-
 n5.1/judgment	n5.1	judgment	-	-	-	-	judgment	-
 n5.2/judgment	n5.2	judgment	-	-	-	-	judgment	-
 crit.1/judgment	crit.1	judgment	-	-	-	-	judgment	-
-crit.2/judgment	crit.2	judgment	-	-	-	-	judgment	-
-crit.3/judgment	crit.3	judgment	-	-	-	-	judgment	-
-crit.4/judgment	crit.4	judgment	-	-	-	-	judgment	-
-crit.5/judgment	crit.5	judgment	-	-	-	-	judgment	-
-crit.6/judgment	crit.6	judgment	-	-	-	-	judgment	-
-ctx.1/skill.book-current	ctx.1	pr	warn	skill.book-current	-	-	pr	-
-ctx.2/check.memory-route	ctx.2	schedule	warn	check.memory-route	-	-	schedule	-
 ctx.3/judgment	ctx.3	judgment	-	-	-	-	judgment	-
 ctx.4/judgment	ctx.4	judgment	-	-	-	-	judgment	-
 ctx.5/judgment	ctx.5	judgment	-	-	-	-	judgment	-
-ctx.6/judgment	ctx.6	judgment	-	-	-	-	judgment	-
 fix.1/doc.counts-in-status-only	fix.1	pr	block	doc.counts-in-status-only	-	grandfathered	pr	-
 fix.2/policy.magnitude-derived	fix.2	pr	block	policy.magnitude-derived	-	grandfathered	pr	-
 fix.2/doc.magnitude-dated	fix.2	pr	block	doc.magnitude-dated	-	grandfathered	pr	-
@@ -84,9 +71,7 @@ mod.3/judgment	mod.3	judgment	-	-	-	-	judgment	-
 idl.1/judgment	idl.1	judgment	-	-	-	-	judgment	-
 idl.2/judgment	idl.2	judgment	-	-	-	-	judgment	-
 ops.1/judgment	ops.1	judgment	-	-	-	-	judgment	-
-ops.2/judgment	ops.2	judgment	-	-	-	-	judgment	-
 ops.3/judgment	ops.3	judgment	-	-	-	-	judgment	-
-ops.4/judgment	ops.4	judgment	-	-	-	-	judgment	-
 ops.5/admission.deliverable-home-loose	ops.5	write	block	admission.deliverable-home-loose	-	grandfathered	write	-
 ops.6/admission.merge-raw	ops.6	write	block	admission.merge-raw	-	grandfathered	write	-
 ops.7/judgment	ops.7	judgment	-	-	-	-	judgment	-
@@ -94,8 +79,11 @@ ops.8/judgment	ops.8	judgment	-	-	-	-	judgment	-
 ops.9/judgment	ops.9	judgment	-	-	-	-	judgment	-
 ops.10/judgment	ops.10	judgment	-	-	-	-	judgment	-
 ops.11/judgment	ops.11	judgment	-	-	-	-	judgment	-
-ops.12/git.no-ai-attribution	ops.12	pr	block	git.no-ai-attribution	-	grandfathered	pr	-
-ops.12/git.commit-message-no-ai-attribution	ops.12	commit	block	git.commit-message-no-ai-attribution	-	grandfathered	commit	-
-ops.12/lint.pr-no-ai-attribution	ops.12	schedule	warn	lint.pr-no-ai-attribution	-	-	schedule	-
 deg.1/judgment	deg.1	judgment	-	-	-	-	judgment	-
 deg.2/judgment	deg.2	judgment	-	-	-	-	judgment	-
+ops.13/judgment	ops.13	judgment	-	-	-	-	judgment	-
+ops.14/context.hold-branch-delete	ops.14	session	warn	context.hold-branch-delete	2026-12-15	-	session	-
+ops.14/context.hold-draft-discard	ops.14	session	warn	context.hold-draft-discard	2026-12-15	-	session	-
+ops.14/context.hold-memory-delete	ops.14	session	warn	context.hold-memory-delete	2026-12-20	-	session	-
+ops.15/judgment	ops.15	judgment	-	-	-	-	judgment	-
+ops.16/judgment	ops.16	judgment	-	-	-	-	judgment	-

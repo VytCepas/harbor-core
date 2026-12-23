@@ -2,9 +2,94 @@
 
 All notable changes to this project are documented in this file.
 
-The format is Keep a Changelog.
-Harbor is deployed from `main` and cuts no tagged releases, so there is no version heading to keep: the
-record of a change is its merged pull request (`git log --merges`), and a tagged release, if one is ever
-cut, gets a `## [<version>]` heading here first (`bin/ci-release-names.sh` holds the pair).
+The format is Keep a Changelog and versions follow semver. `harbor version` prints the installed release
+(`RELEASE_VERSION` in `bin/harbor`), held equal to the newest heading here by `tests/deploy/cli/cli.test.sh`.
+Harbor deploys from `main`. A git tag is optional; when one is cut, `bin/ci-release-names.sh` holds it to its heading.
+The release is not the contract version: `CONTRACT_VERSION` alone decides whether a pack fits.
+
+- **major**: a pack, a member laptop or a wired hook must change to keep working (`CONTRACT_VERSION` rises).
+- **minor**: new notes, checks, verbs or commands; a refusal or note that reads differently.
+- **patch**: a fix with no new surface.
 
 ## [Unreleased]
+
+- One wrong block ends (harbor#1420): a recursive delete whose stderr goes to `/dev/null` is no longer read as deleting it. One
+  gap closes: `<<` inside `$[ ]` no longer hides the lines after it from the gate rule (harbor#1850).
+- A review record for a change that touches code names its task plan, with every `## Validation` row run (a `$ <command>`
+  line whose command is the row's, with its exit code), or says `--no-plan '<why>'`; the refusal names this session's plan
+  and its rows (check `gate.review-plan`, `HARBOR_GATE_REVIEW_PLAN`). `gate-review check` reports rows run of rows agreed.
+- `gate.review-plan`, `gate.review-evidence` and the Stop gate's SG-4 block by default (the operator's decision of
+  2026-12-22); `=warn` or `=off` in the session env softens or silences each.
+- `skills/test-strength/bin/prove-changed.sh` mutates the changed functions of each changed `bin/` shell or Python file
+  through `prove.sh` and runs only the suites that select and name the file, with a time limit, reporting KILLED,
+  SURVIVED or COULD-NOT-LOOK per mutant (check `test.changed-mutants`, on demand, born warn). `prove.sh` gains the
+  `python` subject kind, `PROVE_LINES` and `--per-mutant`.
+- The Stop gate's SG-4 names the repo's check when a turn changed code this session wrote, by a write tool or as a Bash
+  write target (shared with member-tests' whose-writes reader), and nothing ran after the last change in shell order
+  (`stop:check-before-done`, `HARBOR_ADMISSION_SG4`); it sends a turn back once and never re-arms SG-1/SG-2. Any later
+  command counts as the check unless it is plainly not one (inspection, a write, a git state change); quotes, here-strings and
+  temp files outside the tree are read as such; without `library-git-safe.sh` it is silent and says so.
+- Every gate tool names the review record's full form (`gate-review route`): `--evidence <file>` and `--plan` or `--no-plan`.
+- Retry cap (`context.retry-cap`, warn): the next push or CI wait on a PR whose CI went red on two heads since its last
+  green, or the next suite run after the same suite failed on the same assertions twice in a row, gets a note to stop,
+  report the two tries and ask. Its ledger is the event bus: `ci.verdict` from `ci-wait.sh` and `suite.verdict` from
+  `test-suite-run.sh`, written only in an agent session (off: `HARBOR_CI_VERDICT_EVENTS=0`, `HARBOR_TEST_SUITE_VERDICT_EVENTS=0`).
+- `sh bin/test-suite-fast.sh`: the fewest suites that are about the changed files, through the suite runner, with the
+  wall time; `bin/library-log.sh` goes from 519 selected suites to 2.
+- The constitution carries only what no guard, hook or skill reaches at the moment of use: 2,771 to 1,499 words, bold
+  only on clause leads, no all-caps tier label (D-101). The rules for changing Harbor load from Harbor's `AGENTS.md`.
+- Push, merge and branch or worktree cleanup need no operator question in the constitution's asking rules; deleting
+  production data, the operator's written content or memory, and a Harbor deploy, are still asked.
+- The operator's yes to a held call clears only that call. The question holds the exact command between backticks (another
+  tool's call as its name and whole input in JSON, a click as its ref and lane), and the refusal prints that text. A yes is
+  the bare word or a label from a closed list ("Yes, run it once"). A later no ends an earlier yes.
+- An ask rule no longer holds a command that only prints or stores the matching words (`admission.ask-rule`).
+- `harbor run eval.guard-sample`: how often each blocking rule is wrong, from a seeded sample a person judges (harbor#1851).
+- The guard proof stops at 300 s and says what it left unproved; its floor target reads the suites' own rows (harbor#1852).
+- The `member.tests` Stop check judges only files this session named, so a shared checkout no longer blames it for others' edits.
+- TELOS, GOALS, BELIEFS and IDENTITY load on demand through the moment index's `telos` row, never at session start.
+- The first write to a source file, in a repo that has tests and with no test changed yet, gets a note that the test is part of
+  the change and what a strong one asserts (`context.route-test-with-change`, warn; harbor#1811).
+- `context.library-first` and `context.route-module-shape` (warn) also see a file written through Bash: a heredoc, a redirect,
+  `tee`, `sed -i` or a Python heredoc that names its path. What cannot be read is silent (harbor#1801).
+- `context.project-pointer` and `context.repo-not-adopted` are silent in a run nobody attends and outside the workspace root.
+- Constitution №5: the test that proves a change is part of it. "Nothing adjacent" can be read as leaving the test out, and
+  benchmark sessions gave that as their reason; that the rule causes it is not proven (harbor#1848).
+- Every subagent gets its own scratch directory, made at its start and named in its contract note, and a brief that sends
+  scratch to `$TMPDIR` or `/tmp` itself draws an item in the agent-brief note with the `mktemp -d` form (harbor#1876).
+- `test-strength` opens at the start of a fix or new behaviour, and the moment index says so; the skill catalog says for each
+  of the four Yard skills beside a Harbor one which applies in a repo Yard scaffolded and which elsewhere (harbor#1811).
+- `policy-check.sh --trace-up --added` and the lint `policy.control-traced` (warn): a new control names the clause it serves,
+  or gives a reason in `policy/unclaused.tsv` (D-108).
+
+## [1.1.0] - 2026-12-15
+
+How Harbor reaches a model: the route now arrives at the moment of the call, in any repo. No pack or member laptop has to
+change (`CONTRACT_VERSION` stays 1). New notes and holds are born `warn`; a person promotes a row to `block`.
+
+### Added
+- `docs/agent/INDEX.md` and `~/.claude/INDEX.md`: one short table, the command for each moment, generated with the skill
+  catalog. The note `index-first` names it at a session's first call.
+- Notes that fire in any repo: `route-test-run`, `route-ci-wait`, `route-wait-sleep`, `route-pr-open`, `route-site-fetch`,
+  `route-new-script`, `route-rename-delete` and `route-credential`.
+- Holds, as warnings for now: `hold-push`, `hold-branch-delete` and `hold-draft-discard`.
+- On PATH from any directory, once deployed: `ci-wait`, `test-suite-run`, `worktree`, `lint-pr`, `gate-merge-check` and `context-peers`.
+- Checks: `skill.frontmatter-parses`, `drift.index-owners` and `admission.refusal-route`.
+- `harbor version` prints the release.
+
+### Changed
+- The constitution opens with "Look it up first". A repo's own written rules can license a push or a merge, one line says what
+  to do after a refusal, and there is a default for when nobody can answer. The five constitutional rules are unchanged.
+- Rules about changing Harbor itself moved to `AGENTS.md`.
+- Every refusal names what to do instead. With nobody to answer, it says to report the rule id and stop.
+- Every note says whether it is a `[route]` (use this command) or a `[finding]` (a fact to report).
+- The catalog is worded by plain situation, covers `commands/`, and has a row for merging.
+- `test-suite-run` outside Harbor runs the repo's own test command, and never reports green for running nothing.
+
+### Fixed
+- Guards no longer fire on a command that is only mentioned.
+- Operator-only text no longer reaches the model: the re-pin advisory, notices about unrelated sessions and billing figures. The
+  title note waits, and stays silent when nobody is attending.
+- Twelve skills' frontmatter, nine of which did not parse, so their trigger text was lost.
+- The installer removes duplicate `event-hook.sh` groups from `settings.json`.
+- `unbounded-wait-loop` on a filename containing "sleep", and `external-content-is-data` on the box's own `CLAUDE.md`.
