@@ -66,6 +66,8 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   of the four Yard skills beside a Harbor one which applies in a repo Yard scaffolded and which elsewhere (harbor#1811).
 - `policy-check.sh --trace-up --added` and the lint `policy.control-traced` (warn): a new control names the clause it serves,
   or gives a reason in `policy/unclaused.tsv` (D-108).
+- A writer waiting on an old suggestion lock no longer exits 1 with "cannot write" when the other breaker finishes first
+  (harbor#1886).
 
 ## [1.1.0] - 2026-12-15
 
