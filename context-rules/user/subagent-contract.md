@@ -5,6 +5,7 @@ class: route
 event: SubagentStart
 when: always
 once: never
+run: subagent-contract.sh
 ---
 
 You are a subagent. These rules apply whether or not the operator's constitution is in your context.

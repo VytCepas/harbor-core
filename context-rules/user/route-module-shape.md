@@ -3,14 +3,16 @@ order: 66
 description: A write to a source file that is already 400 lines or more names the split judgment (lint-module-shape) and the existing-owner search, so a change neither bloats a file nor splits it without a real boundary
 class: route
 event: PreToolUse
-tool: Write|Edit|MultiEdit
-when: always
+tool: Write|Edit|MultiEdit|Bash
+when: payload-contains file_path|.py|.js|.mjs|.ts|.sh|.bash
+when: writes-file
 once: match
 run: route-module-shape.sh
 ---
 
 <!--
-Moment: the Write or Edit to a source file that already exists and is long. The quality bench (harbor#1833) saw the design-quality
+Moment: the Write, Edit or Bash write to a source file that already exists and is long. Bash writes are read by bash-writes.awk
+(harbor#1801); the `when:` lines keep a Bash call that writes no source from starting the script, and file_path passes the rest. The quality bench (harbor#1833) saw the design-quality
 routes (lint-module-shape, harbor find) taken 0 of 3 as index text; E6 measured a route injected at the tool call at 4/4.
 Family: an existing .py .js .mjs .ts .tsx .sh .bash file of 400 lines or more. Silent: a new
 file (route-new-script owns it), a file under 400 lines, tests, fixtures, vendored trees, other file types, and when lint-module-shape

@@ -5,7 +5,9 @@
 # The three long notes keep their rule and their commands at the shorter text. Red-proofs seen: the pack frontmatter reverted to
 # `once: never` (every "one note" assert fails); the engine's ctx: purge removed (every "after a compaction" assert fails).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-T="$T_TMP"; CFG="$T/cfg"; REPO="$T/repo"; HOME="$T/home"; export HOME
+T="$T_TMP"; CFG="$T/cfg"; HOME="$T/home"; export HOME; REPO="$HOME/port/repo"   # in the workspace, where the operator's notes speak
+unset PORT_ROOT CLAUDE_CODE_ENTRYPOINT
+CLAUDE_CODE_TMPDIR="$T"; export CLAUDE_CODE_TMPDIR   # a subagent's scratch directory lands in this suite's own (harbor#1876)
 mkdir -p "$CFG/context-rules/user" "$CFG/bin" "$REPO" "$HOME/port/harbor" "$HOME/port/demo"
 cp "$T_ROOT"/context-rules/user/* "$CFG/context-rules/user/"
 cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT"/bin/library-*.sh "$T_ROOT/bin/admission-normalize.awk" "$CFG/bin/"
@@ -86,7 +88,7 @@ t_has "subagent: report once" "$CTX" 'Report once'
 t_has "subagent: no push/PR/merge" "$CTX" 'push, open a PR or merge'
 t_has "subagent: deliverables to the given path" "$CTX" 'never loose'
 _s="${CTX#*\[context:subagent-contract\]}"
-t_eq "subagent note is under 800 bytes" 1 "$([ "$(printf '%s' "$_s" | wc -c)" -lt 800 ] && echo 1 || echo 0)"
+t_eq "subagent note is under 1100 bytes, its scratch directory in it (harbor#1876)" 1 "$([ "$(printf '%s' "$_s" | wc -c)" -lt 1100 ] && echo 1 || echo 0)"
 fire "$(jq -cn '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:"wl1",tool_input:{command:"until [ -f x ]; do sleep 5; done"}}')"
 t_has "wait loop: says it cannot report giving up" "$CTX" 'cannot report giving up'
 t_has "wait loop: delete the loop for harness-tracked work" "$CTX" 'DELETE the loop'
