@@ -1,6 +1,6 @@
 ---
 name: skill-catalog
-description: "The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing and this is the only route to them. USE WHEN you are about to wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name). NOT FOR invoking a skill already in your listing."
+description: "The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing and this is the only route to them. USE WHEN you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name). NOT FOR invoking a skill already in your listing."
 reach: reasoning
 ---
 
@@ -37,13 +37,42 @@ sibling.
 | The situation you are actually in | Load |
 |---|---|
 | I do not know what exists for this yet | you are reading it — scan the tables below |
+| Start a vague, large or many-part ask | `/grilling` |
+| Start a bug fix or new behaviour (its failing test comes before the code), cite a green test, or trust a test you just wrote | `test-strength` |
 | Which account, which login, what am I allowed to touch | `access-ledger` |
+| Hand work to a helper agent, or pick its model and effort | `agent-routing` |
+| Give an answer that decides something: a number, exists or absent, a recommendation, "done" | `audit-claims` |
+| Review code, or check a change for security holes, before it is pushed or merged | `audit-review-fanout` |
+| Write for someone outside this session: a reply, a proposal, findings | `doc-deliverable-contract` |
+| Choose a browser backend, or check what a page does in a browser | `access-browser` |
+| Draw an architecture as a clickable atlas page | `/atlas` |
+| See what this session costs before the first word, against the ceiling | `/context-budget` |
+| Check a PR against the merge backstop and stop for a decision | `/gate-merge` |
+| See everything installed, its tier, and whether the box drifted from the repo | `/skill-catalog` |
+| Present an architecture or module structure to a person as a page | `doc-atlas` |
+| Design or restructure a wiki or shared memory store people browse and agents search | `doc-knowledge-base` |
+| Build a study page, course notes or onboarding material | `doc-learning-artifact` |
+| Write or edit Lithuanian text a person will read | `doc-lithuanian-prose` |
+| Prepare a live workshop or teaching session with a deck | `doc-workshop-deck` |
+| Clean up a box that has drifted, without deleting what is live | `housekeeping` |
+| Onboard a company or colleague onto Harbor | `member-setup` |
+| Find out what a person keeps doing by hand | `status-suggest-scan` |
+| Anything not above, or about to write a new script, helper or module | `skill-catalog` |
 
 **This table is generated with the rest of the file.** It lives in
 `contracts/skill-book-router.tsv`, not in the output — a hand-written block here
 would be destroyed by the next regeneration, which is exactly why the book was
 called unusable as a router. Editing the data fixes that; editing the book does
 not.
+
+**Four Yard skills sit beside a Harbor one** (Yard's workflow plugin; harbor#1811). Which applies where:
+
+| Yard skill | Harbor's side | In a repo Yard scaffolded | Anywhere else |
+|---|---|---|---|
+| `verify-test-strength` | `test-strength` | Yard's: it mutates one module and strengthens its tests until mutants die | Harbor's: it mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
+| `review` | `audit-review-fanout` | Yard's, one reviewer, for the repo's own flow; a push through `gate-push` still needs the Harbor review record | Harbor's: a lens fan-out with a verifier per finding |
+| `save-memory` | `memory <terms>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store | Harbor's |
+| `status` | `harbor status`, `status-suggest-scan` | Both, not twins: Yard's reports the repo's git state and tasks; Harbor's report the box's counts, and what a person keeps doing by hand | Harbor's |
 
 ## Slice it — do not read it end to end
 
@@ -75,6 +104,7 @@ section is the only thing standing between them and being lost.
 | `doc-lithuanian-prose` | core | How a Lithuanian sentence is written for a person: verbs over noun chains, plain words for…<br>_NOT FOR mail structure or length (mail-cal Message shape, formerly Draft shape), the five…_ | `~/.claude/skills/doc-lithuanian-prose/SKILL.md` |
 | `doc-workshop-deck` | core | Prepare a live workshop or teaching session: a backward-designed plan, an assertion-evidence slide deck…<br>_NOT FOR a pitch, status or decision deck (pptx skill alone), a self-study page…_ | `~/.claude/skills/doc-workshop-deck/SKILL.md` |
 | `housekeeping` | core | Reclaim a drifted box: the measured trash classes that accumulate here, the detector for each, and —…<br>_NOT FOR deleting one file you can already name, or a repo's own build artefacts (its justfile…_ | `~/.claude/skills/housekeeping/SKILL.md` |
+| `status-suggest-scan` | core | Runs the repeated-work scan and says in plain words what a person keeps doing by hand.<br>_NOT FOR building what it finds._ | `~/.claude/skills/status-suggest-scan/SKILL.md` |
 | `test-strength` | core | Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it…<br>_NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass…_ | `~/.claude/skills/test-strength/SKILL.md` |
 
 ## Skills already in your listing — invoke them
@@ -86,12 +116,23 @@ Listed for the operator, who does not get the model's skill listing.
 | `access-ledger` | core | Which account to use on each system and what it cannot reach (ACCOUNTS.md).<br>_NOT FOR obtaining or storing a credential (the operator holds those), or a number that is wrong…_ |
 | `audit-claims` | core | A fresh-context verifier checks each claim of an answer against its source before it ships.<br>_NOT FOR a code diff (audit-review-fanout)._ |
 | `audit-review-fanout` | core | Review a code change with cheap reviewers on different lenses, then verify every finding; verified…<br>_NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)._ |
-| `doc-atlas` | core | A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify…<br>_NOT FOR a status write-up, a what-changed report, findings or test output (terminal, PR body or…_ |
+| `doc-atlas` | core | A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify…<br>_NOT FOR a status, findings or test report (terminal, PR body or repo doc), a projection of a…_ |
 | `doc-deliverable-contract` | core | Before writing anything a person outside this session will read, restate the contract (what the verb…<br>_NOT FOR the investigation itself (casefile), or the durable map (topology)._ |
 | `doc-learning-artifact` | core | The operator's page for learning a topic: a tab per section, clickable SVG diagrams, a saved-answer quiz,…<br>_NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or…_ |
 | `member-setup` | core | Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague,…<br>_NOT FOR a project's own CI._ |
 | `skill-catalog` | core | The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with…<br>_NOT FOR invoking a skill already in your listing._ |
-| `status-suggest-scan` | core | Runs the repeated-work scan and says in plain words what a person keeps doing by hand.<br>_NOT FOR building what it finds._ |
+
+## Commands — typed by the operator as `/<name>`, readable by you
+
+A command is in no skill listing and you cannot invoke it; its file says what it does, and you can Read it.
+
+| Command | Tier | What it is for | Read |
+|---|---|---|---|
+| `/atlas` | core | Build or update an architecture atlas from archify specs, into a dated deliverable folder | `~/.claude/commands/atlas.md` |
+| `/context-budget` | core | What this session costs before the first word, against the ceiling — and what is not counted | `~/.claude/commands/context-budget.md` |
+| `/gate-merge` | core | Check a PR against the merge backstop, report the verdict, and stop for a decision | `~/.claude/commands/gate-merge.md` |
+| `/grilling` | core | Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first | `~/.claude/commands/grilling.md` |
+| `/skill-catalog` | core | Everything installed, which tier it is in, and whether the box has drifted from the repo | `~/.claude/commands/skill-catalog.md` |
 
 ## Commands and tools — `harbor <verb>` and the `bin/` scripts agents call directly
 
@@ -104,71 +145,75 @@ checkout (`~/port/harbor`) or your worktree of it.
 
 | Verb | Use when | Run |
 |---|---|---|
-| `harbor status` | you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) | `harbor status [--json]; harbor status obligations --json` |
-| `harbor due` | the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue | `harbor due [--json]` |
-| `harbor doctor` | a dependency may be missing and you need to know what breaks without it | `harbor doctor [--json]` |
-| `harbor verify` | you must know whether the security floor is on for this box | `harbor verify` |
-| `harbor check` | you must know whether the installed box works (floor, doctor, shims, roots), read-only | `harbor check --live` |
-| `harbor lint` | you changed anything in this repo and want the conventions gate before you push | `harbor lint` |
-| `harbor fresh` | a document or working-context file may be stale | `harbor fresh [--open]` |
-| `harbor cite` | a citation in docs/reference/citations.md may have drifted (needs network) | `harbor cite` |
-| `harbor observe` | you want to see what the guards decided, and why a command was blocked | `harbor observe` |
-| `harbor dash` | you want the state of the box as a page to open | `harbor dash [--open]` |
-| `harbor deploy` | you changed something that ships to the config dir and need it installed; plan first | `harbor deploy --live (plan); harbor deploy --apply --live (install)` |
-| `harbor install` | you need the security floor installed or reinstalled through deploy | `harbor install --live; harbor install --apply --live` |
-| `harbor uninstall` | you need the floor removed through deploy | `harbor uninstall --live; harbor uninstall --apply --live` |
-| `harbor restore` | an install broke the config dir and you need the last snapshot back | `harbor restore --live (dry run); harbor restore --apply --live` |
-| `harbor skills` | you added or changed a skill or command and need it installed on the box | `harbor skills --live; harbor skills --apply --live` |
-| `harbor inject` | you added or changed an injection rule (context-rules/) and need it live | `harbor inject --live; harbor inject --apply --live` |
-| `harbor constitution` | policy/constitution.md changed and the box CLAUDE.md must follow | `harbor constitution --live; harbor constitution --apply --live` |
-| `harbor browser` | you need a browser and do not know which backend to use | `harbor browser route` |
-| `harbor chrome` | you must act in the operator's logged-in Chrome (a console, a dashboard behind a sign-in) | `harbor chrome attach; harbor chrome detach` |
-| `harbor refs` | you are about to rename or delete a path or an id and need every place that cites it | `harbor refs <path-or-id>` |
-| `harbor find` | you need the scripts, tests, checks and docs a family or system owns | `harbor find <term>` |
-| `harbor tree` | you need the layered map of systems, families and components | `harbor tree` |
-| `harbor event` | you need the event bus: emit, wait for, or read events | `harbor event tail 20; harbor event emit <kind> <subject>` |
-| `harbor event ci` | you are waiting on a PR's CI: use this instead of polling gh pr checks | `harbor event ci <owner/repo>#<n> --timeout 1800 (run in the background)` |
-| `harbor event wait` | you wait for any other event on the bus (a PR opened, a job done) | `harbor event wait '<grep -E pattern>' --timeout N` |
-| `harbor hub` | you are on a member laptop or are a hub admin: sync the company policy, see its status, sign or check a policy, or answer a remote-support request | `harbor hub status; harbor hub sync; harbor hub support list` |
-| `harbor ui` | the operator wants to see the live state as a localhost console | `harbor ui  (run in the background: it serves until idle and opens the browser with --open; the link works once, so never relay the printed URL)` |
-| `harbor ui data` | the operator asks to see, open or browse a table, a CSV, TSV, .xlsx or SQLite file, or a registered data source, or says to open it in harbor ui | `harbor ui data <file>; harbor ui data <source> [<table>]  (run in the background; it opens the browser itself and serves until idle; a file needs no register row, so never edit ~/.config/harbor/ui-data.tsv unless asked, and never paste the file into chat)` |
-| `harbor scope` | you are setting up a fresh machine's PORT_ROOT and private layer | `harbor scope install --dry-run` |
-| `harbor access` | you need to know which identity may reach a system, or register one | `harbor access list; harbor access has <id>` |
-| `harbor access get` | you need to read an ad or vendor API with a stored key, read-only, without writing a curl or a wrapper | `harbor access get --list; harbor access get <vendor> <path> [--query k=v ...]` |
-| `harbor pack` | a workload repo ships a harbor-pack/ that must be installed box-wide or removed | `harbor pack list; harbor pack install <repo-id> --live` |
-| `harbor merge-stack` | several PRs must merge in order, each on its own green CI | `harbor merge-stack check <plan>` |
-| `harbor ship` | opted-in fleet repos must be merged and deployed unattended | `harbor ship night [--plan <file>]` |
-| `harbor repo` | you create a new governed repo or adopt a checkout into the registry (scaffold, register, route memory, plan labels) | `harbor repo new <name> --kind <repo-kind> --dry-run; harbor repo list; harbor repo audit <name>` |
-| `harbor logs` | you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery | `harbor logs push; harbor logs id` |
-| `harbor run` | the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now | `harbor run <id> (harbor run --list shows every job and when it last ran)` |
-| `harbor runners` | Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back | `harbor runners up --apply; harbor runners down --apply` |
+| `harbor status` | see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) | `harbor status [--json]; harbor status obligations --json` |
+| `harbor find` | work in a repo you do not know yet: you need the scripts, tests, checks and docs a family or system owns; Harbor checkout only (it reads Harbor's registry) | `harbor find <term>` |
+| `harbor browser probe` | fetch a client site or a live page: you need what a page really serves, headers and body, before you claim anything about it | `harbor browser probe <url>` |
+| `harbor refs` | rename or delete a path or an id: you are about to rename or delete a path or an id and need every place that cites it; Harbor checkout only | `harbor refs <path-or-id>` |
+| `harbor access get` | read an ad or vendor API with a stored key: you need to read an ad or vendor API with a stored key, read-only, without writing a curl or a wrapper; never put a key in a command or a URL | `harbor access get <vendor> <path> [--query k=v ...]` |
+| `harbor due` | ask what to run next: the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue | `harbor due [--json]` |
+| `harbor doctor` | find out what a missing dependency breaks: a dependency may be missing and you need to know what breaks without it | `harbor doctor [--json]` |
+| `harbor verify` | check that the security floor is on: you must know whether the security floor is on for this box | `harbor verify` |
+| `harbor check` | check that the installed box works: you must know whether the installed box works (floor, doctor, shims, roots), read-only | `harbor check --live` |
+| `harbor lint` | check the repo's conventions before you push: you changed anything in this repo and want the conventions gate before you push | `harbor lint` |
+| `harbor fresh` | find out whether a document or working file is stale: a document or working-context file may be stale | `harbor fresh [--open]` |
+| `harbor cite` | check that a cited source still says what it did: a citation in docs/reference/citations.md may have drifted (needs network) | `harbor cite` |
+| `harbor observe` | find out why a command was blocked: you want to see what the guards decided, and why a command was blocked | `harbor observe` |
+| `harbor dash` | see the state of the box as a page: you want the state of the box as a page to open | `harbor dash [--open]` |
+| `harbor deploy` | install a change to the config dir: you changed something that ships to the config dir and need it installed; plan first | `harbor deploy --live; harbor deploy --apply --live` |
+| `harbor install` | install or reinstall the security floor: you need the security floor installed or reinstalled through deploy | `harbor install --live; harbor install --apply --live` |
+| `harbor uninstall` | remove the security floor: you need the floor removed through deploy | `harbor uninstall --live; harbor uninstall --apply --live` |
+| `harbor restore` | put back the last snapshot after a broken install: an install broke the config dir and you need the last snapshot back | `harbor restore --live; harbor restore --apply --live` |
+| `harbor skills` | install a skill or command you added or changed: you added or changed a skill or command and need it installed on the box | `harbor skills --live; harbor skills --apply --live` |
+| `harbor inject` | install an injection rule you added or changed: you added or changed an injection rule (context-rules/) and need it live | `harbor inject --live; harbor inject --apply --live` |
+| `harbor constitution` | install a changed constitution: policy/constitution.md changed and the box CLAUDE.md must follow | `harbor constitution --live; harbor constitution --apply --live` |
+| `harbor browser` | pick a browser backend: you need a browser and do not know which backend to use | `harbor browser route` |
+| `harbor chrome` | act in a logged-in Chrome (a console, a dashboard behind a sign-in): you must act in the operator's logged-in Chrome (a console, a dashboard behind a sign-in) | `harbor chrome attach; harbor chrome detach` |
+| `harbor tree` | see the layered map of systems and components: you need the layered map of systems, families and components; Harbor checkout only | `harbor tree` |
+| `harbor event` | read, emit or wait on the event bus: you need the event bus: emit, wait for, or read events | `harbor event tail 20; harbor event emit <kind> <subject>` |
+| `harbor event ci` | wait for the CI events of a PR on the bus: you are waiting on a PR's CI events: use this instead of polling gh pr checks | `harbor event ci <owner/repo>#<n> --timeout 1800` |
+| `harbor event wait` | wait for any other event on the bus: you wait for any other event on the bus (a PR opened, a job done); run it in the background | `harbor event wait '<grep -E pattern>' --timeout N` |
+| `harbor hub` | sync company policy or answer a remote-support request: you are on a member laptop or are a hub admin: sync the company policy, see its status, sign or check a policy, or answer a remote-support request | `harbor hub status; harbor hub sync; harbor hub support list` |
+| `harbor ui` | see the live state as a localhost console: the operator wants to see the live state as a localhost console; run it in the background: it serves until idle and opens the browser with --open, and the link works once, so never relay the printed URL | `harbor ui` |
+| `harbor ui data` | open a table, CSV, .xlsx or SQLite file to browse: the operator asks to see, open or browse a table, a CSV, TSV, .xlsx or SQLite file, or a registered data source, or says to open it in harbor ui; run it in the background, it opens the browser itself and serves until idle; a file needs no register row, so never edit ~/.config/harbor/ui-data.tsv unless asked, and never paste the file into chat | `harbor ui data <file>; harbor ui data <source> [<table>]` |
+| `harbor scope` | set up a fresh machine's roots and private layer: you are setting up a fresh machine's PORT_ROOT and private layer | `harbor scope install --dry-run` |
+| `harbor access` | find out which identity may reach a system: you need to know which identity may reach a system, or register one | `harbor access list; harbor access has <id>` |
+| `harbor pack` | install or remove a workload repo's pack: a workload repo ships a harbor-pack/ that must be installed box-wide or removed | `harbor pack list; harbor pack install <repo-id> --live` |
+| `harbor merge-stack` | merge several PRs in order: several PRs must merge in order, each on its own green CI | `harbor merge-stack check <plan>` |
+| `harbor ship` | merge and deploy opted-in repos unattended: opted-in fleet repos must be merged and deployed unattended | `harbor ship night [--plan <file>]` |
+| `harbor repo` | create a governed repo or adopt a checkout: you create a new governed repo or adopt a checkout into the registry (scaffold, register, route memory, plan labels) | `harbor repo new <name> --kind <repo-kind> --dry-run; harbor repo list; harbor repo audit <name>` |
+| `harbor logs` | see or send the coded rows harbor puts in BigQuery: you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery | `harbor logs push; harbor logs id` |
+| `harbor run` | run a manual job now: the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now | `harbor run <id>; harbor run --list` |
+| `harbor runners` | start or stop the local CI runners: Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back | `harbor runners up --apply; harbor runners down --apply` |
 
 ### `bin/` tools
 
 | Tool | Use when | Run |
 |---|---|---|
-| `ci-wait.sh` | you wait on a PR's CI verdict (never poll gh pr checks, gh run watch or gh pr view in a loop) | `sh ~/port/harbor/bin/ci-wait.sh <owner/repo>#<n> --timeout 1800 (run in the background; exit 0 green, 1 red, 3 still running)` |
-| `wait-for` | you wait on an EXTERNAL condition (a port, a cloud build, a data sync) and need a deadline and a diagnosis | `wait-for -t 900 -i 30 -n <label> -- <predicate command>` |
-| `gate-pr-wait.sh` | you wait on a PR for the first thing that needs you: a review thread, a failed check or green | `sh ~/port/harbor/bin/gate-pr-wait.sh <owner/repo> <pr> --timeout 1800` |
-| `gate-pr-plan.sh` | you must hand a PR over and need the steps to land it, derived from the live repo | `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>` |
-| `gate-merge-check.sh` | you are about to merge a PR and want to know whether it may be merged | `sh ~/port/harbor/bin/gate-merge-check.sh <pr>` |
-| `gate-push.sh` | you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load) | `sh ~/port/harbor/bin/gate-push.sh -u origin <branch>` |
-| `gate-review.sh` | gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked | `sh ~/port/harbor/bin/gate-review.sh record <unfixed> <summary>; sh ~/port/harbor/bin/gate-review.sh check [<rev>]` |
-| `test-suite-run.sh` | you run suites: this carries the idle and hard timeouts and the CPU governor, a suite run by hand has neither | `sh ~/port/harbor/bin/test-suite-run.sh --select [<suite-or-path>...]` |
-| `test-suite-select.sh` | you want to know which suites your changeset must run, and why | `sh ~/port/harbor/bin/test-suite-select.sh --list` |
-| `doc-fresh-verify.sh` | you want to know in seconds whether every generated file is current, and the fix for a stale one | `sh ~/port/harbor/bin/doc-fresh-verify.sh` |
-| `doc-lithuanian-rewrite.sh` | Lithuanian text is about to go to a person and must read as a colleague wrote it, with every identifier, number and apostrophe term kept | `sh ~/port/harbor/bin/doc-lithuanian-rewrite.sh [--model haiku\|sonnet] [FILE] (stdin when no FILE; prints the text to use only on exit 0; 3 original kept and nothing printed, 2 usage)` |
-| `gate-register-derive.sh` | pre-push says the protected-paths register is stale | `sh ~/port/harbor/bin/gate-register-derive.sh --write` |
-| `gate-codeowners.sh` | pre-push says .github/CODEOWNERS is stale | `sh ~/port/harbor/bin/gate-codeowners.sh --write` |
-| `standard-vendor.sh` | pre-push says the vendored naming package differs from the registers | `sh ~/port/harbor/bin/standard-vendor.sh .` |
-| `skill-catalog.sh` | you added or re-described a skill, or registered an agent-facing tool, and the catalog must be regenerated | `sh ~/port/harbor/bin/skill-catalog.sh` |
-| `lint-name.sh` | you name a file, script, env var, rule id or skill and want it judged before you commit | `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>` |
-| `lint-name-ratchet.sh` | you added a path or an env name and want to know whether it is a new naming finding | `sh ~/port/harbor/bin/lint-name-ratchet.sh` |
-| `lint-pr.sh` | you wrote a PR title, body or branch name and want it judged against the git convention | `sh ~/port/harbor/bin/lint-pr.sh --title <t> --body-file <f> --branch <b>` |
-| `worktree.sh` | you start a task and need a worktree of your own, or you finish one | `sh ~/port/harbor/bin/worktree.sh new <branch>; sh ~/port/harbor/bin/worktree.sh list` |
-| `context-peers.sh` | you need to know which other sessions are live in this working tree | `sh ~/port/harbor/bin/context-peers.sh --repo <dir>` |
-| `scope-roots.sh` | you need a governed repo's checkout path, or a named root, without guessing it | `sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>` |
-| `memory.sh` | you need what the notes store already knows about a subject before you start | `memory <query>` |
+| `memory.sh` | start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start | `memory <terms>` |
+| `test-suite-run.sh` | run the tests of any repo: you run tests: in a Harbor checkout it carries the idle and hard timeouts and the CPU governor and selects by changeset; in any other repo it runs that repo's own runner (justfile, package.json, Makefile, Cargo, go, pytest) or says it cannot and names none, and it never reports green for running nothing | `test-suite-run --select [<suite-or-path>...]` |
+| `test-suite-fast.sh` | check an edit quickly in the Harbor checkout: you changed a few files and want the few suites that are about them in seconds, through the suite runner; before a push the full selection still runs | `sh bin/test-suite-fast.sh [--plan] [<path>...]` |
+| `ci-wait.sh` | wait for a PR's CI: you wait on a PR's CI verdict (never poll gh pr checks, gh run watch or gh pr view in a loop); run it in the background: exit 0 green, 1 red, 3 still running | `ci-wait <owner/repo>#<n> --timeout 1800` |
+| `wait-for` | wait for anything else: a port, a build, a sync, a deploy: you wait on an EXTERNAL condition (a port, a cloud build, a data sync) and need a deadline and a diagnosis | `wait-for -t 900 -i 30 -n <label> -- <predicate command>` |
+| `gate-push.sh` | push a branch (no operator question needed): you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load); a push needs no operator question, and rewriting a default branch stays refused | `gate-push -u <remote> <branch>` |
+| `lint-pr.sh` | open a PR: judge its title, body and branch first (`<l>` is `git diff --name-only origin/main...HEAD` in a file): you wrote a PR title, body or branch name and want it judged against the git convention before you open the PR (opening it needs no operator question) | `lint-pr --title <t> --body-file <f> --branch <b> --files <l>` |
+| `gate-merge-check.sh` | ask whether a PR may merge: you are about to merge a PR and want to know whether it may be merged (read-only; the merge itself is gate-merge.sh); set HARBOR_SCOPE_REPO=<owner/repo> outside this repo | `gate-merge-check <pr>` |
+| `gate-merge.sh` | merge a PR (run alone as the whole command, sandbox off): you merge a PR: run exactly this as the whole command, alone (no sh prefix, pipe, redirect or chain) with the sandbox off (once confinement_strict is on, the managed excludedCommands runs this exact path outside it unasked); <config dir> is what `cd ~/.claude && pwd -P` prints, and `gh pr merge` is refused | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` |
+| `worktree.sh` | change a checkout another session may be using: you start a task in a repo other sessions use, and need a worktree of your own, or you finish one; the deployed copy is the one confinement_strict runs outside the sandbox, from the base origin serves, and <config dir> is what `cd ~/.claude && pwd -P` prints | `<config dir>/bin/worktree.sh new <branch>; <config dir>/bin/worktree.sh retire <name>` |
+| `test-suite-select.sh` | find out which suites a change must run: you want to know which suites your changeset must run, and why; Harbor checkout only (elsewhere it says it cannot judge, exit 3) | `sh ~/port/harbor/bin/test-suite-select.sh --list` |
+| `gate-pr-wait.sh` | wait on a PR for the first thing that needs you: you wait on a PR for the first thing that needs you: a review thread, a failed check or green | `sh ~/port/harbor/bin/gate-pr-wait.sh <owner/repo> <pr> --timeout 1800` |
+| `gate-pr-plan.sh` | hand a PR over with the steps to land it: you must hand a PR over and need the steps to land it, derived from the live repo | `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>` |
+| `gate-review.sh` | record or check a code review before a push: gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked | `gate-review record <unfixed> <summary>; gate-review check [<rev>]` |
+| `doc-fresh-verify.sh` | find out which generated files are stale: you want to know in seconds whether every generated file is current, and the fix for a stale one | `sh ~/port/harbor/bin/doc-fresh-verify.sh` |
+| `doc-lithuanian-rewrite.sh` | send Lithuanian text to a person: Lithuanian text is about to go to a person and must read as a colleague wrote it, with every identifier, number and apostrophe term kept; prints the text to use only on exit 0 (3 original kept and nothing printed, 2 usage) | `sh ~/port/harbor/bin/doc-lithuanian-rewrite.sh [--model haiku\|sonnet] [FILE]` |
+| `gate-register-derive.sh` | fix a stale protected-paths register: pre-push says the protected-paths register is stale | `sh ~/port/harbor/bin/gate-register-derive.sh --write` |
+| `gate-codeowners.sh` | fix a stale CODEOWNERS file: pre-push says .github/CODEOWNERS is stale | `sh ~/port/harbor/bin/gate-codeowners.sh --write` |
+| `standard-vendor.sh` | fix a stale vendored naming package: pre-push says the vendored naming package differs from the registers | `sh ~/port/harbor/bin/standard-vendor.sh .` |
+| `lint-module-shape.sh` | split a file into modules, or decide whether a large file should be split: you are about to cut one file into several, or someone asks whether a big file is worth splitting | `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>` |
+| `skill-catalog.sh` | regenerate the skill catalog and the index: you added or re-described a skill, a command or an agent-facing tool, and the catalog and docs/agent/INDEX.md must be regenerated | `sh ~/port/harbor/bin/skill-catalog.sh` |
+| `lint-name.sh` | name a file, script, variable, rule or skill: you name a file, script, env var, rule id or skill and want it judged before you commit | `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>` |
+| `lint-name-ratchet.sh` | find out whether a new path or env name is a naming finding: you added a path or an env name and want to know whether it is a new naming finding | `sh ~/port/harbor/bin/lint-name-ratchet.sh` |
+| `context-peers.sh` | find out who else works in this checkout: you need to know which other sessions are live in this working tree | `context-peers --repo <dir>` |
+| `scope-roots.sh` | find a repo's checkout path or a named root: you need a governed repo's checkout path, or a named root, without guessing it | `sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>` |
 
 ## Credentialed CLIs — not skills, and in no listing at all
 
@@ -192,7 +237,7 @@ does not carry the path sends you back to the top.
 - `access-ledger` — `~/.claude/skills/access-ledger/SKILL.md` — which account, wrong account, 401, 403, permission denied, Reauthentication failed, do I have access, can I reach X, need access, credentials, token, least privilege.
 - `agent-routing` — `~/.claude/skills/agent-routing/SKILL.md` — delegating to a subagent, choosing a model or effort for an agent, fanning out agents, writing a workflow or orchestrator launch, an Agent call was denied for a missing model, an agent failed and you are deciding whether to escalate.
 - `audit-claims` — `~/.claude/skills/audit-claims/SKILL.md` — an answer carries a number, an exists/absent, a recommendation or a done, or leaves the session.
-- `audit-review-fanout` — `~/.claude/skills/audit-review-fanout/SKILL.md` — review this PR, review the diff, code review, review my changes, audit this change, check before merge, second opinion on code.
+- `audit-review-fanout` — `~/.claude/skills/audit-review-fanout/SKILL.md` — review this PR, review the diff, code review, security review, review my changes, audit this change, check before merge, second opinion on code.
 - `doc-atlas` — `~/.claude/skills/doc-atlas/SKILL.md` — presenting an architecture, a technology stack, a module or connection structure to a person; when an existing atlas needs updating; when somebody asks for a diagram they can click.
 - `doc-deliverable-contract` — `~/.claude/skills/doc-deliverable-contract/SKILL.md` — replying to a client or account team, answering a thread, writing a recommendation or proposal, drafting a ticket comment, sending findings to anyone, or when a correct analysis needs to become a usable answer.
 - `doc-knowledge-base` — `~/.claude/skills/doc-knowledge-base/SKILL.md` — structure a wiki, reorganise a wiki or document base, dedupe pages, design a knowledge base, handbook or shared memory store, shelves and books, page templates, tags or metadata for pages, maps of content, llms.txt, entry page, glossary, findability, agents cannot find docs, avoid RAG or vector search.
@@ -201,69 +246,78 @@ does not carry the path sends you back to the top.
 - `doc-workshop-deck` — `~/.claude/skills/doc-workshop-deck/SKILL.md` — preparing a workshop, training, lecture, onboarding session, teach-in, lunch-and-learn, or slides meant to TEACH colleagues or a class; when somebody says prepare slides to explain X.
 - `housekeeping` — `~/.claude/skills/housekeeping/SKILL.md` — the statusline shows 🧹 or SWEEP, clean up, sweep, free disk space, the box feels cluttered, tidy the fleet, obsolete worktrees or branches, stale sessions, what is safe to delete, disk is full, prune caches, retire a PR nobody will merge, merge what is waiting, garbage collect.
 - `member-setup` — `~/.claude/skills/member-setup/SKILL.md` — onboarding a company or colleague, building a setup zip, raising the hub pin.
-- `skill-catalog` — `~/.claude/skills/skill-catalog/SKILL.md` — you are about to wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name).
+- `skill-catalog` — `~/.claude/skills/skill-catalog/SKILL.md` — you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name).
 - `status-suggest-scan` — `~/.claude/skills/status-suggest-scan/SKILL.md` — a person asks what they repeat or what Harbor could take over.
-- `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
-- `harbor status` — you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
-- `harbor due` — the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue — `harbor due [--json]`
-- `harbor doctor` — a dependency may be missing and you need to know what breaks without it — `harbor doctor [--json]`
-- `harbor verify` — you must know whether the security floor is on for this box — `harbor verify`
-- `harbor check` — you must know whether the installed box works (floor, doctor, shims, roots), read-only — `harbor check --live`
-- `harbor lint` — you changed anything in this repo and want the conventions gate before you push — `harbor lint`
-- `harbor fresh` — a document or working-context file may be stale — `harbor fresh [--open]`
-- `harbor cite` — a citation in docs/reference/citations.md may have drifted (needs network) — `harbor cite`
-- `harbor observe` — you want to see what the guards decided, and why a command was blocked — `harbor observe`
-- `harbor dash` — you want the state of the box as a page to open — `harbor dash [--open]`
-- `harbor deploy` — you changed something that ships to the config dir and need it installed; plan first — `harbor deploy --live (plan); harbor deploy --apply --live (install)`
-- `harbor install` — you need the security floor installed or reinstalled through deploy — `harbor install --live; harbor install --apply --live`
-- `harbor uninstall` — you need the floor removed through deploy — `harbor uninstall --live; harbor uninstall --apply --live`
-- `harbor restore` — an install broke the config dir and you need the last snapshot back — `harbor restore --live (dry run); harbor restore --apply --live`
-- `harbor skills` — you added or changed a skill or command and need it installed on the box — `harbor skills --live; harbor skills --apply --live`
-- `harbor inject` — you added or changed an injection rule (context-rules/) and need it live — `harbor inject --live; harbor inject --apply --live`
-- `harbor constitution` — policy/constitution.md changed and the box CLAUDE.md must follow — `harbor constitution --live; harbor constitution --apply --live`
-- `harbor browser` — you need a browser and do not know which backend to use — `harbor browser route`
-- `harbor chrome` — you must act in the operator's logged-in Chrome (a console, a dashboard behind a sign-in) — `harbor chrome attach; harbor chrome detach`
-- `harbor refs` — you are about to rename or delete a path or an id and need every place that cites it — `harbor refs <path-or-id>`
-- `harbor find` — you need the scripts, tests, checks and docs a family or system owns — `harbor find <term>`
-- `harbor tree` — you need the layered map of systems, families and components — `harbor tree`
-- `harbor event` — you need the event bus: emit, wait for, or read events — `harbor event tail 20; harbor event emit <kind> <subject>`
-- `harbor event ci` — you are waiting on a PR's CI: use this instead of polling gh pr checks — `harbor event ci <owner/repo>#<n> --timeout 1800 (run in the background)`
-- `harbor event wait` — you wait for any other event on the bus (a PR opened, a job done) — `harbor event wait '<grep -E pattern>' --timeout N`
-- `harbor hub` — you are on a member laptop or are a hub admin: sync the company policy, see its status, sign or check a policy, or answer a remote-support request — `harbor hub status; harbor hub sync; harbor hub support list`
-- `harbor ui` — the operator wants to see the live state as a localhost console — `harbor ui  (run in the background: it serves until idle and opens the browser with --open; the link works once, so never relay the printed URL)`
-- `harbor ui data` — the operator asks to see, open or browse a table, a CSV, TSV, .xlsx or SQLite file, or a registered data source, or says to open it in harbor ui — `harbor ui data <file>; harbor ui data <source> [<table>]  (run in the background; it opens the browser itself and serves until idle; a file needs no register row, so never edit ~/.config/harbor/ui-data.tsv unless asked, and never paste the file into chat)`
-- `harbor scope` — you are setting up a fresh machine's PORT_ROOT and private layer — `harbor scope install --dry-run`
-- `harbor access` — you need to know which identity may reach a system, or register one — `harbor access list; harbor access has <id>`
-- `harbor access get` — you need to read an ad or vendor API with a stored key, read-only, without writing a curl or a wrapper — `harbor access get --list; harbor access get <vendor> <path> [--query k=v ...]`
-- `harbor pack` — a workload repo ships a harbor-pack/ that must be installed box-wide or removed — `harbor pack list; harbor pack install <repo-id> --live`
-- `harbor merge-stack` — several PRs must merge in order, each on its own green CI — `harbor merge-stack check <plan>`
-- `harbor ship` — opted-in fleet repos must be merged and deployed unattended — `harbor ship night [--plan <file>]`
-- `harbor repo` — you create a new governed repo or adopt a checkout into the registry (scaffold, register, route memory, plan labels) — `harbor repo new <name> --kind <repo-kind> --dry-run; harbor repo list; harbor repo audit <name>`
-- `ci-wait.sh` — you wait on a PR's CI verdict (never poll gh pr checks, gh run watch or gh pr view in a loop) — `sh ~/port/harbor/bin/ci-wait.sh <owner/repo>#<n> --timeout 1800 (run in the background; exit 0 green, 1 red, 3 still running)`
-- `wait-for` — you wait on an EXTERNAL condition (a port, a cloud build, a data sync) and need a deadline and a diagnosis — `wait-for -t 900 -i 30 -n <label> -- <predicate command>`
-- `gate-pr-wait.sh` — you wait on a PR for the first thing that needs you: a review thread, a failed check or green — `sh ~/port/harbor/bin/gate-pr-wait.sh <owner/repo> <pr> --timeout 1800`
-- `gate-pr-plan.sh` — you must hand a PR over and need the steps to land it, derived from the live repo — `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>`
-- `gate-merge-check.sh` — you are about to merge a PR and want to know whether it may be merged — `sh ~/port/harbor/bin/gate-merge-check.sh <pr>`
-- `gate-push.sh` — you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load) — `sh ~/port/harbor/bin/gate-push.sh -u origin <branch>`
-- `gate-review.sh` — gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked — `sh ~/port/harbor/bin/gate-review.sh record <unfixed> <summary>; sh ~/port/harbor/bin/gate-review.sh check [<rev>]`
-- `test-suite-run.sh` — you run suites: this carries the idle and hard timeouts and the CPU governor, a suite run by hand has neither — `sh ~/port/harbor/bin/test-suite-run.sh --select [<suite-or-path>...]`
-- `test-suite-select.sh` — you want to know which suites your changeset must run, and why — `sh ~/port/harbor/bin/test-suite-select.sh --list`
-- `doc-fresh-verify.sh` — you want to know in seconds whether every generated file is current, and the fix for a stale one — `sh ~/port/harbor/bin/doc-fresh-verify.sh`
-- `doc-lithuanian-rewrite.sh` — Lithuanian text is about to go to a person and must read as a colleague wrote it, with every identifier, number and apostrophe term kept — `sh ~/port/harbor/bin/doc-lithuanian-rewrite.sh [--model haiku|sonnet] [FILE] (stdin when no FILE; prints the text to use only on exit 0; 3 original kept and nothing printed, 2 usage)`
-- `gate-register-derive.sh` — pre-push says the protected-paths register is stale — `sh ~/port/harbor/bin/gate-register-derive.sh --write`
-- `gate-codeowners.sh` — pre-push says .github/CODEOWNERS is stale — `sh ~/port/harbor/bin/gate-codeowners.sh --write`
-- `standard-vendor.sh` — pre-push says the vendored naming package differs from the registers — `sh ~/port/harbor/bin/standard-vendor.sh .`
-- `skill-catalog.sh` — you added or re-described a skill, or registered an agent-facing tool, and the catalog must be regenerated — `sh ~/port/harbor/bin/skill-catalog.sh`
-- `lint-name.sh` — you name a file, script, env var, rule id or skill and want it judged before you commit — `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>`
-- `lint-name-ratchet.sh` — you added a path or an env name and want to know whether it is a new naming finding — `sh ~/port/harbor/bin/lint-name-ratchet.sh`
-- `lint-pr.sh` — you wrote a PR title, body or branch name and want it judged against the git convention — `sh ~/port/harbor/bin/lint-pr.sh --title <t> --body-file <f> --branch <b>`
-- `worktree.sh` — you start a task and need a worktree of your own, or you finish one — `sh ~/port/harbor/bin/worktree.sh new <branch>; sh ~/port/harbor/bin/worktree.sh list`
-- `context-peers.sh` — you need to know which other sessions are live in this working tree — `sh ~/port/harbor/bin/context-peers.sh --repo <dir>`
-- `scope-roots.sh` — you need a governed repo's checkout path, or a named root, without guessing it — `sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>`
-- `memory.sh` — you need what the notes store already knows about a subject before you start — `memory <query>`
-- `harbor logs` — you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery — `harbor logs push; harbor logs id`
-- `harbor run` — the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now — `harbor run <id> (harbor run --list shows every job and when it last ran)`
-- `harbor runners` — Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back — `harbor runners up --apply; harbor runners down --apply`
+- `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
+- `/atlas` — `~/.claude/commands/atlas.md` — Build or update an architecture atlas from archify specs, into a dated deliverable folder
+- `/context-budget` — `~/.claude/commands/context-budget.md` — What this session costs before the first word, against the ceiling — and what is not counted
+- `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, report the verdict, and stop for a decision
+- `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first
+- `/skill-catalog` — `~/.claude/commands/skill-catalog.md` — Everything installed, which tier it is in, and whether the box has drifted from the repo
+- `harbor status` — see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
+- `memory.sh` — start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start — `memory <terms>`
+- `harbor find` — work in a repo you do not know yet: you need the scripts, tests, checks and docs a family or system owns; Harbor checkout only (it reads Harbor's registry) — `harbor find <term>`
+- `test-suite-run.sh` — run the tests of any repo: you run tests: in a Harbor checkout it carries the idle and hard timeouts and the CPU governor and selects by changeset; in any other repo it runs that repo's own runner (justfile, package.json, Makefile, Cargo, go, pytest) or says it cannot and names none, and it never reports green for running nothing — `test-suite-run --select [<suite-or-path>...]`
+- `test-suite-fast.sh` — check an edit quickly in the Harbor checkout: you changed a few files and want the few suites that are about them in seconds, through the suite runner; before a push the full selection still runs — `sh bin/test-suite-fast.sh [--plan] [<path>...]`
+- `harbor browser probe` — fetch a client site or a live page: you need what a page really serves, headers and body, before you claim anything about it — `harbor browser probe <url>`
+- `ci-wait.sh` — wait for a PR's CI: you wait on a PR's CI verdict (never poll gh pr checks, gh run watch or gh pr view in a loop); run it in the background: exit 0 green, 1 red, 3 still running — `ci-wait <owner/repo>#<n> --timeout 1800`
+- `wait-for` — wait for anything else: a port, a build, a sync, a deploy: you wait on an EXTERNAL condition (a port, a cloud build, a data sync) and need a deadline and a diagnosis — `wait-for -t 900 -i 30 -n <label> -- <predicate command>`
+- `gate-push.sh` — push a branch (no operator question needed): you push a branch: verify first, then push in seconds (a plain git push dies with HTTP 401 under load); a push needs no operator question, and rewriting a default branch stays refused — `gate-push -u <remote> <branch>`
+- `lint-pr.sh` — open a PR: judge its title, body and branch first (`<l>` is `git diff --name-only origin/main...HEAD` in a file): you wrote a PR title, body or branch name and want it judged against the git convention before you open the PR (opening it needs no operator question) — `lint-pr --title <t> --body-file <f> --branch <b> --files <l>`
+- `gate-merge-check.sh` — ask whether a PR may merge: you are about to merge a PR and want to know whether it may be merged (read-only; the merge itself is gate-merge.sh); set HARBOR_SCOPE_REPO=<owner/repo> outside this repo — `gate-merge-check <pr>`
+- `gate-merge.sh` — merge a PR (run alone as the whole command, sandbox off): you merge a PR: run exactly this as the whole command, alone (no sh prefix, pipe, redirect or chain) with the sandbox off (once confinement_strict is on, the managed excludedCommands runs this exact path outside it unasked); <config dir> is what `cd ~/.claude && pwd -P` prints, and `gh pr merge` is refused — `<config dir>/bin/gate-merge.sh <owner/repo> <pr>`
+- `harbor refs` — rename or delete a path or an id: you are about to rename or delete a path or an id and need every place that cites it; Harbor checkout only — `harbor refs <path-or-id>`
+- `worktree.sh` — change a checkout another session may be using: you start a task in a repo other sessions use, and need a worktree of your own, or you finish one; the deployed copy is the one confinement_strict runs outside the sandbox, from the base origin serves, and <config dir> is what `cd ~/.claude && pwd -P` prints — `<config dir>/bin/worktree.sh new <branch>; <config dir>/bin/worktree.sh retire <name>`
+- `harbor access get` — read an ad or vendor API with a stored key: you need to read an ad or vendor API with a stored key, read-only, without writing a curl or a wrapper; never put a key in a command or a URL — `harbor access get <vendor> <path> [--query k=v ...]`
+- `harbor due` — ask what to run next: the operator asks what to run next, or a manual job (fleet watch, usage aggregation, audit triage, weekly checks) may be overdue — `harbor due [--json]`
+- `harbor doctor` — find out what a missing dependency breaks: a dependency may be missing and you need to know what breaks without it — `harbor doctor [--json]`
+- `harbor verify` — check that the security floor is on: you must know whether the security floor is on for this box — `harbor verify`
+- `harbor check` — check that the installed box works: you must know whether the installed box works (floor, doctor, shims, roots), read-only — `harbor check --live`
+- `harbor lint` — check the repo's conventions before you push: you changed anything in this repo and want the conventions gate before you push — `harbor lint`
+- `harbor fresh` — find out whether a document or working file is stale: a document or working-context file may be stale — `harbor fresh [--open]`
+- `harbor cite` — check that a cited source still says what it did: a citation in docs/reference/citations.md may have drifted (needs network) — `harbor cite`
+- `harbor observe` — find out why a command was blocked: you want to see what the guards decided, and why a command was blocked — `harbor observe`
+- `harbor dash` — see the state of the box as a page: you want the state of the box as a page to open — `harbor dash [--open]`
+- `harbor deploy` — install a change to the config dir: you changed something that ships to the config dir and need it installed; plan first — `harbor deploy --live; harbor deploy --apply --live`
+- `harbor install` — install or reinstall the security floor: you need the security floor installed or reinstalled through deploy — `harbor install --live; harbor install --apply --live`
+- `harbor uninstall` — remove the security floor: you need the floor removed through deploy — `harbor uninstall --live; harbor uninstall --apply --live`
+- `harbor restore` — put back the last snapshot after a broken install: an install broke the config dir and you need the last snapshot back — `harbor restore --live; harbor restore --apply --live`
+- `harbor skills` — install a skill or command you added or changed: you added or changed a skill or command and need it installed on the box — `harbor skills --live; harbor skills --apply --live`
+- `harbor inject` — install an injection rule you added or changed: you added or changed an injection rule (context-rules/) and need it live — `harbor inject --live; harbor inject --apply --live`
+- `harbor constitution` — install a changed constitution: policy/constitution.md changed and the box CLAUDE.md must follow — `harbor constitution --live; harbor constitution --apply --live`
+- `harbor browser` — pick a browser backend: you need a browser and do not know which backend to use — `harbor browser route`
+- `harbor chrome` — act in a logged-in Chrome (a console, a dashboard behind a sign-in): you must act in the operator's logged-in Chrome (a console, a dashboard behind a sign-in) — `harbor chrome attach; harbor chrome detach`
+- `harbor tree` — see the layered map of systems and components: you need the layered map of systems, families and components; Harbor checkout only — `harbor tree`
+- `harbor event` — read, emit or wait on the event bus: you need the event bus: emit, wait for, or read events — `harbor event tail 20; harbor event emit <kind> <subject>`
+- `harbor event ci` — wait for the CI events of a PR on the bus: you are waiting on a PR's CI events: use this instead of polling gh pr checks — `harbor event ci <owner/repo>#<n> --timeout 1800`
+- `harbor event wait` — wait for any other event on the bus: you wait for any other event on the bus (a PR opened, a job done); run it in the background — `harbor event wait '<grep -E pattern>' --timeout N`
+- `harbor hub` — sync company policy or answer a remote-support request: you are on a member laptop or are a hub admin: sync the company policy, see its status, sign or check a policy, or answer a remote-support request — `harbor hub status; harbor hub sync; harbor hub support list`
+- `harbor ui` — see the live state as a localhost console: the operator wants to see the live state as a localhost console; run it in the background: it serves until idle and opens the browser with --open, and the link works once, so never relay the printed URL — `harbor ui`
+- `harbor ui data` — open a table, CSV, .xlsx or SQLite file to browse: the operator asks to see, open or browse a table, a CSV, TSV, .xlsx or SQLite file, or a registered data source, or says to open it in harbor ui; run it in the background, it opens the browser itself and serves until idle; a file needs no register row, so never edit ~/.config/harbor/ui-data.tsv unless asked, and never paste the file into chat — `harbor ui data <file>; harbor ui data <source> [<table>]`
+- `harbor scope` — set up a fresh machine's roots and private layer: you are setting up a fresh machine's PORT_ROOT and private layer — `harbor scope install --dry-run`
+- `harbor access` — find out which identity may reach a system: you need to know which identity may reach a system, or register one — `harbor access list; harbor access has <id>`
+- `harbor pack` — install or remove a workload repo's pack: a workload repo ships a harbor-pack/ that must be installed box-wide or removed — `harbor pack list; harbor pack install <repo-id> --live`
+- `harbor merge-stack` — merge several PRs in order: several PRs must merge in order, each on its own green CI — `harbor merge-stack check <plan>`
+- `harbor ship` — merge and deploy opted-in repos unattended: opted-in fleet repos must be merged and deployed unattended — `harbor ship night [--plan <file>]`
+- `harbor repo` — create a governed repo or adopt a checkout: you create a new governed repo or adopt a checkout into the registry (scaffold, register, route memory, plan labels) — `harbor repo new <name> --kind <repo-kind> --dry-run; harbor repo list; harbor repo audit <name>`
+- `harbor logs` — see or send the coded rows harbor puts in BigQuery: you are on the operator's Mac and want to see, or send, the coded rows harbor puts in BigQuery — `harbor logs push; harbor logs id`
+- `harbor run` — run a manual job now: the statusline or UI suggests a job that no longer runs by itself (a manual job, due after its cadence), or you want one answered now — `harbor run <id>; harbor run --list`
+- `harbor runners` — start or stop the local CI runners: Colima and the local CI runners are off and a job waits for them (CI NO RUNNER, `suggest: up`), or they idle and you want the RAM back — `harbor runners up --apply; harbor runners down --apply`
+- `test-suite-select.sh` — find out which suites a change must run: you want to know which suites your changeset must run, and why; Harbor checkout only (elsewhere it says it cannot judge, exit 3) — `sh ~/port/harbor/bin/test-suite-select.sh --list`
+- `gate-pr-wait.sh` — wait on a PR for the first thing that needs you: you wait on a PR for the first thing that needs you: a review thread, a failed check or green — `sh ~/port/harbor/bin/gate-pr-wait.sh <owner/repo> <pr> --timeout 1800`
+- `gate-pr-plan.sh` — hand a PR over with the steps to land it: you must hand a PR over and need the steps to land it, derived from the live repo — `sh ~/port/harbor/bin/gate-pr-plan.sh --handover <owner/repo>#<n>`
+- `gate-review.sh` — record or check a code review before a push: gate-push refuses your push for want of a review record: audit-review-fanout ran on the committed HEAD and the record must be written, and can be checked — `gate-review record <unfixed> <summary>; gate-review check [<rev>]`
+- `doc-fresh-verify.sh` — find out which generated files are stale: you want to know in seconds whether every generated file is current, and the fix for a stale one — `sh ~/port/harbor/bin/doc-fresh-verify.sh`
+- `doc-lithuanian-rewrite.sh` — send Lithuanian text to a person: Lithuanian text is about to go to a person and must read as a colleague wrote it, with every identifier, number and apostrophe term kept; prints the text to use only on exit 0 (3 original kept and nothing printed, 2 usage) — `sh ~/port/harbor/bin/doc-lithuanian-rewrite.sh [--model haiku|sonnet] [FILE]`
+- `gate-register-derive.sh` — fix a stale protected-paths register: pre-push says the protected-paths register is stale — `sh ~/port/harbor/bin/gate-register-derive.sh --write`
+- `gate-codeowners.sh` — fix a stale CODEOWNERS file: pre-push says .github/CODEOWNERS is stale — `sh ~/port/harbor/bin/gate-codeowners.sh --write`
+- `standard-vendor.sh` — fix a stale vendored naming package: pre-push says the vendored naming package differs from the registers — `sh ~/port/harbor/bin/standard-vendor.sh .`
+- `lint-module-shape.sh` — split a file into modules, or decide whether a large file should be split: you are about to cut one file into several, or someone asks whether a big file is worth splitting — `sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>`
+- `skill-catalog.sh` — regenerate the skill catalog and the index: you added or re-described a skill, a command or an agent-facing tool, and the catalog and docs/agent/INDEX.md must be regenerated — `sh ~/port/harbor/bin/skill-catalog.sh`
+- `lint-name.sh` — name a file, script, variable, rule or skill: you name a file, script, env var, rule id or skill and want it judged before you commit — `sh ~/port/harbor/bin/lint-name.sh --check <surface> <name>`
+- `lint-name-ratchet.sh` — find out whether a new path or env name is a naming finding: you added a path or an env name and want to know whether it is a new naming finding — `sh ~/port/harbor/bin/lint-name-ratchet.sh`
+- `context-peers.sh` — find out who else works in this checkout: you need to know which other sessions are live in this working tree — `context-peers --repo <dir>`
+- `scope-roots.sh` — find a repo's checkout path or a named root: you need a governed repo's checkout path, or a named root, without guessing it — `sh ~/port/harbor/bin/scope-roots.sh --repo <id>; sh ~/port/harbor/bin/scope-roots.sh --get <VAR>`
 
 **None of them has a delete verb, and that is a decision** — nothing they touch
 is recoverable from a session.

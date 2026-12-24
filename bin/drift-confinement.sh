@@ -90,13 +90,17 @@ $1"; [ "$STATUS" = 0 ] || status_drift "$1" "the installed sandbox block equals 
 [ "$STATUS" = 0 ] || status_ok "$(printf '%s\n' "$WANT" | jq -r '[paths(type != "object" and type != "array")] | length' 2>/dev/null || echo 0)"
 [ "$SB" = 1 ] || { log_note "$P the marker is present but $MF holds no sandbox block: the ledger reads every call as confined"; add marker-without-block; }
 [ "$MKP" = 1 ] || { log_note "$P $MF holds a sandbox block but the marker is missing: the ledger reads every call as off"; add block-without-marker; }
-# The marker's one policy line is the P3 skip (harbor#1300): harbor.toml flipped since the install reads as drift.
+# The marker's policy lines are the P3 skip (harbor#1300) and the excluded rows the ledger counts by (harbor/D-100):
+# harbor.toml flipped since the install reads as drift.
 if [ "$MKP" = 1 ]; then
   _wm="$(sh "$HERE/deploy-confinement.sh" --marker 2>/dev/null)" || unchecked "harbor.toml cannot be read for the marker" "sh $HERE/deploy-confinement.sh --marker"
   _hm="$(cat "$MK" 2>/dev/null)" || _hm=""
-  if [ "$_hm" != "$_wm" ]; then
+  if [ "$(printf '%s\n' "$_hm" | grep -x 'skip=covered' || :)" != "$(printf '%s\n' "$_wm" | grep -x 'skip=covered' || :)" ]; then
     case "$_wm" in *skip=covered*) _ws=on ;; *) _ws=off ;; esac
     log_note "$P the marker's P3 skip is not what harbor.toml asks for now (the install would write it $_ws)"; add marker-skip
+  fi
+  if [ "$(printf '%s\n' "$_hm" | grep '^exclude=' || :)" != "$(printf '%s\n' "$_wm" | grep '^exclude=' || :)" ]; then
+    log_note "$P the marker's excluded rows are not what the compose has now, so the ledger would count those calls wrong"; add marker-excluded
   fi
 fi
 _ifs=$IFS; IFS='

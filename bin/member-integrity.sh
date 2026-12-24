@@ -14,6 +14,7 @@ HERE="$(CDPATH='' cd -- "$HERE" && pwd)"
 . "$HERE/library-log.sh"
 . "$HERE/library-hub.sh"
 log_init member-integrity
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 SCOPE_SETTINGS="${HARBOR_SCOPE_MANAGED_SETTINGS:-}"
 # Past the env, this reads no fact: an absent member.conf is the hash's to report, and the install hashes a stage.
