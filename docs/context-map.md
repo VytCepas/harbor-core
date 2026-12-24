@@ -36,15 +36,15 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 512 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 93 |
-| test | tests/ | component | source | living | 786 |
+| test | tests/ | component | source | living | 787 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
 | generated-doc | docs/generated/ | component | generated | generated | 2 |
-| script | bin/ | component | source | living | 332 |
+| script | bin/ | component | source | living | 333 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 121 |
+| reference | docs/reference/ | component | generated | generated | 122 |
 | explanation | docs/explanation/ | component | source | living | 108 |
 | (no kind) | - | - | - | - | 370 |
 
@@ -56,11 +56,11 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `.agents/` | 5 | 1 | 1 |
 | `.github/` | 4 | 2 | 1 |
 | `agents/` | 1 | 1 | 1 |
-| `bin/` | 336 | 32 | 2 |
+| `bin/` | 337 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 121 | 9 | 1 |
 | `contracts/` | 141 | 16 | 2 |
-| `docs/` | 375 | 27 | 9 |
+| `docs/` | 376 | 27 | 9 |
 | `fixtures/` | 512 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 786 | 30 | 1 |
+| `tests/` | 787 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -90,7 +90,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
 | audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
-| check | observability | 5 | 6 | 0 | 1 | 84 | 0 |
+| check | observability | 5 | 6 | 0 | 1 | 85 | 0 |
 | ci | coordination | 20 | 54 | 2 | 23 | 1 | 7 |
 | context | control-plane | 6 | 33 | 1 | 4 | 1 | 76 |
 | deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
@@ -98,7 +98,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
 | eval | control-plane | 15 | 12 | 0 | 4 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
-| gate | control-plane | 20 | 18 | 0 | 9 | 0 | 6 |
+| gate | control-plane | 21 | 19 | 0 | 10 | 0 | 6 |
 | housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
@@ -446,12 +446,14 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `bin/gate-repo-drift.sh`
 - `bin/gate-required-generate.sh`
 - `bin/gate-review.sh`
+- `bin/gate-secrets.sh`
 - `bin/gate-verbs.sh`
 - `commands/gate-merge.md`
 - `context-rules/user/gate-push-by-hand.md`
 - `context-rules/user/gate-push-by-hand.sh`
 - `docs/reference/check-rows/gate-approve.txt`
 - `docs/reference/check-rows/gate-merge-backstop.txt`
+- `docs/reference/check-rows/gate-push-secrets.txt`
 - `docs/reference/check-rows/gate-repo-drift.txt`
 - `docs/reference/check-rows/gate-review-evidence.txt`
 - `docs/reference/check-rows/gate-review-plan.txt`

@@ -58,7 +58,7 @@ probe sed      fatal    "used throughout the guards and the installer"
 probe git      fatal    "deploy-restore.sh, baseline pinning, doc-freshness.sh and the work-log all assume it"
 
 # ── degraded: a real control silently stops protecting ──────────────────────
-probe gitleaks degraded "the work-log push gate is FAIL-CLOSED by design (worklog-push.sh refuses to push unscanned), AND bin/eval-replay-corpus.sh refuses to build a corpus it can only vet with its own scrubber — measured: gitleaks caught 5 records the scrubber passed"
+probe gitleaks degraded "the work-log push gate is FAIL-CLOSED by design (worklog-push.sh refuses to push unscanned), gate-push.sh cannot scan what it publishes (check gate.push-secrets), AND bin/eval-replay-corpus.sh refuses to build a corpus it can only vet with its own scrubber — measured: gitleaks caught 5 records the scrubber passed"
 # The description deliberately does NOT spell the bash ANSI-C quoting construct
 # out: F12 scans this file too, and a literal example inside the string is a
 # finding. Same shape as harbor#226's probe-becomes-the-finding, third instance
