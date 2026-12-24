@@ -95,7 +95,7 @@ STATE='.helm-pins .helm-floor-teeth .helm-instructions.sha256'
 # it matches a table row (by event and argv basenames) that is not co-owned by an
 # installer still on the box.
 _rows_json() {
-  printf '%s\n' "$ROWS" | while IFS=';' read -r _ev _m _argv _opt _co; do
+  printf '%s\n' "$ROWS" | while IFS=';' read -r _ev _m _argv _opt _co _onf; do
     if [ -n "$_co" ] && [ -n "$RT_HERE" ]; then continue; fi
     printf '%s\n' "$_argv" | jq -Rc --arg ev "$_ev" '{ev: $ev, argv: (["sh"] + [splits(" +")])}'
   done | jq -sc .

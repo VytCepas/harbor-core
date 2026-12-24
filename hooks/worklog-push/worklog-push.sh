@@ -109,6 +109,15 @@ else
   exit 0
 fi
 
+# harbor#1849: once the work-log repo is seen public, nothing is pushed until GitHub answers 404 (the commit stays local).
+# An origin slug_of_url cannot parse is not checked. repo_public_held is the one check, shared with bin/idea.
+_wl_slug="$(slug_of_url "$(git remote get-url origin 2>/dev/null)")"
+if repo_public_held "$_wl_slug" "$CFG/.worklog-visibility"; then
+  log_warn "$_wl_slug is PUBLIC, so the work log is committed here and NOT pushed (harbor#1849)"
+  log_fix "gh repo edit $_wl_slug --visibility private --accept-visibility-change-consequences   # pushes resume about 10 minutes later"; log_end || :
+  exit 0
+fi
+
 # The token goes through the environment, never the URL (CONSTITUTION 4): the helper string shows in `ps`, the token does not, and git's error can no longer contain it.
 # Push to `origin`, not a URL: an explicit URL never advances origin/main, so `git status` showed a growing [ahead N] while every push succeeded.
 _wl_helper='!f(){ test "$1" = get && printf "username=x-access-token\npassword=%s\n" "$WORKLOG_TOKEN"; }; f'  # secret-seam: entry github-worklog-vytcepas, injected by secret run

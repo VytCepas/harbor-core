@@ -6,7 +6,7 @@
 # The conventions linter lives in hooks/pre-push: it is repo-wide, so a staged-path filter cannot make it honest, and a minute per commit makes a hook bypass-bait. CI also requires it.
 # What stays is what cannot move: the smoke suite judges the STAGED tree (`git checkout-index`), a fact only this hook can see.
 set -eu
-ROOT="$(git rev-parse --show-toplevel)"
+git rev-parse --show-toplevel >/dev/null   # outside a work tree the hook stops here (set -e)
 
 # harbor#824: the smoke suite goes through hook_scrub_run (hooks/lib.sh), which drops the GIT_* vars git exports into this hook; the git calls here keep the real GIT_DIR to see the tree being committed.
 # hooks/lib.sh is resolved BESIDE THIS FILE, never under $ROOT (see hooks/pre-push).
