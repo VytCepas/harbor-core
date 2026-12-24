@@ -280,6 +280,7 @@ printf '#!/bin/sh\necho Darwin\n' > "$T/stub/uname"; chmod +x "$T/stub/uname"
 for _c in 'uv run pytest -q' 'uv run --frozen pytest' 'python3 -m pytest tests/' 'npm test' 'npm run test' 'npm run test:unit' 'poetry run pytest'; do
   n=$((n + 1)); eng "$(bash_pl rv8-$n "$_c")"; yes ctxid route-test-run
 done
+t_has "the test route asks for a call of its own: beside other python the floor refuses it (harbor#1850)" "$CTX" 'a Bash call of its own'
 for _c in 'uv add --dev pytest' 'uv pip install pytest' 'poetry add pytest' 'pipenv install pytest' "python3 -c 'import pytest'" 'python script.py pytest' 'npm run testimonials'; do
   n=$((n + 1)); eng "$(bash_pl rv9-$n "$_c")"; nospeak "not a test run: $_c" "$CTX" 'route-test-run'
 done

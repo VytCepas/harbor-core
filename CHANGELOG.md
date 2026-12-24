@@ -13,6 +13,8 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- The note that names the shared test route says to give it a Bash call of its own, because the floor refuses it beside other
+  python or node code (`context:route-test-run`, harbor#1850).
 - After a restart the limit of six live agents no longer counts the agents that died with the old process (`context:agent-cap`, harbor#1685).
 - The constitution says each thing once: repeated sentences and one pointer went, no rule did (377 B less in every session, harbor#1706).
 - A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.

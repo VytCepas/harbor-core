@@ -45,4 +45,4 @@ CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 [ "$(uname -s 2>/dev/null)" = Darwin ] || exit 0
 [ -f "$CFG/bin/ci-governor.sh" ] || exit 0
 GOV="$(printf '%s' "$CFG/bin/ci-governor.sh" | sed "s#^$HOME#~#")"
-hl_route route-test-run "Tests here share one CPU budget with CI: run the repo's own test command as \`sh $GOV run -- <command>\`; it waits for a slot, which is not a hang. A run you expect under 30 CPU-seconds: \`run --cost <seconds> -- <command>\` waits 20 s at most. Does not fit? Say why in one line and run yours."
+hl_route route-test-run "Tests here share one CPU budget with CI: run the repo's own test command as \`sh $GOV run -- <command>\`; it waits for a slot, which is not a hang. Give it a Bash call of its own: beside other python or node code the floor refuses it. A run you expect under 30 CPU-seconds: \`run --cost <seconds> -- <command>\` waits 20 s at most. Does not fit? Say why in one line and run yours."
