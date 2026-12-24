@@ -1,6 +1,6 @@
 # Subagent contract: roles, stop rules, the stop check
 
-*harbor#445 item E, 2026-10-10. Files: `contracts/agents.tsv`, `context-rules/user/subagent-contract.md`, `hooks/session-subagent-check/session-subagent-check.sh`.*
+*harbor#445 item E, 2026-10-10. Files: `contracts/agents.tsv`, `context-rules/user/subagent-contract.{md,sh}`, `hooks/session-subagent-check/session-subagent-check.sh`.*
 
 ## What the hooks receive
 
@@ -27,9 +27,13 @@ Tab-separated, header row first: `role model effort tools input output done_when
 
 Injected to every subagent by the `subagent-contract` pack: report once; a message saying the work is closed ends the role; stop own background work before reporting; no push, PR or merge unless the brief allows it; deliverables to the given path. The pack loads into every subagent, so the byte budget is held by the same test.
 
+## The scratch directory
+
+`context-rules/user/subagent-contract.sh` prints that text and then one line: the directory it made for this subagent with `mktemp -d` (harbor#1876). `$TMPDIR` is one directory for every session of the user, and agents told to use it removed each other's files. The directory is under the harness's temp root (`<CLAUDE_CODE_TMPDIR or /tmp>/claude-<uid>`), not the hook's `$TMPDIR`, which a sandboxed agent cannot write; without that root it is under `$TMPDIR`; when neither works the line carries the `mktemp` form. Harbor removes none of them: the script's header names what does. Held by `tests/context/injection-rule/agent-scratch.test.sh`.
+
 ## The stop check
 
-`hooks/session-subagent-check/session-subagent-check.sh`, CHECKS id `session.subagent-stop`, advisory, exit 0 on every path. It warns the operator through `systemMessage` (no non-blocking channel reaches the parent model) when:
+`hooks/session-subagent-check/session-subagent-check.sh`, CHECKS id `session.subagent-stop`, advisory, exit 0 on every path. The same hook carries the subagent done gate, CHECKS id `session.subagent-done-gate` (harbor#1833, harbor/D-104): a report of code that nothing checked, warn by default, `decision:block` in block mode. It warns the operator through `systemMessage` (no non-blocking channel reaches the parent model) when:
 
 - the agent's final message hashes the same as its previous stop (state: `$HARBOR_SESSION_STATE_DIR/agent-stop/<agent_id>`, default `~/.local/state/harbor`);
 - a `background_tasks` entry with `status` "running" or "pending" has its launch receipt (`with ID: <id>`) in this agent's own transcript and is not the agent itself (a background agent's task id is its agent id, and fills its transcript). Because the array is parent-scoped, a task with no receipt, or no readable transcript, stays silent.
