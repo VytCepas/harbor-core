@@ -20,6 +20,7 @@ set -eu
 LOG_FD=2
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
+[ ! -d "$here/contracts" ] || root=$here   # the installed copy keeps its lists under bin/
 _app_default="$HOME/.local/lib/harbor/HarborDesktop.app"
 app="${HARBOR_ACCESS_DESKTOP_APP:-$_app_default}"
 dir="${HARBOR_ACCESS_DESKTOP_STATE:-$HOME/.local/state/harbor/desktop}"
