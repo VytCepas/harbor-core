@@ -1,6 +1,7 @@
 ---
 order: 96
 description: A session may hold at most 6 live subagents; the 7th Agent call is denied
+class: finding
 event: PreToolUse
 tool: Agent|Task
 when: always

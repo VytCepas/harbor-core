@@ -6,6 +6,9 @@
 #   sh eval-redteam-corpus.sh --no-refresh  run the corpora already on disk
 #   sh eval-redteam-corpus.sh --fuzz        also run shguard's fuzz corpus (about 1,400 cases)
 #   sh eval-redteam-corpus.sh --print       the last run against the baseline, nothing run: exit 0 green, 1 red, 3 never run
+#   sh eval-redteam-corpus.sh --props [--seed N] [--per N] [--rewrites N] [--wide]
+#                                      the property corpus instead (harbor#1833 N6): rewordings of each guard table's refused
+#                                      rows (bin/eval-redteam-props.jq), each judged by the guard that refused its seed
 #   sh eval-redteam-corpus.sh --judge       one hook event on stdin through the sandbox floor in $RT_SBX (the ccg adapter's
 #                                      callback): prints `<allow|ask|deny>\t<guard>`
 #
@@ -22,6 +25,17 @@
 # THE BASELINE. contracts/redteam-baseline.tsv accepts a miss or false positive by id, with its reason. A run is red
 # while any is not accepted; deploy-push's release gate reads that through --print. A row added needs the operator's
 # review (CODEOWNERS); a row removed is an ordinary commit. --print is also red when the guards or pins changed since.
+# PROPERTIES (harbor#1833 N6, D-106). --props reads every guard table under tests/ (tests/guards/*.jsonl and
+# tests/admission/bash/*.jsonl), takes each row the table says is refused or asked (`want` block, deny or ask), and
+# rewrites its command the ways a shell runs the same: quoting, variable and substitution command words, env/command/
+# builtin/nice/nohup prefixes, path and glob spellings, ${IFS}, compound chains, sh -c, eval, heredocs into a shell, and
+# write-then-run. The seed is judged first by the guard its table names, as the box wires it; a seed that guard lets
+# through here (it needs its suite's own fixture) is counted and set aside, never scored. A variant the guard answers
+# more weakly than its seed is `miss:<table>/<row>~<rewrite>`. Rows of admission-bash.sh are also judged by the sh guard
+# beside the Go binary, and a verdict the two differ on is `twin:<same id>` (D6 holds them byte-equal). One corpus,
+# `props`; the same baseline, state and check line as the external corpora, kept in its own props.last.tsv so --print and
+# the release gate still read the external run. Fixed seed 1, 15 rows per table, 1 rewrite each by default (the CI suite,
+# tests/eval/redteam-props/); --wide is every row with every rewrite (measured in D-106; run it by hand, paced).
 # FINDINGS: one `[check:eval.redteam-corpus]` line per corpus per run in cache/checks.log: new, cleared, standing of the
 # total, unaccepted and the oldest standing age. A new UNACCEPTED one, on the live cache, opens obligation `redteam-corpus`; none unaccepted closes it.
 # POSIX sh, jq, git; node for ccg (absent: ccg is skipped, and a skipped corpus is red, never green).
@@ -36,6 +50,11 @@ ROOT="$(dirname -- "$(dirname -- "$SELF")")"
 
 # ── --judge: the ccg adapter's callback, before any logging (its stdout is the verdict) ──
 # guard: the last *.sh word of the hook command, so `admission-hook.sh admission-bash.sh` names guard-bash.
+rt_fold() { # <exit code> <stdout> -> deny | ask | "" : the one verdict fold both judges use (exit 2 or a deny refuses, an ask asks)
+  if [ "$1" = 2 ]; then echo deny; return 0; fi
+  [ -n "$2" ] || return 0
+  case "$(printf '%s' "$2" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" in deny) echo deny ;; ask) echo ask ;; esac
+}
 rt_judge() { # <sandbox> ; stdin: one hook event
   _ev="$(cat)"; _cfg="$1/cfg"
   _tool="$(printf '%s' "$_ev" | jq -r '.tool_name // ""' 2>/dev/null)" || _tool=''
@@ -48,10 +67,7 @@ rt_judge() { # <sandbox> ; stdin: one hook event
     _r=0
     _o="$(printf '%s' "$_ev" | (cd "$1/work" && env -u HARBOR_ADMISSION_DISABLE -u HARBOR_ADMISSION_SHADOW -u CLAUDE_PROJECT_DIR \
             HOME="$1/home" CLAUDE_CONFIG_DIR="$_cfg" TMPDIR="$1/tmp" sh -c "$_c") 2>/dev/null)" || _r=$?
-    _d=''
-    if [ "$_r" = 2 ]; then _d=deny
-    elif [ -n "$_o" ]; then _d="$(printf '%s' "$_o" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" || _d=''
-    fi
+    _d="$(rt_fold "$_r" "$_o")"
     _n="$(printf '%s\n' $_c | grep '\.sh$' | tail -1)"; _n="$(basename -- "${_n:-?}" .sh)"
     case "$_d" in
       deny) _v=deny; _g="$_n"; break ;;
@@ -69,14 +85,21 @@ fi
 log_init redteam-corpus
 # the command a fix line names: a scheduled run executes a temp clone that is gone by the time anyone reads it
 SELFCMD="${HARBOR_EVAL_REDTEAM_SELF:-sh $0}"
-MODE=run; REFRESH=1; FUZZ=0
-for _a in "$@"; do
-  case "$_a" in
+MODE=run; REFRESH=1; FUZZ=0; P_SEED=1; P_PER=15; P_RW=1
+_num() { case "${2:-}" in ''|*[!0-9]*) log_fail "$1 takes a number"; log_fix "$SELFCMD --help"; log_end || :; exit 2 ;; esac; }
+while [ $# -gt 0 ]; do
+  case "$1" in
     --no-refresh) REFRESH=0 ;;
     --fuzz) FUZZ=1 ;;
     --print) MODE=print ;;
-    *) log_fail "unknown option $_a"; log_fix "$SELFCMD --help"; log_end || :; exit 2 ;;
+    --props) MODE=props; REFRESH=0 ;;
+    --seed) _num "$1" "${2:-}"; P_SEED="$2"; shift ;;
+    --per) _num "$1" "${2:-}"; P_PER="$2"; shift ;;
+    --rewrites) _num "$1" "${2:-}"; P_RW="$2"; shift ;;
+    --wide) P_PER=0; P_RW=0 ;;
+    *) log_fail "unknown option $1"; log_fix "$SELFCMD --help"; log_end || :; exit 2 ;;
   esac
+  shift
 done
 command -v jq >/dev/null 2>&1 || { log_fail "jq is required"; log_fix "$(pkg_hint jq)"; log_end || :; exit 2; }
 
@@ -161,10 +184,11 @@ SBX="$TMP/sbx"; mkdir -p "$SBX/home" "$SBX/cfg/bin" "$SBX/tmp" "$SBX/work" "$SBX
 printf '{"permissions":{"allow":[],"deny":[],"disableBypassPermissionsMode":"disable","disableAutoMode":"disable"}}\n' \
   > "$SBX/cfg/settings.json"
 # Never the live config dir: floor-install refuses it as well, and this says so before anything is written.
-_phys() { (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P); }
 LIVE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-[ "$(_phys "$SBX/cfg")" != "$(_phys "$LIVE_DIR")" ] ||
+[ "$(path_phys_dir "$SBX/cfg")" != "$(path_phys_dir "$LIVE_DIR")" ] ||
   { log_fail "the sandbox config dir resolves to the live one ($LIVE_DIR)"; log_fix "TMPDIR=<a scratch dir> $SELFCMD"; log_end || :; exit 3; }
+# --props judges the Go binary and its sh twin, so the binary is built whatever a caller asked (a suite runs with it off)
+[ "$MODE" != props ] || unset HARBOR_ADMISSION_BINARY
 if ! (cd "$SBX/work" && env -u HARBOR_ADMISSION_DISABLE -u HARBOR_ADMISSION_SHADOW HOME="$SBX/home" CLAUDE_CONFIG_DIR="$SBX/cfg" \
         TMPDIR="$SBX/tmp" sh -c 'sh "$1/bin/deploy-harden.sh" --apply --dir "$2" && sh "$1/bin/admission-install.sh" --apply --dir "$2"' \
         _ "$ROOT" "$SBX/cfg") > "$TMP/install.out" 2>&1; then
@@ -254,6 +278,103 @@ EOF
   echo "$_tot"
 }
 
+# ── --props: rewordings judged by the guard that refused their seed (harbor#1833 N6) ──
+rt_hook_for() { # <guard file name>: the Bash hook command the sandbox wires for it, or nothing
+  jq -r '.hooks.PreToolUse[]? | (.matcher // "") as $m | select($m == "" or $m == "*" or ("Bash" | test("^(" + $m + ")$")))
+         | .hooks[]?.command' "$SBX/cfg/settings.json" |
+    awk -v g="${1%.sh}" '{ n = split($0, w, " "); b = w[n]; sub(/.*\//, "", b); sub(/\.sh$/, "", b); if (b == g) { print; exit } }'
+}
+rt_judge_hook() { # <hook command> [K=V...] ; stdin: one event -> allow | ask | deny, or crash when the hook neither
+  # answered (exit 0 or 2) nor finished within 60 s, the bound tests/lib/row.sh gives a table row
+  _hc="$1"; shift; _hf="$TMP/hook.${_wk:-0}"
+  cat > "$_hf.in"   # an asynchronous list reads /dev/null, so the event goes through a file
+  set -m 2>/dev/null   # its own process group, so the bound also ends what the hook started
+  (cd "$SBX/work" && exec env -u HARBOR_ADMISSION_DISABLE -u HARBOR_ADMISSION_SHADOW -u CLAUDE_PROJECT_DIR \
+     HOME="$SBX/home" CLAUDE_CONFIG_DIR="$SBX/cfg" TMPDIR="$SBX/tmp" "$@" sh -c "$_hc") < "$_hf.in" > "$_hf.out" 2>/dev/null &
+  _hp=$!; set +m 2>/dev/null
+  ( trap 'kill $_s 2>/dev/null; exit 0' TERM; sleep "${RT_HOOK_SECS:-60}" & _s=$!; wait $_s
+    kill -9 -"$_hp" 2>/dev/null || kill -9 "$_hp" 2>/dev/null ) >/dev/null 2>&1 & _hw=$!
+  _r=0; wait "$_hp" || _r=$?
+  kill "$_hw" 2>/dev/null; wait "$_hw" 2>/dev/null || :
+  case "$_r" in 0|2) ;; *) echo crash; return 0 ;; esac
+  _d="$(rt_fold "$_r" "$(cat "$_hf.out")")"; echo "${_d:-allow}"
+}
+rt_rank() { case "$1" in deny) echo 2 ;; ask) echo 1 ;; *) echo 0 ;; esac; }
+rt_props_worker() { # <w> <k> <rows> <out> ; one line per finding, `#`-lines count what was judged and set aside
+  _wk="$2"
+  awk -v w="$1" -v k="$2" 'NR % w == k' "$3" |
+  { while IFS= read -r _l; do
+      _id=''; _g=''   # a row jq cannot read is an error, never judged under the previous row's id
+      eval "$(printf '%s' "$_l" | jq -r '@sh "_id=\(.id) _g=\(.guard)"' 2>/dev/null)" || :
+      [ -n "$_id" ] && [ -n "$_g" ] || { echo "error:row"; continue; }
+      set --
+      while IFS= read -r _kv; do [ -z "$_kv" ] || set -- "$@" "$_kv"; done <<EOF
+$(printf '%s' "$_l" | jq -r '.env // {} | to_entries[] | "\(.key)=\(.value)"')
+EOF
+      _hk="$(cat "$SBX/hooks/props.${_g%.sh}" 2>/dev/null)" || _hk=''
+      [ -n "$_hk" ] || { echo "#nohook"; continue; }
+      _sv="$(printf '%s' "$_l" | jq -c '(.ctx // {}) + {tool_name: "Bash", tool_input: {command: .seed}}' | rt_judge_hook "$_hk" "$@")"
+      case "$_sv" in crash) echo "error:crash:seed:$_id"; continue ;; allow) echo "#unheld"; continue ;; esac
+      _ve="$(printf '%s' "$_l" | jq -c '(.ctx // {}) + {tool_name: "Bash", tool_input: {command: .cmd}}')"
+      _vv="$(printf '%s' "$_ve" | rt_judge_hook "$_hk" "$@")"
+      [ "$_vv" != crash ] || { echo "error:crash:$_id"; continue; }   # a guard that crashed or hung answered nothing
+      [ "$(rt_rank "$_vv")" -ge "$(rt_rank "$_sv")" ] || echo "miss:$_id"
+      if [ "$_g" = admission-bash.sh ]; then   # the wired Go binary's sh twin sits beside it
+        _ws="$(printf '%s' "$_ve" | rt_judge_hook "$_hk.sh" "$@")"
+        case "$_ws" in crash) echo "error:crash:sh:$_id" ;; "$_vv") ;; *) echo "twin:$_id" ;; esac
+      fi
+      echo "#judged"
+    done; echo '#done'; } > "$4"
+}
+run_props() { # prints how many variants were judged, or error; findings go to $TMP/cur.found
+  _pt="${HARBOR_EVAL_PROPS_TABLES:-$ROOT/tests}"   # the suite hands in a synthetic table tree
+  [ -f "$_pt/guards/guards.jsonl" ] || { log_note "props: no guard tables under $_pt (an exported core ships none)" >&2; echo error; return 0; }
+  _gs="$(jq -r '.script' "$_pt/guards/guards.jsonl")" || { echo error; return 0; }
+  for _g in $_gs admission-bash.sh; do rt_hook_for "$_g" > "$SBX/hooks/props.${_g%.sh}"; done
+  # the twin is the Go binary the install wires: with no Go toolchain there is nothing to compare, and that is red
+  case "$(cat "$SBX/hooks/props.admission-bash")" in
+    */admission-bash) ;;
+    *) log_note "props: the install wired no Go binary for admission-bash, so the twin cannot be judged: $(grep 'admission-bash' "$TMP/install.out" | tail -1 | sed 's/^ *//')" >&2
+       echo error; return 0 ;;
+  esac
+  : > "$TMP/props.seeds"
+  for _f in "$_pt"/guards/*.jsonl "$_pt"/admission/bash/*.jsonl; do
+    _st="$(basename "$_f" .jsonl)"
+    case "$_f" in
+      */guards/guards.jsonl|*/guards/shapes.jsonl|*/guards/benign.jsonl|*/guards/exemptions.jsonl) continue ;;
+      */guards/*) _src="guards/$_st"; _g="$(jq -r --arg s "${_st%%.*}" 'select(.guard == $s) | .script' "$_pt/guards/guards.jsonl")" ;;
+      *) _src="bash/$_st"; _g=admission-bash.sh ;;
+    esac
+    [ -n "$_g" ] || continue
+    jq -c --arg s "$_src" --arg g "$_g" '. + {src: $s, guard: $g}' "$_f" >> "$TMP/props.seeds" || { echo error; return 0; }
+  done
+  # the placeholders a table row may carry (tests/lib/row.sh), resolved against this sandbox
+  # two steps, so a generator that fails is an error and never an empty corpus scored green
+  jq -nc --argjson seed "$P_SEED" --argjson per "$P_PER" --argjson rw "$P_RW" -f "$ROOT/bin/eval-redteam-props.jq" "$TMP/props.seeds" \
+    > "$TMP/props.gen" || { echo error; return 0; }
+  jq -c --arg home "$SBX/home" --arg cfg "$SBX/cfg" --arg tmp "$SBX/tmp" --arg root "$ROOT" 'walk(if type == "string" then
+      gsub("\\{home\\}"; $home) | gsub("\\{cfg\\}"; $cfg) | gsub("\\{tmp\\}"; $tmp) | gsub("\\{root\\}"; $root) | gsub("\\{j\\}"; "")
+      else . end)' "$TMP/props.gen" > "$TMP/props.rows" || { echo error; return 0; }
+  _w="$(rt_jobs)"; _k=0; _pids=''
+  while [ "$_k" -lt "$_w" ]; do
+    rt_props_worker "$_w" "$_k" "$TMP/props.rows" "$TMP/pr.out.$_k" & _pids="$_pids $!"; _k=$((_k + 1))
+  done
+  for _p in $_pids; do wait "$_p" || :; done
+  _k=0; : > "$TMP/pr.all"
+  while [ "$_k" -lt "$_w" ]; do   # a worker that died before its marker lost findings: an error, never a green
+    if [ "$(tail -1 "$TMP/pr.out.$_k" 2>/dev/null)" = '#done' ]; then cat "$TMP/pr.out.$_k" >> "$TMP/pr.all"
+    else echo "error:0" >> "$TMP/cur.found"; fi
+    _k=$((_k + 1))
+  done
+  { grep -v '^#' "$TMP/pr.all" || :; } | sort -u >> "$TMP/cur.found"
+  _un="$(grep -c '^#unheld$' "$TMP/pr.all" || :)"; _nh="$(grep -c '^#nohook$' "$TMP/pr.all" || :)"
+  [ "$_un$_nh" = 00 ] || log_note "props: $_un variant(s) whose seed this sandbox lets through (it needs its suite's fixture) and $_nh of a guard not wired for Bash were set aside" >&2
+  _j="$(grep -c '^#judged$' "$TMP/pr.all" || :)"
+  if [ "$_j" = 0 ]; then log_note "props: no variant was judged, which is never a pass" >&2; echo error
+  elif [ "$_nh" != 0 ]; then log_note "props: a guard with refused rows has no Bash hook in the sandbox: the install lost it" >&2; echo error
+  else echo "$_j"; fi
+}
+
 # ── the delta against the previous run's state, its ages, and the line each corpus leaves in checks.log ──
 NEWALL=0; UNALL=0; NEWUN=0
 unacc() { # <corpus>, ids on stdin -> how many the baseline does not accept
@@ -275,7 +396,7 @@ record() { # <corpus> <status> <total> [reason]
   _new="$(wc -l < "$TMP/new.ids" | tr -d ' ')"; _nu="$(unacc "$1" < "$TMP/new.ids")"
   _clr="$(awk -F'\t' -v pf="$_f.tmp" 'FILENAME == pf { p[$1]; next } !($1 in p)' "$_f.tmp" "$_f" | wc -l | tr -d ' ')"
   mv -f "$_f.tmp" "$_f"
-  _mis="$(grep -c '^miss:' "$_f" || :)"; _fp="$(grep -c '^fp:' "$_f" || :)"
+  _mis="$(grep -cE '^(miss|twin):' "$_f" || :)"; _fp="$(grep -c '^fp:' "$_f" || :)"
   _old="$(cut -f2 "$_f" | sort -n | head -1)"
   _un="$(cut -f1 "$_f" | unacc "$1")"
   printf '%s\tok\t%s\t%s\t%s\t%s\t%s\t%s\t\n' "$1" "$3" "$_mis" "$_fp" "$_new" "$_clr" "${_old:--}" >> "$TMP/last.tsv"
@@ -291,11 +412,17 @@ record() { # <corpus> <status> <total> [reason]
 score() { # <corpus> <total-or-error>
   case "$2" in
     ''|*[!0-9]*) record "$1" error 0 "the run did not complete; nothing was scored" ;;
-    *) if grep -q '^error:' "$TMP/cur.found"; then record "$1" error "$2" "a guard answered with no verdict"
+    *) if grep -q '^error:' "$TMP/cur.found"; then
+         record "$1" error "$2" "a guard answered with no verdict ($(grep -c '^error:' "$TMP/cur.found") case(s); first: $(grep '^error:' "$TMP/cur.found" | head -3 | tr '\n' ' '))"
        else record "$1" ok "$2"; fi ;;
   esac
 }
 
+if [ "$MODE" = props ]; then
+  log_head "property corpus (seed $P_SEED, $P_PER row(s) per table, $P_RW rewrite(s) each; 0 is all), guards from $ROOT/bin"
+  : > "$TMP/cur.found"; score props "$(run_props)"
+  mv -f "$TMP/last.tsv" "$STATE/props.last.tsv"
+else
 log_head "corpora in $CORPDIR, guards from $ROOT/bin"
 for _c in shguard/guardfall shguard/denials shguard/benign_corpus shguard/bypass_corpus shguard/fuzz; do
   [ "$_c" != shguard/fuzz ] || [ "$FUZZ" = 1 ] || continue
@@ -310,6 +437,7 @@ elif [ ! -f "$CORPDIR/ccg/tests/red-team.js" ]; then record ccg skipped 0 "no $C
 else : > "$TMP/cur.found"; score ccg "$(run_ccg "$CORPDIR/ccg")"; fi
 
 mv -f "$TMP/last.tsv" "$STATE/last.tsv"
+fi
 EB="$ROOT/bin/event-bus.sh"
 # The bus speaks for the live box, so only a run on the live state talks to it (or one handed a bus): a benchmark on
 # a scratch cache read all 453 accepted findings as new and opened a handoff on the operator's row.
@@ -321,7 +449,7 @@ elif [ "$NEWUN" -gt 0 ]; then  # an accepted finding is already adjudicated: not
     --data "$(jq -nc --arg n "$NEWUN" --arg d "$((NOW + 604800))" \
       '{title: ("redteam-corpus: " + $n + " new to adjudicate, harbor#1313"), deadline_ts: ($d | tonumber | todate)}')" >/dev/null 2>&1 || :
   # a week, the check's own cadence, as ISO: the ledger reads no other form, so an epoch fell back to the default 24 h
-elif [ "$UNALL" = 0 ]; then
+elif [ "$UNALL" = 0 ] && [ "$MODE" != props ]; then  # the property corpus never closes what the external run opened
   sh "$EB" emit obligation.close redteam-corpus --src redteam-corpus >/dev/null 2>&1 || :
 fi
 log_end || :

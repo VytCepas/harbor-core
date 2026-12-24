@@ -16,7 +16,7 @@ layer is manual the same way, and its row is in the layer's own `manual-jobs.tsv
 cell for an id in either file.
 
 One row per check. **A check that is not here is not built** — the constitution
-rule this file exists for is in `CLAUDE.md` under "Fix the system, not your
+rule this file exists for is in `AGENTS.md` under "Fix the system, not your
 notes".
 
 Every check stamps its output `[check:<id>]`, so an alert resolves to its row
@@ -218,8 +218,10 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | id | platforms | why | disable |
 |---|---|---|---|
 | alert.probe | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run alert.probe`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.alert.probe` and `rm ~/Library/LaunchAgents/com.harbor.alert.probe.plist` |
+| alert.forward | manual | never scheduled (shadow pilot, harbor#1809): `harbor run alert.forward`, due after 1d (`contracts/manual-jobs.tsv`); stood down until its config file exists | delete `<config dir>/.harbor-alert-forward` (stands it down), or its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | status.fleet-snapshot | macOS, Linux | launchd `com.harbor.status.fleet-snapshot`; systemd `systemd/harbor-status-fleet-snapshot.timer`. Harbor's own health path, which epic harbor#831 puts on Linux | macOS: `launchctl bootout gui/$(id -u)/com.harbor.status.fleet-snapshot` and `rm ~/Library/LaunchAgents/com.harbor.status.fleet-snapshot.plist`. Linux: `systemctl --user disable --now harbor-status-fleet-snapshot.timer` and `rm ~/.config/systemd/user/harbor-status-fleet-snapshot.service ~/.config/systemd/user/harbor-status-fleet-snapshot.timer` |
 | status.fleet-pass | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.fleet-pass`, due after 4h (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.fleet-pass` and `rm ~/Library/LaunchAgents/com.harbor.status.fleet-pass.plist` |
+| eval.guard-sample | manual | never scheduled (harbor#1851): `harbor run eval.guard-sample`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | ci.queue | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run ci.queue`, due after 1h (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.ci.queue` and `rm ~/Library/LaunchAgents/com.harbor.ci.queue.plist` |
 | status.fleet-watch | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.fleet-watch`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.fleet-watch` and `rm ~/Library/LaunchAgents/com.harbor.status.fleet-watch.plist` |
 | ci.main-tip-verdict | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run ci.main-tip-verdict`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.ci.main-tip-verdict` and `rm ~/Library/LaunchAgents/com.harbor.ci.main-tip-verdict.plist` |
@@ -239,15 +241,23 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | ci.governor | macOS only | launchd `com.harbor.ci.governor`; it drives this Mac's own CI runners (Colima's `*-linux` containers, and a Mac runner only if `mac_runners` names one; macOS CI is gone, harbor#1060) and waits on `notifyutil`, `ioreg`, `iostat`, `pmset` and `taskpolicy`, none of which a Linux box has | macOS: `launchctl bootout gui/$(id -u)/com.harbor.ci.governor` and `rm ~/Library/LaunchAgents/com.harbor.ci.governor.plist` |
 | audit.triage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run audit.triage`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.audit.triage` and `rm ~/Library/LaunchAgents/com.harbor.audit.triage.plist` |
 | status.usage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage` and `rm ~/Library/LaunchAgents/com.harbor.status.usage.plist` |
+| proposal.propose | manual | manual from birth (harbor#1833, D-104): `harbor run proposal.propose`, due after 7d (`contracts/manual-jobs.tsv`); no launchd job, timer or hook runs it | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | status.usage-sessions | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run status.usage-sessions`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.status.usage-sessions` and `rm ~/Library/LaunchAgents/com.harbor.status.usage-sessions.plist` |
+| status.outcome-metrics | manual | no schedule on any platform (D-107): `harbor run status.outcome-metrics`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh` |
 | drift.reference-check | inherits: the floor's SessionStart hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | admission.api-route | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.merge-backstop | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | admission.destroy-snapshot | inherits: the floor's hooks | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.reply-handover | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.reply-shape | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.subagent-stop | inherits: the SubagentStop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.done-gate | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.subagent-done-gate | inherits: the SubagentStop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.approve | inherits: the operator's click | no schedule of its own on this box: it runs where its host runs | the register row's own |
-| push.review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.push-review | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.review-evidence | inherits: `gate-review record` | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.review-plan | inherits: `gate-review record` | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| gate.test-edits | inherits: the push tool | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | gate.repo-drift | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run gate.repo-drift`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.gate.repo-drift` and `rm ~/Library/LaunchAgents/com.harbor.gate.repo-drift.plist` |
 | drift.renew-check | inherits: `status.fleet-snapshot` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | lint.port-paths | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -259,6 +269,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | memory.secret-scan | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run memory.secret-scan`, due after 1d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.memory.secret-scan` and `rm ~/Library/LaunchAgents/com.harbor.memory.secret-scan.plist` |
 | policy.enforcement-report | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | drift.repo-visibility | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| drift.index-owners | inherits: a terminal in the harbor checkout, and `harbor lint` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | ci.release-names | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run ci.release-names`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.ci.release-names` and `rm ~/Library/LaunchAgents/com.harbor.ci.release-names.plist` |
 | deploy.live-verify | inherits: a terminal in the harbor checkout | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | test.fleet | inherits: a terminal (fleet) | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -292,6 +303,10 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | event.fleet-snapshot | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | event.alerting | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.review | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.compact-ask | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.cleanup-ask | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.save-now | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
+| session.peers | inherits: `bin/context-resolve.sh` (the SessionStart hook) | no schedule of its own: a hook wired in settings.json, it runs wherever a session starts | the register row's own |
 | session.state | inherits: the Stop hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | session.title | inherits: the UserPromptSubmit and SessionStart hook | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | event.session-notify | inherits: `event.dispatch` | no schedule of its own on this box: it runs where its host runs | the register row's own |
@@ -304,10 +319,14 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | lint.name-ratchet | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | name.rename-closing | inherits: a terminal in the harbor checkout | no schedule of its own: it runs in every `lint-name` run (the lint-conventions run, PR CI), and by hand | the register row's own |
 | eval.hook-latency | inherits: the CI runner, and a terminal in the harbor checkout | no schedule of its own: it runs in its suite on PR CI, and by hand | the register row's own |
+| test.guard-proof | inherits: the CI runner | no schedule of its own: it runs in `tests/skill/prove/guard-proof.test.sh` on PR CI when a guard file changes | the register row's own |
+| test.changed-mutants | inherits: `prove-changed.sh`, on demand | no schedule of its own on this box: it runs where its host runs | the register row's own |
 | lint.credential-reads | inherits: a terminal in the harbor checkout | no schedule of its own: it runs inside the lint-conventions run, and by hand | the register row's own |
 | lint.pr-body-shape | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | lint.pr-issue-link | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | lint.pr-no-ai-attribution | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
+| lint.pr-touches-diff | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, and `bin/gate-push.sh` runs it on the open PR after each push | the register row's own |
+| lint.pr-tested-evidence | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-pr.sh` runs by hand, and `bin/gate-push.sh` runs it on the open PR after each push | the register row's own |
 | name.renderer-used | inherits: a terminal in the harbor checkout | no schedule of its own: `bin/lint-renderer.sh` runs by hand, or in a PR workflow once one calls it | the register row's own |
 | standard.script-uncalled | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run standard.script-uncalled`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.standard.script-uncalled` and `rm ~/Library/LaunchAgents/com.harbor.standard.script-uncalled.plist` |
 | standard.coverage | manual | no schedule on any platform since 2026-12-05 (operator decision): `harbor run standard.coverage`, due after 7d (`contracts/manual-jobs.tsv`) | delete its row from `contracts/manual-jobs.tsv` and from the table in `bin/check-manual-run.sh`; on a box that still has the old job loaded: `launchctl bootout gui/$(id -u)/com.harbor.standard.coverage` and `rm ~/Library/LaunchAgents/com.harbor.standard.coverage.plist` |
@@ -317,6 +336,7 @@ A user timer stops at logout unless the user lingers (`loginctl enable-linger "$
 | ci.scaffolder-third-party-updates | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-scheduled | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
 | ci.fleet-contract-freshness | inherits: GitHub Actions | runs on GitHub's hosted runners, not on this box | the register row's own |
+| ci.flake-ledger | inherits: `bin/test-suite-run.sh` | no schedule of its own: a row is written by the suite run that saw the flake | the register row's own |
 <!-- private:platforms -->
 
 ## Every plist here is tracked, and lint X9 is what says so
