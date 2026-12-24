@@ -52,7 +52,8 @@ do_alarm() {
   A="$CACHE_DIR/ci-runner-alarm.json"
   if [ "$(conf alarm)" = off ]; then rm -f "$A"; return 0; fi
   # watch.tsv: key, slug, and whose runner list serves it: its own (a repo, or an org runner), or its org's (an org repo)
-  awk -F'\t' '$3 == 1 { print $1 "\t" $2 "\t" $1 } $3 != 1 && $11 == "org" { r = $4; sub(/-linux$/, "", r); print $1 "\t" $2 "\t" r }' \
+  # a public repo's runner is stopped on purpose (harbor#1895), so it is not watched as down
+  awk -F'\t' '$3 == 1 && $11 != "public" { print $1 "\t" $2 "\t" $1 } $3 != 1 && $11 == "org" { r = $4; sub(/-linux$/, "", r); print $1 "\t" $2 "\t" r }' \
     "$T/rows.tsv" > "$T/watch.tsv"
   _g="${GOV_REPO#*/}"
   if ! awk -F'\t' -v s="$GOV_REPO" '$2 == s { f = 1 } END { exit !f }' "$T/watch.tsv"; then
@@ -312,11 +313,13 @@ write_cache() {
     --arg missing "$(names missing)" --arg offline "$(names offline)" --arg stopped "$(names stopped)" --arg extra "$(names extra)" \
     --arg held "$(names hold)" --arg ok "$(names ok)" --arg stale "$(names stale)" --arg unread "$(names unknown)" \
     --arg sh "$(awk -F'\t' '$3 == 1 && $10 == "self-hosted" { printf "%s ", $2 }' "$T/rows.tsv")" \
+    --arg old "$(awk -F'\t' '$2 != "setup unread" { print $1 }' "$T/old.tsv" | tr '\n' ' ')" --arg refused "$(awk -F'\t' '!seen[$2]++ { print $2 }' "$T/refused.tsv" | tr '\n' ' ')" \
     --argjson shunk "$(awk -F'\t' '$3 == 1 && $10 == "?"' "$T/rows.tsv" | wc -l | tr -d ' ')" \
     '{at: $at, desired: $desired, ok: ($ok | split(" ") | map(select(. != ""))), missing: ($missing | split(" ") | map(select(. != ""))),
       offline: ($offline | split(" ") | map(select(. != ""))), stopped: ($stopped | split(" ") | map(select(. != ""))),
       held: ($held | split(" ") | map(select(. != ""))), extra: ($extra | split(" ") | map(select(. != ""))),
       stale: ($stale | split(" ") | map(select(. != ""))), unread: ($unread | split(" ") | map(select(. != ""))),
+      outdated: ($old | split(" ") | map(select(. != ""))), refused: ($refused | split(" ") | map(select(. != ""))),
       selfhosted: (if $shunk > 0 then null else ($sh | split(" ") | map(select(. != ""))) end)}' > "$OUT.tmp.$$" \
     && mv -f "$OUT.tmp.$$" "$OUT" || { rm -f "$OUT.tmp.$$"; return 1; }
 }
@@ -331,6 +334,7 @@ do_tick() {
   # dropped them read "9 desired, 0 ok, nothing wrong" while every container ran a 3-day-old image (2026-10-27).
   # One line when the stale set changes; `refresh --apply` stays the operator's.
   pstale=""; [ -f "$OUT" ] && pstale="$(jq -r '(.stale // []) | join(" ")' "$OUT" 2>/dev/null || :)"
+  pold=""; [ -f "$OUT" ] && pold="$(jq -r '(.outdated // []) | join(" ")' "$OUT" 2>/dev/null || :)"
   collect
   if [ "$DOCKER_OK" = 1 ]; then write_cache; rm -f "$STANDBY_REPOS"; now="$(jq -c '[.missing, .offline, .stopped, .extra]' "$OUT")"; else now="$prev"; fi
   if [ "$DOCKER_OK" = 1 ]; then
@@ -339,17 +343,25 @@ do_tick() {
       if [ -n "$nstale" ]; then logline "stale: $nstale on an image older than $IMAGE; sh bin/ci-runners.sh refresh --apply recreates the idle ones"
       elif [ -n "$pstale" ]; then logline "stale cleared"; fi
     fi
+    nold="$(awk -F'\t' '$2 != "setup unread" { print $1 }' "$T/old.tsv" | tr '\n' ' ' | sed 's/ $//')"
+    if [ "$nold" != "$pold" ]; then
+      if [ -n "$nold" ]; then logline "outdated: $nold made with an old setup; sh bin/ci-runners.sh list says why, refresh --apply replaces the idle ones"
+      else logline "outdated cleared"; fi
+    fi
   fi
   if [ "$now" != "$prev" ]; then
     d=""
     for _k in missing offline stopped extra; do _l="$(names "$_k")"; [ -z "$_l" ] || d="$d${d:+; }$_k $_l"; done
     if [ -n "$d" ]; then logline "drift: $d"; elif [ -n "$prev" ]; then logline "drift cleared"; fi
   fi
-  APPLY=1; sync_hook || :; do_switch
+  APPLY=1; sync_hook || :; _tf=0
+  [ "$DOCKER_OK" != 1 ] || public_off || _tf=1
+  do_switch || _tf=1
   [ "$CHANGED" = 0 ] || collect
   do_rerun
   do_alarm
   do_rerun_lost
   rm -f "$SUGGEST"   # a full tick means the runners are not off by hand: a standby suggestion is no longer true
+  return "$_tf"
 }
 

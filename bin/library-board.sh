@@ -108,9 +108,11 @@ board_signed_comment() {
   done
   _down=0
   while IFS= read -r _c; do
+    # shellcheck disable=SC2034 # BC_LAPSED: read by hub-approval.sh
     if [ "$(printf '%s' "$_c" | jq -r .live)" != true ]; then BC_LAPSED=1; continue; fi
     _login="$(printf '%s' "$_c" | jq -r .login)"
     _rc=0; permission_ok "$_login" || _rc=$?
+    # shellcheck disable=SC2034 # BC_COMMENT: read by hub-approval.sh; BC_LOGIN: read by member-support.sh
     if [ "$_rc" = 0 ]; then BC_COMMENT="$(printf '%s' "$_c" | jq -r .id)"; BC_LOGIN="$_login"; return 0; fi
     [ "$_rc" = 3 ] && _down=1
   done < "$_cand"
@@ -135,7 +137,9 @@ support_relay() {
   case "$RHOST" in "$_pub"|*".$_pub") return 2 ;; esac
   _rp="${_ra##*:}"
   if [ "$_rp" = "$_ra" ]; then case "$RELAY" in wss://*) _rp=443 ;; *) _rp=22 ;; esac; fi
-  RPATTERN="[$RHOST]:$_rp"; [ "$_rp" != 22 ] || RPATTERN="$RHOST"
+  RPATTERN="[$RHOST]:$_rp"
+  # shellcheck disable=SC2034 # RPATTERN: read by hub-support.sh and member-support.sh
+  [ "$_rp" != 22 ] || RPATTERN="$RHOST"
 }
 
 # support_issue_valid <file> <id> <member>: the whole body is the six closed lines of contracts/hub.md, from that member, open.
