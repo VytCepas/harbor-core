@@ -1,6 +1,6 @@
 ---
 name: doc-learning-artifact
-description: "The operator's page for learning a topic: a tab per section, clickable SVG diagrams, a saved-answer quiz, real-Chrome gates. USE WHEN building or updating a study or exam guide, course notes, a revision page, or teaching or onboarding material that explains a topic, process or system so a person can learn it. NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or a status report or findings."
+description: "A study page for a topic: tabs, clickable diagrams, quiz. USE WHEN building or updating a study or exam guide, course notes, a revision page, or teaching or onboarding material that explains a topic, process or system so a person can learn it. NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or a status report or findings."
 argument-hint: [course or topic, and the deliverable folder]
 reach: reasoning
 ---

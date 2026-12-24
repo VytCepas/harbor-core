@@ -58,7 +58,7 @@ shared_scratch() {
     | LC_ALL=C /usr/bin/grep -Eivq "(^|[^a-z])(not|never|no|avoid|instead|rather)([^a-z]|\$)|n't"
 }
 ! shared_scratch \
-  || add 'an own scratch directory ($TMPDIR and /tmp are shared by every session; give the agent `mktemp -d "$TMPDIR/<agent>.XXXXXX"`)'
+  || add 'an own scratch directory ($TMPDIR and /tmp are shared by every session; send scratch to the directory each agent is already given at start)'
 
 # Reuse agent-model.sh for the model check, so its exemptions are not copied here.
 # A leading deny sentinel means "no tier chosen"; its text is not forwarded.
@@ -74,7 +74,7 @@ fi
 [ -n "$MISSING" ] || exit 0
 # The explanation is spent once per context: the engine's ledger holds `ctx:agent-brief`, purged on a compaction or a clear.
 # Every thin brief still draws a line naming what it lacks. No ledger (no session id) means the short line.
-if [ -z "${HARBOR_CONTEXT_LEDGER:-}" ] || { [ -f "$HARBOR_CONTEXT_LEDGER" ] && grep -qxF 'ctx:agent-brief' "$HARBOR_CONTEXT_LEDGER" 2>/dev/null; }; then
+if [ -n "${HARBOR_CONTEXT_JOINED:-}" ] || [ -z "${HARBOR_CONTEXT_LEDGER:-}" ] || { [ -f "$HARBOR_CONTEXT_LEDGER" ] && grep -qxF 'ctx:agent-brief' "$HARBOR_CONTEXT_LEDGER" 2>/dev/null; }; then
   printf '%s\n' "Agent brief does not state: $MISSING."
   exit 0
 fi

@@ -418,6 +418,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_HUB_CORE_DIR` | path | none | The harbor-core checkout hub-pin-upgrade.sh and member-setup-generate.sh read the pin from, when --core is not given (harbor#1278) | hub |  | tests only |
 | `HARBOR_HUB_CORE_SHA` | value | none | A variable of the hub repository on GitHub, not of a laptop: the harbor-core commit the hub gates check out and run; raised by hand, never from a pull request (harbor#1278) | hub |  | tests only |
 | `HARBOR_STATUS_OUTCOME_REVIEW_FEED` | test-only | none | A file of `pr TAB agent yes\|no TAB human yes\|no` rows status-outcome-metrics reads instead of asking GitHub, so its suite runs offline | status |  | tests only |
+| `HARBOR_CONTEXT_JOINED` | handoff | none | Set by the injection engine for a run: script: 1 when the note of the pack its `joins:` names is the last one in this call; empty otherwise | context |  | tests only |
 
 ## Root variables
 

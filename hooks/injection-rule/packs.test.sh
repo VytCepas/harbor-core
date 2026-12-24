@@ -30,11 +30,11 @@ t_hasnt "the subagent contract claims no constitution is carried (#321)" "$_b1s"
 t_hasnt "the subagent contract claims this note is the only place its rules appear (#321)" "$_b1s" "$_claim_only"
 t_has "the claim matcher finds the old wording where it is written (#321 control)" "you $_claim_none of the operator" "$_claim_none"
 t_has "the claim matcher finds the old wording where it is written (#321 control)" "this note is the $_claim_only" "$_claim_only"
-t_has "the subagent contract states its rules neutrally of the context (#321)" "$_b1s" 'whether or not the operator'
+t_has "the subagent contract states its rules neutrally of the context (#321)" "$_b1s" 'Your final report goes through'
 t_has "the compaction carry routes on source=compact" \
-  "$(firebox '{"hook_event_name":"SessionStart","source":"compact","session_id":"b2"}')" 'rebuilt by compaction'
+  "$(firebox '{"hook_event_name":"SessionStart","source":"compact","session_id":"b2"}')" 'a summary is a copy'
 t_hasnt "the compaction carry is silent on source=startup" \
-  "$(fireport '{"hook_event_name":"SessionStart","source":"startup","session_id":"b2b"}')" 'rebuilt by compaction'
+  "$(fireport '{"hook_event_name":"SessionStart","source":"startup","session_id":"b2b"}')" 'a summary is a copy'
 t_eq "PreCompact, context-less, emits nothing rather than rejected JSON" "" "$(firebox '{"hook_event_name":"PreCompact","session_id":"b2c"}')"
 t_eq "PostCompact is context-less too" "" "$(firebox '{"hook_event_name":"PostCompact","session_id":"b2d"}')"
 CTXCFG="$T/ctxcfg"; mkdir -p "$CTXCFG/context-rules/user"
@@ -94,9 +94,9 @@ _firstrel="$(awk -F'\t' '$1 !~ /^#/ && NF >= 2 { print $2; exit }' "$BOX/context
 _firstdir="$HOME/${_firstrel#'~/'}"; git -C "$_firstdir" init -q . >/dev/null 2>&1
 _pp="$(printf '%s' '{"hook_event_name":"SessionStart","session_id":"b5"}' \
   | CLAUDE_CONFIG_DIR="$BOX" CLAUDE_PROJECT_DIR="$_firstdir" sh "$SUT" 2>/dev/null)"
-# The legacy needle "$_first: " matched no format the pointer prints; the list entry is "- name (".
-t_has "from outside every project the pointer lists $_first" "$(fireport '{"hook_event_name":"SessionStart","session_id":"b5o"}')" "- $_first ("
-t_hasnt "the pointer omits the project the session stands in ($_first)" "$_pp" "- $_first ("
+# The list is names only (harbor#1706), in registry order, so the first registered project leads it when listed.
+t_has "from outside every project the pointer lists $_first" "$(fireport '{"hook_event_name":"SessionStart","session_id":"b5o"}')" "not in your listing: $_first"
+t_hasnt "the pointer omits the project the session stands in ($_first)" "$_pp" "not in your listing: $_first"
 gone "the repo-skills pointer is silent with no hidden skills" \
   "$(firebox '{"hook_event_name":"SessionStart","session_id":"b6"}')" 'cannot see and cannot invoke'
 mkdir -p "$REPO/.claude/skills/secret-thing"

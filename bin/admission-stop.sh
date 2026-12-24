@@ -266,9 +266,12 @@ SG2="$(printf '%s\n' "$STREAM" | awk -F '\t' "$SG_SUITE_FN$SG_PAIR"'
     }
     last[name] = bad
     text[name] = line
+    if (!bad) green[name]++
   }
-  END { for (k in last) if (last[k]) print text[k] }
+  END { for (k in last) if (last[k]) print k "#" (green[k] + 0) "\t" text[k] }
 ')"
+# Each red line carries its identity: the suite, and how often it was green before this red (harbor#1706).
+SG2_RED="$SG2"; SG2="$(printf '%s\n' "$SG2_RED" | cut -f2-)"
 
 # ── SG-4 · this turn changed code and nothing ran after the last change (check-before-done) ─
 # The D-103 route names the check at a commit, push or PR open; a turn that edits and ends without one got nothing (the
@@ -374,19 +377,32 @@ fi
 
 # ── ONCE PER STATE, NOT ONCE PER TURN ──────────────────────────────────────
 # Stop fires at the end of every turn (SessionEnd cannot block), so demanding a ~5-minute suite run after the edit AND after writing its assertion would get the gate switched off (§2.11). So block ONCE per distinct unverified state: the key is a digest of the offending path and the red verdicts, so ignoring the nudge does not trap the turn while a NEW unverified edit is a new state. The cost, deliberate: the model may proceed after one refusal; the alternative traps a session and the harness cap would end it anyway. Keyed on the path, three floor files edited unverified are refused three times.
-# SG-2 keys on the red suites' NAMES, not their counts, so a re-run that moves the counts is the same state. Given up: a different new failure in that suite goes unflagged until it is green once.
-SG2_NAMES="$(printf '%s\n' "$SG2" | awk "$SG_SUITE_FN"'{ c = index($0, ":"); if (c > 1) print suite_key(substr($0, 1, c - 1)) }' | sort -u | tr '\n' ';')"
-SG_KEY="$(printf 'SG1:%s|SG2:%s|SG3:%s' "$SG1" "$SG2_NAMES" "$(printf '%s' "$SG3" | sort | tr '\n' ';')" | floor_sha 2>/dev/null)"
+# SG-2 is once per red SUITE (harbor#1706): keyed on its NAME and its count of greens, not its failure counts, so a re-run that moves them is the same state, red again
+# after a green is a new one, and another suite's verdict re-raises nothing. Given up: a different new failure in that suite goes unflagged until it is green once.
+SG_KEY="$(printf 'SG1:%s|SG3:%s' "$SG1" "$(printf '%s' "$SG3" | sort | tr '\n' ';')" | floor_sha 2>/dev/null)"
 # SG-4 judges one turn, so its key is its own (the turn and its unverified paths) and never moves SG-1/SG-2's state key.
 SG4_KEY=""; [ -z "$SG4" ] || SG4_KEY="$(printf 'SG4:%s|%s' "$SG4_TURN_ID" "$(printf '%s' "$SG4" | tr '\n' ';')" | floor_sha 2>/dev/null)"
 SG_SID="$(floor_field '.session_id')"
 case "$SG_SID" in ''|*[!A-Za-z0-9_-]*) SG_SID='' ;; esac
 SG_SEEN=""
-if [ -n "$SG_KEY" ] && [ -n "$SG_SID" ]; then
-  # Digests and a session id only, never a path or command text: this file lives under the private config dir.
-  SG_SEEN="$(floor_config_dir)/.helm-stop-gate/$SG_SID"
+# Digests and a session id only, never a path or command text: this file lives under the private config dir.
+[ -z "$SG_KEY" ] || [ -z "$SG_SID" ] || SG_SEEN="$(floor_config_dir)/.helm-stop-gate/$SG_SID"
+# A red suite already asked about leaves the list; one whose digest cannot be taken or found stays.
+SG2=""; SG2_KEYS=""
+while IFS="$(printf '\t')" read -r _id _line; do
+  [ -n "$_line" ] || continue
+  _k="$(printf 'SG2:%s' "$_id" | floor_sha 2>/dev/null)"
+  if [ -n "$SG_SEEN" ] && [ -n "$_k" ] && "$FLOOR_GREP" -qxF -- "$_k" "$SG_SEEN" 2>/dev/null; then continue; fi
+  SG2="${SG2:+$SG2
+}$_line"
+  SG2_KEYS="${SG2_KEYS:+$SG2_KEYS
+}$_k"
+done <<RED
+$SG2_RED
+RED
+if [ -n "$SG_SEEN" ]; then
   if [ -f "$SG_SEEN" ]; then
-    ! "$FLOOR_GREP" -qxF -- "$SG_KEY" "$SG_SEEN" 2>/dev/null || { SG1=""; SG2=""; SG3=""; }
+    ! "$FLOOR_GREP" -qxF -- "$SG_KEY" "$SG_SEEN" 2>/dev/null || { SG1=""; SG3=""; }
     [ -z "$SG4_KEY" ] || ! "$FLOOR_GREP" -qxF -- "$SG4_KEY" "$SG_SEEN" 2>/dev/null || { SG4=""; SG4T=""; }
     if [ -z "$SG1$SG2$SG3$SG4" ]; then
       floor_log_decision session allow stop-already-said.meta || :
@@ -408,7 +424,7 @@ MSG="$MSG (Stop fires at the end of every turn, so this refusal is raised ONCE f
 
 # The state is recorded BEFORE the verdict is emitted, so a caller that reads stdout and exits cannot leave the next turn refused for the same reason. Best-effort: if the record cannot be written the gate still blocks; `|| :` keeps that from becoming a non-zero exit.
 if [ -n "$SG_SEEN" ]; then
-  { mkdir -p "$(dirname "$SG_SEEN")" && { [ -z "$SG1$SG2$SG3" ] || printf '%s\n' "$SG_KEY"; [ -z "$SG4" ] || printf '%s\n' "$SG4_KEY"; } >> "$SG_SEEN"; } 2>/dev/null || :
+  { mkdir -p "$(dirname "$SG_SEEN")" && { [ -z "$SG1$SG3" ] || printf '%s\n' "$SG_KEY"; [ -z "$SG2_KEYS" ] || printf '%s\n' "$SG2_KEYS"; [ -z "$SG4" ] || printf '%s\n' "$SG4_KEY"; } >> "$SG_SEEN"; } 2>/dev/null || :
 fi
 
 # SG-3 speaks to the operator, who is the one about to run the command. In warn mode it

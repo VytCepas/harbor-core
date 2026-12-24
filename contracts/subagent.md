@@ -25,7 +25,12 @@ Tab-separated, header row first: `role model effort tools input output done_when
 
 ## Universal stop rules
 
-Injected to every subagent by the `subagent-contract` pack: report once; a message saying the work is closed ends the role; stop own background work before reporting; no push, PR or merge unless the brief allows it; deliverables to the given path. The pack loads into every subagent, so the byte budget is held by the same test.
+The `subagent-contract` pack loads into every subagent and sends one of two forms (harbor#1706).
+
+- **Short**, to a type known to load `CLAUDE.md` (`general-purpose`, `claude`, `claude-code-guide`, `statusline-setup`, `fork`, `workflow-subagent`): how to report; report once; a message saying the work is closed ends the role; stop own background work before reporting; no push, PR or merge unless the brief allows it.
+- **Long**, to every other type (`Explore`, `Plan`, a custom or plugin agent, a workflow agent, an unread type): the short form, then the evidence, data and report-only rules and deliverables to the given path. A `CLAUDE.md` reader has these from the constitution.
+
+`tests/session/agents/registry.test.sh` checks what each form delivers, and holds the pack's byte budget.
 
 ## The scratch directory
 

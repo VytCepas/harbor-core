@@ -66,7 +66,10 @@ cp "$T_ROOT"/bin/*.sh "$G/bin/"
 cp "$TOOL" "$G/bin/context-budget.sh"; cp "$T_ROOT/contracts/roots.tsv" "$G/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$G/standards/naming/"
 cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$T_ROOT/context-rules/user/route-lib.sh" "$G/context-rules/user/"; fill "$G/policy/constitution.md" 1000
 grt() { ( cd "$G" && HARBOR_CONTEXT_RATCHET_BASELINE="$G/registries/context-ratchet.tsv" sh bin/context-budget.sh --ratchet ) > "$T_TMP/gout" 2>&1; }
-printf '# h\n1000\t2026-12-22\twhy\n' > "$G/registries/context-ratchet.tsv"; grt
+printf '# h\n1000\t2026-12-22\twhy\n' > "$G/registries/context-ratchet.tsv"; grt; RC=$?
+t_eq "its row in shadow, the model is not sent it, so it is not priced: exit (harbor#1706)" 0 "$RC"
+awk -F'\t' -v OFS='\t' '$1 == "context.repo-not-adopted" { $2 = "warn" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$G/standards/naming/controls.tsv"
+grt
 NOTEB="$(sed -n 's/.*core always-on surface is \([0-9]*\) B.*/\1/p' "$T_TMP/gout")"
 t_eq "the note is priced, not 0" yes "$([ "${NOTEB:-1000}" -gt 1100 ] && echo yes || echo "no, ${NOTEB:-none}")"
 printf '# h\n%s\t2026-12-22\twhy\n' "$NOTEB" > "$G/registries/context-ratchet.tsv"; grt; RC=$?

@@ -166,6 +166,60 @@ t_eq "80% with no new milestone: no continuation" "" "$(cat "$T/out")"
 printf '95\n' > "$ST/ctx/s-fresh"; touch "$REPO/docs/how-to/handover.md"; run s-fresh plain 'Done.'
 t_eq "95% but the handoff is newer than the last milestone: no continuation" "" "$(cat "$T/out")"
 
+
+t_section "save-now: a handoff or memory file this session wrote counts as saved, wherever it is (harbor#1706)"
+touch -t 201901010000 "$REPO/docs/how-to/handover.md"
+wf() { jq -nc --arg p "$1" '{type:"assistant",timestamp:"2020-01-01T00:00:00.000Z",message:{content:[{type:"tool_use",id:"w2",name:"Write",input:{file_path:$p}}]}}'; }
+cm() { tu "$1" "2020-01-01T00:0$2:00.000Z" 'git commit -m x'; }
+i=0  # not `n`: tx assigns it
+for p in /x/Deliverables/2020-01-01-a/HANDOFF.md /x/Deliverables/2020-01-01-a/handoffs/next.md /x/.claude/projects/-x/memory/note.md; do
+  i=$((i + 1)); tx "saved$i" "$(wf "$p")" "$(cm c5 1)"
+  printf '95\n' > "$ST/ctx/s-sv$i"; run "s-sv$i" "saved$i" 'Done.'
+  t_eq "$p written, then a commit: no continuation" "" "$(cat "$T/out")"
+done
+run s-sv1 plain 'Done.'
+t_eq "...and it stays saved once the write has left the transcript window" "" "$(cat "$T/out")"
+tx code "$(wf /x/hooks/reply-handover/handover.sh)" "$(cm c5 1)"
+printf '95\n' > "$ST/ctx/s-code"; run s-code code 'Done.'
+t_has "a script that only has handover in its name is not a handoff" "$(cat "$T/out")" 'session.save-now'
+tx failw "$(wf /x/Deliverables/a/HANDOFF.md)" "$(jq -nc '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"w2",is_error:true,content:"denied"}]}}')" "$(cm c5 1)"
+printf '95\n' > "$ST/ctx/s-failw"; run s-failw failw 'Done.'
+t_has "a handoff write that failed saved nothing" "$(cat "$T/out")" 'session.save-now'
+
+t_section "save-now: once per context cycle, not once per commit (harbor#1706)"
+tx one "$(cm c5 1)"; tx two "$(cm c5 1)" "$(cm c6 2)"
+printf '95\n' > "$ST/ctx/s-re"; run s-re one 'Done.'
+t_has "the first commit at 95% asks" "$(cat "$T/out")" 'session.save-now'
+run s-re two 'Done.'
+t_eq "a second commit does not ask again" "" "$(cat "$T/out")"
+printf '20\n' > "$ST/ctx/s-re"; run s-re two 'Done.'
+printf '95\n' > "$ST/ctx/s-re"; run s-re two 'Done.'
+t_has "after the context fell (a compaction) it asks once more" "$(cat "$T/out")" 'session.save-now'
+
+t_section "save-now: a new context cycle re-arms it, saved or asked (harbor#1706 review)"
+cb() { jq -nc --arg t "2020-01-01T00:0$1:00.000Z" '{type:"system",subtype:"compact_boundary",content:"Conversation compacted",timestamp:$t}'; }
+wa() { wf /x/Deliverables/a/HANDOFF.md | jq -c --arg t "$1" '.timestamp = $t'; }  # <timestamp>: the handoff write, at that time
+at() { printf '%s\n' "$2" > "$ST/ctx/$1"; run "$1" "$3" 'Done.'; }  # <sid> <ctx> <transcript>
+W1="$(wa 2020-01-01T00:00:30.000Z)"; C1="$(cm c5 1)"
+tx cyc "$W1" "$C1"
+at s-cyc 95 cyc; t_eq "a handoff written in this cycle: no ask" "" "$(cat "$T/out")"
+at s-cyc 60 cyc; at s-cyc 95 cyc; t_has "the context fell and filled again: that handoff is the last cycle's, it asks" "$(cat "$T/out")" 'session.save-now'
+at s-cyc 95 cyc; t_eq "...once" "" "$(cat "$T/out")"
+at s-cyc 20 cyc; tx cycw "$W1" "$C1" "$(wa "$(jq -nr 'now + 5 | todate | sub("Z$"; ".000Z")')")"
+at s-cyc 95 cycw; t_eq "a handoff written in the new cycle counts" "" "$(cat "$T/out")"
+at s-low 50 cyc; at s-low 70 cyc; at s-low 95 cyc; t_eq "a handoff written at 50% still counts at 95% of the same cycle" "" "$(cat "$T/out")"
+tx b0 "$C1"; tx b1 "$C1" "$(cb 2)"; tx b2 "$W1" "$C1" "$(cb 2)"; tx b3 "$W1" "$C1" "$(cb 2)" "$(wa 2020-01-01T00:03:00.000Z)"
+at s-in 95 b0; t_has "(control) it asks at 95%" "$(cat "$T/out")" 'session.save-now'
+at s-in 95 b1; t_has "a compaction inside one turn, no Stop under 75%: it asks again" "$(cat "$T/out")" 'session.save-now'
+at s-in 95 b1; t_eq "...once for that compaction" "" "$(cat "$T/out")"
+at s-in2 95 cyc; at s-in2 95 b2; t_has "a handoff from before that compaction does not count" "$(cat "$T/out")" 'session.save-now'
+at s-in3 95 cyc; at s-in3 95 b3; t_eq "one from after it does" "" "$(cat "$T/out")"
+tx quoted "$C1" "$(jq -nc --argjson b "$(cb 2)" '{type:"user",timestamp:$b.timestamp,message:{content:[{type:"tool_result",tool_use_id:"c9",content:($b|tojson)}]},toolUseResult:$b}')"
+at s-quoted 95 b0; at s-quoted 95 quoted; t_eq "a compaction record quoted in a tool result is not a compaction" "" "$(cat "$T/out")"
+at s-st 95 b0; touch -t 201901010000 "$ST/ctx/s-st"; run s-st b1 'Done.'
+t_eq "a context reading from before the compaction says nothing about the new cycle: no ask" "" "$(cat "$T/out")"
+at s-st 95 b1; t_has "...a fresh one does" "$(cat "$T/out")" 'session.save-now'
+
 t_section "compact: a finished turn asks the agent once; the agent's [compact-ok] as the last line types /compact"
 rm -f "$CFG/.helm-dispatch/rules/event.session-save-now.rule"
 printf '#!/bin/sh\ncat > /dev/null; printf "%%s\\n" "$*" >> "%s/osa.calls"; echo sent\n' "$T" > "$T/osa"; chmod +x "$T/osa"

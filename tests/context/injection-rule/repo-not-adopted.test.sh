@@ -42,6 +42,11 @@ t_has "the detail keeps its route" "$NOTE" "harbor repo list"
 # The note is paid at every session start, so its size is held: two repos once cost ~400 B, a dozen ~1.7 KB.
 t_eq "two repos fit in 600 B" yes "$([ "$(printf '%s' "$NOTE" | wc -c)" -le 600 ] && echo yes || echo "no, $(printf '%s' "$NOTE" | wc -c)")"
 
+t_section "the shipped register keeps it out of the model's context (harbor#1706): the operator reads harbor status --observed"
+cp "$T_ROOT/standards/naming/controls.tsv" "$CFG/bin/controls.tsv"
+_shipped="$NOTE"; start; t_eq "no note for the model" "" "$NOTE"
+rm "$CFG/bin/controls.tsv"; NOTE="$_shipped"
+
 t_section "what is governed, not a repo, or never a registry row stays silent"
 t_eq "a governed repo" no "$(printf '%s' "$NOTE" | grep -Eq '(^|[ ,:])gov([ ,.(]|$)' && echo yes || echo no)"
 t_hasnt "a directory with no .git" "$NOTE" "notrepo"

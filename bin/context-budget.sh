@@ -102,8 +102,9 @@ $(desc_bytes "$f")	command description: $(basename "$f" .md)"
   done
   # The repo-not-adopted SessionStart note, priced on a fixed two-repo fixture (one with no registry row, one governed=no): the live
   # note moves with the disk, the fixture holds its prose and per-repo cost still, so a regrowth of either is red here.
+  # In shadow the model is not sent it (harbor#1706), so it costs nothing and is not priced.
   _rna="$ROOT/context-rules/user/repo-not-adopted.sh"
-  if [ -f "$_rna" ]; then
+  if [ -f "$_rna" ] && ! awk -F'\t' '$1 == "context.repo-not-adopted" && $2 == "shadow" { s = 1 } END { exit !s }' "$ROOT/standards/naming/controls.tsv" 2>/dev/null; then
     _fx="$(mktemp -d "${TMPDIR:-/tmp}/ratchet-rna.XXXXXX")" || _fx=''
     if [ -n "$_fx" ]; then
       mkdir -p "$_fx/port/harbor-private" "$_fx/.claude"

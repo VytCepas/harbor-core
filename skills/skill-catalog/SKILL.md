@@ -1,6 +1,6 @@
 ---
 name: skill-catalog
-description: "The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with paths; most skills are hidden from your listing and this is the only route to them. USE WHEN you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name). NOT FOR invoking a skill already in your listing."
+description: "Index of every skill, `harbor` verb, bin tool and credentialed CLI, with paths; the only route to hidden skills. USE WHEN choosing a tool, script, model or method on habit: delegate to an agent or workflow (model, effort), wait on CI or a PR, run a suite, push, merge or do a scripted chore by hand, design an eval or pass^k study, red-team, chase a root cause or recurring problem, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool or harbor command, open a CSV, .xlsx or SQLite file, skill-book (old name). NOT FOR a skill already listed."
 reach: reasoning
 ---
 
@@ -104,6 +104,7 @@ section is the only thing standing between them and being lost.
 | `doc-lithuanian-prose` | core | How a Lithuanian sentence is written for a person: verbs over noun chains, plain words for…<br>_NOT FOR mail structure or length (mail-cal Message shape, formerly Draft shape), the five…_ | `~/.claude/skills/doc-lithuanian-prose/SKILL.md` |
 | `doc-workshop-deck` | core | Prepare a live workshop or teaching session: a backward-designed plan, an assertion-evidence slide deck…<br>_NOT FOR a pitch, status or decision deck (pptx skill alone), a self-study page…_ | `~/.claude/skills/doc-workshop-deck/SKILL.md` |
 | `housekeeping` | core | Reclaim a drifted box: the measured trash classes that accumulate here, the detector for each, and —…<br>_NOT FOR deleting one file you can already name, or a repo's own build artefacts (its justfile…_ | `~/.claude/skills/housekeeping/SKILL.md` |
+| `member-setup` | core | Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague,…<br>_NOT FOR a project's own CI._ | `~/.claude/skills/member-setup/SKILL.md` |
 | `status-suggest-scan` | core | Runs the repeated-work scan and says in plain words what a person keeps doing by hand.<br>_NOT FOR building what it finds._ | `~/.claude/skills/status-suggest-scan/SKILL.md` |
 | `test-strength` | core | Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it…<br>_NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass…_ | `~/.claude/skills/test-strength/SKILL.md` |
 
@@ -114,13 +115,12 @@ Listed for the operator, who does not get the model's skill listing.
 | Skill | Tier | What it is for |
 |---|---|---|
 | `access-ledger` | core | Which account to use on each system and what it cannot reach (ACCOUNTS.md).<br>_NOT FOR obtaining or storing a credential (the operator holds those), or a number that is wrong…_ |
-| `audit-claims` | core | A fresh-context verifier checks each claim of an answer against its source before it ships.<br>_NOT FOR a code diff (audit-review-fanout)._ |
-| `audit-review-fanout` | core | Review a code change with cheap reviewers on different lenses, then verify every finding; verified…<br>_NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)._ |
-| `doc-atlas` | core | A clickable HTML architecture atlas (pan-and-zoom diagram, a card per component) rendered from archify…<br>_NOT FOR a status, findings or test report (terminal, PR body or repo doc), a projection of a…_ |
-| `doc-deliverable-contract` | core | Before writing anything a person outside this session will read, restate the contract (what the verb…<br>_NOT FOR the investigation itself (casefile), or the durable map (topology)._ |
-| `doc-learning-artifact` | core | The operator's page for learning a topic: a tab per section, clickable SVG diagrams, a saved-answer quiz,…<br>_NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or…_ |
-| `member-setup` | core | Adopt Harbor in an organisation: hub repo, signing key, pinned harbor-core, a setup zip per colleague,…<br>_NOT FOR a project's own CI._ |
-| `skill-catalog` | core | The index of every skill, `harbor` verb, agent-facing bin tool and credentialed CLI on this box, with…<br>_NOT FOR invoking a skill already in your listing._ |
+| `audit-claims` | core | A fresh-context check of each claim against its source.<br>_NOT FOR a code diff (audit-review-fanout)._ |
+| `audit-review-fanout` | core | Multi-lens review of a code change; verified defects only.<br>_NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)._ |
+| `doc-atlas` | core | Clickable HTML architecture atlas from archify specs.<br>_NOT FOR a status, findings or test report (terminal, PR body or repo doc), a projection of a…_ |
+| `doc-deliverable-contract` | core | Before writing for a reader outside this session: restate the contract, then five moves.<br>_NOT FOR the investigation itself (casefile), or the durable map (topology)._ |
+| `doc-learning-artifact` | core | A study page for a topic: tabs, clickable diagrams, quiz.<br>_NOT FOR a system map to navigate (`doc-atlas`), a live workshop deck (`doc-workshop-deck`), or…_ |
+| `skill-catalog` | core | Index of every skill, `harbor` verb, bin tool and credentialed CLI, with paths; the only route to hidden…<br>_NOT FOR a skill already listed._ |
 
 ## Commands — typed by the operator as `/<name>`, readable by you
 
@@ -129,9 +129,9 @@ A command is in no skill listing and you cannot invoke it; its file says what it
 | Command | Tier | What it is for | Read |
 |---|---|---|---|
 | `/atlas` | core | Build or update an architecture atlas from archify specs, into a dated deliverable folder | `~/.claude/commands/atlas.md` |
-| `/context-budget` | core | What this session costs before the first word, against the ceiling — and what is not counted | `~/.claude/commands/context-budget.md` |
+| `/context-budget` | core | Session cost before the first word, against the ceiling | `~/.claude/commands/context-budget.md` |
 | `/gate-merge` | core | Check a PR against the merge backstop, report the verdict, and stop for a decision | `~/.claude/commands/gate-merge.md` |
-| `/grilling` | core | Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first | `~/.claude/commands/grilling.md` |
+| `/grilling` | core | Resolve the design tree before building — numbered decisions, options, recommendation first | `~/.claude/commands/grilling.md` |
 | `/skill-catalog` | core | Everything installed, which tier it is in, and whether the box has drifted from the repo | `~/.claude/commands/skill-catalog.md` |
 
 ## Commands and tools — `harbor <verb>` and the `bin/` scripts agents call directly
@@ -246,13 +246,13 @@ does not carry the path sends you back to the top.
 - `doc-workshop-deck` — `~/.claude/skills/doc-workshop-deck/SKILL.md` — preparing a workshop, training, lecture, onboarding session, teach-in, lunch-and-learn, or slides meant to TEACH colleagues or a class; when somebody says prepare slides to explain X.
 - `housekeeping` — `~/.claude/skills/housekeeping/SKILL.md` — the statusline shows 🧹 or SWEEP, clean up, sweep, free disk space, the box feels cluttered, tidy the fleet, obsolete worktrees or branches, stale sessions, what is safe to delete, disk is full, prune caches, retire a PR nobody will merge, merge what is waiting, garbage collect.
 - `member-setup` — `~/.claude/skills/member-setup/SKILL.md` — onboarding a company or colleague, building a setup zip, raising the hub pin.
-- `skill-catalog` — `~/.claude/skills/skill-catalog/SKILL.md` — you are about to choose a tool, script, model or method for a step on your own habit: delegate to an agent or a workflow (which model and effort), wait on CI or a PR, run a suite, push, merge or do any scripted chore by hand, or do reasoning work by hand: design an eval or a pass^k study, run a red-team pass, chase a root cause, find why a problem keeps recurring, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool, is there a harbor command for this, open a CSV, .xlsx or SQLite file, skill-book (its old name).
+- `skill-catalog` — `~/.claude/skills/skill-catalog/SKILL.md` — choosing a tool, script, model or method on habit: delegate to an agent or workflow (model, effort), wait on CI or a PR, run a suite, push, merge or do a scripted chore by hand, design an eval or pass^k study, red-team, chase a root cause or recurring problem, reason from first principles, get independent perspectives, write or optimise a prompt, extract a paper, generate options, search past sessions. ALSO WHEN what skills do I have, find a tool or harbor command, open a CSV, .xlsx or SQLite file, skill-book (old name).
 - `status-suggest-scan` — `~/.claude/skills/status-suggest-scan/SKILL.md` — a person asks what they repeat or what Harbor could take over.
 - `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
 - `/atlas` — `~/.claude/commands/atlas.md` — Build or update an architecture atlas from archify specs, into a dated deliverable folder
-- `/context-budget` — `~/.claude/commands/context-budget.md` — What this session costs before the first word, against the ceiling — and what is not counted
+- `/context-budget` — `~/.claude/commands/context-budget.md` — Session cost before the first word, against the ceiling
 - `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, report the verdict, and stop for a decision
-- `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building it — every open decision numbered, options with pros, cons and consequence, recommendation first
+- `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building — numbered decisions, options, recommendation first
 - `/skill-catalog` — `~/.claude/commands/skill-catalog.md` — Everything installed, which tier it is in, and whether the box has drifted from the repo
 - `harbor status` — see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
 - `memory.sh` — start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start — `memory <terms>`

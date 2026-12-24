@@ -196,7 +196,7 @@ _installers() {
     printf '%s\n' "$_ii"
   done
 }
-_installer_payload() {
+_literal_payload() {
   sed -n 's/^FILES="\(.*\)"/\1/p'        $(_installers) 2>/dev/null
   sed -n 's/^REFRESH_ONLY="\(.*\)"/\1/p' $(_installers) 2>/dev/null
   sed -n "s/^GUARDS='\(.*\)'/\1/p"       $(_installers) 2>/dev/null
@@ -209,6 +209,13 @@ _installer_payload() {
   # Copied by name rather than through a list, so it cannot be derived above.
   grep -ohE 'cp "\$SRC/[a-z0-9-]+\.sh"'   $(_installers) 2>/dev/null \
     | sed -E 's#.*/##; s/"$//'
+}
+_installer_payload() {
+  _literal_payload
+  # The core share deploy-runtime-install.sh joins to FILES at run time (harbor#1436): in no list a sed can read.
+  if grep -qs -- '--core-tools' "$ROOT/bin/deploy-runtime-install.sh" && [ -f "$ROOT/standards/naming/kit.tsv" ]; then
+    sh "$ROOT/bin/standard-kit.sh" --root "$ROOT" --core-tools 2>/dev/null
+  fi
 }
 LIVEBIN="${HARBOR_DEPLOY_LIVE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/bin"
 # The repo file an installed name ships from: bin/<name>, else its hook engine folder (D-88; il_src in bin/deploy-install-lib.sh).
@@ -3398,8 +3405,8 @@ rule "drift.payload-closure every script that an installed script invokes is its
 # they always did.
 _x7_payload() { _installer_payload; }
 # `grep -c .` prints 0 AND exits 1 on empty input, so `|| echo 0` yields two lines and the test errors
-# into the else branch.
-_X7P="$(_x7_payload | tr ' ' '\n' | grep -c . 2>/dev/null || true)"
+# into the else branch. The literal lists alone: the core share comes from another file (harbor#888).
+_X7P="$(_literal_payload | tr ' ' '\n' | grep -c . 2>/dev/null || true)"
 _X7P="$(printf '%s' "${_X7P:-0}" | tr -dc '0-9')"
 if [ "${_X7P:-0}" -lt 10 ]; then
   # A payload that came back empty would make every check below vacuously pass —

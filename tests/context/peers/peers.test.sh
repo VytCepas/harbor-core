@@ -145,6 +145,25 @@ t_has "a peer in the same tree is named to the model" "$_o" "$LIVE_PID"
 t_has "...stamped with this session's token, the registry id and the class" "$_o" "[HARBOR GOVERNANCE $_tk] [check:session.peers] [finding] Other live"
 t_eq "a peer in another tree says nothing to the model" "" "$(rsv "$TB" | grep -F 'Other live' || true)"
 
+t_section "the list is sent once a session, then only when the set of peers changes (harbor#1706)"
+said() { rsv "$TA" | grep -F 'Other live' || true; }
+rm -rf "$CFGR/.helm-context"
+t_has "the first SessionStart sends the list" "$(said)" "Other live"
+t_eq "the same peers again say nothing" "" "$(said)"
+mkses shared "$LIVE_PID" "$TA" "$REC_UTC" idle alpha
+t_eq "a peer's status change is not a new set" "" "$(said)"
+sleep 120 & P2=$!
+printf '#!/bin/sh\nfor a in "$@"; do case "$a" in %s|%s) echo "%s"; exit 0 ;; esac; done\nexit 1\n' "$LIVE_PID" "$P2" "$PS_LOCAL" > "$TMP/stub/ps"; chmod +x "$TMP/stub/ps"
+mkses second "$P2" "$TA" "$REC_UTC" busy beta
+t_has "a second peer sends the list again" "$(rsv "$TA")" "$P2"
+rm -f "$TMP/sessions/second.json"
+t_has "a peer leaving sends what is left" "$(rsv "$TA")" "$LIVE_PID"
+t_eq "...once" "" "$(said)"
+kill "$P2" 2>/dev/null
+rm -f "$CFGR/.helm-context/me-1.peers"; mkdir "$CFGR/.helm-context/me-1.peers"
+t_has "unreadable state sends the list" "$(said)" "Other live"
+rmdir "$CFGR/.helm-context/me-1.peers" 2>/dev/null || rm -rf "$CFGR/.helm-context"
+
 mkdir -p "$TMP/off"; : > "$TMP/off/session-peers.off"
 t_eq "the off switch silences the note" "" "$(HARBOR_STATUS_DIR="$TMP/off" rsv "$TA" | grep -F 'Other live' || true)"
 t_red check.session-peers

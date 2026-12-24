@@ -110,6 +110,9 @@ if [ "$EVENT" = "PostToolUse" ]; then
   exit 0
 fi
 
+# A compaction or a clear drops what was in context, so annotate-web.sh's once-a-context mark goes with it (harbor#1706).
+case "$(floor_field '.source')" in compact|clear) rm -f "$CTX_DIR/$SID.labelled" "$CTX_DIR/$SID".*.labelled 2>/dev/null || : ;; esac
+
 if floor_in_repo; then VERDICT=repo; else VERDICT=ambient; fi
 
 # C2 (harbor#5): the constitution's deference, surfaced rather than assumed. policy/constitution.md yields to a governed repo's own CLAUDE.md on workflow, conventions and tooling, and its five rules never yield (harbor#581, decision (A) 2026-09-22); SessionStart `additionalContext` is the only channel that reaches the session before work.
@@ -142,6 +145,12 @@ if [ -f "$DIR/context-peers.sh" ] && [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/s
   # in other trees says nothing here (the operator has `context-peers.sh` for the full table). What does reach the model is Harbor's own note, stamped with
   # this session's token, its registry id and its class (SPEC item 15).
   PEERS="$(HARBOR_CONTEXT_PEER_EXCLUDE="$SID" sh "$DIR/context-peers.sh" --peers --repo "$_lcwd" 2>/dev/null || true)"
+  # ONCE A SESSION, THEN ONLY WHEN WHO IS THERE CHANGES (harbor#1706): the ids last seen are in .helm-context/<sid>.peers. Unreadable state sends.
+  _who="$(printf '%s\n' "$PEERS" | sed -n 's/^  · \([0-9][0-9]*\) \[.*/\1/p' | sort -n | tr '\n' ' ')"
+  _seen="$CTX_DIR/$SID.peers"
+  if [ -f "$_seen" ] && [ "$(cat "$_seen" 2>/dev/null)" = "$_who" ]; then PEERS=""
+  else mkdir -p "$CTX_DIR" 2>/dev/null && { printf '%s\n' "$_who" > "$_seen"; } 2>/dev/null || :
+  fi
   if [ -n "$PEERS" ]; then
     _ptok=''
     [ ! -f "$DIR/govern-token.sh" ] || _ptok="$(sh "$DIR/govern-token.sh" --token "$SID" 2>/dev/null || true)"

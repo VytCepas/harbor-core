@@ -1,6 +1,6 @@
 ---
 name: audit-review-fanout
-description: "Review a code change with cheap reviewers on different lenses, then verify every finding; verified defects only. USE WHEN review this PR, review the diff, code review, security review, review my changes, audit this change, check before merge, second opinion on code. NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)."
+description: "Multi-lens review of a code change; verified defects only. USE WHEN review this PR, review the diff, code review, security review, review my changes, audit this change, check before merge, second opinion on code. NOT FOR proving a test can fail (test-strength), or the merge decision (gate-merge)."
 architecture: code-review
 owns-content: '\bgh pr (diff|review)\b'
 ---

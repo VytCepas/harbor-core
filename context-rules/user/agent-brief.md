@@ -1,5 +1,6 @@
 ---
-order: 96
+order: 100
+joins: skill-on-first-use
 description: Names what an Agent call prompt lacks: an outcome, constraints, an output location, an own scratch directory
 class: finding
 event: PreToolUse
@@ -25,9 +26,11 @@ Scratch sent to the shared temp root ($TMPDIR or /tmp itself) is one more item (
 another session's directory. It reads directives only and needs the root bare; subagent-contract.sh gives every agent a directory anyway.
 
 The `model` half reuses agent-model.sh, so the exemptions (a fork, an agent whose definition pins
-`model:`) live in one place. 97 DENIES that same case and a deny drops this call's notes, so for an
-unset model this pack's sentence is seen only where 97 is not installed; the brief half is this
-pack's own.
+`model:`) live in one place. 97 DENIES that same case, so for an unset model this pack's sentence is
+seen only where 97 is not installed; the brief half is this pack's own.
+
+`order: 100` and `joins: skill-on-first-use` (harbor#1706): both fired on 210 Agent calls in 30 days. It runs after
+99, and after 97 so a denied call spends nothing; when the skill note is there, the gaps are one sentence after it.
 
 The test is a keyword heuristic on purpose: it can miss a brief that is thin in substance but uses
 the words. It is meant to catch the brief that does not even try. A pass proves nothing about

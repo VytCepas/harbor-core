@@ -322,6 +322,12 @@ EOF
 # The observed half: generated, gitignored, never committed, and carries its own timestamp (an undated observation is indistinguishable from a stale one).
 gen_observed() {
 compute_observed
+# harbor#1706: the operator's copy of the list the session-start note carried. A list that cannot be read is not "none".
+if _na="$(sh "$ROOT/bin/scope-repo-sources.sh" --not-adopted 2>/dev/null)"; then
+  _na="$(printf '%s\n' "$_na" | awk -F'\t' 'NF >= 3 { s = s (s == "" ? "" : ", ") $1 " (" $3 ")" } END { print (s == "" ? "none" : s) }')"
+else
+  _na='not checked'
+fi
 cat <<EOF
 # OBSERVED — this machine, $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 
@@ -345,6 +351,7 @@ down. Each layer gets its own row.
 | B10 ambient \`prod_guard\` wired (cloud/data — not part of the floor) | **$prod_guard_live** |
 | constitution in force (\`~/.claude/CLAUDE.md\`) | **$constitution_live** |
 | live \`bin/\` scripts lagging the repo | **$n_drift** |
+| repos under the workspace root harbor does not govern (\`harbor repo adopt\`) | **$_na** |
 
 Repo-derived counts live in [docs/generated/status.md](../docs/generated/status.md), which IS tracked.
 EOF

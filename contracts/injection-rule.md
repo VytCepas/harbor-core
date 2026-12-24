@@ -187,6 +187,7 @@ collapsed to one paragraph.
 | `run` | no | a script beside the pack whose **stdout is the note**; empty stdout means no note. It may instead return a **decision**, or lead with the **person's line** — see below |
 | `spoke` | no | a script beside the pack, run with the row id as its one argument after the person's line really left. Same plain-filename check as `run`. Lint IJ1 refuses one that is not beside the pack |
 | `scope` | no | `repo` (default) or `box`. `box` also delivers a repo pack when a session outside the repo makes a tool call that touches it. Registered projects only, tool events only. See "`scope: box`" above |
+| `joins` | no | box-tier packs only: the id of an earlier pack. When that pack's note is the last one in this call, a `run:` script sees `HARBOR_CONTEXT_JOINED=1` so it can say less. The note that follows keeps its own `[context:<id>] [<class>]`, record and `controls.tsv` row |
 
 **Every delivered note starts `[context:<id>] [<class>]`**, after the governance stamp, where `<id>` is the pack's `id` and `<class>` its `class:` (`route` or `finding`; constitution No.4 reads a finding as information and a route as the operator's standing choice of tool). The
 `emitted` column of `standards/naming/controls.tsv` maps that id to its control row, so the first lookup from a note

@@ -6,14 +6,13 @@ Canonical instructions for **all** coding agents and the humans pairing with the
 
 ## Start here
 
-- The constitution is already in your context: [policy/constitution.md](policy/constitution.md), installed as the box `CLAUDE.md` (`harbor constitution`). Edit the source, never the installed copy.
-- A repo carrying `.agents/config.yaml` is governed: its own rules win except the five, and only the guards [contracts/marker.md](contracts/marker.md) lists stand down. Other contracts: [contracts/README.md](contracts/README.md).
+- Edit [policy/constitution.md](policy/constitution.md), never its installed copy, the box `CLAUDE.md`.
+- A repo carrying `.agents/config.yaml` is governed (this one: `context: repo`): its own rules win except the five, and a guard stands down only where [contracts/marker.md](contracts/marker.md) lists it and a repo guard is wired. Other contracts: [contracts/README.md](contracts/README.md).
 - Current state: `docs/how-to/handover.md`; counts: `harbor status`; neither ships in the exported core (`contracts/layers.tsv`). Names: `sh bin/lint-name.sh` decides, [standards/naming.md](standards/naming.md) explains.
 - Access cards (how to reach each system, as whom): `harbor access`; format [contracts/access-card.md](contracts/access-card.md). Adopting Harbor in an organisation: [docs/how-to/adopt.md](docs/how-to/adopt.md).
 
 ## Key rules for agents
 
-- **Precedence — `context: repo`** in [`.agents/config.yaml`](.agents/config.yaml). Scoped, not total: the five constitutional rules never yield, and a guard stands down only where [contracts/marker.md](contracts/marker.md) lists it and a repo guard is actually wired.
 - **Lint and suites** — run `sh bin/lint-conventions.sh` and the suite for each file you touch, and name each one you ran.
 - **Commits** — `type(family): …` with a `Refs:` trailer. No AI or Co-Authored-By trailers (lint C2).
 

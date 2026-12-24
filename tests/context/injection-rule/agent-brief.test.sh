@@ -84,7 +84,8 @@ Write only under $TMPDIR.
 Read-only: change nothing, write no files outside $TMPDIR.
 BRIEFS
 call "$OK Scratch files only under \$TMPDIR."
-t_has "the note gives the ready form" "$(note)" 'mktemp -d "$TMPDIR/<agent>.XXXXXX"'
+t_has "the note points at the directory every agent is already given" "$(note)" 'the directory each agent is already given'
+t_hasnt "and advises no new one under the shared root (harbor#1706)" "$(note)" 'mktemp'
 t_hasnt "and names nothing else" "$(note)" 'constraints ('
 t_eq "and is no denial" "" "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""')"
 while IFS= read -r _b; do
@@ -129,4 +130,27 @@ t_eq "a fired note writes one record" 1 "$(wc -l < "$OBS/guard-decisions.jsonl" 
 t_eq "the record names the rule" agent-brief "$(printf '%s' "$_rec" | jq -r '.r')"
 t_eq "the record is the inject guard's advise" "inject advise" "$(printf '%s' "$_rec" | jq -r '[.g,.d]|join(" ")')"
 t_eq "the record carries the tool" Agent "$(printf '%s' "$_rec" | jq -r '.t')"
+
+t_section "with skill-on-first-use on the same Agent call: the gaps in one sentence (harbor#1706)"
+cp "$T_ROOT/context-rules/user/skill-on-first-use.md" "$T_ROOT/context-rules/user/skill-first-use.sh" "$CFG/context-rules/user/"
+cp "$T_ROOT/bin/admission-normalize.awk" "$CFG/bin/"
+mkdir -p "$CFG/skills/agent-routing"; cp "$T_ROOT/skills/agent-routing/SKILL.md" "$CFG/skills/agent-routing/SKILL.md"
+printf '{"type":"user","message":"nothing relevant"}\n' > "$T/empty.jsonl"
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill": "agent-routing"}}]}}\n' > "$T/read.jsonl"
+both() { # <session> <transcript> <prompt> → engine stdout in $OUT
+  OUT="$(jq -nc --arg s "$1" --arg p "$3" --arg t "$2" '{hook_event_name:"PreToolUse",tool_name:"Agent",session_id:$s,transcript_path:$t,
+      tool_input:{description:"d",prompt:$p,subagent_type:"general-purpose",model:"sonnet"}}' \
+    | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_PROJECT_DIR="$REPO" /bin/sh "$CFG/bin/injection-rule.sh" 2>/dev/null)"
+}
+both j1 "$T/empty.jsonl" 'Look at the branches and tell me about them.'
+t_has "the skill note is there" "$(note)" '[context:skill-on-first-use]'
+t_has "the gaps ride in it" "$(note)" 'Agent brief does not state: a done/outcome statement'
+t_has "under their own id and class (harbor#957)" "$(note)" '[context:agent-brief] [finding] Agent brief does not state: a done/outcome statement'
+t_hasnt "and without the long explanation" "$(note)" 'Agent brief check'
+both j2 "$T/read.jsonl" 'Look at the branches and tell me about them.'
+t_has "the skill read: the brief note is its own, in full" "$(note)" '[context:agent-brief] [finding] Agent brief check'
+t_hasnt "and alone" "$(note)" 'skill-on-first-use'
+both j3 "$T/empty.jsonl" "$FULL"
+t_has "a complete brief: the skill note" "$(note)" '[context:skill-on-first-use]'
+t_hasnt "and nothing about the brief" "$(note)" 'Agent brief'
 t_done

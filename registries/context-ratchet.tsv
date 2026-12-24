@@ -18,3 +18,4 @@
 21673	2026-12-22	raised 48 B: AGENTS.md names bin/test-suite-fast.sh, the fast local loop, in harbor#1870
 21720	2026-12-22	raised 47 B: constitution №5 says the test that proves a change is part of it (n5.1), operator ask on harbor#1848
 21343	2026-12-23	lowered 377 B: the constitution says each thing once (repeats and pointers cut, no rule dropped), operator yes on harbor#1706
+19682	2026-12-24	lowered 1661 B from 21343: skill descriptions and AGENTS.md repeats cut, notes shortened or silenced; joint branch of harbor#1706, #1862, #1685

@@ -49,9 +49,9 @@ mkdir -p "$T/cfg/skills/agent-routing" "$T/cfg/bin"; cp "$T_ROOT/skills/agent-ro
 cp "$T_ROOT/bin/library-admission.sh" "$T_ROOT/bin/admission-normalize.awk" "$T/cfg/bin/"; printf '{}\n' > "$T/transcript.jsonl"
 # name-note-create ships the mechanism, never a command: a workload pack writes the rows. This neutral one stands in (tests/context/injection-rule/name-note-create.test.sh).
 mkdir -p "$T/cfg/name-create.d"; printf 'fixturectl[[:space:]]+create[[:space:]]+\tskill\tUse the form the grammar names.\n' > "$T/cfg/name-create.d/fixture.tsv"
-# suggest-start is born shadow, so the rows run it at warn; the shadow arm is its own section below (harbor#1485). The stop tool is a stub.
+# suggest-start is born shadow (repo-not-adopted is shadow since harbor#1706), so the rows run both at warn; the shadow arm is its own section below (harbor#1485). The stop tool is a stub.
 printf '#!/bin/sh\nexit 0\n' > "$T/cfg/bin/status-suggest.sh"
-awk -F'\t' -v OFS='\t' '$3 == "injection" && $12 == "suggest-start" { $2 = "warn" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$T/controls-warn.tsv"
+awk -F'\t' -v OFS='\t' '$3 == "injection" && ($12 == "suggest-start" || $12 == "repo-not-adopted") { $2 = "warn" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$T/controls-warn.tsv"
 
 make_repo() { # <dir> <pack> <shape>: skills = a HIDDEN skill, visible = one the model already lists
   rm -rf "$1"; mkdir -p "$1/context-rules/repo" "$1/vault" "$1/docs"

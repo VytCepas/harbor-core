@@ -209,6 +209,17 @@ t_eq "the red is refused once" block "$(verdict_at "$_s4" "$T")"
 t_eq "a re-run that only moves the counts is not refused again" allow "$(verdict_at "$_s4" "$T")"
 { tu_bash c3 "sh bin/normalize-test.sh"; tr_res c3 "normalize-test: 5 passed, 1 failed"; } >> "$T"
 t_eq "another suite going red is a new state" block "$(verdict_at "$_s4" "$T")"
+t_eq "...asked once, not held after" allow "$(verdict_at "$_s4" "$T")"
+# harbor#1706: once per red SUITE. A suite already asked about is not asked again because another joins or leaves.
+_r="$(stop_run "$(payload "$T" "$(new_sid)")" | jq -r .reason)"; t_has "(control) a session asked nothing yet hears both" "$_r" "baseline.test: 11"
+{ tu_bash c4 "sh bin/marker-test.sh"; tr_res c4 "marker-test: 1 passed, 1 failed"; } >> "$T"
+_o="$(stop_run "$(payload "$T" "$_s4")" | jq -r '.reason // empty')"
+t_has "a third red suite blocks and is named" "$_o" "marker-test: 1 passed, 1 failed"
+t_hasnt "...without the two already asked about" "$_o" "normalize-test"
+{ tu_bash c5 "sh bin/normalize-test.sh"; tr_res c5 "normalize-test: 6 passed, 0 failed"; } >> "$T"
+t_eq "one going green leaves nothing new" allow "$(verdict_at "$_s4" "$T")"
+{ tu_bash c6 "sh bin/normalize-test.sh"; tr_res c6 "normalize-test: 5 passed, 1 failed"; } >> "$T"
+t_eq "red again after that green is a new verdict" block "$(verdict_at "$_s4" "$T")"
 
 t_section "both rules at once: one block, not two"
 T="$(tx)"; { tu_edit "$GB"; tu_bash c1 "sh bin/normalize-test.sh"; \

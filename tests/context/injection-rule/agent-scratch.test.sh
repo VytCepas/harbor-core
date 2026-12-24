@@ -20,7 +20,7 @@ t_eq "it is a direct child of the harness's temp root, which the agent's sandbox
 t_eq "nobody else can read it" drwx------ "$(ls -ld "$D1" 2>/dev/null | cut -c1-10)"
 t_has "scratch goes only there, and nothing else is removed" "$NOTE" 'scratch files go only there, and no scratch outside it is ever removed'
 t_has "the contract is still in the note" "$NOTE" 'hand-back call where one exists'
-t_has "to its last rule" "$NOTE" 'never loose.'
+t_has "to its last rule" "$NOTE" 'unless the brief allows it.'
 start "$BASE" "$T/tmp"
 t_eq "the next subagent of the session gets one too" yes "$(made "$DIR")"
 t_eq "and it is another" different "$([ "$DIR" != "$D1" ] && echo different || echo same)"
@@ -48,8 +48,8 @@ start "$T/ro" "$T/none"; chmod 700 "$T/ro/claude-$(id -u)"
 
 t_section "what it costs"
 start "$BASE" "$T/tmp"
-_body="$(awk '/^---$/ { n++; next } n >= 2' "$T_ROOT/context-rules/user/subagent-contract.md" | tr '\n' ' ' | tr -s ' ')"
-_line="${NOTE##*never loose. }"
+_body="$(awk '/^---$/ { n++; next } n < 2 { next } /^<!-- no-claude-md/ { exit } { print }' "$T_ROOT/context-rules/user/subagent-contract.md" | tr '\n' ' ' | tr -s ' ')"
+_line="${NOTE##*unless the brief allows it. }"
 t_eq "the added sentence, its path aside, is under 200 bytes" 1 "$([ $((${#_line} - ${#DIR})) -lt 200 ] && echo 1 || echo 0)"
 t_has "the pack's text is the static part, unchanged" "$NOTE" "$(printf '%s' "$_body" | sed 's/^ //; s/ $//')"
 t_done

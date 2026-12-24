@@ -6,7 +6,7 @@ event: PreToolUse
 tool: Bash
 when: payload-contains sleep
 run: unbounded-wait-loop.sh
-once: match
+once: session
 ---
 
 <!--
@@ -16,9 +16,8 @@ substring predicate: the rule needs to know that a loop keyword is UNBOUNDED
 (`while`/`until`, but not `for`, and not `while read`) and that no deadline is
 computed anywhere in the command. That is a parse, not a match.
 
-`once: match` because the subject of a PreToolUse Bash pack is the raw command
-(contracts/injection-rule.md, harbor#180) — two different wait loops in one session are
-two different mistakes and both deserve the note.
+`once: session` (harbor#1706): under `once: match` 62% of 1,100 notes in 30 days repeated in the same transcript,
+and the treatment does not change from one loop to the next.
 
 OWNER. The fact lives in the operator's auto-memory as
 `never-poll-harness-tracked-work`, and the remedy ships as `~/.local/bin/wait-for`

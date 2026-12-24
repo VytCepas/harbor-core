@@ -1,6 +1,6 @@
 ---
 name: doc-deliverable-contract
-description: "Before writing anything a person outside this session will read, restate the contract (what the verb licenses, audience and language, word ceiling), then the five moves. USE WHEN replying to a client or account team, answering a thread, writing a recommendation or proposal, drafting a ticket comment, sending findings to anyone, or when a correct analysis needs to become a usable answer. NOT FOR the investigation itself (casefile), or the durable map (topology)."
+description: "Before writing for a reader outside this session: restate the contract, then five moves. USE WHEN replying to a client or account team, answering a thread, writing a recommendation or proposal, drafting a ticket comment, sending findings to anyone, or when a correct analysis needs to become a usable answer. NOT FOR the investigation itself (casefile), or the durable map (topology)."
 argument-hint: [what you are about to send, and to whom]
 owns-commands: gmail-write
 owns-content: '\b(cu (comment|new|dm)|gh (issue|pr) comment)\b'

@@ -23,6 +23,8 @@ fails, or when there is no registry (exit 3). Silent too in a run nobody attends
 
 Falsifier: tests/context/injection-rule/repo-not-adopted.test.sh (fires on a fixture git dir with no row and on a
 governed=no row, silent on a governed repo, a non-git dir and the private layer, and red when the .git test breaks).
-Off: set the mode cell of context.repo-not-adopted in standards/naming/controls.tsv to shadow.
+SHADOW since harbor#1706: 0 of 296 sessions ran the adopt command after the note, so it is recorded and not sent to the model.
+The operator reads the same list in `harbor status --observed`. On: set the mode cell of context.repo-not-adopted in
+standards/naming/controls.tsv to warn (the context ratchet then prices the note again).
 Retire: delete this file and repo-not-adopted.sh, then `harbor inject --live --apply`.
 -->

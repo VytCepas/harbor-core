@@ -13,6 +13,7 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- After a restart the limit of six live agents no longer counts the agents that died with the old process (`context:agent-cap`, harbor#1685).
 - The constitution says each thing once: repeated sentences and one pointer went, no rule did (377 B less in every session, harbor#1706).
 - A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.
   The rest of the linter is CI's; `HARBOR_GATE_PREPUSH_FULL=1` runs all of it and the selected suites before the push (harbor#1706).
@@ -72,6 +73,22 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   or gives a reason in `policy/unclaused.tsv` (D-108).
 - A writer waiting on an old suggestion lock no longer exits 1 with "cannot write" when the other breaker finishes first
   (harbor#1886).
+- Skill and command descriptions are shorter; every `USE WHEN` and `NOT FOR` is kept word for word except in
+  `skill-catalog`, whose triggers are reworded. `member-setup` is invoked-only; `AGENTS.md` repeats less (core always-on surface 21720 to 20549 B). `drift.payload-closure` counts the
+  core-share tools of `standards/naming/kit.tsv` as shipped (harbor#888).
+- Harbor's injected notes are shorter (harbor#1706): the project list is names only; a subagent that loads `CLAUDE.md`
+  gets only the report and ending rules; the post-compaction, sandbox-refusal and provenance notes are a few lines; the
+  wait-loop note is said once a session; on an Agent call the brief check is one sentence after the skill note (a pack
+  may say `joins:`). `context.repo-not-adopted` is in shadow; `harbor status --observed` names those repos instead.
+- `session.save-now` asks once per context cycle instead of once per commit, and not in a cycle where the session wrote a
+  handoff or memory file, wherever it is; a compaction starts a new cycle, also inside one long turn (harbor#1706).
+- The live-peers line is sent once a session, then only when the set of peer sessions changes; the `external-content-is-data`
+  note no longer fires on a Read of a file in the Harbor checkout or its worktrees (harbor#1706).
+- The external-content label on outside results is sent once a context (again after a compaction or a clear), and every time
+  the result has an injection shape or cannot be read. The check reads the whole result, objects and nested fields too; what
+  counts as a shape is unchanged (harbor#1706).
+- The Stop gate's SG-2 asks once per red suite: a suite already asked about is not raised again because another one turns
+  red or green, and red again after a green run is a new verdict (harbor#1706).
 
 ## [1.1.0] - 2026-12-15
 

@@ -852,6 +852,7 @@ no_human_load() {
 }
 
 NOTES=''
+LAST_ID=''   # the pack whose note ends NOTES, for `joins:` (harbor#1706)
 USERMSG=''
 _GREP=/usr/bin/grep; [ -x "$_GREP" ] || _GREP=grep
 
@@ -1193,6 +1194,12 @@ WHEN
 
     # `run:` - the script gets the payload on stdin and its STDOUT is the note; empty stdout is silence. Invoked as an ARGUMENT to sh (CONSTITUTION 4).
     # Resolved next to its pack, run from the session's repo; `..` and absolute paths are refused.
+    # `joins: <id>` (box tier only): when that pack's note is the last one, the script is told so and can say less (harbor#1706).
+    HARBOR_CONTEXT_JOINED=''
+    if [ -n "$LAST_ID" ] && [ "$_dir" = "$CFG/context-rules/user" ]; then
+      fm_get joins; [ "$FMV" != "$LAST_ID" ] || HARBOR_CONTEXT_JOINED=1
+    fi
+    export HARBOR_CONTEXT_JOINED
     fm_get run; _run="$FMV"
     _row=''; _line=''
     if [ -n "$_run" ]; then
@@ -1281,7 +1288,7 @@ WHEN
     # Each note names the rule that raised it, so an alert reaches its owner and off-switch in one
     # lookup (harbor#957): `<id>` is the front-matter id, which controls.tsv maps in its `emitted` column.
     note_class
-    NOTES="$NOTES[context:$_id] [$_CLS] $_note "
+    NOTES="$NOTES[context:$_id] [$_CLS] $_note "; LAST_ID="$_id"
     if [ "$_once" != never ]; then remember "$_key"; fi
 
     # `mode: notify` also speaks to the HUMAN (systemMessage): a line the operator reads never has to be believed by the model.
