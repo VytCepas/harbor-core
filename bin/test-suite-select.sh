@@ -58,6 +58,13 @@ esac
 # Beside this file, never under $ROOT: HARBOR_SCOPE_ROOT may name a tree with no bin/ of its own.
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
 log_init suite-select
+# NOT A HARBOR CHECKOUT (harbor 1.1): the suites and their path declarations are Harbor's. Saying "may stand down" or "must run"
+# for another repo would be a guess, so it says it cannot judge (exit 3, never green) and names what runs that repo's tests.
+if [ ! -f "$DECL" ] && [ ! -f "$MAN" ] && [ "${1:-}" != --sum ]; then
+  log_fail "$ROOT is not a Harbor checkout (no contracts/suite-paths.txt or contracts/suites.txt): there are no suites to select here"
+  log_nofix "test-suite-run runs this repo's own runner (justfile, package.json, Makefile, pytest ...); or run the repo's test command from its README"
+  log_end || :; exit 3
+fi
 
 _output() { # publish a step output when running under Actions
   [ -n "${GITHUB_OUTPUT:-}" ] || return 0

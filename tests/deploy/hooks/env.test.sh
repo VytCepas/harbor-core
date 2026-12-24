@@ -74,16 +74,18 @@ t_has "pre-push wraps the FULL-mode selection decision" "$(cat "$PP")" \
   'hook_scrub_run sh "$ROOT/bin/test-suite-select.sh" "$_s"'
 # Checks go through _quiet (one CPU slot each from bin/ci-governor.sh); both of its arms scrub.
 t_has "_quiet's governed arm scrubs" "$(cat "$PP")" \
-  'hook_scrub_run sh "$ROOT/bin/ci-governor.sh" run --out /dev/null -- "$@"'
+  'hook_scrub_run sh "$ROOT/bin/ci-governor.sh" run --out "$_qo" $_gf -- "$@"'
 t_has "_quiet's plain arm scrubs" "$(cat "$PP")" \
-  'else hook_scrub_run "$@" >/dev/null 2>&1; fi'
+  'else hook_scrub_run "$@" > "$_qo" 2>&1; fi'
 t_has "pre-push wraps the FULL-mode direct suite run" "$(cat "$PP")" \
   '_quiet sh "$_sp"'
 t_has "pre-push wraps the linter" "$(cat "$PP")" \
   '_quiet sh "$ROOT/bin/lint-conventions.sh"'
 t_has "pre-push wraps the floor smoke" "$(cat "$PP")" \
-  '_quiet env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh"'
-t_eq "…and lint-conventions.sh is dispatched exactly once (no second, unguarded copy)" 1 \
+  '_direct env T_SMOKE=1 sh "$ROOT/tests/admission/baseline/baseline.test.sh"'
+t_has "_direct scrubs" "$(cat "$PP")" '_direct() { hook_scrub_run "$@" > "$_qo" 2>&1; }'
+t_has "pre-push wraps the leak rules" "$(cat "$PP")" 'hook_scrub_run HARBOR_LINT_GOVERNED=1 sh "$ROOT/bin/lint-conventions.sh" --only "$_r"'
+t_eq "…and lint-conventions.sh is dispatched exactly twice, both scrubbed (no third, unguarded copy)" 2 \
   "$(grep -c 'sh "$ROOT/bin/lint-conventions.sh"' "$PP")"
 t_eq "…and tests/admission/baseline/baseline.test.sh is dispatched exactly once" 1 \
   "$(grep -c 'sh "$ROOT/tests/admission/baseline/baseline.test.sh"' "$PP")"
@@ -139,6 +141,8 @@ cat > "$FR2/bin/lint-conventions.sh" <<EOF
 if [ -n "\${GIT_DIR:-}" ] || [ -n "\${GIT_WORK_TREE:-}" ] || [ -n "\${GIT_INDEX_FILE:-}" ]; then
   : > "$MARK_L"
 fi
+printf '%s\n' "\$*" >> "$T_TMP/lint-args"
+[ "\$*" = "--only \${LINT_RED:-none}" ] && { echo "VIOLATION [\$2] planted"; exit 1; }
 exit 0
 EOF
 cat > "$FR2/tests/admission/baseline/baseline.test.sh" <<EOF
@@ -158,7 +162,22 @@ LOCAL_SHA="$(git -C "$FR2" rev-parse HEAD)"
 ( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
     | GIT_DIR="$FR2/.git" sh hooks/pre-push ) >"$T_TMP/pp.out" 2>&1
 _pp_rc=$?
-t_has "the fixture runs the linter (sanity)"      "$(cat "$T_TMP/pp.out")" 'run   lint-conventions.sh'
+t_eq "the default push runs the linter's five leak rules and no other rule" "5 0" "$(grep -c '^--only ' "$T_TMP/lint-args") $(grep -vc '^--only ' "$T_TMP/lint-args")"
+( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
+    | GIT_DIR="$FR2/.git" LINT_RED=lint.leaks sh hooks/pre-push ) >"$T_TMP/ppr.out" 2>&1
+t_eq "a red leak rule refuses the default push" 1 "$?"
+t_has "...and says which rule and why" "$(cat "$T_TMP/ppr.out")" 'VIOLATION [lint.leaks] planted'
+printf '#!/bin/sh\necho slot >> "%s"\nshift 4; exec "$@"\n' "$T_TMP/slots" > "$FR2/bin/ci-governor.sh"
+( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" | GIT_DIR="$FR2/.git" sh hooks/pre-push ) >"$T_TMP/pps.out" 2>&1
+t_has "with a governor present the default push still runs the floor smoke" "$(cat "$T_TMP/pps.out")" 'run   floor-test.sh smoke  ok'
+t_eq "...and nothing in it asks for a CPU slot" no "$([ -f "$T_TMP/slots" ] && echo yes || echo no)"
+( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 sh hooks/pre-push ) >/dev/null 2>&1
+t_eq "control: a FULL push does ask" yes "$([ -f "$T_TMP/slots" ] && echo yes || echo no)"
+rm -f "$FR2/bin/ci-governor.sh"
+( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
+    | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 sh hooks/pre-push ) >"$T_TMP/ppf.out" 2>&1
+t_eq "a FULL push exits 0" 0 "$?"
+t_has "a FULL push runs the linter (sanity)"      "$(cat "$T_TMP/ppf.out")" 'run   lint-conventions.sh'
 t_has "the fixture runs the floor smoke (sanity)" "$(cat "$T_TMP/pp.out")" 'run   floor-test.sh smoke'
 t_eq "hooks/pre-push itself exits 0 (both children ran and passed)" 0 "$_pp_rc"
 t_hasnt "the dispatch never reports FAILED (a broken dispatch is not a pass)" "$(cat "$T_TMP/pp.out")" 'FAILED'
@@ -174,10 +193,55 @@ rm -f "$MARK_L" "$MARK_F"
 ( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
     | GIT_DIR="$FR2/.git" HARBOR_SCOPE_CACHE_DIR="$T_TMP/gov-cache" sh hooks/pre-push ) >"$T_TMP/pp2.out" 2>&1
 _pp_rc=$?
+( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" \
+    | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL=1 HARBOR_SCOPE_CACHE_DIR="$T_TMP/gov-cache" sh hooks/pre-push ) >"$T_TMP/ppf2.out" 2>&1
+t_eq "a FULL push exits 0 with the governor in the path" 0 "$?"
+t_has "...and runs the linter through it" "$(cat "$T_TMP/ppf2.out")" 'run   lint-conventions.sh'
 t_eq "hooks/pre-push exits 0 with the governor in the path" 0 "$_pp_rc"
 t_has "...and still runs the floor smoke" "$(cat "$T_TMP/pp2.out")" 'run   floor-test.sh smoke'
 t_hasnt "...without a FAILED" "$(cat "$T_TMP/pp2.out")" 'FAILED'
 t_eq "the linter child never saw a git-hook var"      no "$([ -f "$MARK_L" ] && echo yes || echo no)"
 t_eq "the floor-test.sh child never saw a git-hook var" no "$([ -f "$MARK_F" ] && echo yes || echo no)"
+
+# core.hooksPath runs this hook from the main checkout with the governor of the tree being pushed, which can be older.
+t_section "the pushed tree's governor may be older than the hook (harbor#1877)"
+push2() { ( cd "$FR2" && printf 'refs/heads/main %s refs/heads/main %s\n' "$LOCAL_SHA" "$BASE_SHA" | GIT_DIR="$FR2/.git" HARBOR_GATE_PREPUSH_FULL="${1:-1}" sh hooks/pre-push ) 2>&1; }  # [0: the default push]
+OLD='echo "$*" >> "$OLDLOG"; shift; [ "$1" != --out ] || { o="$2"; shift 2; }'
+OLDLOG="$T_TMP/old.log"; export OLDLOG; : > "$OLDLOG"
+printf '#!/bin/sh\n%s\n[ "$1" != -- ] || shift\nexec "$@" > "$o" 2>&1\n' "$OLD" > "$FR2/bin/ci-governor.sh"
+O="$(push2)"; RC=$?
+t_eq "one that does not know --first still runs the checks: the push is not refused" "0 0" "$RC $(printf '%s\n' "$O" | grep -c FAILED)"
+t_hasnt "...because it is not given the option" "$(cat "$OLDLOG")" "--first"
+printf '#!/bin/sh\n%s\ncase "$1" in\n  --first) shift ;;\nesac\n[ "$1" != -- ] || shift\nexec "$@" > "$o" 2>&1\n' "$OLD" > "$FR2/bin/ci-governor.sh"; : > "$OLDLOG"
+O="$(push2)"; RC=$?
+t_eq "one that knows it is given it" "0 yes" "$RC $(grep -q -- ' --first -- ' "$OLDLOG" && echo yes || echo no)"
+
+t_section "a red check says why, a green one says nothing (harbor#1877)"
+HT="$T_TMP/hooktmp"; mkdir -p "$HT"; LC="$FR2/bin/lint-conventions.sh"
+cat > "$LC" <<'EOF'
+#!/bin/sh
+echo "  ok: [a.rule] fine"
+i=0; while [ $i -lt 30 ]; do i=$((i+1)); printf '  FAIL: [x.rule] file%s %0400d\n' $i 7; done
+exit 1
+EOF
+O="$(TMPDIR="$HT" push2)"; RC=$?
+t_eq "(setup) a red lint refuses the push" 1 "$RC"
+t_has "the failing line is shown" "$O" "FAIL: [x.rule] file1 "
+t_eq "...20 at most" 20 "$(printf '%s\n' "$O" | grep -c 'x\.rule')"
+t_eq "...each cut at 300 characters, plus the indent" yes "$([ "$(printf '%s\n' "$O" | awk '/x\.rule/ { if (length($0) > m) m = length($0) } END { print m }')" -le 310 ] && echo yes || echo no)"
+t_hasnt "...and no passing line" "$O" "[a.rule]"
+printf '#!/bin/sh\necho "note: long"\nprintf "  VIOLATION [y.rule] \\033]0;title\\007red\\n"\ni=0; while [ $i -lt 30 ]; do i=$((i+1)); echo tail; done\nexit 1\n' > "$LC"
+O="$(TMPDIR="$HT" push2)"
+t_has "the lint's own word for a failure is one too" "$O" "VIOLATION [y.rule]"
+t_eq "...and no control character reaches the terminal" 0 "$(printf '%s' "$O" | LC_ALL=C tr -d '\n\t' | LC_ALL=C tr -cd '\001-\037\177' | wc -c | tr -d ' ')"
+printf '#!/bin/sh\necho "died without a verdict"\nexit 1\n' > "$LC"
+t_has "a check that names no failure: its last lines" "$(TMPDIR="$HT" push2)" "died without a verdict"
+printf '#!/bin/sh\necho "  FAIL: [x.rule] only a note"\n' > "$LC"
+t_hasnt "a green check prints nothing" "$(TMPDIR="$HT" push2)" "x.rule"
+printf '#!/bin/sh\necho "  FAIL: smoke case 7"\nexit 1\n' > "$FR2/tests/admission/baseline/baseline.test.sh"
+O="$(TMPDIR="$HT" push2 0)"; RC=$?
+t_eq "a red guard smoke refuses the default push" 1 "$RC"
+t_has "...and says why, without a CPU slot" "$O" "FAIL: smoke case 7"
+t_eq "no temp file is left" "" "$(ls "$HT")"
 
 t_done

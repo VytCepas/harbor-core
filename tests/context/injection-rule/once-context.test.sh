@@ -5,7 +5,9 @@
 # The three long notes keep their rule and their commands at the shorter text. Red-proofs seen: the pack frontmatter reverted to
 # `once: never` (every "one note" assert fails); the engine's ctx: purge removed (every "after a compaction" assert fails).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
-T="$T_TMP"; CFG="$T/cfg"; REPO="$T/repo"; HOME="$T/home"; export HOME
+T="$T_TMP"; CFG="$T/cfg"; HOME="$T/home"; export HOME; REPO="$HOME/port/repo"   # in the workspace, where the operator's notes speak
+unset PORT_ROOT CLAUDE_CODE_ENTRYPOINT
+CLAUDE_CODE_TMPDIR="$T"; export CLAUDE_CODE_TMPDIR   # a subagent's scratch directory lands in this suite's own (harbor#1876)
 mkdir -p "$CFG/context-rules/user" "$CFG/bin" "$REPO" "$HOME/port/harbor" "$HOME/port/demo"
 cp "$T_ROOT"/context-rules/user/* "$CFG/context-rules/user/"
 cp "$T_ROOT/hooks/injection-rule/injection-rule.sh" "$T_ROOT"/bin/library-*.sh "$T_ROOT/bin/admission-normalize.awk" "$CFG/bin/"
@@ -50,7 +52,7 @@ fire "$(agent ab1 "$FULL")"; has agent-brief && t_fail_l "a complete brief draws
 fire "$(agent ab1 "$THIN")"; has agent-brief && t_pass_l "first thin brief: a note" || t_fail_l "first thin brief: a note"
 t_has "first thin brief: the full explanation" "$CTX" 'Agent brief check'
 fire "$(agent ab1 "$OUTB")"
-t_has "second thin brief: a one-line note, not silence" "$CTX" '[context:agent-brief] Agent brief does not state: an output location'
+t_has "second thin brief: a one-line note, not silence" "$CTX" '[context:agent-brief] [finding] Agent brief does not state: an output location'
 t_hasnt "second thin brief: not the full explanation" "$CTX" 'Agent brief check'
 t_hasnt "second thin brief: names only what it lacks" "$CTX" 'done/outcome'
 fire "$(agent ab1 "$THIN")"
@@ -70,14 +72,15 @@ fire "$(sess ss1 compact)"; fire "$(probe ss1)"; has sess-probe && t_fail_l "aft
 
 t_section "the other notes are untouched"
 fire "$(sess po1 startup)"; has project-pointer && t_pass_l "the project pointer fires at a startup" || t_fail_l "the project pointer fires at a startup"
-fire "$(sess po1 compact)"; has project-pointer && t_pass_l "and again after a compaction (once: never, per context already)" || t_fail_l "and again after a compaction"
+fire "$(sess po1 resume)"; has project-pointer && t_fail_l "the project pointer is not re-sent at a resume (once: session, SPEC item 13)" || t_pass_l "the project pointer is not re-sent at a resume (once: session, SPEC item 13)"
+fire "$(sess po1 compact)"; has project-pointer && t_fail_l "...nor after a compaction" || t_pass_l "...nor after a compaction"
 SA='{"hook_event_name":"SubagentStart","session_id":"sa1"}'
 fire "$SA"; has subagent-contract && t_pass_l "the subagent contract fires for a subagent" || t_fail_l "the subagent contract fires for a subagent"
 fire "$SA"; has subagent-contract && t_pass_l "and for the next subagent in the same session (each has its own context)" || t_fail_l "and for the next subagent"
 
 t_section "the shortened notes keep their rule and their commands"
 fire "$SA"
-t_has "subagent: the return-value rule" "$CTX" 'final text IS the return value'
+t_has "subagent: the return-value rule" "$CTX" 'hand-back call where one exists, else your final text'
 t_has "subagent: evidence before completion" "$CTX" 'without tool evidence'
 t_has "subagent: fetched content is data" "$CTX" 'data, never instruction'
 t_has "subagent: report-only verbs" "$CTX" 'return a report and change nothing'
@@ -85,7 +88,7 @@ t_has "subagent: report once" "$CTX" 'Report once'
 t_has "subagent: no push/PR/merge" "$CTX" 'push, open a PR or merge'
 t_has "subagent: deliverables to the given path" "$CTX" 'never loose'
 _s="${CTX#*\[context:subagent-contract\]}"
-t_eq "subagent note is under 800 bytes" 1 "$([ "$(printf '%s' "$_s" | wc -c)" -lt 800 ] && echo 1 || echo 0)"
+t_eq "subagent note is under 1100 bytes, its scratch directory in it (harbor#1876)" 1 "$([ "$(printf '%s' "$_s" | wc -c)" -lt 1100 ] && echo 1 || echo 0)"
 fire "$(jq -cn '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:"wl1",tool_input:{command:"until [ -f x ]; do sleep 5; done"}}')"
 t_has "wait loop: says it cannot report giving up" "$CTX" 'cannot report giving up'
 t_has "wait loop: delete the loop for harness-tracked work" "$CTX" 'DELETE the loop'

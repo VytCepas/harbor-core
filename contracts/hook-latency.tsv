@@ -83,6 +83,7 @@ SubagentStop	event-hook.sh	-	600	249	286	29	873
 SubagentStop	session-subagent-check.sh	-	600	195	286	29	873
 Stop	admission-stop.sh	-	600	204	322	33	993
 Stop	box-tests.sh	-	10	186	207	21	632
+Stop	reply-handover.sh	-	600	169	229	23	692
 Stop	reply-shape.sh	-	600	169	229	23	692
 Stop	session-state.sh	-	5	840	1015	83	2498
 Stop	ticket-note.sh	-	600	187	250	25	752
