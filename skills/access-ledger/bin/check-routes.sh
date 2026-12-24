@@ -667,8 +667,7 @@ gate_dir() {
 # self-test have none — so the repo's own suite asserts presence separately.
 check_generated() {
   _cgdir=$1
-  # A heredoc, not a pipe: a `| while` loop runs in a subshell and cannot set rc
-  # — the trap lint-conventions.sh records three times for CLI1.
+  # A heredoc, not a pipe: a `| while` loop runs in a subshell and cannot set rc.
   while IFS=: read -r _cgname _cgflag; do
     [ -n "$_cgname" ] || continue
     [ -f "$_cgdir/$_cgname" ] || continue
