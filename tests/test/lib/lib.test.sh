@@ -157,6 +157,9 @@ if [ -e "$T_TMP/pty.ok" ]; then
   pty bash "$T_TMP/bg.sh" "$LIB" "$FG/guard-fake.sh" "$T_TMP"
   t_eq 'a dash row in the background of a terminal answers, never stops' allow "$(head -1 "$T_TMP/bg.out" 2>/dev/null)"
 else echo '  note: NOT CHECKED: a dash row in the background of a terminal (a confined shell can open none)'; fi
+# The same trap in any script a terminal can run in the background (harbor#768). The behaviour needs a pty, so this reads the source.
+t_eq 'job control is turned on under bash only, in every script' '' \
+  "$(cd "$T_ROOT" && grep -rnE 'set -m([^a-z]|$)' bin hooks tests/lib | grep -vE ':[[:space:]]*#|BASH_VERSION')"
 rows '{"id":"p-cfg","want":"allow","cmd":"cfg:{cfg}/x"}' '{"id":"p-root","want":"allow","cmd":"root:{root}/x"}' \
      '{"id":"p-input","want":"allow","tool":"Web","input":{"url":"web:{tmp}/u"},"env":{"WANT":"{tmp}/u"}}'
 o="$(tchild "export ROOTWANT=\"\$T_ROOT\"; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"

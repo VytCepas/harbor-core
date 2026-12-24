@@ -72,6 +72,12 @@ t_section "@no-suite classifies, it never suppresses"
 t_eq "docs/generated/status.md still selects the suite that declares it" RUN "$(verdict 'docs/generated/status.md' floor-test.sh)"
 t_eq "docs/generated/status.md selects no suite that does not declare it" SKIP "$(verdict 'docs/generated/status.md' beta-test.sh)"
 
+t_section "asked from another repo it says it cannot judge, never answers about its own tree (harbor#1801)"
+F="$T_TMP/foreign"; mkdir -p "$F"; git -C "$F" init -q
+t_eq "no HARBOR_SCOPE_ROOT, a repo with no suites: exit 3" 3 \
+  "$( ( cd "$F" && unset HARBOR_SCOPE_ROOT && sh "$SEL" --list ) > "$T_TMP/foreign.out" 2>&1; echo $?)"
+t_eq "...and not one suite is listed" 0 "$(grep -cE '^(RUN|SKIP)' "$T_TMP/foreign.out")"
+
 t_section "--run"
 GO="$T_TMP/gh-output"; GS="$T_TMP/gh-summary"; RO="$T_TMP/run.out"
 run() { # <changeset> <suite> → exit code; log in $RO
