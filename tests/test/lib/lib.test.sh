@@ -140,6 +140,23 @@ for _sh in sh dash; do
   t_eq "under $_sh that child is dead after T_ROW_SECS" '' "$(settle "$KID")"
   for _p in $(cat "$KID"); do kill -9 "$_p" 2>/dev/null; done  # a red run leaks nothing
 done
+# dash's `set -m` in a background job of a real terminal sends its own group SIGTTIN and stops for good, before row.sh's
+# timeout exists: this suite hung 900 s in a terminal and never in CI, which has none. bg.sh is that job, bounded by itself.
+printf '#!/bin/sh\n[ -t 1 ] && : > "%s/pty.ok"\n' "$T_TMP" > "$T_TMP/pty.sh"
+cat > "$T_TMP/bg.sh" <<'EOF'
+set -m
+/bin/dash "$1/row.sh" "$2" "$3/bg.json" "$3/bg.out" "$3" & p=$!; i=0
+while kill -0 "$p" 2>/dev/null && [ "$i" -lt 40 ]; do sleep 0.25; i=$((i + 1)); done
+if kill -0 "$p" 2>/dev/null; then echo HUNG > "$3/bg.out"; kill -9 -"$p"; fi
+EOF
+if script -q /dev/null true < /dev/null > /dev/null 2>&1; then pty() { script -q /dev/null "$@" < /dev/null > /dev/null 2>&1; }
+else pty() { script -qec "$*" /dev/null < /dev/null > /dev/null 2>&1; }; fi
+echo '{"id":"bg","want":"allow","cmd":"ok"}' > "$T_TMP/bg.json"
+pty sh "$T_TMP/pty.sh"
+if [ -e "$T_TMP/pty.ok" ]; then pty bash "$T_TMP/bg.sh" "$LIB" "$FG/guard-fake.sh" "$T_TMP"
+else echo '  note: no terminal to be had here (a confined shell): the background row ran without one'
+  bash "$T_TMP/bg.sh" "$LIB" "$FG/guard-fake.sh" "$T_TMP" > /dev/null 2>&1; fi
+t_eq 'a dash row in the background of a terminal answers, never stops' allow "$(head -1 "$T_TMP/bg.out" 2>/dev/null)"
 rows '{"id":"p-cfg","want":"allow","cmd":"cfg:{cfg}/x"}' '{"id":"p-root","want":"allow","cmd":"root:{root}/x"}' \
      '{"id":"p-input","want":"allow","tool":"Web","input":{"url":"web:{tmp}/u"},"env":{"WANT":"{tmp}/u"}}'
 o="$(tchild "export ROOTWANT=\"\$T_ROOT\"; t_table $FG/guard-fake.sh $T_TMP/rows.jsonl")"
