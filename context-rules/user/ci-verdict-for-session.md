@@ -1,6 +1,7 @@
 ---
 order: 94
 description: Delivers the CI verdict of a PR this session opened, written by event.session-ci-watch, on the session's next Bash, Read, Grep or Glob call, once
+class: finding
 event: PostToolUse
 tool: Bash|Read|Grep|Glob
 when: always

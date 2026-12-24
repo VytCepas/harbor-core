@@ -1,6 +1,7 @@
 ---
 order: 94
 description: A raw git push in a repo whose pre-push hook calls gate-push is pointed at gate-push.sh, which runs the checks before git takes the token
+class: route
 event: PreToolUse
 tool: Bash
 when: payload-contains push

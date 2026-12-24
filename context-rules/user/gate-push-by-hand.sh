@@ -115,16 +115,34 @@ G remote | awk -v r="$REM" '$0 == r { f = 1 } END { exit !f }' || exit 0
 # A remote.<name>.push refspec decides what a push sends; gate-push names its own refspec.
 [ -z "$(G config --get-all "remote.$REM.push" 2>/dev/null || true)" ] || exit 0
 
-# Always harbor's own gate-push: a repo can point its .git at any git dir, so nothing it carries shows it is harbor. No harbor copy: no note.
-GP="${PORT_ROOT:-$HOME/port}/harbor/bin/gate-push.sh"; [ -f "$GP" ] || exit 0
-plain "$GP" || exit 0
-
-RUN="sh $GP${_u:+ $_u} $REM"
+# Always harbor's own gate-push: a repo can point its .git at any git dir, so nothing it carries shows it is harbor. The PATH name works from any
+# directory (contracts/shims.tsv); else harbor's checkout by path; neither resolves, no note (SPEC items 9, 11).
+if command -v gate-push >/dev/null 2>&1; then RUN="gate-push${_u:+ $_u} $REM"
+else
+  GP="${PORT_ROOT:-$HOME/port}/harbor/bin/gate-push.sh"; [ -f "$GP" ] || exit 0
+  plain "$GP" || exit 0
+  RUN="sh $GP${_u:+ $_u} $REM"
+fi
 [ "$TOP" = "$CWD" ] || RUN="cd $TOP && $RUN"
+
+# The exact command, for hold-push: it names this same command in its hold, so a wired repo gets ONE message (the hold's) and this note stays quiet.
+if [ "${GATE_PUSH_RUN_ONLY:-}" = 1 ]; then printf '%s\n' "$RUN"; exit 0; fi
+# Under the engine only (HARBOR_CONTEXT_TOUCHED is exported on every tool event, never by a hand run): when hold-push is installed and its register
+# row is not shadow, it speaks for this push. Absent, or in shadow, this note speaks.
+if [ -n "${HARBOR_CONTEXT_TOUCHED+x}" ]; then
+  _pd="${0%/*}"
+  if [ -f "$_pd/hold-push.md" ]; then
+    _c="${HARBOR_CONTEXT_CONTROLS:-}"
+    if [ -z "$_c" ]; then for _x in "$_pd/../../bin/controls.tsv" "$_pd/../../standards/naming/controls.tsv"; do [ -f "$_x" ] && { _c="$_x"; break; }; done; fi
+    _m=''; [ -z "$_c" ] || _m="$(awk -F'\t' '$3 == "injection" && $12 == "hold-push" { print $2; exit }' "$_c" 2>/dev/null || true)"
+    [ "$_m" = shadow ] || exit 0
+  fi
+fi
 
 # Single-quoted format: lint admission.no-dirname reads an unquoted `sh $GP` as a hook running a script.
 printf '%s\n' 'This repo'\''s pre-push hook calls `gate-push`, so push with `'"$RUN"'` instead of a raw `git push`: it runs the checks
 before git connects, then pushes in seconds. A raw push takes the GitHub App token at connect and runs the hook after, so a long hook
 outlives the token and ends in HTTP 401 or the 600 s tool timeout (harbor#1706: 65 of 401 raw pushes in 14 days got a 401, 77 timed out).
-Run it with the sandbox disabled: the pass key sits under `secrets/`, which the sandbox cannot read. It pushes only branch `'"$BR"'` to `'"$REM"'`
-(no force, tags or deletes) and needs tracked changes committed; for any other push use git.'
+Run it as printed, inside the sandbox: the pass key sits under `secrets/`, which the sandbox cannot read, so the push runs the full checks and sets no upstream (harbor/D-100). It pushes only branch `'"$BR"'` to `'"$REM"'`
+(no force, tags or deletes) and needs tracked changes committed; for any other push use git.
+A feature branch'\''s push needs no yes (harbor/D-102).'

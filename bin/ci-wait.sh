@@ -17,7 +17,14 @@
 # pending: <name>, …)`: a failed, cancelled or pending check is named, not only counted.
 # Exit 0 green · 1 red · 3 deadline, still running (as `harbor event wait`) · 2 usage · 4 GitHub unreadable.
 set -u
-case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/, where library-log.sh sits, as gate-push does.
+_self="$0"
+while [ -L "$_self" ]; do
+  _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
+  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
+  _self="$_sl"
+done
+case "$_self" in */*) HERE="${_self%/*}" ;; *) HERE=. ;; esac
 usage() { awk 'NR < 2 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"; }
 case "${1:-}" in -h|--help) usage; exit 0 ;; '') usage >&2; exit 2 ;; esac
 # The verdict is the one line on stdout; every refusal goes through the house log on stderr.
@@ -99,10 +106,23 @@ read_checks() {
   # The names, not only the counts (2026-11-16: "1 cancel, 1 pending" hid that the relay job was the one cancelled).
   LINE="$REPO#$N: $V (${_counts:-no checks yet}${_nc:+; not CI: $_nc}${_miss:+; required, not reported yet: $_miss}${_bad:+; failed: $_bad}${_pend:+; pending: $_pend})"
 }
+# A settled verdict read by an agent session goes on the bus as ci.verdict (the retry cap, context-rules/user/retry-cap.md,
+# counts reds per PR and head sha from it). Ids only: the session, 0 or 1, the head branch and sha, each charset-gated.
+# HARBOR_CI_VERDICT_EVENTS=0 emits nothing; no session id (a person's shell, CI) emits nothing.
+record() { # <exit>
+  [ "${HARBOR_CI_VERDICT_EVENTS:-1}" != 0 ] || return 0
+  _sid="${CLAUDE_CODE_SESSION_ID:-}"; case "$_sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  _h="$(gh pr view "$N" -R "$REPO" --json headRefName,headRefOid --jq '.headRefName + " " + .headRefOid' 2>/dev/null)" || _h=""
+  _br="${_h%% *}"; _sha=""; case "$_h" in *' '*) _sha="${_h#* }" ;; esac
+  case "$_br" in *[!A-Za-z0-9._/-]*) _br="" ;; esac
+  case "$_sha" in *[!0123456789abcdef]*) _sha="" ;; esac
+  sh "$HERE/event-bus.sh" emit ci.verdict "$REPO#$N" --src ci-wait \
+    --data "$(jq -cn --arg s "$_sid" --argjson e "$1" --arg ev "branch=$_br sha=$_sha" '{session_id: $s, exit: $e, evidence: $ev}')" >/dev/null 2>&1 || :
+}
 verdict() { # exits on a settled read
   case "$V" in
-    green) printf '%s\n' "$LINE"; exit 0 ;;
-    red) printf '%s\n' "$LINE"; exit 1 ;;
+    green) printf '%s\n' "$LINE"; record 0; exit 0 ;;
+    red) printf '%s\n' "$LINE"; record 1; exit 1 ;;
     error) ERRORS=$((ERRORS + 1)); [ "$ERRORS" -lt 3 ] || die 4 "$LINE, three reads running" ;;
     *) ERRORS=0 ;;
   esac
