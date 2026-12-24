@@ -359,6 +359,7 @@ t_section "7 · every note starts [context:<id>] (harbor#957)"
 pack "$CFG/context-rules/user" 12-ctx-a.md <<'PACK'
 ---
 id: ctx-static
+class: route
 event: SessionStart
 when: always
 once: never
@@ -376,9 +377,60 @@ run: ctx-b.sh
 PACK
 printf '#!/bin/sh\necho DYNAMIC-BODY\n' > "$CFG/context-rules/user/ctx-b.sh"
 _c="$(fire '{"hook_event_name":"SessionStart","session_id":"c1"}')"
-t_has "a static note leads with its own id" "$_c" '[context:ctx-static] STATIC-BODY'
-t_has "a run: note leads with its own id" "$_c" '[context:ctx-dynamic] DYNAMIC-BODY'
+t_has "a static note leads with its own id" "$_c" '[context:ctx-static] [route] STATIC-BODY'
+t_has "a run: note leads with its own id" "$_c" '[context:ctx-dynamic] [finding] DYNAMIC-BODY'
 rm -f "$CFG/context-rules/user/12-ctx-a.md" "$CFG/context-rules/user/13-ctx-b.md" "$CFG/context-rules/user/ctx-b.sh"
+
+t_section "7 · the class rides beside the id: class: route or finding, never typed in the note (SPEC item 15)"
+for _k in route finding bogus; do
+  pack "$CFG/context-rules/user" "14-cls-$_k.md" <<PACK
+---
+id: cls-$_k
+class: $_k
+event: SessionStart
+when: always
+once: never
+---
+CLS-BODY-$_k
+PACK
+done
+pack "$CFG/context-rules/user" 14-cls-none.md <<'PACK'
+---
+id: cls-none
+event: SessionStart
+when: always
+once: never
+---
+CLS-BODY-none
+PACK
+_c="$(fire '{"hook_event_name":"SessionStart","session_id":"cls1"}')"
+t_has "class: route prints [route] beside the id" "$_c" '[context:cls-route] [route] CLS-BODY-route'
+t_has "class: finding prints [finding] beside the id" "$_c" '[context:cls-finding] [finding] CLS-BODY-finding'
+t_has "no class: defaults to [finding], the class that asks nothing" "$_c" '[context:cls-none] [finding] CLS-BODY-none'
+t_has "an unknown class is [finding] too, never an invented tag" "$_c" '[context:cls-bogus] [finding] CLS-BODY-bogus'
+t_hasnt "the engine prints no class a pack did not state or default" "$_c" '[bogus]'
+rm -f "$CFG"/context-rules/user/14-cls-*.md
+
+t_section "7 · HARBOR_CONTEXT_NO_HUMAN: the floor's own floor_no_human, handed to a run: script (SPEC item 15)"
+pack "$CFG/context-rules/user" 15-nh.md <<'PACK'
+---
+id: nh-probe
+event: PreToolUse
+tool: Bash
+when: always
+once: never
+run: nh.sh
+---
+PACK
+printf '#!/bin/sh
+echo "NH=${HARBOR_CONTEXT_NO_HUMAN:-unset}"
+' > "$CFG/context-rules/user/nh.sh"
+_ev() { jq -cn --arg s "$1" --arg pm "$2" --arg tp "$3" --arg at "$4" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:$s,tool_input:{command:"ls"},permission_mode:$pm,transcript_path:$tp,agent_type:$at}'; }
+t_has "an ordinary session: 0, a human is there" "$(fire "$(_ev nh1 default /x/t.jsonl '')")" 'NH=0'
+t_has "bypassPermissions: 1" "$(fire "$(_ev nh2 bypassPermissions /x/t.jsonl '')")" 'NH=1'
+t_has "a transcript under /subagents/: 1" "$(fire "$(_ev nh3 default /x/subagents/t.jsonl '')")" 'NH=1'
+t_has "a subagent agent_type: 1" "$(fire "$(_ev nh4 default /x/t.jsonl general-subagent)")" 'NH=1'
+rm -f "$CFG/context-rules/user/15-nh.md" "$CFG/context-rules/user/nh.sh"
 
 t_section "a run: pack can decide, and only where the harness can hear it (harbor#254)"
 DEC="$T/dec"; mkdir -p "$DEC/context-rules/user"
@@ -506,7 +558,7 @@ t_has "no register at all: a deny is still honoured, as before" "$_m" '"permissi
 
 t_section "a deny leaves the same usage stamp a note does: the rule id in the session's once-ledger (U5)"
 # A once: never rule is the case that left none: the stamp used to be written only for a rule that could be suppressed. Reuses the mode section's layout.
-DSEEN="$ML/state/inject/dstamp-1.seen"; DWANT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[HARBOR GOVERNANCE] the register said block"}}'
+DSEEN="$ML/state/inject/dstamp-1.seen"; DWANT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"[HARBOR GOVERNANCE] [context:mode-deny] the register said block"}}'
 dfire() { printf '%s' "$(bash_ev PreToolUse 'modeprobe now' "$1")" | CLAUDE_CONFIG_DIR="$ML" CLAUDE_PROJECT_DIR="$REPO" sh "$ML/bin/injection-rule.sh" 2>/dev/null; }
 dstamp() { grep -c '^mode-deny$' "$1" 2>/dev/null || :; }
 rm -rf "$ML/state/inject"
@@ -582,7 +634,7 @@ ureset; uout 'HARBOR-USER-LINE row-a: The plain line.' 'The agent note,' 'on two
 _u="$(ufire l1)"
 t_eq "the sentinel's text is the person's line, and summary: gives way" 'harbor: The plain line.' "$(umsg "$_u")"
 t_eq "the rest is the note, one paragraph, led by the pack id, the sentinel gone" \
-  '[HARBOR GOVERNANCE] [context:spoke-probes] The agent note, on two lines.' "$(unote "$_u")"
+  '[HARBOR GOVERNANCE] [context:spoke-probes] [finding] The agent note, on two lines.' "$(unote "$_u")"
 t_eq "spoke: ran once with the row id as its one argument" '1|row-a' "$(uspoken)"
 t_eq "the spoken line left one record under its row token" 1 "$(jq -c 'select(.r == "spoke-probes-row-a" and .d == "advise" and .g == "inject")' "$US" | wc -l | tr -d ' ')"
 t_eq "the record carries the salted session key" "$(usk l1)" "$(jq -r 'select(.r == "spoke-probes-row-a") | .sk' "$US")"
@@ -676,7 +728,7 @@ PACK
 ureset; _u="$(ufire lrepo repolineprobe)"
 t_eq "a repo pack's sentinel falls back to summary:" 'harbor: REPO-SUMMARY' "$(umsg "$_u")"
 t_hasnt "a repo pack's computed text reaches neither channel" "$_u" COMPUTED-TEXT
-t_eq "the rest of its output is its note" '[HARBOR GOVERNANCE] [context:repo-line] REPO-NOTE' "$(unote "$_u")"
+t_eq "the rest of its output is its note" '[HARBOR GOVERNANCE] [context:repo-line] [finding] REPO-NOTE' "$(unote "$_u")"
 t_eq "a repo pack's stdout never names a ledger token" "0 1" "$(urec repo-line-rowx) $(urec repo-line)"
 t_eq "a repo pack takes no claim" free "$(uclaim lrepo)"
 t_eq "a repo pack's spoke: never runs" no "$([ -e "$UL/repo-spoke-ran" ] && echo yes || echo no)"
@@ -684,7 +736,7 @@ rm -f "$REPO/context-rules/repo/97-repo-line.md" "$REPO/context-rules/repo/repo-
 ureset; uout 'HARBOR-USER-LINE row-a: Unsaid.' 'INFORM-NOTE'; uset mode inform
 _u="$(ufire linform)"
 t_eq "a box pack without mode: notify shows no line" "" "$(umsg "$_u")"
-t_eq "and is still a note, the sentinel gone" '[HARBOR GOVERNANCE] [context:spoke-probes] INFORM-NOTE' "$(unote "$_u")"
+t_eq "and is still a note, the sentinel gone" '[HARBOR GOVERNANCE] [context:spoke-probes] [finding] INFORM-NOTE' "$(unote "$_u")"
 t_eq "and takes no claim" free "$(uclaim linform)"
 t_eq "and runs no spoke:" "" "$(uspoken)"
 uset mode notify
@@ -820,7 +872,7 @@ ureset; uout 'HARBOR-USER-LINE row-a: The plain line.' 'The agent note.'
 _u="$(ufire lsweep)"
 t_eq "two sentinel packs in one sweep: one line, and a plain notify pack keeps its summary" 'harbor: A-STATIC-SUMMARY; The plain line.' "$(umsg "$_u")"
 t_hasnt "the second sentinel pack's note goes with its line" "$_u" OTHER-NOTE
-t_has "a plain pack's note is untouched by the held line" "$(unote "$_u")" '[context:static-notify] STATIC-NOTIFY-NOTE'
+t_has "a plain pack's note is untouched by the held line" "$(unote "$_u")" '[context:static-notify] [finding] STATIC-NOTIFY-NOTE'
 t_eq "one spoke:, for the row that spoke" '1|row-a' "$(uspoken)"
 rm -f "$UB/23-suggest-two.md" "$UB/24-static-notify.md" "$UB/line-two.sh"
 
@@ -940,6 +992,47 @@ once: never
 FXGATE-NOTE
 PACK
 t_eq "an empty word list matches nothing" "" "$(fire "$(bash_ev PreToolUse 'echo anything')" | grep -o FXGATE-NOTE)"
+pack "$FX" 91-fx-gate.md <<'PACK'
+---
+id: fx-gate
+event: PreToolUse
+tool: Bash
+when: cmd-word echo
+when: payload-contains alphaword|betaword
+when: payload-contains > |tee 
+once: never
+---
+FXGATE-NOTE
+PACK
+t_has "stacked gates: both hold" "$(fire "$(bash_ev PreToolUse 'echo betaword > f')")" FXGATE-NOTE
+t_eq "stacked gates: the second fails, silent" "" "$(fire "$(bash_ev PreToolUse 'echo betaword 2>f')" | grep -o FXGATE-NOTE)"
+t_eq "past 8 KB the shell answers the gate: silent with no word" "" "$(fire "$(bash_ev PreToolUse "echo $BIGC > f")" | grep -o FXGATE-NOTE)"
+t_has "  and fires with one" "$(fire "$(bash_ev PreToolUse "echo $BIGC betaword > f")")" FXGATE-NOTE
+tpay() { jq -cn --arg c "$1" --arg tp "$2" '{session_id:"tp",transcript_path:$tp,cwd:"/w",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}'; }
+t_eq "the transcript's own path opens no gate" "" "$(fire "$(tpay 'echo x > f' '/h/alphaword/s.jsonl')" | grep -o FXGATE-NOTE)"
+t_has "  and hides no word of the call" "$(fire "$(tpay 'echo alphaword > f' '/h/alphaword/s.jsonl')")" FXGATE-NOTE
+# cmd-word fails first in the shell's order, so naming the gate shows that prefilter dropped the pack before the sweep read it (harbor#1801).
+t_has "a failed gate is dropped by prefilter, not by the sweep" \
+  "$(bash_ev PreToolUse 'ls' | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_PROJECT_DIR="$REPO" sh "$SUT" --explain 2>&1)" 'skip fx-gate: predicate failed -> payload-contains alphaword|betaword'
+pack "$FX" 91-fx-gate.md <<'PACK'
+---
+id: fx-gate
+event: PreToolUse
+tool: Bash|Write
+when: writes-file
+once: never
+---
+FXGATE-NOTE
+PACK
+for _c in 'echo x > f' 'echo x >f' 'echo x >> f' 'ls 2>&1 >f' 'cat <<E' 'x | tee f' "sed -i.bak s/a/b/ f" "sed -n -i p f" 'python3 -c "p.write_text(s)"' \
+  "sed -rni 's/x/y/p' f" "sed -nEi 's/x/y/' f" "gsed -nri 's/x/y/' f" "sed -nrEi.bak s/a/b/ f" "x | tee${TAB:-	}f" \
+  "python3 -c \"print('x', file=open('a.py','w'))\"" "python3 -c \"import json; json.dump({}, open('a.py','w'))\""; do
+  t_has "writes-file: $_c" "$(fire "$(bash_ev PreToolUse "$_c")")" FXGATE-NOTE
+done
+for _c in 'ls -la' 'ls 2>/dev/null' 'ls > /dev/null 2>&1' 'ls 2>> /dev/null' 'sed -n 1,4p f' 'grep -i x f' "sed -nE '/x/p' my-item.py"; do
+  t_eq "writes-file, silent: $_c" "" "$(fire "$(bash_ev PreToolUse "$_c")" | grep -o FXGATE-NOTE)"
+done
+t_has "writes-file: any tool but Bash" "$(fire "$(tool_ev PreToolUse Write file_path /w/f)")" FXGATE-NOTE
 rm -f "$FX/91-fx-gate.md"
 
 t_section "the command is split once a call: cmd-prefix, cmd-word and cmd-contains share it and each answers as it did alone"
@@ -1000,4 +1093,109 @@ o3="$(fire "$(bash_ev PreToolUse 'fxmatch two' fxm)")"
 t_has "another command speaks again (pack 1)" "$o3" FXM1-NOTE; t_has "(pack 2)" "$o3" FXM2-NOTE
 t_eq "the ledger key is <id>:<cksum><size> of the raw command, as it was" "fx-m1:$(printf '%s' 'fxmatch one' | cksum | tr -d ' ')" "$(grep -F 'fx-m1:' "$CFG/state/inject/fxm.seen" | head -1)"
 rm -f "$FX/94-fx-m1.md" "$FX/95-fx-m2.md"
+
+t_section "the per-tool gate: a call no pack's event: and tool: selects stops before the token, the ledger and the sweep (harbor#1805)"
+# An installed layout whose token script leaves a mark: the token is the first work past the gate, so no mark is "the engine did not start".
+GL="$T/gatecfg"; mkdir -p "$GL/bin" "$GL/context-rules/user"; cp "$SUT" "$GL/bin/"
+printf '#!/bin/sh\n: > "%s/token-ran"\n' "$GL" > "$GL/bin/govern-token.sh"
+pack "$GL/context-rules/user" gate-bash.md <<'PACK'
+---
+id: gate-bash
+event: PreToolUse
+tool: Bash|mcp__gate__.*
+when: always
+once: never
+---
+GATE-BASH-NOTE
+PACK
+gfire() { # <payload> [mode flag] -> the engine's stdout, and stderr under --explain
+  printf '%s' "$1" | CLAUDE_CONFIG_DIR="$GL" CLAUDE_PROJECT_DIR="$REPO" sh "$GL/bin/injection-rule.sh" ${2:-} 2>&1; }
+gran() { if [ -e "$GL/token-ran" ]; then echo ran; else echo not; fi; rm -f "$GL/token-ran"; rm -rf "$GL/state"; }
+t_eq "a Read no pack selects is silent" "" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)")"
+t_eq "...and the engine stopped at the gate: no token was asked for" not "$(gran)"
+gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)" >/dev/null
+t_eq "...and no ledger was opened for the session" absent "$([ -d "$GL/state/inject" ] && echo present || echo absent)"
+t_has "--explain says why, in one line" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g1)" --explain)" 'skip every pack: no event: and tool: selects PreToolUse Read'
+gran >/dev/null
+t_eq "a tool name a prefix pattern does not cover is stopped too" not "$(gfire "$(tool_ev PreToolUse mcp__other__goto file_path /x g1)" >/dev/null; gran)"
+t_has "(control) a tool the prefix pattern covers passes the gate and speaks" "$(gfire "$(tool_ev PreToolUse mcp__gate__goto file_path /x g1)")" GATE-BASH-NOTE
+t_eq "(control) ...and the token was asked for, so the mark above is reachable" ran "$(gran)"
+t_has "(control) Bash is never gated" "$(gfire "$(bash_ev PreToolUse ls g1)")" GATE-BASH-NOTE
+gran >/dev/null
+pack "$GL/context-rules/user" gate-read.md <<'PACK'
+---
+id: gate-read
+event: PreToolUse
+tool: Read|Grep
+when: always
+once: never
+---
+GATE-READ-NOTE
+PACK
+t_has "a Read a box pack selects passes the gate and speaks" "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g2)")" GATE-READ-NOTE
+gran >/dev/null
+t_eq "a Glob that pack does not name is still stopped" not "$(gfire "$(tool_ev PreToolUse Glob path "$REPO" g2)" >/dev/null; gran)"
+rm -f "$GL/context-rules/user/gate-read.md"
+pack "$REPO/context-rules/repo" gate-repo.md <<'PACK'
+---
+id: gate-repo
+event: PreToolUse
+tool: Glob
+when: always
+once: never
+---
+GATE-REPO-NOTE
+PACK
+t_has "a governed repo's own pack keeps its tool alive" "$(gfire "$(tool_ev PreToolUse Glob path "$REPO" g3)")" GATE-REPO-NOTE
+rm -f "$REPO/context-rules/repo/gate-repo.md"
+# A reached tree's scope: box pack: the gate walks up from the call's path, so a registered tree the call names is never cut off.
+GO="$T/gateother"; mkdir -p "$GO/context-rules/other"; ( cd "$GO" && git init -q . ); printf 'x\n' > "$GO/README.md"
+printf 'gateother\t%s\n' "$GO" > "$GL/context-rules/user/projects.tsv"
+pack "$GO/context-rules/other" gate-far.md <<'PACK'
+---
+id: gate-far
+event: PreToolUse
+tool: Read
+scope: box
+when: always
+once: never
+---
+GATE-FAR-NOTE
+PACK
+t_has "a Read in a registered tree whose box-scoped pack names Read speaks" "$(gfire "$(tool_ev PreToolUse Read file_path "$GO/README.md" g4)")" GATE-FAR-NOTE
+t_has "...also when the file does not exist yet" "$(gfire "$(tool_ev PreToolUse Read file_path "$GO/no/such/file.md" g5)")" GATE-FAR-NOTE
+mkdir -p "$T/gatelinks" "$GO/sub"; printf 'x\n' > "$GO/sub/a.md"; ln -s "$GO/sub" "$T/gatelinks/in"
+t_has "...and through a link into that tree, whose own path holds no .git above it" "$(gfire "$(tool_ev PreToolUse Read file_path "$T/gatelinks/in/a.md" g6)")" GATE-FAR-NOTE
+gran >/dev/null
+t_eq "the same Read in the governed tree is stopped" not "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g7)" >/dev/null; gran)"
+rm -rf "$GO" "$T/gatelinks"; rm -f "$GL/context-rules/user/projects.tsv"
+
+t_section "--match: the packs whose event: and tool: can select a call, derived from their front matter (harbor#1805)"
+pack "$GL/context-rules/user" gate-read.md <<'PACK'
+---
+id: gate-read
+event: PreToolUse
+tool: Read|Grep
+when: always
+once: never
+---
+GATE-READ-NOTE
+PACK
+_gm="$(cd "$REPO" && CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse Read)"
+t_has "it lists a pack that names the tool" "$_gm" gate-read.md
+t_hasnt "it leaves out a pack that does not" "$_gm" gate-bash.md
+t_has "a prefix pattern is decided, not passed through" "$(cd "$REPO" && CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse mcp__gate__x)" gate-bash.md
+pack "$GL/context-rules/user" gate-any.md <<'PACK'
+---
+id: gate-any
+event: PostToolUse
+tool: Write|.*
+when: always
+once: never
+---
+GATE-ANY-NOTE
+PACK
+t_has "a bare .* alternative selects every tool" "$(gfire "$(tool_ev PostToolUse Glob path "$REPO" g8)")" GATE-ANY-NOTE
+rm -f "$GL/context-rules/user/gate-any.md"
+t_eq "no event or tool is a usage error" 2 "$(CLAUDE_CONFIG_DIR="$GL" sh "$SUT" --match PreToolUse >/dev/null 2>&1; echo $?)"
 t_done

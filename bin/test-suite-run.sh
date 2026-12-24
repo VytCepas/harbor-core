@@ -17,6 +17,7 @@
 #   --lint SECS        with --record/--record-from: the seconds shard 1 spends in bin/lint-conventions.sh (kept if omitted)
 #   HARBOR_TEST_SUITE_TIMEOUT  seconds a suite may print nothing before it is cut off (default 900, 0 = none)
 #   HARBOR_TEST_SUITE_HARD_TIMEOUT  seconds in all, however much it prints (default 4 x the above, 0 = none)
+#   HARBOR_TEST_SUITE_RERUN=0  no rerun of red suites (default: each red runs once more and is labelled REAL or FLAKY, harbor#1809)
 #   HARBOR_TEST_SUITE_CACHE=1  a queued suite whose inputs already passed is a `cached` row, not a run (bin/test-suite-cache.sh)
 #
 # WHY LONGEST FIRST. The wall time of a parallel run is set by its tail: a 40 s suite started last
@@ -39,8 +40,57 @@
 # green run. A worker that is signalled or exits early writes its own fail row, naming why (harbor#1378).
 set -eu
 
-DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$DIR/.." && pwd)}"
+# $0 may be a PATH symlink (contracts/shims.tsv): follow it to the real bin/. Run that way the repo under test is the
+# working directory's, not the checkout the link points into (HARBOR_SCOPE_ROOT still wins).
+_self="$0"; LINKED=0
+while [ -L "$_self" ]; do
+  LINKED=1; _sl="$(readlink "$_self")" && [ -n "$_sl" ] || break
+  case "$_sl" in /*) ;; *) case "$_self" in */*) _sl="${_self%/*}/$_sl" ;; esac ;; esac
+  _self="$_sl"
+done
+case "$_self" in */*) DIR="${_self%/*}" ;; *) DIR=. ;; esac
+DIR="$(CDPATH= cd -- "$DIR" && pwd)"
+if [ -n "${HARBOR_SCOPE_ROOT:-}" ]; then ROOT="$HARBOR_SCOPE_ROOT"
+elif [ "$LINKED" = 1 ]; then ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+else ROOT="$(CDPATH= cd -- "$DIR/.." && pwd)"; fi
+
+# NOT A HARBOR CHECKOUT (harbor 1.1): suites.txt and the selector are Harbor's, so in any other repo this runs the repo's OWN
+# runner (justfile, package.json, Makefile, Cargo, go, pytest), or says it cannot and names the command to run. It never
+# runs nothing and reports green. Harbor-only flags (--list, --tally, --combine ...) keep their old path and meaning.
+_foreign=0
+if [ ! -f "$ROOT/contracts/suites.txt" ]; then
+  _foreign=1
+  for _a in "$@"; do case "$_a" in --_one|-h|--help|--list|--include|--tally|--combine|--record|--record-from|--shard|--results|--lint) _foreign=0 ;; esac; done
+fi
+if [ "$_foreign" = 1 ]; then
+  . "$DIR/library-log.sh"; log_init suite-run
+  _cmd=""
+  _has() { [ -f "$ROOT/$1" ]; }
+  if { _has justfile || _has Justfile; } && grep -Eqs '^test([[:space:]]|:)' "$ROOT/justfile" "$ROOT/Justfile"; then _cmd="just test"
+  elif _has package.json && grep -Eq '"test"[[:space:]]*:' "$ROOT/package.json"; then
+    if _has pnpm-lock.yaml; then _cmd="pnpm test"; elif _has yarn.lock; then _cmd="yarn test"
+    elif _has bun.lock || _has bun.lockb; then _cmd="bun run test"; else _cmd="npm test"; fi
+  elif _has Makefile && grep -Eq '^test[[:space:]]*:' "$ROOT/Makefile"; then _cmd="make test"
+  elif _has Cargo.toml; then _cmd="cargo test"
+  elif _has go.mod; then _cmd="go test ./..."
+  elif _has pytest.ini || _has conftest.py || { _has tox.ini && grep -q '^\[pytest\]' "$ROOT/tox.ini"; } \
+    || { _has pyproject.toml && grep -q '^\[tool\.pytest' "$ROOT/pyproject.toml"; } \
+    || { _has setup.cfg && grep -q '^\[tool:pytest\]' "$ROOT/setup.cfg"; } \
+    || [ -n "$(find "$ROOT/tests" "$ROOT/test" -maxdepth 2 \( -name 'test_*.py' -o -name '*_test.py' \) 2>/dev/null | head -1)" ] \
+    || [ -n "$(find "$ROOT" -maxdepth 1 \( -name 'test_*.py' -o -name '*_test.py' \) 2>/dev/null | head -1)" ]; then _cmd="python3 -m pytest"
+  fi
+  if [ -z "$_cmd" ]; then
+    log_head suite-run
+    log_fail "$ROOT is not a Harbor checkout and has no test runner this tool can find (justfile, package.json, Makefile, Cargo.toml, go.mod, pytest): nothing was run, and that is not a pass"
+    log_nofix "run the repo's own test command; its README or AGENTS.md names it"
+    log_end || :; exit 3
+  fi
+  case " $* " in *" --plan "*) printf 'suite-run: %s is not a Harbor checkout; the repo runner would be: %s\n' "$ROOT" "$_cmd"; exit 0 ;; esac
+  printf 'suite-run: %s is not a Harbor checkout, so its own runner runs, whole (Harbor suite names and --select do not apply): %s\n' "$ROOT" "$_cmd" >&2
+  cd "$ROOT"
+  if [ "$(uname)" = Darwin ] && [ -f "$DIR/ci-governor.sh" ]; then exec sh "$DIR/ci-governor.sh" run -- sh -c "$_cmd"; fi
+  exec sh -c "$_cmd"
+fi
 DUR="$ROOT/tests/suite-durations.tsv"
 TAB="$(printf '\t')"
 
@@ -64,7 +114,7 @@ if [ "${1:-}" = "--_one" ]; then
       *) printf '%s\n' "$_SR_JOBS" ;;
     esac
   }
-  # Every descendant of a pid, stopped first so none forks a replacement, then killed (the way reap.sh does).
+  # Every descendant of a pid, stopped first so none forks a replacement, then killed.
   # The confinement refuses ps (harbor#555), so the suite's own process group is stopped and killed as well.
   _killtree() {
     _kf="$_SR_LOGS/../kt.$$"; _ka=" $1 "; _kk=""
@@ -109,7 +159,9 @@ if [ "${1:-}" = "--_one" ]; then
   # One local CPU slot per suite through bin/ci-governor.sh (harbor#1032): the suite's output still goes to
   # its log, the governor's "waiting for a slot" to the terminal. Under Actions it is a plain run.
   # The terminal is fd 2 by dup, never /dev/stderr by name: the confinement refuses that open (harbor#555).
-  if [ -f "$DIR/ci-governor.sh" ]; then set -- sh "$DIR/ci-governor.sh" run --out "$_log" -- sh "$(_path "$_s")"; _sink=""
+  # The cost it knows goes along: a small suite waits a short time only (harbor#1877); an unknown one gives no hint.
+  _cs="$(awk -F '\t' -v s="${_s#./}" '$2 == s && $1 ~ /^[0-9]+$/ { print $1; exit }' "$DUR" 2>/dev/null || :)"
+  if [ -f "$DIR/ci-governor.sh" ]; then set -- sh "$DIR/ci-governor.sh" run --out "$_log" ${_cs:+--cost "$_cs"} -- sh "$(_path "$_s")"; _sink=""
   else set -- sh "$(_path "$_s")"; _sink="$_log"; fi
   # THE LIMIT IS FOR A HANG, NOT FOR A SLOW RUN (harbor#1149): the suite is cut off when its log has not
   # grown for _SR_TMO seconds, or after _SR_HARD in all. A wall-clock limit failed four suites that were
@@ -440,6 +492,72 @@ if [ -f "$WORK/keys" ]; then
   else log_note "cache: $(HARBOR_SCOPE_ROOT="$ROOT" sh "$DIR/test-suite-cache.sh" record "$WORK/keys" "$RES" 2>&1 | head -1)"; fi
 fi
 log_note "$_np passed$_nc, $_nf failed, $_ns stood down, wall ${WALL}s at P=$JOBS — results: $RES${_rk:-}"
+
+# ── the verdict on a red (harbor#1809): a red is re-run once, and the two runs' failing assertions are compared ──
+# Green runs cost nothing. A suite that failed again with the same assertions (none named: the same exit) is REAL;
+# one that passed the second time, or failed on different assertions (none named: a different exit), is FLAKY;
+# a rerun that left no result is unclassified (docs/design/ci-tests-on-this-host.md: a result that
+# flips between identical runs is the machine). The run's exit status stays the first run's: a label, not a pardon.
+# The rerun goes through the same worker, so it takes a ci-governor slot as the first did.
+# HARBOR_TEST_SUITE_RERUN=0 turns it off.
+# A log's failed assertions, minus what varies between identical runs: which time limit tripped, a temp log path.
+_names_of() { grep '^  FAIL: ' "$1" 2>/dev/null | sed 's/^  FAIL: //; s/ timed out: .*$/ timed out/; s/ — its full output is kept at .*$//' | sort -u || :; }
+# Every FLAKY label is also a row in the flake ledger (bin/ci-cost.sh flakes reads it); HARBOR_CI_FLAKE_LEDGER=off writes nothing.
+_flake() { sh "$DIR/ci-cost.sh" record-flake "$@" >/dev/null 2>&1 || :; }
+_listed() { head -n 5 "$1" | tr '\n' '|' | sed 's/|$//; s/|/ | /g'; [ "$(grep -c . "$1")" -le 5 ] || printf ' | ... (%s in all)' "$(grep -c . "$1")"; }
+awk -F '\t' '$1 == "fail"' "$RES" > "$WORK/redo.rows"
+if [ "${HARBOR_TEST_SUITE_RERUN:-1}" != 0 ] && [ -s "$WORK/redo.rows" ]; then
+  cut -f5 "$WORK/redo.rows" > "$WORK/redo"; : > "$WORK/res2"; mkdir -p "$WORK/logs2"
+  log_head "rerun $(grep -c . "$WORK/redo") red suite(s) once"
+  _SR_LOGS="$WORK/logs2" _SR_RES="$WORK/res2" xargs -P "$JOBS" -n 1 sh "$DIR/test-suite-run.sh" --_one < "$WORK/redo" || :
+  while IFS= read -r _s; do
+    [ -n "$_s" ] || continue
+    _lf="$(printf '%s' "$_s" | tr '/' '_').log"
+    _names_of "$WORK/logs/$_lf" > "$WORK/a1"; _names_of "$WORK/logs2/$_lf" > "$WORK/a2"
+    _r1="$(awk -F '\t' -v s="$_s" '$5 == s { print $3; exit }' "$RES")"
+    _v2="$(awk -F '\t' -v s="$_s" '$5 == s { print $1; exit }' "$WORK/res2")"
+    _r2="$(awk -F '\t' -v s="$_s" '$5 == s { print $3; exit }' "$WORK/res2")"
+    comm -12 "$WORK/a1" "$WORK/a2" > "$WORK/shared"; comm -3 "$WORK/a1" "$WORK/a2" | sed 's/^	//' > "$WORK/flipped"
+    if [ -z "$_v2" ]; then log_note "UNCLASSIFIED $_s — the rerun left no result; the red stands"
+    elif [ "$_v2" = pass ]; then
+      if [ -s "$WORK/a1" ]; then log_note "FLAKY $_s — red, then green on the rerun; failed once: $(_listed "$WORK/a1")"
+      else log_note "FLAKY $_s — red (exit $_r1, no assertion line), then green on the rerun"; fi
+      _flake "$_s" rerun-green "exit $_r1; $(_listed "$WORK/a1")"
+    elif [ ! -s "$WORK/flipped" ] && { [ -s "$WORK/shared" ] || [ "$_r1" = "$_r2" ]; }; then
+      if [ -s "$WORK/shared" ]; then log_note "REAL $_s — red twice, failing both runs: $(_listed "$WORK/shared")"
+      else log_note "REAL $_s — red twice, exit $_r1 both times, no assertion line to name"; fi
+    else
+      if [ -s "$WORK/flipped" ]; then log_note "FLAKY $_s — red twice on different assertions; flipped: $(_listed "$WORK/flipped")"; _flake "$_s" flipped-assertions "$(_listed "$WORK/flipped")"
+      else log_note "FLAKY $_s — red twice with different exits ($_r1, then $_r2), no assertion line to name"; _flake "$_s" flipped-exit "exits $_r1, $_r2"; fi
+      [ ! -s "$WORK/shared" ] || log_note "  (shared by both runs: $(_listed "$WORK/shared"))"
+    fi
+  done < "$WORK/redo"
+fi
+
+# ── the retry cap's ledger (context-rules/user/retry-cap.md): an agent session's verdicts go on the bus ──
+# suite.verdict, subject the suite; data: the session, the exit, `tree=<cksum of this checkout> sig=<cksum of its
+# failing assertions>`. The verdict is the run's last word: a red the rerun turned green (FLAKY) is a green. Every red; a green only for a suite this session has a red for, so a full run costs a read,
+# not 600 emits. HARBOR_TEST_SUITE_VERDICT_EVENTS=0 emits nothing; no session id (a person's shell, CI) emits nothing.
+_sid="${CLAUDE_CODE_SESSION_ID:-}"
+case "$_sid" in ''|*[!A-Za-z0-9_-]*) _sid="" ;; esac
+if [ -n "$_sid" ] && [ "${HARBOR_TEST_SUITE_VERDICT_EVENTS:-1}" != 0 ] && command -v jq >/dev/null 2>&1; then
+  _tree="$(cd "$ROOT" && pwd -P | cksum | cut -d' ' -f1)"
+  _evd="${HARBOR_EVENT_DIR:-$HOME/.local/state/harbor/events}"
+  { ls "$_evd"/????-??-??.jsonl 2>/dev/null | tail -n 2 | while IFS= read -r _f; do cat "$_f"; done | grep -F "$_sid" | grep -F '"suite.verdict"' \
+      | jq -r --arg s "$_sid" 'select(.kind == "suite.verdict" and .data.session_id == $s and .data.exit != 0) | .subject' 2>/dev/null || :; } \
+    | sort -u > "$WORK/sess-red"
+  _emit() { sh "$DIR/event-bus.sh" emit suite.verdict "$1" --src suite-run \
+    --data "$(jq -cn --arg s "$_sid" --argjson e "$2" --arg ev "tree=$_tree sig=$3" '{session_id: $s, exit: $e, evidence: $ev}')" >/dev/null 2>&1 || :; }
+  awk -F '\t' '$1 == "pass" || $1 == "fail" { print $1 "\t" $3 "\t" $5 }' "$RES" | while IFS="$TAB" read -r _v _rc _s; do
+    if [ "$_v" = fail ] && [ "$(awk -F '\t' -v s="$_s" '$5 == s { print $1; exit }' "$WORK/res2" 2>/dev/null)" = pass ]; then _v=pass; fi
+    if [ "$_v" = fail ]; then
+      _names_of "$WORK/logs/$(printf '%s' "$_s" | tr '/' '_').log" > "$WORK/sig"
+      if [ -s "$WORK/sig" ]; then _g="$(cksum < "$WORK/sig" | cut -d' ' -f1)"; else _g="exit$_rc"; fi
+      case "$_rc" in ''|*[!0-9]*) _rc=1 ;; 0) _rc=1 ;; esac
+      _emit "${_s#./}" "$_rc" "$_g"   # the suite as contracts/suites.txt names it: `./tests/x` and `tests/x` are one suite
+    elif grep -qxF "${_s#./}" "$WORK/sess-red"; then _emit "${_s#./}" 0 -; fi
+  done
+fi
 
 # The tail of each failed suite's log, after the list, so the cause is on the page.
 awk -F '\t' '$1 == "fail" { print $5 }' "$RES" | while IFS= read -r _s; do
