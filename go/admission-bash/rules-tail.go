@@ -1141,7 +1141,7 @@ func (g *guard) rulesTail() {
 		}
 	}
 	if g.segDegraded() && g.hit(cmdpos+`([a-zA-Z0-9_./-]*/)?(rm|rmdir|unlink|shred|truncate|chmod|chown|chgrp|chflags|xattr|cp|mv|install|ditto|rsync|ln|dd|find)([[:space:]]|$)`) {
-		g.block("the argv tokenizer could not parse this call (over the "+g.maxNormS()+"-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it. Re-run it under the cap, or the operator runs it as a `!` command", "argv-blind-filesystem.flat")
+		g.block("the argv tokenizer could not parse this call (over the "+g.maxNormS()+"-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it: split it into calls under the cap", "argv-blind-filesystem.flat")
 	}
 }
 

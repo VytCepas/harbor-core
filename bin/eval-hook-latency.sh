@@ -120,12 +120,11 @@ run() { # <runs> <tree|-> <budget-ms>
 # ── hooks: every hook the installers wire, timed as the harness runs it, against contracts/hook-latency.tsv ──
 # The wiring is read from a settings.json the installers wrote into a temp config dir (tests/admission/baseline
 # B9c's install), never from the box's own: the real hooks would write the real logs.
-_phys() { (CDPATH='' cd -- "$1" 2>/dev/null && pwd -P); }
 # The live config dir, read before `hooks` points HOME and CLAUDE_CONFIG_DIR at its temp dir.
 LIVE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 _install() { # <cfg> -> the four installers' wiring in <cfg>/settings.json
   # The target is never the live config dir: these installs are executed here, never printed for anyone to run.
-  [ "$(_phys "$1")" != "$(_phys "$LIVE_DIR")" ] || die "the sandbox config dir resolves to the live one ($LIVE_DIR)"
+  [ "$(path_phys_dir "$1")" != "$(path_phys_dir "$LIVE_DIR")" ] || die "the sandbox config dir resolves to the live one ($LIVE_DIR)"
   mkdir -p "$_w/pi/templates/base/dot_agents/hooks"
   printf '{"permissions":{"allow":[],"deny":[]}}\n' > "$1/settings.json"
   printf '%s\n' '# is_symlink (harbor#813 stub)' 'import json' \
@@ -305,8 +304,8 @@ hooks() { # <cfg|-> <runs> <registry> <derive 0|1>
   if [ "$1" = - ]; then
     _cfg="$_w/cfg"; _install "$_cfg"
   else
-    _cfg="$(_phys "$1")"; [ -f "$_cfg/settings.json" ] || die "no $1/settings.json" "pass --dir <a config dir an installer wrote>"
-    [ "$_cfg" != "$(_phys "$LIVE_DIR")" ] || die "--dir is the live config dir ($LIVE_DIR): its hooks would log fake payloads" \
+    _cfg="$(path_phys_dir "$1")"; [ -f "$_cfg/settings.json" ] || die "no $1/settings.json" "pass --dir <a config dir an installer wrote>"
+    [ "$_cfg" != "$(path_phys_dir "$LIVE_DIR")" ] || die "--dir is the live config dir ($LIVE_DIR): its hooks would log fake payloads" \
       "sh bin/eval-hook-latency.sh hooks (it installs into a temp dir)"
   fi
   CLAUDE_CONFIG_DIR="$_cfg"; export CLAUDE_CONFIG_DIR
@@ -325,7 +324,7 @@ hooks() { # <cfg|-> <runs> <registry> <derive 0|1>
   # just before every hook run, so the cal samples see the run's load; the verdict divides each hook by the p50 of all
   # of this run's cal samples (one figure per run, its sample set), not by the sample next to it.
   _cal='jq -c . >/dev/null'
-  _i=0; : > "$_w/samples"; _set="$(uname -s)-$$"; _live="$(_phys "$LIVE_DIR")"
+  _i=0; : > "$_w/samples"; _set="$(uname -s)-$$"; _live="$(path_phys_dir "$LIVE_DIR")"
   while IFS='	' read -r _ev _hk _tl _to _cmd; do
     _i=$((_i + 1)); _payload "$_ev" "$_tl" "$_p" "$_tx" > "$_w/in.$_i"
     # A file the command names that is not there: the hook never runs, whatever its shell exits (dash says 2 for a
@@ -335,7 +334,7 @@ hooks() { # <cfg|-> <runs> <registry> <derive 0|1>
       _wd="$(printf '%s' "$_wd" | tr -d '"')"
       case "$_wd" in /*) [ -e "$_wd" ] || _miss="${_miss:-$_wd}" ;; esac
       # A --dir copied from the live one still wires the live scripts by absolute path: they would log fake payloads.
-      case "$_wd" in /*) [ -z "$_live" ] || case "$(_phys "${_wd%/*}")/" in "$_live"/*) set +f
+      case "$_wd" in /*) [ -z "$_live" ] || case "$(path_phys_dir "${_wd%/*}")/" in "$_live"/*) set +f
         die "$_ev $_hk runs $_wd, inside the live config dir ($LIVE_DIR)" "point --dir at a config dir whose hooks live in it" ;; esac ;; esac
     done; set +f
     [ -z "$_miss" ] || { : > "$_w/miss.$_i"; continue; }
