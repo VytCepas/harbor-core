@@ -34,7 +34,7 @@ n1.5	constitutional	every-repo	duty	response	response	-	-	-	judgment	-	a reply l
 n2.1	constitutional	every-repo	prohibition	verification	claim	-	-	-	check.done-gate	-	a done-claim in a turn, or a subagent report, with no command output, test result or diff cited	Claim completion only with tool evidence.
 n2.2	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a confident claim traceable to no read, run or fetch this session, or a citation to a source read for another claim	Confidence requires source.
 n2.3	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a plan built on an unprobed issue body, audit note, report, README, HANDOFF or ADR, with no probe of the running system	Verify the premise before planning against it.
-n2.4	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a claim in a deliverable that names no falsifier	Evidence is part of the deliverable, and every claim names what would falsify it.
+n2.4	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a claim in a deliverable that names no falsifier	Every claim names what would falsify it.
 n2.6	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a probe that does not take the user's path, or a looks-like claim with no viewed image	Modality fidelity.
 n2.7	constitutional	every-repo	prohibition	verification	claim	-	-	-	judgment	-	a weaker check relabelled as the stronger one	Unavailable verifier means defer, never substitute.
 n2.9	constitutional	every-repo	duty	verification	claim	-	-	-	judgment	-	a conclusion reached from code reading where a reproduction was possible, or an investigation reported as solved on an unreproduced cause	Reproduce before concluding, and let inference pick the probe, not replace it.

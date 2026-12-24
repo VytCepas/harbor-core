@@ -13,6 +13,7 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- The constitution says each thing once: repeated sentences and one pointer went, no rule did (377 B less in every session, harbor#1706).
 - A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.
   The rest of the linter is CI's; `HARBOR_GATE_PREPUSH_FULL=1` runs all of it and the selected suites before the push (harbor#1706).
 - `personal 0` or `org ORG 0` in `.harbor-ci-runners` keeps that account's CI off GitHub's runners, the 1st of the month included.
