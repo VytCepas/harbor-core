@@ -519,6 +519,7 @@ tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh
 tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
+tests/gate/push/secrets.test.sh
 tests/gate/review/review.test.sh
 tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh
