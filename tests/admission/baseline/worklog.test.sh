@@ -152,5 +152,56 @@ t_eq "559 …and the lock is released" no "$([ -e "$_lk" ] && echo yes || echo n
 mkdir "$_lk"; touch -t 202001010000 "$_lk"; _wps WL-lock-c >/dev/null
 t_eq "559 a lock older than 10 minutes is reclaimed" "$((_c0 + 2))" "$(_nc)"
 
+t_section "harbor#1849 worklog-push: a work-log repo seen public is not pushed to until a 404 says otherwise"
+_g init -q --bare -b main "$WL/vrem.git"; _g init -q -b main "$WL/vlog"
+git -C "$WL/vlog" config user.name t; git -C "$WL/vlog" config user.email t@t
+git -C "$WL/vlog" remote add origin https://github.com/exampleorg/wl.git; git -C "$WL/vlog" config remote.origin.pushurl "$WL/vrem.git"
+# The stub answers FAKE_HTTP as the status code (`timeout` is curl's exit 28, `nocurl` a command that fails) and logs each call: no test touches the network.
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$FAKE_HTTP" in timeout) printf 000; exit 28 ;; nocurl) exit 127 ;; esac\nprintf %%s "$FAKE_HTTP"\n' "$WL/curl.calls" > "$T_BIN/curl"; chmod +x "$T_BIN/curl"
+_vc="$WL/vcfg"; mkdir -p "$_vc"; printf 'x-test-token\n' > "$WL/store"; _vs="$_vc/.worklog-visibility"
+_wpv() { printf '{"session_id":"%s","cwd":"%s"}' "$1" "$REPO_BARE" | CLAUDE_CONFIG_DIR="$_vc" HARBOR_MEMORY_LOG_DIR="$WL/vlog" \
+  HARBOR_ACCESS_SECRET_BIN="$WL/secret" FAKE_STORE="$WL/store" FAKE_HTTP="$2" sh "$T_ROOT/hooks/worklog-push/worklog-push.sh" 2>&1 >/dev/null; echo $? > "$WL/vrc"; }
+_vpushed() { [ "$(git -C "$WL/vrem.git" rev-parse -q --verify main 2>/dev/null)" = "$(git -C "$WL/vlog" rev-parse HEAD 2>/dev/null)" ] && echo pushed || echo behind; }
+_vreset() { rm -f "$_vs" "$WL/curl.calls"; git -C "$WL/vrem.git" update-ref -d refs/heads/main 2>/dev/null; : > "$WL/curl.calls"; }
+_vage() { _vt=$(( $(date +%s) - $2 )); touch -t "$(date -r "$_vt" +%Y%m%d%H%M 2>/dev/null || date -d "@$_vt" +%Y%m%d%H%M)" "$1"; }
+_vgate() { _vreset; [ -z "$2" ] || { printf '%s\n' "$2" > "$_vs"; [ -z "$3" ] || _vage "$_vs" "$3"; }; _wpv "WL-1849-$1" "$4" >/dev/null; }
+
+_vreset; _o="$(_wpv WL-1849-200 200)"
+t_has "1849 a 200 warns that the repo is public" "$_o" "exampleorg/wl is PUBLIC"
+t_has "1849 …and names the fix" "$_o" "gh repo edit exampleorg/wl --visibility private"
+t_eq "1849 …nothing is pushed" behind "$(_vpushed)"
+t_eq "1849 …the commit is kept locally" 1 "$(git -C "$WL/vlog" rev-list --count HEAD 2>/dev/null)"
+t_eq "1849 …the hook still exits 0" 0 "$(cat "$WL/vrc")"
+t_eq "1849 …and the 200 is recorded" "public exampleorg/wl" "$(cat "$_vs" 2>/dev/null)"
+t_eq "1849 the one request asks anonymously about exactly this repo, with a timeout" \
+  "-q -sL -o /dev/null -w %{http_code} --max-time 3 https://api.github.com/repos/exampleorg/wl" "$(cat "$WL/curl.calls")"
+: > "$WL/curl.calls"; _wpv WL-1849-recent 404 >/dev/null
+t_eq "1849 a public answer under 10 minutes old is not asked again: no request" "" "$(cat "$WL/curl.calls")"
+t_eq "1849 …and still holds, even if the next answer would be a 404" behind "$(_vpushed)"
+for _h in 403 timeout nocurl; do
+  _vgate "held-$_h" "public exampleorg/wl" 7200 "$_h"
+  t_eq "1849 public once, then $_h: still not pushed" behind "$(_vpushed)"
+  t_eq "1849 …and the record stays public" "public exampleorg/wl" "$(cat "$_vs")"
+done
+_vgate held-404 "public exampleorg/wl" 7200 404
+t_eq "1849 public once, then a 404: pushed, with every held commit" pushed "$(_vpushed)"
+t_eq "1849 …and recorded private" "private exampleorg/wl" "$(cat "$_vs")"
+_vgate other "public other/repo" 7200 403
+t_eq "1849 a public record for another repo is not this repo's: a 403 pushes" pushed "$(_vpushed)"
+for _h in 403 timeout nocurl; do
+  _vgate "fresh-$_h" "" "" "$_h"
+  t_eq "1849 from a fresh cache a $_h pushes as today" pushed "$(_vpushed)"
+  t_eq "1849 …and is not cached" no "$([ -e "$_vs" ] && echo yes || echo no)"
+done
+_vgate fresh-404 "" "" 404
+t_eq "1849 from a fresh cache a 404 pushes" pushed "$(_vpushed)"
+t_eq "1849 …and is cached for this repo" "private exampleorg/wl" "$(cat "$_vs")"
+_vgate day-in "private exampleorg/wl" 82800 200
+t_eq "1849 a 23-hour-old 404 is trusted: pushed with no request" "pushed " "$(_vpushed) $(cat "$WL/curl.calls")"
+_vgate day-out "private exampleorg/wl" 90000 200
+t_eq "1849 a 25-hour-old 404 is asked again: a 200 now holds" behind "$(_vpushed)"
+_vgate other-slug "private other/repo" "" 200
+t_eq "1849 a cached 404 for another repo does not count" behind "$(_vpushed)"
+
 ff_sealed
 t_done

@@ -29,7 +29,6 @@ esac
 FAILS=0
 TAB="$(printf '\t')"
 _bad() { FAILS=$((FAILS + 1)); log_fail "$1"; case "$2" in 'none: '*) log_nofix "${2#none: }" ;; *) log_fix "$2" ;; esac; }
-_phys() { CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 _refused() { log_note "REFUSED ($FAILS) — nothing was cloned or installed"; log_end || :; exit 1; }
 # owner/repo of a github.com URL, and whether it is shaped like one: log-lib's slug_of_url and slug_valid (harbor#1149),
 # the same parser repo_slug names harbor's own repository with.
@@ -56,7 +55,7 @@ esac
 
 # A pack's checkout and the other repos land beside HARBOR_SCOPE_REPO, so a checkout elsewhere would scatter them.
 _hr="$(sh "$ROOT/bin/scope-roots.sh" --get HARBOR_SCOPE_REPO 2>/dev/null || true)"
-if [ -n "$_hr" ] && [ "$(_phys "$_hr")" = "$ROOT" ]; then log_ok "running from HARBOR_SCOPE_REPO ($ROOT)"
+if [ -n "$_hr" ] && [ "$(path_phys "$_hr")" = "$ROOT" ]; then log_ok "running from HARBOR_SCOPE_REPO ($ROOT)"
 else _bad "running from $ROOT, but HARBOR_SCOPE_REPO is ${_hr:-<unresolved>}" "none: README.md — clone harbor into ${_hr:-${PORT_ROOT:-$HOME/port}/harbor} and run its bin/deploy-bootstrap.sh from there"; fi
 LOCAL_BIN="$(sh "$ROOT/bin/scope-roots.sh" --get HARBOR_SCOPE_LOCAL_BIN 2>/dev/null || true)"
 case "$LOCAL_BIN" in /*) ;; *) _bad "HARBOR_SCOPE_LOCAL_BIN resolves to '${LOCAL_BIN}', not an absolute path" 'none: contracts/roots.tsv — HARBOR_SCOPE_LOCAL_BIN' ;; esac
