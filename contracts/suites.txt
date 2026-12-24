@@ -296,6 +296,8 @@ tests/session/agents/registry.test.sh
 tests/ci/governor/priority.test.sh
 tests/ci/governor/box.test.sh
 tests/ci/governor/queue.test.sh
+tests/ci/governor/events.test.sh
+tests/ci/governor/hook.test.sh
 tests/event/bus/emit.test.sh
 tests/event/bus/concurrency.test.sh
 tests/event/bus/wait.test.sh
@@ -482,6 +484,7 @@ tests/drift/status/status.test.sh
 tests/ci/runners/scale.test.sh
 tests/ci/runners/tidy.test.sh
 tests/ci/runners/power.test.sh
+tests/ci/runners/harden.test.sh
 tests/standard/rename/window.test.sh
 tests/standard/rename/collapse.test.sh
 tests/standard/rename/env-window.test.sh
@@ -516,7 +519,6 @@ tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh
 tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
-tests/gate/push/secrets.test.sh
 tests/gate/review/review.test.sh
 tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh

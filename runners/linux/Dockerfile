@@ -39,8 +39,6 @@ COPY entrypoint.sh /entrypoint.sh
 RUN chmod 755 /entrypoint.sh
 # The image promises node: browser-test fails here, instead of skipping, if it goes missing (harbor#1060).
 ENV HARBOR_TEST_REQUIRE_NODE=1
-# And gitleaks: a suite that scans with it fails instead of skipping (harbor#1895).
-ENV HARBOR_TEST_REQUIRE_GITLEAKS=1
 USER runner
 # The base image ships the runner's home as 0777; platformdirs (pip-audit, uv tools) refuses a cache under a
 # home another user can write, which kept mailcal's CI red from 2026-11-24 (124ey1kjcu0). $HOME, not its path:

@@ -59,6 +59,42 @@ login and starts it again after `colima stop`, so while it is installed `down` c
 `harbor runners down` (nothing may be running), then `brew services stop colima` (removes the job), then `ls ~/Library/LaunchAgents | grep colima` shows nothing.
 With the job gone, `status-network.sh` has nothing to pause or resume for it (it resumes only a job whose plist exists), so it does not bring it back. Put it back with `brew services start colima`.
 
+## What a job in a runner can reach (harbor#1895)
+
+Runner containers are reused between jobs and the image gives a job passwordless sudo, so everything a container can write
+is a job's to write.
+
+- **The job hook** is mounted read-only (`<events>/../hook` at `/gov-hook`). Each container has its own events folder
+  (`<events>.d/<name>` at `/gov-events`), emptied when the container is created. The host opens no link or pipe there.
+- **A public repo gets no runner and no `CI_RUNS_ON`:** `up`, `switch` and `list` name it. `switch` unsets one already on
+  self-hosted. `up --apply` and `tick` set its container's restart policy to `no` and stop it once it is idle (a running
+  job is not cut); `down <repo> --apply` removes it and its registration.
+- **A repo whose visibility GitHub will not say** (read twice) gets no new runner or `CI_RUNS_ON` and keeps what it has,
+  the `CI_RUNS_ON` and the running container included; `up` fails when its runner should have been created or started. An organisation's runner is not judged by this: keep "Allow public repositories" off on its runner
+  group, which the App token cannot read (HTTP 403, observed 2026-12-24).
+- **`harden NAME on|off`** (container, group or `all`; off without a row) creates with `no-new-privileges` and
+  `--cap-drop ALL`. It ends `sudo`, so `playwright install --with-deps` in a self-hosted job fails under it. That the runner
+  itself needs no capability is expected (it runs as a non-root user) and unproven until a hardened runner passes a job.
+  The image change that would free such a job: run `playwright install-deps chromium` as root in `runners/linux/Dockerfile`,
+  and drop `--with-deps` in the workflow on self-hosted runners.
+- **An older container** is never recreated by itself: `list` shows it under OUTDATED, `tick` logs it once, `refresh --apply`
+  replaces it. Until every one is replaced, the older ones still share the old folder and can rewrite each other's hook.
+- **Not closed:** jobs in one container still share its filesystem and caches; a job's trigger line can claim another repo.
+
+### One job per runner: designed, not built
+
+1. `entrypoint.sh` registers with `config.sh --ephemeral`; the runner takes one job, deregisters and exits.
+2. Containers are created with `--restart no`: restarting one would reuse its filesystem and an expired token.
+3. A new verb replaces each exited runner (`rm`, then `create`: fresh token, filesystem and events folder), woken by the
+   job's `done` line after `docker wait`, with `tick` as the backstop.
+4. Between jobs no runner is registered, so `switch` (which needs one online), the drift report and the lost-runner alarm
+   must read "being replaced" as healthy, with a time limit. `refresh` and `down` must not rely on a stored runner id.
+5. Caches go with the container. A shared writable volume would give jobs a path to each other again, so bake what jobs
+   need into the image, and rebuild it often enough that the runner does not self-update on each start.
+
+Cost per job, estimated and **not measured**: about 10–20 s to replace and register the runner; 20–90 s more where a job
+downloads its toolchain again; 30–60 s more when the image's runner is old enough to self-update.
+
 ## Suites and lint
 
 - Suites, locally: `sh bin/test-suite-run.sh --select <suite-or-path>...`, the suites of the files you touched. The bare

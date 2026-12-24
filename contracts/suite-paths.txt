@@ -260,6 +260,8 @@ tests/ci/governor/liveness.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bi
 tests/ci/governor/priority.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/box.test.sh bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/queue.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
+tests/ci/governor/events.test.sh bin/ci-governor.sh bin/event-bus.sh bin/library-log.sh tests/ci/governor/events.test.sh tests/ci/ci-governor-fixture.sh tests/lib/core.sh
+tests/ci/governor/hook.test.sh bin/ci-governor-hook.sh tests/ci/governor/hook.test.sh tests/lib/core.sh
 tests/policy/constitution-install/constitution-install.test.sh bin/policy-constitution-install.sh tests/policy/constitution-install/constitution-install.test.sh bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh
 tests/test/lib/lib.test.sh  tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/*
 tests/test/lib/check.test.sh  tests/*.sh tests/*.jq tests/*.jsonl bin/admission-* bin/library-admission.sh contracts/suites.txt
@@ -388,9 +390,9 @@ tests/scope/pack/checks.test.sh bin/* contracts/* docs/reference/checks.md stand
 tests/scope/pack/verbs.test.sh bin/pack.sh bin/gate-verbs.sh bin/admission-deny.sh bin/deploy-install-lib.sh bin/library-log.sh contracts/verbs/* contracts/pack.md tests/scope/pack/verbs.test.sh tests/scope/pack/fixture.sh tests/lib/core.sh
 tests/scope/pack/deploy.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh bin/scope-roots.sh tests/scope/pack/deploy.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/scope/pack/skill-catalog.test.sh bin/skill-catalog.sh bin/pack.sh bin/scope-roots.sh bin/harbor bin/deploy-install-lib.sh bin/library-log.sh bin/lint-leaks.sh contracts/roots.tsv contracts/skill-book-router.tsv contracts/leak-patterns.tsv contracts/pack-frontmatter-keys.txt skills/skill-catalog/SKILL.md tests/scope/pack/skill-catalog.test.sh tests/scope/pack/fixture.sh tests/lib/core.sh
-tests/deploy/push/push.test.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/harbor bin/library-log.sh bin/gate-secrets.sh contracts/layers.tsv contracts/leak-patterns.tsv tests/deploy/push/push.test.sh tests/lib/core.sh
-tests/deploy/push/history.test.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/library-log.sh bin/gate-secrets.sh contracts/leak-patterns.tsv tests/deploy/push/history.test.sh tests/lib/core.sh
-tests/deploy/push/ci-mirror.test.sh bin/ci-mirror.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/library-log.sh bin/gate-secrets.sh contracts/leak-patterns.tsv tests/deploy/push/ci-mirror.test.sh tests/lib/core.sh
+tests/deploy/push/push.test.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/harbor bin/library-log.sh contracts/layers.tsv contracts/leak-patterns.tsv tests/deploy/push/push.test.sh tests/lib/core.sh
+tests/deploy/push/history.test.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/library-log.sh contracts/leak-patterns.tsv tests/deploy/push/history.test.sh tests/lib/core.sh
+tests/deploy/push/ci-mirror.test.sh bin/ci-mirror.sh bin/deploy-push.sh bin/scope-layers.sh bin/lint-leaks.sh bin/lint-domain.sh bin/eval-pass-score.sh bin/library-log.sh contracts/leak-patterns.tsv tests/deploy/push/ci-mirror.test.sh tests/lib/core.sh
 tests/deploy/push/self-contained.test.sh bin/* contracts/* docs/explanation/* docs/* standards/* *.md tests/deploy/push/self-contained.test.sh tests/lib/core.sh
 tests/access/browser/output-contract.test.sh bin/access-browser.sh bin/library-log.sh bin/scope-roots.sh contracts/browser-routing.md contracts/private-layer.md tests/access/browser/output-contract.test.sh tests/lib/core.sh tests/lib/linux-sim.sh
 tests/doc/drive-push/output-contract.test.sh bin/doc-drive-push.sh bin/library-log.sh tests/doc/drive-push/output-contract.test.sh tests/lib/core.sh
@@ -457,6 +459,7 @@ tests/drift/status/status.test.sh bin/drift-status.sh bin/library-log.sh standar
 tests/ci/runners/scale.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/ci/runners/tidy.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/ci/runners/power.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
+tests/ci/runners/harden.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/ci-governor-hook.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/harden.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/standard/rename/window.test.sh always
 tests/standard/rename/collapse.test.sh always
 tests/standard/rename/env-window.test.sh always
@@ -510,8 +513,7 @@ tests/standard/rename/sandbox-home.test.sh bin/standard-rename.sh bin/admission-
 tests/deploy/install/renamed.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring.test.sh tests/lib/core.sh
 tests/deploy/install/renamed-wiring-w7.test.sh bin/* hooks/* standards/naming/renames.tsv tests/deploy/install/renamed-wiring-w7.test.sh tests/lib/core.sh
-tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh bin/library-hub.sh bin/gate-secrets.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
-tests/gate/push/secrets.test.sh bin/gate-push.sh bin/gate-secrets.sh bin/library-log.sh bin/library-hub.sh bin/gate-review.sh standards/naming/controls.tsv tests/gate/push/* tests/lib/core.sh
+tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
 tests/gate/review/review.test.sh bin/gate-review.sh bin/status-tasks.sh bin/library-log.sh bin/library-fs.sh tests/gate/review/* tests/lib/core.sh
 tests/gate/test-edits/test-edits.test.sh bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh
 tests/scope/generate/generate.test.sh bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh

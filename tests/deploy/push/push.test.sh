@@ -14,7 +14,7 @@ mkdir -p "$T_TMP/pv/context-rules/user"; printf '# name\tpath\twhat\nzorbcorp\t~
 
 mk() { # <name> → a source checkout: core bin and docs, a dev notes file, layers.tsv, the tools under test
   _d="$T_TMP/$1"; mkdir -p "$_d/bin" "$_d/contracts" "$_d/docs/explanation" "$_d/docs" "$_d/EVALS-DATA"
-  cp "$T_ROOT/bin/deploy-push.sh" "$T_ROOT/bin/scope-layers.sh" "$T_ROOT/bin/lint-leaks.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-secrets.sh" "$T_ROOT/bin/harbor" "$_d/bin/"
+  cp "$T_ROOT/bin/deploy-push.sh" "$T_ROOT/bin/scope-layers.sh" "$T_ROOT/bin/lint-leaks.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/harbor" "$_d/bin/"
   cp "$T_ROOT/bin/lint-domain.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/eval-pass-score.sh" "$_d/bin/"
   : > "$_d/bin/status-generate.sh"
   # redteam-corpus's row reads --print; a stub stands in for the check (its own suite is tests/eval/redteam-corpus/redteam-corpus.test.sh)
@@ -44,7 +44,7 @@ t_hasnt "...and lists no dev path" "$(push "$S" --dry-run)" "EVALS-DATA"
 t_eq "dry-run wrote nothing to anything" "0" "$(ncommits "$T")"
 t_eq "push is green" "0" "$(prc "$S" "$T")"
 t_eq "...one commit" "1" "$(ncommits "$T")"
-t_eq "...exactly the core files" "README.md bin/deploy-push.sh bin/eval-pass-score.sh bin/eval-redteam-corpus.sh bin/gate-secrets.sh bin/harbor bin/library-log.sh bin/lint-domain.sh bin/lint-leaks.sh bin/scope-layers.sh bin/scope-roots.sh bin/status-generate.sh contracts/domain-allow.tsv contracts/domain-terms.tsv contracts/layers.tsv contracts/leak-patterns.tsv contracts/roots.tsv docs/a.md docs/explanation/admission-baseline.md " "$(files "$T")"
+t_eq "...exactly the core files" "README.md bin/deploy-push.sh bin/eval-pass-score.sh bin/eval-redteam-corpus.sh bin/harbor bin/library-log.sh bin/lint-domain.sh bin/lint-leaks.sh bin/scope-layers.sh bin/scope-roots.sh bin/status-generate.sh contracts/domain-allow.tsv contracts/domain-terms.tsv contracts/layers.tsv contracts/leak-patterns.tsv contracts/roots.tsv docs/a.md docs/explanation/admission-baseline.md " "$(files "$T")"
 t_has "...the message names the source sha" "$(git -C "$T" log -1 --format=%B)" "$(git -C "$S" rev-parse HEAD)"
 t_eq "...no tags" "" "$(git -C "$T" tag)"
 t_eq "...the target is clean" "" "$(git -C "$T" status --porcelain)"
