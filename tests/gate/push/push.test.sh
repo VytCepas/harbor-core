@@ -17,7 +17,7 @@ export HARBOR_GATE_PREPUSH_FULL=1
 git init -q -b topic "$R" >/dev/null 2>&1
 mkdir -p "$R/hooks" "$R/bin" "$R/contracts"
 cp "$T_ROOT/hooks/pre-push" "$T_ROOT/hooks/lib.sh" "$R/hooks/"
-cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/library-hub.sh" "$T_ROOT/bin/gate-secrets.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
+cp "$GP" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-gate.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/gate-review.sh" "$T_ROOT/bin/check-test-edits.sh" "$R/bin/"
 # The sections before the last test the pass record, not the review gate: gate.push-review is off until then (D-99).
 mkdir -p "$HOME/.local/state/harbor"; : > "$HOME/.local/state/harbor/push-review.off"
 : > "$R/bin/test-suite-select.sh"

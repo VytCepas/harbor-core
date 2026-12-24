@@ -51,7 +51,7 @@ chmod +x "$T_BIN/gh"
 
 mk() { # <name> → a harbor source checkout (origin test/harbor): core bin and docs, a dev notes file, the tools under test
   _d="$T_TMP/$1"; mkdir -p "$_d/bin" "$_d/contracts" "$_d/docs/explanation" "$_d/docs" "$_d/EVALS-DATA"
-  cp "$T_ROOT/bin/ci-mirror.sh" "$T_ROOT/bin/deploy-push.sh" "$T_ROOT/bin/scope-layers.sh" "$T_ROOT/bin/lint-leaks.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/gate-secrets.sh" "$_d/bin/"
+  cp "$T_ROOT/bin/ci-mirror.sh" "$T_ROOT/bin/deploy-push.sh" "$T_ROOT/bin/scope-layers.sh" "$T_ROOT/bin/lint-leaks.sh" "$T_ROOT/bin/library-log.sh" "$_d/bin/"
   cp "$T_ROOT/bin/lint-domain.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/eval-pass-score.sh" "$_d/bin/"
   : > "$_d/bin/status-generate.sh"
   # redteam-corpus's row reads --print; a stub stands in for the check (its own suite is tests/eval/redteam-corpus/redteam-corpus.test.sh)

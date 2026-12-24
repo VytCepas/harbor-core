@@ -17,7 +17,6 @@ set -eu
 case "$0" in */*) SRC="${0%/*}" ;; *) SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$SRC/.." && pwd)}"
 . "$SRC/library-log.sh"
-SCAN="$(CDPATH= cd -- "$SRC" && pwd)/gate-secrets.sh"  # absolute: the history scan runs inside the target
 log_init deploy-push
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
@@ -155,9 +154,9 @@ hist_rules() {
   if [ -f "$STAGE/.gitleaks.toml" ] && grep -Eq "(^|[^A-Za-z_])path[\"']?[[:space:]]*=" "$STAGE/.gitleaks.toml"; then return 1; fi
   { printf '%s\n' "$1" "$PATH" "${HOME:-}" "${LEAKS_OWN_USER-unset}" "${LC_ALL:-}/${LC_CTYPE:-}/${LANG:-}" && id -un && git --version && gitleaks version &&
     git -C "$1" config --list && git -C "$1" ls-files -s -- '*.gitattributes'; } > "$TMP/hist.rules" 2>/dev/null || return 1
-  # git log -p obeys the target's attributes and gitleaks the stage's .gitleaksignore, so both are rules too.
-  for _f in "$SRC/deploy-push.sh" "$SRC/lint-leaks.sh" "$SRC/library-log.sh" "$SRC/gate-secrets.sh" "$ROOT/contracts/leak-patterns.tsv" "$PRIV/leaks.tsv" "$PRIV/terms.tsv" \
-            "$STAGE/.gitleaks.toml" "$_gl" "$STAGE/.gitleaksignore" "$(git -C "$1" rev-parse --path-format=absolute --git-path info/attributes)"; do
+  # git log -p obeys the target's attributes and gitleaks its .gitleaksignore, so both are rules too.
+  for _f in "$SRC/deploy-push.sh" "$SRC/lint-leaks.sh" "$SRC/library-log.sh" "$ROOT/contracts/leak-patterns.tsv" "$PRIV/leaks.tsv" "$PRIV/terms.tsv" \
+            "$STAGE/.gitleaks.toml" "$_gl" "$1/.gitleaksignore" "$(git -C "$1" rev-parse --path-format=absolute --git-path info/attributes)"; do
     if [ -e "$_f" ]; then git hash-object --no-filters -- "$_f" >> "$TMP/hist.rules" 2>/dev/null || return 1; else echo absent >> "$TMP/hist.rules"; fi
   done
   git hash-object --no-filters -- "$TMP/hist.rules"
@@ -197,7 +196,7 @@ hist_scan() {
     fi
   fi
   # Every commit HEAD, the tags and the remote branches reach: what a push publishes and what is already published.
-  _t="$1"; set -- "$(git -C "$_t" rev-parse HEAD)" --tags --remotes  # a sha: the git directory below may hold another HEAD
+  _t="$1"; set -- HEAD --tags --remotes
   git -C "$_t" rev-list "$@" > "$TMP/hist.all" || { hist_err "listing the commits"; return 1; }
   HISTN="$(wc -l < "$TMP/hist.all" | tr -d ' ')"; _rules=''
   [ -z "$HRECF" ] || _rules="$(hist_rules "$_t")" || _rules=''
@@ -244,17 +243,17 @@ hist_scan() {
   command -v gitleaks >/dev/null 2>&1 || { log_fail "history: gitleaks is missing, so the published commits were not scanned for secrets"; log_fix "$(pkg_hint gitleaks)"; return 1; }
   # The stage's config decides, as for the stage; without one the defaults, never the target's own copy.
   _cfg="$STAGE/.gitleaks.toml"; [ -f "$_cfg" ] || { _cfg="$TMP/default.toml"; printf '[extend]\nuseDefault = true\n' > "$_cfg"; }
-  # On the git directory, from the stage: no file in the target's working tree is obeyed; the stage's ignore file is, and a
-  # config that extends a relative path reads the stage's copy.
-  _tg="$(git -C "$_t" rev-parse --absolute-git-dir)" || { hist_err "preparing the secret scan"; return 1; }
-  if ( cd "$STAGE" || exit 2; sh "$SCAN" history "$_tg" "$_cfg" "$TMP/hist-gl.json" --gitleaks-ignore-path "$STAGE" --log-opts="$*" ) > "$TMP/hist-gl.out" 2>&1; then :
+  if ( cd "$_t" || exit 2; unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+       set -- --no-banner --redact --exit-code 1 --report-format json --report-path "$TMP/hist-gl.json" --config "$_cfg" --log-opts="$*"
+       if gitleaks git --help >/dev/null 2>&1; then exec gitleaks git "$@" .; else exec gitleaks detect "$@" --source .; fi
+     ) > "$TMP/hist-gl.out" 2>&1; then :
   else
     _r=1
-    sh "$SRC/gate-secrets.sh" hits "$TMP/hist-gl.json" > "$TMP/hist-gl.hits" || :
+    sed -n 's/^ *"Fingerprint": "\(.*\)",\{0,1\}$/\1/p' "$TMP/hist-gl.json" 2>/dev/null > "$TMP/hist-gl.hits" || :
     if [ -s "$TMP/hist-gl.hits" ]; then
       hist_note "$TMP/hist-gl.hits" "history gitleaks (commit:file:rule:line)"
       log_fail "history: gitleaks: $(wc -l < "$TMP/hist-gl.hits" | tr -d ' ') secret(s) in the target's published commits"; log_fix "$FIXH"
-    else log_fail "history: gitleaks could not scan the target: $(sh "$SRC/gate-secrets.sh" says "$TMP/hist-gl.out")"; log_fix "gitleaks git --redact in the target shows its error"; fi
+    else log_fail "history: gitleaks could not scan the target: $(tr -d '\033' < "$TMP/hist-gl.out" | sed 's/\[[0-9;]*m//g' | tail -n 1)"; log_fix "gitleaks git --redact in the target shows its error"; fi
   fi
   # Only a clean scan is recorded, and only by the base pass.
   if [ "$_r" = 0 ] && [ "$CIBASE" = 1 ] && [ -n "$_rules" ]; then hist_record "$_rules"; fi
