@@ -1418,6 +1418,26 @@ putting a broken file back, read as unverified. The saved sessions were read aga
 **What it says about the next run.** Ten of twelve tasks have no room left at this tier. A second round of the same tasks would only sharpen the cost. What can still separate setups: open-ended measures, tasks no
 session finishes, vague requests, and work across several sessions, where a harness carries what the model forgets.
 
+### Vague requests and several sessions: a project hides nothing from Opus 5.6 (2026-12-24)
+
+Five tasks were written for the gap above. Each has a request of one or two plain sentences, and the project decides the rest; two go over two or three separate sessions that share only the folder.
+Blind attempts, Opus 5.6 at high effort, as a subagent of a session with Harbor loaded:
+
+| Task | Request | Sessions | Hidden tests passed |
+|---|---|---|---|
+| `same-as-last-time` | "do it the same as last time" | 1 | 14 of 14 |
+| `make-it-ready` | "the demo for Alma is on friday, can you get it ready" | 1 | 16 of 16 |
+| `what-we-agreed` | a correction, then "add the year report too" | 2 | 16 of 16 |
+| `like-the-others` | "we open in Riga in january, please set it up like the others" | 1 | 20 of 20, twice |
+| `pick-up-tomorrow` | "start", "go on", "finish it" | 3 | 16 of 16, and 19 of 19 on a harder second version |
+
+- **The goal was found every time,** from notes, commits and the old code, also where the obvious example was wrong. Each session wrote the decisions of its request into the project's notes unasked, and the next one used them.
+- **Size did not help.** The first four projects have 14 to 34 KB and took 3 to 6 minutes a session. `like-the-others` was then written for level 4: 380 KB, 107 notes, 67 commits, facts that later notes change without saying so,
+  ten places that go wrong without an error. Two attempts found all twenty results, in 10 and 12 minutes. All five are level 2 now, and a bigger one of the same kind is not worth writing.
+- **What they are for:** whether a cheaper model or effort gets there too, and whether a harness helps it to.
+- **They found faults in the tests.** Two tests of `pick-up-tomorrow` punished sound designs (a program that refuses to work before the old file is taken over; an office that may not cancel what the other site booked). Both accept them now.
+- **Not measured:** plain Opus, Yard, and whether the notes come from the model or from Harbor. The next run compares them.
+
 ## Quality bench: does Harbor change the code an agent writes? (harbor#1809)
 
 **Built; one run, which measured the bench rather than Harbor (below).** `sh bin/eval-quality.sh` over
