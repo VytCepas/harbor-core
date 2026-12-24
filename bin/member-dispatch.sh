@@ -39,6 +39,7 @@ case "${1:-}" in
   --guard-table)
     . "$HERE/library-log.sh"
     log_init member-dispatch
+    # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
     LOG_FD=2
     if [ ! -f "${2:-}" ]; then log_fail "--guard-table wants the path of admission-install.sh"; log_nofix "sh $0 --help"; log_end || :; exit 2; fi
     _rows="$(member_guard_table "$2")"

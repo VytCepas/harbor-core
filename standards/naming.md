@@ -160,7 +160,7 @@ the tool that forces it.**
    row there is red (`name.registry-shape`).
 2. **Lint:** `bin/lint-name.sh`, one POSIX `sh` + `awk` file, so yard can vendor it into any repo with no
    toolchain.
-   - In harbor it runs as lint rule N4 of `bin/lint-conventions.sh`, so at pre-push and in CI. Write time is
+   - In harbor it runs as lint rule N4 of `bin/lint-conventions.sh`, so in CI, and at pre-push with `HARBOR_GATE_PREPUSH_FULL=1`. Write time is
      harbor#978; pre-commit does not run it.
    - `--check <surface> <name>` judges one name, `--changed` the names a branch adds or changes, `--added` only the
      paths it adds, and the default run the whole tree. `--format findings` prints the `kind TAB id TAB subject`
@@ -205,8 +205,10 @@ the tool that forces it.**
      GitHub by it: label writes are an operator's, and the connector reads `contracts/issue-taxonomy.tsv` until then.
 7. **Header and comment rules on added lines** (harbor#978): `bin/lint-comment.sh` judges only what a branch adds. A
    new script opens `# <name> (<repo>#N) — <purpose>` on line 1, or line 2 under a shebang (`lint.file-header`), and
-   more than 3 added comment lines in a row are flagged outside a new file's header (`lint.comment-added`). Both
-   are `warn` rows of `controls.tsv`. It is not yet called from `bin/lint-conventions.sh` (harbor#957 holds that file).
+   more than 3 added comment lines in a row are flagged outside a header or usage block, unless a line says
+   `comment-ok: <why>` (`lint.comment-added`), and a comment that justifies a workaround, with no issue ref, beside an
+   added suppression or skip is flagged (`lint.comment-excuse`, D-105; Yard ADR-032 holds the same budget). All are
+   `warn` rows of `controls.tsv`; `lint.comment-conform` in `bin/lint-conventions.sh` relays them at push and in CI.
 
 ## 12. Decisions
 

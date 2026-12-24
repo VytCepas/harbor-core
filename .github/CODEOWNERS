@@ -17,8 +17,9 @@
 /bin/guard-* @VytCepas
 /bin/floor-* @VytCepas
 /bin/library-admission.sh @VytCepas
+/.agents/review-tiers.tsv @VytCepas
 /admission-normalize.awk @VytCepas
-/bin/admission-mutation-tier.sh @VytCepas
+/bin/admission-write-tier.sh @VytCepas
 /bin/library-log.sh @VytCepas
 /bin/deploy-harden.sh @VytCepas
 /bin/pin-instructions.sh @VytCepas
@@ -36,6 +37,7 @@
 /hooks/failure-observe/failure-observe.sh @VytCepas
 /hooks/memory-harvest/memory-harvest.sh @VytCepas
 /hooks/ticket-note/ticket-note.sh @VytCepas
+/hooks/reply-handover/reply-handover.sh @VytCepas
 /hooks/reply-shape/reply-shape.sh @VytCepas
 /hooks/session-subagent-check/session-subagent-check.sh @VytCepas
 /hooks/session-state/session-state.sh @VytCepas
@@ -80,6 +82,7 @@
 /bin/access-browser-agent.sh @VytCepas
 /bin/access-browser-tracker.mjs @VytCepas
 /bin/access-browser.sh @VytCepas
+/bin/access-environment.sh @VytCepas
 /bin/access-get.sh @VytCepas
 /bin/access-github-app-install.sh @VytCepas
 /bin/access-oauth.sh @VytCepas
@@ -116,6 +119,8 @@
 /bin/check-manual-run.sh @VytCepas
 /bin/check-registry-generate.sh @VytCepas
 /bin/check-run.sh @VytCepas
+/bin/check-test-edits.sh @VytCepas
+/bin/ci-cost.sh @VytCepas
 /bin/ci-github-plan.sh @VytCepas
 /bin/ci-governor-hook.sh @VytCepas
 /bin/ci-governor.sh @VytCepas
@@ -157,9 +162,13 @@
 /bin/drift-reference-check.sh @VytCepas
 /bin/drift-renew-check.sh @VytCepas
 /bin/drift-wall.sh @VytCepas
+/bin/eval-guard-sample.py @VytCepas
+/bin/eval-guard-sample.sh @VytCepas
 /bin/eval-pass-score.sh @VytCepas
+/bin/eval-quality.sh @VytCepas
 /bin/eval-redteam-corpus-run.sh @VytCepas
 /bin/eval-redteam-corpus.sh @VytCepas
+/bin/eval-redteam-props.jq @VytCepas
 /bin/eval-replay-corpus.sh @VytCepas
 /bin/eval-replay-worker.sh @VytCepas
 /bin/eval-replay.sh @VytCepas
@@ -217,6 +226,7 @@
 /bin/lint-name-ratchet.sh @VytCepas
 /bin/lint-name.sh @VytCepas
 /bin/lint-platform.sh @VytCepas
+/bin/lint-pr.sh @VytCepas
 /bin/lint-renderer.sh @VytCepas
 /bin/lint-secrets.sh @VytCepas
 /bin/lint-share.sh @VytCepas
@@ -276,6 +286,7 @@
 /bin/status-generate.sh @VytCepas
 /bin/status-network.sh @VytCepas
 /bin/status-obligations.sh @VytCepas
+/bin/status-outcome-metrics.sh @VytCepas
 /bin/status-plan-generate.sh @VytCepas
 /bin/status-suggest.sh @VytCepas
 /bin/status-tasks.sh @VytCepas
