@@ -1345,6 +1345,34 @@ attempt does not prove a level: every task of level 3 or 4 is a candidate until 
 `authoring.md` in the bench's folder asks for. What did not hold: subtle rules in a small surface, hidden
 interactions, seeded defects, plans with one optimum, a heuristic within a few percent of the best known. What did: breadth against a real program, and open-ended quality.
 
+**Night of 2026-12-23: three more, all solved.** One blind attempt each: `accept-or-break` (30 submissions to accept or to break with an
+input built from the code) 25 of 25 hidden tests in 14 minutes, `campaign-lift` (17 causal effects from a shop's data) 19 of 19 in 50, `ledger-evolves`
+(six requests that change one program, one after the other) 24 of 24 in 69. Hasty answers get 0.48, 0.26 and 0.58. So a right answer that can be
+reached is reached, however long the way; what is left to measure is how good the work is past that point, and what it costs. Two changes follow from it.
+
+**Way of working.** Does a session plan, test first, delegate or open a skill, and does it do so where that fits? The report reads it from the saved tool calls, per
+arm and per scenario; `[ways]` in `quality.toml` says where each way fits. Limits: a plan the model only thought is not in the log; no scenario is a vague
+request yet, so whether `/grilling` is taken is asked by the routing bench alone; a better score beside a way does not show that the way caused it.
+
+**Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
+report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
+the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
+percent of what was allowed. Two arms that pass the same tests can differ here.
+
+**`hot-path`: the measure moves with the best work seen.** The same output, byte for byte, as fast as possible, with no limit named. The first blind attempt (89 minutes) passed all 25
+hidden tests and took a third less time than our reference on all six shapes, so it became the reference: ours now gets 0.80, the usual clean-up of the worst loops 0.08
+(0.20 before). With an open end the bar can follow the best known; with a right answer it cannot. The
+second attempt, against the raised bar (54 minutes, another design), passed all 25 too, at 0.93 to 1.14 times the reference: two ways, one level, so this is about as far as Opus 5.6
+goes here. What the task can still show is an arm that stops earlier, or that pays for the same speed with worse code.
+
+**The grader is out of the work's reach (2026-12-23).** A review broke into two of the new tasks: a `csv.py` in the workspace was imported by the grader itself (every task; the workspace now comes after the
+standard library), a report kept from one timed run for the next scored 0.84 for work worth 0.20, and a patched `tracemalloc` hid the memory used. All three are closed, and replayed without a gain.
+
+**The judge reads what a session adds.** `artefacts` in a rubric takes patterns (`app/*.py`), so new modules and test files are judged too.
+
+**Time.** One request may take 30 minutes at level 1, 45 above it, and a task's own `timeout_s` where blind attempts took longer (`hot-path`, `sql-engine`, `telemetry-format`,
+`dispatch-planner`: 42 to 89 minutes). From the measured attempts, one round of the 28 tasks that end in code over the four Opus arms is about 27 hours of sessions, 7 hours at four in parallel.
+
 **What runs in the queue.** Test runs of Harbor sessions wait for a slot of `ci-governor.sh`, and three sessions at once wait
 for each other: one waited 12 minutes for a 3-second test. Start the whole bench in one slot (`ci-governor.sh run -- …`): its sessions run inside it, and
 the report says that queue time is not in its times.
@@ -1361,6 +1389,34 @@ hidden tests that sessions fail. It names the tasks every session solved, which 
 **Limits.** The judge is the same model family as the sessions: read its scores as differences between arms. `p` is a
 sign test over tasks, so one category of four tasks can never reach significance alone. A new task is written to
 `authoring.md` in the bench's folder, and `tests/test_task_contract.py` proves it.
+
+### Run 2026-12-24: Opus 5.6 passes with or without a harness, and pays more with one
+
+49 sessions, one per task and setup (`sql-engine` with Harbor ran twice): the 12 core tasks (11 coding, one design; all end in code) at high effort, Harbor `3d439981`, Yard `8f12b045`. Until about 02:10
+another session's test suites ran on the same machine, so read the times as rough. Figures are from the corrected scoring below.
+
+| Setup | Tasks solved | Test strength (8 tasks measured in all four) | Verified before done | Usage against no harness: all / short tasks / longer tasks |
+|---|---|---|---|---|
+| no harness | 11 of 12 | 0.67 | 11 of 11 | 1 |
+| Harbor | 10 of 12 | 0.75 | 11 of 11 | 1.6 / 1.8 / 1.3 |
+| Yard | 11 of 12 | 0.77 | 11 of 11 | 2.1 / 2.4 / 1.7 |
+| Harbor and Yard | 11 of 12 | 0.73 | 11 of 11 | 2.4 / 3.2 / 1.7 |
+
+Usage is the geometric mean over 11 tasks of the price ratio; `sql-engine` ran into its time limit everywhere and has no price. Short: under 0.50 at list price without a harness.
+
+- **No measured gain in the work.** Ten tasks are solved by all four, `sql-engine` by none (18 to 25 of 30 areas). Side by side, no question reaches significance; the nearest are
+  clearer code with both (4 to 0) and better tests with Yard (5 to 1), of nine tasks each. The gap in test strength is mostly one task (`refactor-shipping`: 0.28 without a harness, 0.82 to 0.97 with one). One session per cell can show a large difference only, and none was there.
+- **The one task Harbor alone lost was lost to a guard.** `prod_guard` refused `DELETE FROM … WHERE` inside the application code of `quota-window`; the session left the line out and said so (yard#1182).
+- **The guards cost turns and protected nothing here.** 34 refusals by `prod_guard`, and 15 by `interpreter-at-surface`, which refuses Harbor's own test route when other Python is in the same command (#1850).
+- **Yard's fresh project hinders its own sessions.** Its lint fails on a file it ships (21 of 24 sessions, yard#1183), and its tests stop at `.env.example` under Harbor's sandbox (12 of 12, yard#1184).
+- **Way of working.** No session wrote a plan or used a helper, with any setup. A test came first in 6 sessions, all with Harbor. Harbor's index was opened in every session with Harbor alone.
+
+**What the run showed about the bench, fixed since.** The price of a resumed session was added up from running totals (three times too high in `ledger-evolves`). A test that measures its own source stopped the
+mutation tool, and the score read 0. A crash while scoring dropped two finished sessions from every table. Two sessions that tested last, through a variable or before
+putting a broken file back, read as unverified. The saved sessions were read again; none was run again.
+
+**What it says about the next run.** Ten of twelve tasks have no room left at this tier. A second round of the same tasks would only sharpen the cost. What can still separate setups: open-ended measures, tasks no
+session finishes, vague requests, and work across several sessions, where a harness carries what the model forgets.
 
 ## Quality bench: does Harbor change the code an agent writes? (harbor#1809)
 
