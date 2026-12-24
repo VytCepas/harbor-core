@@ -222,6 +222,8 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_GATE_OPERATOR_GH` | path | `computed` | Path of the operator's real gh binary that gate-pr-plan uses; defaults to the REAL path the gh shim execs | gate |  | tests only |
 | `HARBOR_GATE_PREPUSH_FULL` | switch | `0` | set to 1 to make the pre-push hook run the whole linter and the full selected suite set, not only its short checks | gate |  | tests only |
 | `HARBOR_GATE_PUSH_CAPTURE` | handoff | none | File gate-push sets during its dry-run push so the pre-push hook writes the remote and ref lines there and exits | gate |  | tests only |
+| `HARBOR_GATE_PUSH_LS_SECONDS` | tuning | `60` | Seconds gate-push.sh waits for git ls-remote on the push address before the secret scan counts as not run | gate |  | tests only |
+| `HARBOR_GATE_PUSH_SECRETS` | kill-switch | none | Mode of check gate.push-secrets for this run: block, warn or off; unset means the mode of its controls.tsv row | gate | check.gate-push-secrets | tests only |
 | `HARBOR_GATE_PUSH_TTL` | tuning | `3600` | Seconds a recorded green gate result stays valid for gate-push.sh before the full checks rerun (default 3600) | gate |  | tests only |
 | `HARBOR_GATE_REHEARSE_DIR` | path | `$HOME/.cache/merge-stack` | Directory for the merge-stack rehearsal's scratch clone; defaults to ~/.cache/merge-stack | gate |  | tests only |
 | `HARBOR_GATE_REPO_DRIFT_STATE` | path | `${XDG_STATE_HOME:-$HOME/.local/state` | TSV file where gate-repo-drift remembers drift it already reported (default ~/.local/state/harbor/repo-drift/seen.tsv) | gate |  | tests only |
@@ -357,7 +359,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_IN_SUITE` | handoff | none | Set to 1 by status-generate.sh for the suite it runs so a nested status run skips re-running suites (harbor#288) | test |  | tests only |
 | `HARBOR_TEST_NOW` | test-only | `computed` | Fixed epoch seconds used instead of the real clock so time-dependent CI and admission scripts are deterministic in tests | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_BUN` | test-only | none | Set to 1 in the Linux governance job so a suite that needs bun fails instead of skipping when it is missing | test |  | tests only |
-| `HARBOR_TEST_REQUIRE_GITLEAKS` | test-only | none | Set to 1 in the Linux governance job so the suites that need gitleaks fail instead of skipping when it is missing | test |  | tests only |
+| `HARBOR_TEST_REQUIRE_GITLEAKS` | test-only | none | Set to 1 in the Linux runner image so the suites that need gitleaks fail instead of skipping when it is missing | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_NODE` | test-only | none | Set to 1 in the Linux runner image so the browser test fails instead of skipping when node is missing | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_VALE` | test-only | none | Set to 1 in the Linux governance job so the Vale suites fail instead of skipping when Vale is missing | test |  | tests only |
 | `HARBOR_TEST_SANDBOX_DIR` | path | `$HOME/.claude-sandbox` | Sandbox config directory lint-conventions checks for the guards and floor files (default ~/.claude-sandbox) | test |  | tests only |
