@@ -64,7 +64,8 @@
 #     com.apple.system.memorystatus and kern.memorystatus_level. A user cannot post those three (measured: the
 #     post returns 0 and nothing arrives), and which of them fires on a real pressure change is UNMEASURED here
 #     (simulating pressure needs root); each wake reads the sysctl and pmset, which are measured, not the key.
-#   - `tail -f` on trigger_file (~/runners/harbor-linux/events/trigger): every runner container mounts that
+#   - `tail -f` on trigger_file (~/runners/harbor-linux/events/trigger, the host's own wake line and any container
+#     made before harbor#1895) and on events.d/<container>/trigger beside it, one folder a container, which mounts
 #     events dir at /gov-events, and its job hook appends a line through the bind mount. tail -f waits on
 #     kqueue; a container write reached it in under 100 ms (2026-10-04). Content is ignored: a line only means
 #     "decide again".
@@ -1291,6 +1292,7 @@ cmd_sampler() {
 # detached so the bus never delays a decision. An old three-field line, or one with an odd field, publishes nothing.
 publish_job() { # <trigger line>
   [ -f "$HERE/event-bus.sh" ] || return 0
+  [ "${#1}" -le 512 ] || return 0   # a job writes this line; the hook's own is under 400
   # The group's stdin is the line: a `</dev/null` on it would replace the pipe, and read would see nothing.
   printf '%s\n' "$1" | {
     read -r _ts _run _job _ph _repo _rest || exit 0
@@ -1302,26 +1304,50 @@ publish_job() { # <trigger line>
   } >/dev/null 2>&1 &
 }
 
-# What launchd keeps alive. Two blocking streams into one FIFO; the read below is the only wait.
+# follow_triggers [first line] — one tail a trigger file, started at listen (from its end, `0`) and again on every wake, so a
+# runner made later is heard, from its first line.
+# The folders are a job's to write (harbor#1895): a link or a pipe is never opened, and a file a job replaced is
+# followed anew. $STATE_DIR/tails holds `pid<TAB>inode<TAB>file`.
+follow_triggers() {
+  for _f in "$TRIGGER" "${TRIGGER%/*}".d/*/trigger; do
+    [ -f "$_f" ] && [ ! -L "$_f" ] || continue
+    _ino="$(ls -i "$_f" 2>/dev/null | awk '{ print $1; exit }')"
+    [ -n "$_ino" ] || continue   # unread: the tail there is left, a new one would replay the file
+    _was="$(awk -F'\t' -v f="$_f" '$3 == f { print $1 " " $2 }' "$_tails")"
+    _from="${1:-+1}"
+    if [ "${_was#* }" = "$_ino" ]; then
+      ! kill -0 "${_was%% *}" 2>/dev/null || continue
+      _from=0   # the tail died: from the end, a replay would report every old job again; a line written since is missed
+    elif [ -n "$_was" ]; then kill "${_was%% *}" 2>/dev/null || :; fi
+    tail -n "$_from" -f "$_f" > "$_fifo" 2>/dev/null &
+    { awk -F'\t' -v f="$_f" '$3 != f' "$_tails"; printf '%s\t%s\t%s\n' "$!" "$_ino" "$_f"; } > "$_tails.n" && mv "$_tails.n" "$_tails"
+  done
+}
+stop_triggers() { while read -r _p _rest; do kill "$_p" 2>/dev/null || :; done < "$_tails"; rm -f "$_tails"; }
+
+# What launchd keeps alive. Blocking streams into one FIFO; the read below is the only wait.
 cmd_listen() {
   mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   alive "$LISTENER" && { log_fail "a listener already runs"; log_fix "sh $0 status"; log_end || :; exit 2; }
   pidfile "$LISTENER"
+  # anything but a plain file there is a job's doing: a pipe would block the open below for ever
+  { [ -f "$TRIGGER" ] && [ ! -L "$TRIGGER" ]; } || rm -rf "$TRIGGER"
   [ -f "$TRIGGER" ] || { mkdir -p "$(dirname "$TRIGGER")" && : > "$TRIGGER"; } 2>/dev/null || :
   _fifo="$STATE_DIR/events.fifo"; rm -f "$_fifo"; mkfifo "$_fifo"
-  _np=""; _tp=""
+  _np=""; _tails="$STATE_DIR/tails"; : > "$_tails"
   # shellcheck disable=SC2046,SC2086  # the key list, split on purpose
   notifyutil -w "$EVENT_KEY" $(for _k in $OS_KEYS; do printf ' -w %s' "$_k"; done) > "$_fifo" 2>/dev/null & _np=$!
-  if [ -f "$TRIGGER" ]; then tail -n0 -f "$TRIGGER" > "$_fifo" 2>/dev/null & _tp=$!; fi
-  trap 'kill $_np $_tp 2>/dev/null; _sp="$(kv_pid "$SAMPLER")"; [ -z "$_sp" ] || kill "$_sp" 2>/dev/null; DRY=0; CHANGES=""; resume_all "the governor stopped"; [ -z "$CHANGES" ] || logline "$CHANGES"; rm -f "$LISTENER" "$_fifo"; exit 0' TERM INT HUP
+  follow_triggers 0   # each tail opens the FIFO in its own process, so none waits here for the reader below
+  trap 'kill $_np 2>/dev/null; stop_triggers; _sp="$(kv_pid "$SAMPLER")"; [ -z "$_sp" ] || kill "$_sp" 2>/dev/null; DRY=0; CHANGES=""; resume_all "the governor stopped"; [ -z "$CHANGES" ] || logline "$CHANGES"; rm -f "$LISTENER" "$_fifo"; exit 0' TERM INT HUP
   sh "$0" event start || :
   exec 3< "$_fifo"
   while read -r _line <&3; do
     case " $_line " in *" $EVENT_KEY "*|*" com.apple.system."*|*" kern.memorystatus"*) _what="notify" ;; *) _what="trigger" ;; esac
     [ "$_what" != trigger ] || publish_job "$_line"
+    follow_triggers
     sh "$0" event "$_what" || :
   done
-  kill $_np $_tp 2>/dev/null || :
+  kill $_np 2>/dev/null || :; stop_triggers
 }
 
 case "${1:-}" in

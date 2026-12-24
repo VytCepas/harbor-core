@@ -260,6 +260,8 @@ tests/ci/governor/liveness.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bi
 tests/ci/governor/priority.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/box.test.sh bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
 tests/ci/governor/queue.test.sh bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh
+tests/ci/governor/events.test.sh bin/ci-governor.sh bin/event-bus.sh bin/library-log.sh tests/ci/governor/events.test.sh tests/ci/ci-governor-fixture.sh tests/lib/core.sh
+tests/ci/governor/hook.test.sh bin/ci-governor-hook.sh tests/ci/governor/hook.test.sh tests/lib/core.sh
 tests/policy/constitution-install/constitution-install.test.sh bin/policy-constitution-install.sh tests/policy/constitution-install/constitution-install.test.sh bin/library-log.sh bin/deploy-install-lib.sh tests/lib/core.sh
 tests/test/lib/lib.test.sh  tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/*
 tests/test/lib/check.test.sh  tests/*.sh tests/*.jq tests/*.jsonl bin/admission-* bin/library-admission.sh contracts/suites.txt
@@ -457,6 +459,7 @@ tests/drift/status/status.test.sh bin/drift-status.sh bin/library-log.sh standar
 tests/ci/runners/scale.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/ci/runners/tidy.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/ci/runners/power.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
+tests/ci/runners/harden.test.sh bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/ci-governor-hook.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/harden.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh
 tests/standard/rename/window.test.sh always
 tests/standard/rename/collapse.test.sh always
 tests/standard/rename/env-window.test.sh always

@@ -1729,6 +1729,8 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/ci/governor/priority.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/box.test.sh</code></td><td><code>bin/ci-governor.sh bin/status-fleet-snapshot-refresh.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/governor/queue.test.sh</code></td><td><code>bin/ci-governor.sh bin/ci-governor-hook.sh bin/test-suite-run.sh bin/library-log.sh hooks/pre-push hooks/lib.sh tests/lib/run.sh tests/ci/ci-governor-* tests/ci/governor/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/governor/events.test.sh</code></td><td><code>bin/ci-governor.sh bin/event-bus.sh bin/library-log.sh tests/ci/governor/events.test.sh tests/ci/ci-governor-fixture.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/governor/hook.test.sh</code></td><td><code>bin/ci-governor-hook.sh tests/ci/governor/hook.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/event/bus/emit.test.sh</code></td><td><code>bin/event-bus.sh bin/library-log.sh bin/harbor tests/event/bus/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/event/bus/concurrency.test.sh</code></td><td><code>bin/event-bus.sh bin/library-log.sh bin/harbor tests/event/bus/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/event/bus/wait.test.sh</code></td><td><code>bin/event-bus.sh bin/library-log.sh bin/harbor tests/event/bus/* tests/lib/core.sh</code></td></tr>
@@ -1915,6 +1917,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/ci/runners/scale.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh tests/ci/runners/scale.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/tidy.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/status-fleet-snapshot-refresh.sh bin/library-log.sh tests/ci/runners/tidy.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/runners/power.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/power.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/ci/runners/harden.test.sh</code></td><td><code>bin/ci-runners.sh bin/ci-runners-*-lib.sh bin/ci-governor-hook.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv tests/ci/runners/harden.test.sh tests/ci/ci-runners-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/standard/rename/window.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/collapse.test.sh</code></td><td><code>always</code></td></tr>
 <tr><td><code>tests/standard/rename/env-window.test.sh</code></td><td><code>always</code></td></tr>
