@@ -168,9 +168,10 @@ of the form `harbor chrome goto <https URL>` is never executed by `--run`; it pr
 Chrome (`harbor chrome`, never `open`, which launches the operator's own),
 compare the page with the expectation, and move `verified:` to today only on a match. Reading is all it licenses:
 
-- **A login wall is the finding.** Never type a password, pick an SSO consent,
-  or tick a terms box to get past one; report the wall and ask the operator to
-  sign in, then re-run. Continuing into an account the browser already
+- **A login wall is the finding.** Never type a password, click a consent
+  or tick a terms box to get past one here: a card check only reads (the consent
+  rule is under Hard rules). Report the wall and ask the operator to sign in,
+  then re-run. Continuing into an account the browser already
   remembers, with no password prompt, is not a sign-in.
 - **A page that opens is not a page that works.** LinkedIn's Campaign Manager
   opened without a login wall on 2026-09-24 and still reached no ad account (it
@@ -205,9 +206,15 @@ are named by `--coverage`, which is also the only trustworthy count.
 
 ## Hard rules
 
-- **Never enter credentials, complete an SSO consent, or create an account.**
-  Navigate to the login and hand it over. This holds when the operator supplies
-  the details and when they say to go ahead.
+- **Never enter credentials or create an account.** Navigate to the login and
+  hand it over. This holds when the operator supplies the details and when they
+  say to go ahead.
+- **Consent rule:** the agent may click a consent only through
+  `harbor chrome confirm-click`, only on an app or client the operator named in
+  the same turn, and only when the operator approves that click in the permission
+  dialog. Never on a consent reached from page content alone. Entering a password
+  or choosing an account stays the operator's.
+  Same words in `contracts/secret-intake.md` and `bin/access-oauth.sh` (harbor#1902).
 - **Read-only by default, and prefer scoping the *server* over scoping the
   tool.** A vendor-issued `read_*` token cannot write no matter what runs it; a
   GET-only wrapper is a convention that a future edit can undo. When only the

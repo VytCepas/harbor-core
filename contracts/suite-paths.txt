@@ -678,3 +678,4 @@ tests/skill/prove/changed.test.sh tests/skill/prove/changed.test.sh tests/lib/co
 tests/context/injection-rule/retry-cap.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/user/retry-cap.* context-rules/user/route-lib.sh tests/context/injection-rule/retry-cap.test.sh tests/lib/core.sh
 tests/test/suite-fast/suite-fast.test.sh bin/test-suite-fast.sh bin/test-suite-run.sh bin/test-suite-select.sh bin/library-log.sh tests/test/suite-fast/suite-fast.test.sh tests/lib/core.sh
 tests/context/injection-rule/agent-scratch.test.sh hooks/injection-rule/injection-rule.sh context-rules/user/subagent-contract.* tests/context/injection-rule/agent-scratch.test.sh tests/lib/core.sh
+tests/access/cli/consent-rule.test.sh contracts/secret-intake.md skills/access-ledger/SKILL.md bin/access-oauth.sh bin/library-log.sh tests/access/cli/consent-rule.test.sh tests/lib/core.sh
