@@ -35,8 +35,9 @@ echo dy > "$R/data/dy.txt"; echo m > "$R/src/m.txt"; echo d > "$R/docs/d.md"
 g init -q -b work; g add -A; g commit -qm seed
 CH='src/a/x.txt'   # a real selection: a b-only change would stand a down
 # run [suite...] — the cache on, the store in T_TMP; prints suite-run's output
+# The rerun of a red (harbor#1809) is off unless RERUN=1: the counts below are of the cache's runs, not the verdict's.
 run() { : > "$ORD"; HARBOR_SCOPE_ROOT="$R" HARBOR_TEST_CHANGED="${CHG-$CH}" HARBOR_TEST_SUITE_CACHE="${CACHE-1}" HARBOR_TEST_SUITE_CACHE_DIR="${SCD:-$ST}" \
-  sh "$SR" -j 2 --results "$T_TMP/res" "$@" 2>&1; }
+  HARBOR_TEST_SUITE_RERUN="${RERUN-0}" sh "$SR" -j 2 --results "$T_TMP/res" "$@" 2>&1; }
 ran() { sort "$ORD" | tr '\n' ' ' | sed 's/ $//'; }
 row() { awk -F '\t' -v s="tests/x/$1.sh" '$5 == s { print $1; exit }' "$T_TMP/res"; }
 key() { HARBOR_SCOPE_ROOT="$R" HARBOR_TEST_SUITE_CACHE_DIR="$ST" sh "$SC" key "tests/x/$1.sh" | cut -f2; }
@@ -86,6 +87,13 @@ t_hasnt "...never reported cached" "$O" "cached tests/x/f.sh"
 t_eq "...and the store holds no entry for it" "" "$(grep -rl 'tests/x/f.sh' "$ST" 2>/dev/null)"
 mk f; run tests/x/f.sh > /dev/null; mk f 'exit 3'; run tests/x/f.sh > /dev/null
 t_eq "a pass of the old f is not a pass of the new one" "f" "$(ran)"
+mk f '[ -f "$0.once" ] || { : > "$0.once"; exit 3; }'   # red, then green: a FLAKY rerun's pass is no recorded pass
+_st0="$(find "$ST" -type f -exec cksum {} + 2>/dev/null | sort)"
+O="$(RERUN=1 run tests/x/f.sh)"
+t_eq "with the rerun on, a flaky f runs twice in one run" "f f" "$(ran)"
+t_has "...and is labelled FLAKY" "$O" "FLAKY tests/x/f.sh"
+t_eq "...and its green rerun adds nothing to the store" "$_st0" "$(find "$ST" -type f -exec cksum {} + 2>/dev/null | sort)"
+rm -f "$R/tests/x/f.sh.once"; mk f 'exit 3'
 
 t_section "variable unset: no cache, nothing written, the output names no cache"
 rm -rf "$ST"

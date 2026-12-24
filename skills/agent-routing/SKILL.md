@@ -2,7 +2,7 @@
 name: agent-routing
 description: "Which model tier and effort each delegated agent runs on — Agent tool calls, headless `claude -p` runs, workflow agents and orchestrator launches — when to escalate, and what a brief must name so the run ends cleanly. The cheapest tier that passes the gate, chosen per call, never inherited. USE WHEN delegating to a subagent, choosing a model or effort for an agent, fanning out agents, writing a workflow or orchestrator launch, an Agent call was denied for a missing model, an agent failed and you are deciding whether to escalate. NOT FOR reviewing a diff (audit-review-fanout), or API code that calls Claude (claude-api)."
 disable-model-invocation: true
-owns-tools: Agent
+owns-tools: Agent Workflow
 inline-section: The table
 architecture: all
 ---
@@ -31,7 +31,7 @@ failed gate or a refusal. The quality gates never change with the tier.
 
 ## Rules that are not obvious
 
-- **Always pass `model`.** `context-rules/user/agent-model-required` denies an Agent call without one.
+- **Always pass `model`.** `context-rules/user/agent-model-required` denies an Agent call, or a Workflow `agent()` call, without one.
   It exempts a `fork`, and an agent whose definition pins a model. The pin is not a routing
   decision: a plugin's agent can pin `opus`. Passing `model` overrides the pin, so
   pass it.
@@ -43,12 +43,15 @@ failed gate or a refusal. The quality gates never change with the tier.
   fallback. Re-brief the same task on `sonnet` and include the refusal.
 - **Escalate once, with the evidence.** The next tier gets the same brief, plus the failed gate's
   output. Never retry the same tier unchanged.
-- **Concurrency is an operator decision:** no cap on agents running at once (2026-10-13; it was 5).
-  Test suites still run at most 3 at a time, because suites share one machine and contention, not
+- **At most 6 live subagents per session:** the 7th Agent call is denied, and the denial names the
+  live ones, so wait for one or stop the least critical (`context-rules/user/agent-cap.md`). Test suites still run at most 3 at a time, because suites share one machine and contention, not
   agent count, is what slows them.
-- **The hook sees Agent tool calls only.** Anything else sets the tier itself: a headless
-  `claude -p` (pass `--model` and `--effort`), a workflow script's `agent()`, and the orchestrator,
-  whose table is `fleet`'s `models.py` (overridable under `models:` in `fleet.yaml`).
+- **The hook sees Agent tool calls and Workflow scripts.** In a script it denies an `agent()` whose
+  inline options set no `model`; options passed as a variable pass unread, so name the tier in each
+  call. Anything else sets the tier itself: a headless `claude -p` (pass `--model` and `--effort`),
+  and the orchestrator, whose table is `fleet`'s `models.py` (overridable under `models:` in `fleet.yaml`).
+- **A uniform tier across a fan-out is a smell, not a choice.** Route each `agent()` by its row:
+  research on haiku, scoped builds on haiku/high, design and the final audit on opus.
 - **A headless brief names the exact test command.** Without one, an agent runs the repository's
   full suite, often in the background, and the `claude -p` process outlives its own result. In
   the trial, 30 of 105 unscoped runs were still alive at the 15-minute kill after reporting.
