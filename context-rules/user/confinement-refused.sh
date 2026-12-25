@@ -24,18 +24,10 @@ case "$R" in
   *) exit 0 ;;
 esac
 cat <<'NOTE'
-The confinement refused part of that call — the OS sandbox, not a guard, and not
-a transient. The treatment for each kind is already decided:
-- A host off the list: name it to the operator. A host the box needs goes in the
-  private layer's confinement-hosts.txt and the operator re-runs the install.
-- A write outside the zone: confined writes land in $PORT_ROOT, ~/Deliverables and
-  $TMPDIR. Name temp files under it (mktemp "${TMPDIR:-/tmp}/x.XXXXXX"); a bare
-  mktemp is refused. Writes into ~/.claude (session title, memory) go through the
-  Write tool, never a shell redirect.
-- The event bus (~/.local/state/harbor/events): `event-bus.sh emit` is a confinement write row, so a refusal
-  there means the install predates it. Name that to the operator; the retry is not the treatment.
-- A credential file: denied by design. gh, git and gcx read the token the
-  access-confinement hook mints before each call, so call them, not the file.
-Retrying outside the sandbox is the escape the #555 stop rule counts, by class (contracts/confinement-classes.tsv); when one is
-needed, say why in the response.
+The OS sandbox refused part of that call (not a guard, not transient). By kind:
+- Host off the list: name it to the operator (private confinement-hosts.txt, then re-install).
+- Write outside $PORT_ROOT, ~/Deliverables, $TMPDIR: mktemp "${TMPDIR:-/tmp}/x.XXXXXX"; ~/.claude takes the Write tool.
+- Refused event bus write: the install predates it; tell the operator, do not retry.
+- Credential file: denied by design; call gh, git or gcx, which get the token.
+- A retry outside the sandbox counts toward the #555 stop rule: say why you need it.
 NOTE

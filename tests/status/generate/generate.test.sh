@@ -125,4 +125,12 @@ t_eq "a wrong supplied floor count fails --check" 1 \
 t_eq "…without running a part" "$_b" "$(mruns a.test)"
 t_eq "a key naming no suite at either path is exit 2" 2 "$(HARBOR_STATUS_SUITE_COUNTS='flor-test=1' mgen --check)"
 t_has "…and says where it looked" "$(cat "$P/mout")" 'no such suite bin/flor-test.sh, nor floor-test, normalize-test or marker-test'
+t_section "--observed names the repos harbor does not govern (harbor#1706: the operator's copy of the retired session note)"
+printf '#!/bin/sh\nprintf "newproj\\t-\\tunregistered\\nlegacy\\tdata\\tungoverned\\n"\n' > "$R/bin/scope-repo-sources.sh"
+obs() { HARBOR_SCOPE_ROOT="$R" sh "$R/bin/status-generate.sh" --observed 2>/dev/null; }
+t_has "each by name and state" "$(obs)" '**newproj (unregistered), legacy (ungoverned)**'
+printf '#!/bin/sh\nexit 0\n' > "$R/bin/scope-repo-sources.sh"
+t_has "an empty list says none" "$(obs)" 'does not govern (`harbor repo adopt`) | **none**'
+printf '#!/bin/sh\nexit 3\n' > "$R/bin/scope-repo-sources.sh"
+t_has "a list that cannot be read says so, never none" "$(obs)" 'does not govern (`harbor repo adopt`) | **not checked**'
 t_done

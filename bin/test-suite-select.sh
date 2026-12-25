@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # test-suite-select.sh — which suites must a changeset run? (CI-2, harbor#150)
 #
-#   sh test-suite-select.sh <suite>        exit 0 = must run, 1 = may stand down
+#   sh test-suite-select.sh <suite>        exit 0 = must run, 1 = may stand down, 3 = this repo is not a Harbor checkout
 #   sh test-suite-select.sh --list         every manifest suite, its verdict, its reason
 #   sh test-suite-select.sh --changed      print the changeset being judged
 #   sh test-suite-select.sh --why-all      exit 0 saying why when every suite runs, else exit 1 (harbor#1288)
@@ -47,6 +47,9 @@
 set -euf
 
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+# Run by path from another repo's checkout, it is asked about that repo, not about the tree this file sits in (harbor#1801).
+if [ -z "${HARBOR_SCOPE_ROOT:-}" ] && _here="$(git rev-parse --show-toplevel 2>/dev/null)" \
+  && [ ! -f "$_here/contracts/suite-paths.txt" ] && [ ! -f "$_here/contracts/suites.txt" ]; then ROOT="$_here"; fi
 DECL="$ROOT/contracts/suite-paths.txt"
 MAN="$ROOT/contracts/suites.txt"
 BASE="${HARBOR_CI_BASE:-origin/main}"
@@ -58,6 +61,13 @@ esac
 # Beside this file, never under $ROOT: HARBOR_SCOPE_ROOT may name a tree with no bin/ of its own.
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
 log_init suite-select
+# NOT A HARBOR CHECKOUT (harbor 1.1): the suites and their path declarations are Harbor's. Saying "may stand down" or "must run"
+# for another repo would be a guess, so it says it cannot judge (exit 3, never green) and names what runs that repo's tests.
+if [ ! -f "$DECL" ] && [ ! -f "$MAN" ] && [ "${1:-}" != --sum ]; then
+  log_fail "$ROOT is not a Harbor checkout (no contracts/suite-paths.txt or contracts/suites.txt): there are no suites to select here"
+  log_nofix "test-suite-run runs this repo's own runner (justfile, package.json, Makefile, pytest ...); or run the repo's test command from its README"
+  log_end || :; exit 3
+fi
 
 _output() { # publish a step output when running under Actions
   [ -n "${GITHUB_OUTPUT:-}" ] || return 0

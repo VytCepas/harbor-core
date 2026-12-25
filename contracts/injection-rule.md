@@ -178,16 +178,19 @@ collapsed to one paragraph.
 | `id` | no | ledger key and `--explain` label; defaults to the filename |
 | `description` | **yes** | one line saying what the rule is for, so a reader can retire it without reading its body. Lint IJ1 refuses a tracked pack without one and warns on a private pack |
 | `event` | **yes** | `PreToolUse` · `PostToolUse` · `PostToolUseFailure` · `SessionStart` · `SubagentStart` — and `PreCompact` · `SessionEnd` **only with `mode: notify`**, see below |
-| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool |
+| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool. A tool call (Bash aside) that no pack's `event` and `tool` select, or whose selected packs are all spent (`once: session` or `context` key in the ledger) or short of their `needs:`, ends before the engine's other work (harbor#1805); `injection-rule.sh --match <event> <tool>` lists the packs that can select one |
 | `when` | **yes** | a predicate. **Repeatable, and repeats are ANDed** |
+| `class` | no | `route` (the note names the operator's standing tool: use it or say why not) or `finding` (it reports state, and asks nothing). The engine prints it after the id, so no pack types it in its text. Absent or any other value reads as `finding`; the packs suite fails a shipped pack that does not state one |
 | `once` | no | `session` (default) · `context` · `match` · `never` |
+| `needs` | no | `other-tree`: the pack can only speak when the call's `cwd` or path stands in a tree, not the governed one, that carries repo rules. Elsewhere the per-tool gate drops it; the script still decides what it says. Put it only on a pack that is silent in every other case. Only the gate reads it: a Bash call and a non-tool event do not use it. The engine ignores an unknown value, and lint IJ1 refuses one |
 | `mode` | no | `inform` (default) or `notify`, which also emits a `systemMessage` to the operator |
 | `summary` | no | the operator-facing line for `mode: notify`, unless a `run:` script supplies the line — see below |
 | `run` | no | a script beside the pack whose **stdout is the note**; empty stdout means no note. It may instead return a **decision**, or lead with the **person's line** — see below |
 | `spoke` | no | a script beside the pack, run with the row id as its one argument after the person's line really left. Same plain-filename check as `run`. Lint IJ1 refuses one that is not beside the pack |
 | `scope` | no | `repo` (default) or `box`. `box` also delivers a repo pack when a session outside the repo makes a tool call that touches it. Registered projects only, tool events only. See "`scope: box`" above |
+| `joins` | no | box-tier packs only: the id of an earlier pack. When that pack's note is the last one in this call, a `run:` script sees `HARBOR_CONTEXT_JOINED=1` so it can say less. The note that follows keeps its own `[context:<id>] [<class>]`, record and `controls.tsv` row |
 
-**Every delivered note starts `[context:<id>]`**, after the governance stamp, where `<id>` is the pack's `id`. The
+**Every delivered note starts `[context:<id>] [<class>]`**, after the governance stamp, where `<id>` is the pack's `id` and `<class>` its `class:` (`route` or `finding`; constitution No.4 reads a finding as information and a route as the operator's standing choice of tool). The
 `emitted` column of `standards/naming/controls.tsv` maps that id to its control row, so the first lookup from a note
 reaches its owner and its off-switch (harbor#957; `hooks/injection-rule/engine.test.sh`, section "every note starts").
 A deny reason keeps the refusal form its channel already has. A deny leaves the same usage stamp a note does, the rule id in the session's once-ledger (`state/inject/<session>.seen`), even for `once: never`.
@@ -299,13 +302,18 @@ changed. A `session` key is never dropped. A rule whose note is empty spends not
 that repeats its own text (never for a deny or a security note, which stay `never` or `match`).
 A `run:` script may keep the scope itself: the engine exports `HARBOR_CONTEXT_LEDGER` (the session's ledger file, empty without a
 session id), and the script reads and appends a `ctx:<id>` line, so it can send its explanation once and a short line after
-(`agent-brief`).
+(`agent-brief`). A pack that reads a Bash call's file writes keeps the `match` key of the path the same way (`hl_once`,
+`library-first`), so a file draws one note a session whichever tool wrote it.
 
 The engine reads the payload's fields once, in one `jq`, and exports what a `run:` script would otherwise parse out of its stdin again:
 `HARBOR_CONTEXT_TOOL`, `HARBOR_CONTEXT_SID`, `HARBOR_CONTEXT_CWD`, `HARBOR_CONTEXT_AGENT` and `HARBOR_CONTEXT_COMMAND`, under `HARBOR_CONTEXT_FIELDS=1`.
 A script uses them when that switch is `1` and reads its stdin otherwise (run by hand; a payload past 8 KB, as splitting a large string in the shell
 is quadratic; or one the single read cannot split exactly: a field that is not a string, or one holding the unit separator). stdin is still the
 whole payload either way.
+
+`HARBOR_CONTEXT_NO_HUMAN` goes to every `run:` script: 1 when the floor's own `floor_no_human` holds for this call (autonomous permission mode, a subagent), else 0. It is sourced from `library-admission.sh` (never copied) and computed once a call,
+only when a script is about to start.
+
 **A `run:` pack that nearly always answers nothing carries a `when: payload-contains` gate** (above) so the engine skips its script on a call that
 cannot match; the gate is a superset of the script's own first test, and `tests/context/injection-rule/notes.test.sh`'s FIRE rows prove it keeps every
 call the script answers.
@@ -436,7 +444,8 @@ interpolated into a command, or used as a glob.
 | `cmd-contains <text>` | the command contains the text, heredoc bodies stripped |
 | `path-contains <text>` | `tool_input.file_path` contains the text |
 | `content-contains <text>` | the written content or the tool's response contains the text |
-| `payload-contains <word>[\|<word>…]` | the event's raw JSON text contains any one of the `|`-separated words, as the harness wrote it (no `"` or `\` in a word; the harness does not `\u`-escape what it need not). A gate for a `run:` pack: put a superset of what the script can match, and a call it would answer with nothing never forks it |
+| `payload-contains <word>[\|<word>…]` | the event's raw JSON text, less its `transcript_path`, contains any one of the `|`-separated words, as the harness wrote it (no `"` or `\` in a word; the harness does not `\u`-escape what it need not). A gate for a `run:` pack: put a superset of what the script can match, and a call it would answer with nothing never forks it |
+| `writes-file` | the call may write a file: any tool but Bash; for Bash a heredoc, `tee`, an in-place `sed`, Python's `.write` or `open(`, or a `>` that is not `/dev/null` or `>&1`. A gate, beside `payload-contains`, for a pack whose script reads Bash writes (`hl_writes`) |
 | `repo-has <relpath>` | that path exists in the session's repo |
 | `tool-is <name>` | the tool name is exactly that |
 | `source-is <value>` | `SessionStart` only — why the session started: `startup` · `resume` · `clear` · `compact` · `fork` |

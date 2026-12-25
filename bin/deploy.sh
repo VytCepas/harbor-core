@@ -4,7 +4,8 @@
 #   sh bin/deploy.sh --apply --live          preflight, one [y/N], snapshot, install, verify, re-pin [y/N]
 #   --only C[,C…]   just these components: constitution shim sec0 runtime floor prod-guard skills inject packs
 #                   yard fleet (each repo's own just install; the harbor verbs route here; one snapshot, same gates).
-#                   A component this run cannot install FAILS preflight; its fix is --only without it.
+#                   A component this run cannot install FAILS preflight; its fix is --only without it. With runtime
+#                   or floor, so does a stale or hand-edited bin/ file no selected component installs: verify would.
 #                   inject also runs packs (dry run and install), so a refusing pack fails --only inject too
 #   no --only      core (constitution shim sec0 runtime floor skills inject packs) plus the optional components harbor.toml
 #                   `components` names: yard fleet prod-guard collector; key unset = every component (harbor#1149)
@@ -69,6 +70,9 @@ il_opt() {
     *) IL_TAKE=0 ;;
   esac
 }
+# The original argv, quoted for eval: a fast-forward re-runs this script from its new text (_checkout).
+_ARGV=''
+for _a in "$@"; do _ARGV="$_ARGV '$(printf %s "$_a" | sed "s/'/'\\\\''/g")'"; done
 il_parse "$@"
 [ "$IL_DIR_SET" -eq 0 ] || il_usage_error '--dir: deploy targets the live box only (each installer takes --dir for a sandbox)'
 for _c in $(printf '%s' "$ONLY" | tr ',' ' '); do
@@ -164,7 +168,6 @@ _want() {
 _want_any() { for _wa in "$@"; do _want "$_wa" && return 0; done; return 1; }
 
 # Physical paths, never strings (lint D2, harbor#52).
-_phys() { CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/harbor-deploy.XXXXXX")"
 SNAP=''
@@ -172,7 +175,7 @@ SNAP=''
 # runtime-install's lib/ and prod-guard-install's settings.json.bak.* were missing. A glob is allowed.
 # The install manifest joined it with Wave C (§3): a restore that put the files back and not their rows
 # would leave install-drift and skills-collide reading a record of an install that was undone.
-SNAP_SET='settings.json CLAUDE.md bin lib hooks context-rules inject.d skills skill-packs commands agents checks.d shims.d conf-keys.d terms.d name-create.d access .harbor-packs .harbor-hooks-wired .helm-pins .helm-floor-teeth .sec0-baseline.sha256 .helm-instructions.sha256 .helm-install-stamp .harbor-manifest settings.json.bak.*'
+SNAP_SET='settings.json CLAUDE.md INDEX.md bin lib hooks context-rules inject.d skills skill-packs commands agents checks.d shims.d conf-keys.d terms.d name-create.d access .harbor-packs .harbor-hooks-wired .helm-pins .helm-floor-teeth .sec0-baseline.sha256 .helm-instructions.sha256 .helm-install-stamp .harbor-manifest settings.json.bak.*'
 B8PIN="$CFG/.helm-instructions.sha256"
 trap 'rm -rf "$WORK"' EXIT
 # A trapped INT returns to the script, so it must exit explicitly or the install carries on.
@@ -277,7 +280,7 @@ _upfront() {
   if _git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     # runtime-install copies `harbor` from the MAIN worktree, whatever checkout runs it.
     _main_wt="$(_git worktree list --porcelain | awk 'NR==1{ sub(/^worktree /, ""); print }')"
-    if [ -n "$_main_wt" ] && [ "$(_phys "$_main_wt")" != "$(_phys "$ROOT")" ]; then
+    if [ -n "$_main_wt" ] && [ "$(path_phys "$_main_wt")" != "$(path_phys "$ROOT")" ]; then
       if [ "$IL_APPLY" -eq 1 ]; then _fx="$(_deploy_cmd "$_main_wt")   # from a terminal window"; else _fx="$(_dry_cmd "$_main_wt")"; fi
       _bad "running from a linked worktree ($ROOT); deploy from the main checkout" "$_fx"
     fi
@@ -325,9 +328,20 @@ _checkout() {
       else
         _ab="$(_git rev-list --left-right --count "HEAD...origin/$BASE" 2>/dev/null || printf '? ?')"
         _ahead="${_ab%%[[:space:]]*}"; _behind="${_ab##*[[:space:]]}"
-        if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
-        else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
-        _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
+        # Only behind, on the base, clean, applying: deploy fast-forwards itself (a handed-over run used to die on "behind N").
+        if [ "$IL_APPLY" -eq 1 ] && [ "${HARBOR_DEPLOY_FF_REEXEC:-}" != 1 ] && [ "$_ahead" = 0 ] && [ "$_behind" != 0 ] \
+           && [ "$_br" = "$BASE" ] && [ -z "$_dirty" ] \
+           && _git merge --ff-only --quiet "origin/$BASE" 2>"$WORK/ff.err"; then
+          log_ok "fast-forwarded $ROOT from $(printf %.9s "$_head") to $(_git rev-parse --short=9 HEAD) (was behind origin/$BASE by $_behind)"
+          # The pulled commits may change this script: run it again from the new text, once, so no run mixes versions.
+          log_note "re-running deploy from the fast-forwarded checkout"
+          log_end || :; rm -rf "$WORK"; HARBOR_DEPLOY_FF_REEXEC=1; export HARBOR_DEPLOY_FF_REEXEC
+          eval "exec sh \"\$0\" $_ARGV"
+        else
+          if [ "$_ahead" = 0 ]; then _fx="git -C '$ROOT' pull --ff-only origin $BASE"
+          else _fx="none: harbor#457 — push those commits through a PR, then pull"; fi
+          _bad "not in sync with origin/$BASE (ahead $_ahead, behind $_behind)" "$_fx"
+        fi
       fi
     else
       _bad "cannot fetch origin/$BASE, so what is merged cannot be confirmed: $(head -1 "$WORK/fetch.err")" \
@@ -347,7 +361,7 @@ _preflight() {
 
   # Shims and CLAUDE.md's path root point at HARBOR_SCOPE_REPO, not at whichever checkout runs this.
   _hr="$(sh "$ROOT/bin/scope-roots.sh" --get HARBOR_SCOPE_REPO 2>/dev/null || true)"
-  if [ "$(_phys "${_hr:-?}")" = "$(_phys "$ROOT")" ]; then log_ok 'HARBOR_SCOPE_REPO resolves to this checkout'
+  if [ "$(path_phys "${_hr:-?}")" = "$(path_phys "$ROOT")" ]; then log_ok 'HARBOR_SCOPE_REPO resolves to this checkout'
   elif [ -n "$_hr" ] && [ -f "$_hr/bin/deploy.sh" ]; then
     _bad "shims and CLAUDE.md would point at $_hr, not this checkout" "sh '$_hr/bin/deploy.sh' --live$AL"
   else _bad "shims and CLAUDE.md would point at ${_hr:-<unresolved>}, not this checkout" 'none: contracts/roots.tsv — HARBOR_SCOPE_REPO'; fi
@@ -704,6 +718,7 @@ _plan() {
     # shellcheck disable=SC2086
     sh "$ROOT/bin/"$_p >"$WORK/out" 2>&1 </dev/null || _r_rc=$?
     { printf '\n=== %s (rc=%s)\n' "$_p" "$_r_rc"; cat "$WORK/out"; } >>"$PLAN"
+    cat "$WORK/out" >>"$WORK/named"
     # prod-guard copies yard's prod_guard.py; a box without yard cannot install it.
     if [ "${_p%% *}" = prod-guard-install.sh ] && grep -q '^  FAIL: no prod_guard.py at' "$WORK/out"; then
       [ -z "$LOG_PATH" ] || _relay "$WORK/out" >/dev/null
@@ -731,12 +746,42 @@ _plan() {
     log_ok "${_p%% *}: its dry run passes"
     _relay --brief "$WORK/out"
   done
+  _left_out
   _want_any packs inject && _packs_plan
   _launchd_snap; _launchd_plan
   _mods_check
   for _x in yard fleet; do _want "$_x" && _xr_plan "$_x"; done
   [ -z "$UNREACH" ] || _unreachable
   return 0
+}
+
+# With runtime or floor selected, verify judges every installed bin/ file, so a stale or hand-edited one that no selected
+# component installs fails it after the write and the box is restored (harbor#1909): said here, before it. A file is the run's own when the manifest's owner or a
+# selected installer's dry run says so (two components can write one file, and the manifest keeps the last).
+_left_out() {
+  [ -n "$ONLY" ] && [ -s "$WORK/drift.pre" ] || return 0
+  : >"$WORK/left"; _lo_add=''; _lo_none=0
+  # Whole names, not substrings: `gcloud-credentials` in a dry run says nothing about `gcloud`.
+  { cat "$WORK/named" 2>/dev/null || :; } | tr -s ' \t' '\n\n' | sed 's#^\(.*/\)*bin/##; s/[,;)]$//' >"$WORK/named.w"
+  awk '$1=="FAIL:" && ($2=="stale" || $2=="modified") { print $3 }' "$WORK/drift.pre" >"$WORK/left.in"
+  while IFS= read -r _lf; do
+    _lo="$(awk -v f="$_lf" '!/^#/ && ($3 == "bin/" f || $3 == f) { print $4; exit }' "$CFG/.harbor-manifest" 2>/dev/null || :)"
+    case "$_lo" in skills-install|skill-catalog) _lo=skills ;; *) _lo="${_lo%-install}" ;; esac
+    if [ -n "$_lo" ] && _want "$_lo"; then continue; fi
+    if grep -qxF -- "$_lf" "$WORK/named.w"; then continue; fi
+    printf '%s (%s)\n' "$_lf" "${_lo:-no owner on record}" >>"$WORK/left"
+    if [ -z "$_lo" ]; then _lo_none=1
+    else case ",$_lo_add," in *",$_lo,"*) ;; *) _lo_add="$_lo_add,$_lo" ;; esac; fi
+  done <"$WORK/left.in"
+  [ -s "$WORK/left" ] || return 0
+  # prod-guard's source is another checkout: without it, the run this names would be refused in turn.
+  _lo_pg=''
+  case ",$_lo_add," in *,prod-guard,*) _lo_pg="$(sh "$ROOT/bin/prod-guard-install.sh" --live 2>/dev/null </dev/null | sed -n 's/^  FAIL: \(no prod_guard.py at .*\)/\1/p' | head -1)" ;; esac
+  if [ -n "$_lo_pg" ]; then _fx="none: prod-guard cannot be installed here ($_lo_pg), and a file it owns is stale: make its source reachable first"
+  elif [ "$_lo_none" -eq 0 ]; then _fx="$(_only_cmd "$ONLY$_lo_add")"
+  else _fx='none: run it without --only, so every component installs its own files'; fi
+  _bad "--only leaves out $(wc -l <"$WORK/left" | tr -d ' ') stale or hand-edited file(s) this run's verify would fail on after the write" "$_fx"
+  _notes <"$WORK/left"
 }
 
 # ── UNREACHABLE: asked for, and cannot be installed here (operator decision, 2026-09-30) ──────────
@@ -872,7 +917,7 @@ _shim_want() { # <name>
 _local_bin_record() { # <out>
   {
     printf '# local-bin.tsv (harbor#770): <name> TAB <link|copy|file> TAB <link target | git blob of a copy or file>\n'
-    printf '# dir: %s\n' "$(_phys "$LOCAL_BIN")"
+    printf '# dir: %s\n' "$(path_phys "$LOCAL_BIN")"
     if [ -d "$LOCAL_BIN" ]; then
       for _e in "$LOCAL_BIN"/* "$LOCAL_BIN"/.[!.]*; do
         [ -e "$_e" ] || [ -L "$_e" ] || continue

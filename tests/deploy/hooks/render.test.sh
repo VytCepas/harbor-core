@@ -5,18 +5,21 @@
 TOOL="$T_ROOT/bin/deploy-hooks.sh"
 T="$(CDPATH= cd -P -- "$T_TMP" && pwd -P)"
 R="$T/root"; CFG="$T/cfg"
+# The client is new enough for onFailure unless a test says otherwise (il_onfailure reads this before claude --version).
+HARBOR_ADMISSION_ONFAILURE=1; export HARBOR_ADMISSION_ONFAILURE
 # engine <name> <manifest wire rows…> — a valid engine folder: the script, and a manifest with one wire row per argument.
 engine() {
   _n="$1"; shift; mkdir -p "$R/hooks/$_n"; printf '#!/bin/sh\nexit 0\n' > "$R/hooks/$_n/$_n.sh"
   { printf '# fixture\nkey\tvalue\nengine\t%s\ninstaller\t%s\n' "$_n" "${INST:-runtime-install}"
     for _w in "$@"; do printf 'wire\t%s\n' "$_w"; done
+    [ -z "${ONF:-}" ] || printf 'on-failure\t%s\n' "$ONF"
     printf 'senses\tthe payload\nacts-on\tnothing\nfindings\tstderr\ncloser\tnobody\n'; } > "$R/hooks/$_n/manifest.tsv"
 }
 fresh() {
   rm -rf "$R" "$CFG"; mkdir -p "$R/standards/naming" "$CFG/bin"
   printf '# renames\nrename-0001\tbin/old-alpha.sh\thooks/alpha/alpha.sh\tpath\tP1\t-\tfixture\n' > "$R/standards/naming/renames.tsv"
   engine alpha "Stop	-	-"
-  engine beta "PreToolUse	Bash	30" "SessionStart	-	5"
+  ONF=continue; engine beta "PreToolUse	Bash	30" "SessionStart	-	5"; ONF=''
   for _e in alpha beta; do printf '#!/bin/sh\n' > "$CFG/bin/$_e.sh"; done
 }
 run() { # <mode> [args…] — stdout in $OUT, stderr in $ERR, exit in $RC
@@ -63,13 +66,13 @@ fresh; engine gamma "Stop	-	-" "Stop	-	5"; refused "one event and matcher bound 
 fresh; engine gamma "Stop	-"; refused "a short wire row" "not 3 fields"
 fresh; engine gamma; refused "no wire row" "no wire row"
 fresh; grep -v '^closer' "$R/hooks/alpha/manifest.tsv" > "$T/m"; mv "$T/m" "$R/hooks/alpha/manifest.tsv"; refused "no closer" "\`closer\` must appear once"
-fresh; engine gamma "PreToolUse	@derived	10"; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"; refused "@derived with no --matcher" "no --matcher gamma:PreToolUse"
+fresh; ONF=continue; engine gamma "PreToolUse	@derived	10"; ONF=""; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"; refused "@derived with no --matcher" "no --matcher gamma:PreToolUse"
 fresh; rm "$CFG/bin/beta.sh"; refused "a binding whose script is not deployed" "beta.sh is not deployed"
 fresh; rm -rf "$R/hooks"; run --check; t_eq "no manifest at all: exit 1" 1 "$RC"; t_has "...named" "$ERR" "no hooks/*/manifest.tsv"
 run --settings; t_eq "a mode with no config dir is usage, exit 2" 2 "$RC"
 
 t_section "@derived takes the matcher its installer supplies"
-fresh; engine gamma "PreToolUse	@derived	10"; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
+fresh; ONF=continue; engine gamma "PreToolUse	@derived	10"; ONF=""; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
 settings --matcher 'gamma:PreToolUse=Bash|Edit'; t_eq "exit 0" 0 "$RC"
 t_has "wired with the supplied matcher" "$(cmds)" "PreToolUse|Bash|Edit|10|/bin/sh $CFG/bin/gamma.sh"
 
@@ -137,7 +140,7 @@ rm "$CFG/.helm-install-stamp"
 t_section "each installer renders its own engines (harbor#1272 step 6c)"
 fresh; grep -v '^installer' "$R/hooks/alpha/manifest.tsv" > "$T/m"; mv "$T/m" "$R/hooks/alpha/manifest.tsv"
 refused "no installer" "\`installer\` must appear once"
-fresh; INST=gamma-install engine gamma "PreToolUse	@derived	10"; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
+fresh; INST=gamma-install; ONF=continue; engine gamma "PreToolUse	@derived	10"; ONF=""; INST=""; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
 run --settings "$CFG"; t_eq "CONTROL: every engine at once needs gamma's @derived matcher" 1 "$RC"
 settings --installer runtime-install; t_eq "--installer runtime-install renders without it" 0 "$RC"
 t_hasnt "...and wires no gamma entry" "$(cmds)" "gamma.sh"
@@ -169,4 +172,22 @@ engine gamma "Stop	-	-"; run --plan "$CFG"; t_has "dropping async re-renders the
 t_has "...pruning the async entry" "$OUT" "prune	gamma	Stop	-	-	async"
 settings; t_eq "...and the rendered binding no longer says async" null "$(jq '[.hooks.Stop[].hooks[] | select(.command | endswith("gamma.sh")) | .async] | .[0]' "$CFG/settings.json")"
 fresh; engine gamma "Stop	-	-	later"; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"; refused "a mode other than async" "mode \`later\` is not - or async"
+t_section "D-100: an engine that can stop a call says what its failure does, and the binding carries it"
+fresh; settings; t_eq "exit 0" 0 "$RC"
+t_eq "beta's PreToolUse binding carries onFailure continue" continue "$(jq -r '.hooks.PreToolUse[].hooks[] | select(.command | endswith("beta.sh")) | .onFailure' "$CFG/settings.json")"
+t_eq "...and its SessionStart binding, where a hook stops nothing, carries none" null "$(jq -r '.hooks.SessionStart[].hooks[] | select(.command | endswith("beta.sh")) | .onFailure' "$CFG/settings.json")"
+run --plan "$CFG"; t_has "a second plan keeps it" "$OUT" "keep	beta	PreToolUse	Bash	30	-	continue"
+ONF=block; engine beta "PreToolUse	Bash	30" "SessionStart	-	5"; ONF=''; run --plan "$CFG"
+t_has "flipping the polarity re-renders the engine" "$OUT" "wire	beta	PreToolUse	Bash	30	-	block"
+settings; t_eq "...and the binding then blocks" block "$(jq -r '.hooks.PreToolUse[].hooks[] | select(.command | endswith("beta.sh")) | .onFailure' "$CFG/settings.json")"
+_of0="$(HARBOR_ADMISSION_ONFAILURE=0 sh "$TOOL" --settings "$CFG" --root "$R" 2>/dev/null | jq '[.hooks[][].hooks[] | select(has("onFailure"))] | length')"
+t_eq "a client too old for the key gets none" 0 "$_of0"
+fresh; engine beta "PreToolUse	Bash	30" "SessionStart	-	5"
+refused "a PreToolUse binding with no on-failure" "say \`on-failure block\` or \`on-failure continue\` (D-100)"
+fresh; ONF=continue; engine gamma "Stop	-	-"; ONF=''; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
+refused "on-failure on an engine that stops nothing" "\`on-failure\` on an engine bound to no event a hook can stop"
+fresh; ONF=maybe; engine gamma "PreToolUse	Bash	5"; ONF=''; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"
+refused "an on-failure other than block or continue" "on-failure \`maybe\` is not block or continue"
+fresh; engine gamma "PreToolUse	Bash	5	async"; printf '#!/bin/sh\n' > "$CFG/bin/gamma.sh"; settings
+t_eq "an async PreToolUse binding needs none: the harness does not wait on it" 0 "$RC"
 t_done
