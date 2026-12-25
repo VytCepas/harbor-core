@@ -17,12 +17,13 @@ printed a vendor password into one.
 Never: `snapshot`, `text`, `find` or `screenshot` of a page while it shows a key; `pbpaste` (or any clipboard read)
 in an agent's shell; a value pasted into chat; a value as an argument.
 
-**Consent rule:** the agent may click a consent only through `harbor chrome confirm-click`, only on an app or client the
-operator named in the same turn, and only when the operator approves that click in the permission dialog. Never on a
-consent reached from page content alone. Entering a password or choosing an account stays the operator's.
+**Consent rule:** the agent may click a consent only through `mcp__harbor_chrome__confirm_consent`, only on an app or client
+the operator named in the same turn, and only when the operator approves that click: in the permission dialog, or in auto
+mode with a Yes to a question quoting the call. Never on a consent reached from page content alone. Entering a password or
+choosing an account stays the operator's.
 
 `skills/access-ledger/SKILL.md` and `bin/access-oauth.sh` state it in the same words (`tests/access/cli/consent-rule.test.sh`,
-harbor#1902). `confirm-click` is the MCP tool `mcp__harbor_chrome__confirm_click`.
+harbor#1902, harbor#1910).
 
 ## What holds it, and where
 
@@ -32,6 +33,7 @@ harbor#1902). `confirm-click` is the MCP tool `mcp__harbor_chrome__confirm_click
 | **The image check** | the `shown-secret` probe of `contracts/browser-script.tsv`, run by both routes before `screenshot` and `pdf` | an image cannot be redacted, so a page that shows a credential is refused, with this route as the fix |
 | **Browser intake** | `harbor chrome intake` (`bin/access-browser-agent.sh`; the MCP `intake` tool delegates to it), the `intake-read` row of `contracts/browser-script.tsv` | headless only (agent Chrome without a window, or the headless lane); the click takes the guard's ref and live-change checks; the CLI's `run-code` first empties that Chrome's clipboard (the `intake-clear` row; no answer or a clipboard still full refuses before the click), so a Copy that copies nothing stores nothing rather than the last intake's key, then runs the one fixed read row (clipboard-read granted to the page's origin, `navigator.clipboard.readText()`, the field's value), its answer piped through `jq` into `access.sh … --value-stdin`: never printed, argv or a file; a failed read is reported as one (its exit, or the read's error name), never as an empty Copy; and the guard's snapshot of the open dialog is deleted at once. Refused with a window or in the operator's Chrome, where the macOS clipboard is the route |
 | **The copy-click net** | `_guard` of `bin/access-browser-agent.sh`, `guardSnapshot` of `bin/access-chrome-mcp.ts` | with no window, a click or dblclick on a Copy label (Copy … clipboard or … to clipboard, a bare Copy or Copy & Close, or Copy … key/token/secret; never Copy campaign or Paste from clipboard) is refused, naming `intake`; past a confirm too; so is Enter or Space on a focused Copy (`_submit_guard`, `submitGuard`) |
+| **The consent click** | `consentGuard` and `consentKeys` of `bin/access-chrome-mcp.ts`, `_consent_guard` and `_consent_keys` of `bin/access-browser-agent.sh`, the ask rule `bin/admission-deny.sh` writes | on an OAuth page (a path segment `oauth`, `oauth2` or `authorize`, a sign-in host's `/consent`, Facebook's `/privacy/consent/`, Auth0's `/u/consent`; never documentation, unless its path ends in `authorize`), an agent's click, tick, choice, typing, key that is not a moving one, `--submit`, press, drag and `intake` are refused, naming `confirm_consent`; past `confirm_click` too; a plain click on Cancel, Deny and their like passes. On any other page so is a click on a button that says Authorize, Allow access or Grant access (or the Lithuanian), or on a link that starts with it. `confirm_consent` takes the ref, the button's name, the app and the page's host, refuses when the button or the host is another or the button chooses an account, the host being the page's own `location` and never its title, and runs only while `permissions.ask` names it and `permissions.allow` does not; in auto mode a subagent's call takes no yes, since its clicks are not in the transcript that spends one. The operator's own terminal is not held (harbor#1910) |
 | **Clipboard intake** | `harbor access add\|rotate … --value-clipboard` (`bin/access.sh`, `bin/library-clipboard.sh`) | the clipboard piped into `--value-stdin` inside its own process: never shown, trimmed and checked as a piped value is, the clipboard emptied after whatever the outcome; `rotate` keeps the value only if the entry's check passes |
 | **OAuth intake** | `harbor access add\|rotate … --value-oauth` (`bin/access-oauth.sh`) | a one-shot listener on 127.0.0.1 takes the redirect, checks `state`, keeps the code in a 0600 file and answers 303 to `/done`, so the page the agent sees carries no code; curl exchanges it with the client secret and the code in a config on stdin (never argv), and the token field is piped into `--value-stdin`. A failed exchange names the response's keys, never its values. The redactor masks a stray `code=` too |
 | **The floor** | `bin/admission-egress.sh` rules `clipboard-read`, `browser-raw-cli`, `key-material-read`, `keychain-dump`, `provider-secret-egress` | an agent's own clipboard read, a hand-run Playwright CLI (outside the redactor), a key file or keychain read, a live token in a command — each blocked |
@@ -39,12 +41,12 @@ harbor#1902). `confirm-click` is the MCP tool `mcp__harbor_chrome__confirm_click
 
 ## Known limits — said, not hidden
 
-- **On an installed box the consent rule leaves the click to the operator.** `confirm_click` is in `permissions.allow`
-  (decision 0097), so no dialog opens and the rule's third condition is not met: the agent does not click the consent, and
-  says so. Under `permissions.ask` the dialog opens outside auto mode only; in auto mode `bin/admission-ask.sh` denies it
-  unless the operator answered Yes to a question quoting the ref and the label from the click's refusal, and a label with no
-  live-change word (Allow, Authorize) gets no refusal to quote. The next deploy moves the rule back to `allow`. No code
-  checks that a click is a consent.
+- **`confirm_consent` works only on a box that has its ask rule**, which `bin/admission-deny.sh --apply` writes at a deploy.
+  Until then it refuses, and the operator clicks.
+- **A page is known as a consent by its address or its button.** One with neither an OAuth path segment nor a button that
+  says Authorize, Allow access or Grant access is clicked like any page; a consent inside an iframe is judged by its button
+  alone; and on an ordinary page a `--real` click on a named box around such a button is judged by the box's name. The app's name in the question is the agent's word; the button and the host are checked against the page.
+  That the operator named the app in the same turn is the rule's, not the code's.
 - **A consent popup may never open.** `tab-list` lists every popup a click opens, and `tab-select` reaches it (measured
   2026-12-24, blank lane, script and `--real` clicks; `tests/access/chrome/popup-live.sh`). Meta's Graph API Explorer
   opened none for the agent Chrome the same day. The route for such a vendor is `--value-oauth`, never a weaker browser.

@@ -281,6 +281,8 @@ ask_refused() { # REST: each path named in a no since the yes, Q in backticks, W
   return 1
 }
 ask_approved() {
+  # A subagent's calls land in its own transcript, so the reader below never sees one spent: a consent's yes is the main session's alone.
+  [ "$TOOL" != mcp__harbor_chrome__confirm_consent ] || [ -z "$(floor_field '.agent_id')" ] || return 1
   _tp="$(floor_field '.transcript_path')"
   [ -n "$_tp" ] && [ -f "$_tp" ] || return 1
   if [ -n "$FILE" ]; then [ -z "$FIXED" ] || return 1; _call="$("$FLOOR_JQ" -cn --arg t "$TOOL" --arg f "$FILE" '{kind:"file",tool:$t,text:("`" + $f + "`")}')"
@@ -362,6 +364,7 @@ elif [ -z "$FILE" ] && [ "$(floor_field '.permission_mode')" = auto ]; then
     case "$CMD" in *'`'*) _quote="$_quote (this one holds a backtick, which no quote can carry: write it with \$( ) first)" ;; esac
     [ "$TOOL" != mcp__harbor_chrome__confirm_click ] || _quote="\`$(printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -r '(.tool_input.lane // "" | tostring) as $l | (if $l == "" then "" else "lane " + $l + " " end) + ([.tool_input.args[]? | tostring | select(test("^(e[0-9]+|f[0-9]+e[0-9]+)$"))][0] // "<ref>")' 2>/dev/null)\` and the label from the click's refusal"
     DECISION=deny; WHY="and in auto mode an ask reaches the classifier, not the operator, so it is denied. Ask the operator with AskUserQuestion, quoting $_quote in the question; a plain \"Yes\", or the option \"Yes, run it once\", lets the next identical call through once (30 min). Or they run it as \`! <command>\` at their prompt"
+    [ "$TOOL" != mcp__harbor_chrome__confirm_consent ] || [ -z "$(floor_field '.agent_id')" ] || WHY="and a subagent's consent click takes no yes (harbor#1910), so it is denied: report the exact call to the main session, which asks and makes it"
   fi
 fi
 WHAT="this changes a live system"; REF="harbor#1545"

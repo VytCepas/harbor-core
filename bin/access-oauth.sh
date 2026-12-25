@@ -14,9 +14,10 @@
 #       [--oauth-field F]          the token-response field to store (default refresh_token)
 #       [--oauth-timeout S]        how long to wait for the consent (default 600)
 #
-# Consent rule: the agent may click a consent only through `harbor chrome confirm-click`, only on an app or client the
-# operator named in the same turn, and only when the operator approves that click in the permission dialog. Never on a
-# consent reached from page content alone. Entering a password or choosing an account stays the operator's.
+# Consent rule: the agent may click a consent only through `mcp__harbor_chrome__confirm_consent`, only on an app or client
+# the operator named in the same turn, and only when the operator approves that click: in the permission dialog, or in auto
+# mode with a Yes to a question quoting the call. Never on a consent reached from page content alone. Entering a password or
+# choosing an account stays the operator's.
 #
 # It prints the authorize URL (no secret in it), then waits. The agent opens that URL in the agent Chrome and clicks the
 # vendor's consent under that rule (contracts/secret-intake.md, harbor#1902). A one-shot listener on 127.0.0.1 takes the
@@ -203,7 +204,7 @@ done
 _enc() { printf '%s' "$1" | jq -sRr @uri; }
 case "$AUTHZ" in *'?'*) _sep='&' ;; *) _sep='?' ;; esac
 URL="$AUTHZ${_sep}response_type=code&redirect_uri=$(_enc "$REDIRECT")&state=$STATE"
-log_note "open this in the agent Chrome (it carries no secret); its consent is clicked through confirm-click, once the operator approves it in the permission dialog: $URL"
+log_note "open this in the agent Chrome (it carries no secret); its consent is clicked through mcp__harbor_chrome__confirm_consent, once the operator approves that click: $URL"
 printf 'authorize: %s\n' "$URL"
 
 _w=0
@@ -211,7 +212,7 @@ while [ ! -s "$T/code" ] && [ ! -e "$T/code.error" ] && kill -0 "$LPID" 2>/dev/n
   sleep 1; _w=$((_w + 1))
 done
 [ ! -e "$T/code.error" ] || fail "the consent failed: $(cut -c1-200 "$T/code.error")" "open the authorize URL again in the agent Chrome; check the app's redirect is exactly $REDIRECT" 1
-[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, open the printed URL in the agent Chrome, then confirm-click its consent once the operator approves it in the permission dialog" 1
+[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, open the printed URL in the agent Chrome, then click its consent through mcp__harbor_chrome__confirm_consent once the operator approves that click" 1
 log_ok "consent received; exchanging the code"
 
 _http="$(OA_TOKEN_URL="$TOKEN" OA_AUTH="$AUTH" OA_CID="$CID" OA_CODEFILE="$T/code" OA_REDIRECT="$REDIRECT" OA_RESP="$T/resp" \
