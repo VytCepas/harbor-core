@@ -49,13 +49,19 @@ LC_ALL=C; export LC_ALL   # [a-z] below means ASCII lower case, whatever the cal
 
 case "$0" in */*) SRC="${0%/*}" ;; *) SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$SRC/.." && pwd)}"
+# The installed copy keeps its lists under bin/; a checkout keeps them beside bin/.
+DATA="$ROOT"; [ -n "${HARBOR_SCOPE_ROOT:-}" ] || [ ! -d "$SRC/contracts" ] || DATA="$SRC"
 . "$SRC/library-log.sh"
 log_init access
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 GREP=/usr/bin/grep   # grep here is ugrep on the operator's box; BSD semantics are the contract
-LEGACY="${ACCESS_LEGACY_REFS:-$ROOT/contracts/secret-legacy-refs.txt}"
-PATTERNS="${ACCESS_CREDENTIAL_PATTERNS:-$ROOT/contracts/credential-patterns.tsv}"
+LEGACY="${ACCESS_LEGACY_REFS:-$DATA/contracts/secret-legacy-refs.txt}"
+PATTERNS="${ACCESS_CREDENTIAL_PATTERNS:-$DATA/contracts/credential-patterns.tsv}"
+# The flat member floor keeps the file beside the tool.
+[ -n "${ACCESS_CREDENTIAL_PATTERNS:-}" ] || [ -f "$PATTERNS" ] || [ ! -f "$SRC/credential-patterns.tsv" ] || PATTERNS="$SRC/credential-patterns.tsv"
+# pattern_rows <out> -> the shapes, one ERE a line; 1 when the file is missing or has no rows
+pattern_rows() { [ -f "$PATTERNS" ] || return 1; awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "$1"; [ -s "$1" ]; }
 KINDS='account role app mailbox token'
 FIELDS='kind what use-when reaches cannot grant secret verified check expect expires renew revoke rotated revoked held vendor-name value-shape'
 DATE_FIELDS='expires rotated revoked'
@@ -63,7 +69,7 @@ PROBE_RUNNER="$ROOT/skills/access-ledger/bin/check-routes.sh"
 STATE="${ACCESS_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/harbor/access-status.tsv}"
 REQUIRED='kind what use-when reaches cannot grant secret verified'
 VENDOR_KINDS='token app'   # the kinds a vendor-side object stands behind, so their new entries carry its name (harbor#978)
-RENAMES="${ACCESS_RENAMES:-$ROOT/standards/naming/renames.tsv}"
+RENAMES="${ACCESS_RENAMES:-$DATA/standards/naming/renames.tsv}"
 LINT_NAME="${ACCESS_LINT_NAME:-$SRC/lint-name.sh}"
 MEMBER_MODE=0; [ ! -f "$SRC/harbor-member-mode" ] || [ -L "$SRC/harbor-member-mode" ] || MEMBER_MODE=1   # as bin/secret reads it
 
@@ -316,20 +322,18 @@ cmd_check() {
     log_fail "${__rf##*/} $_ei: id $(sed -n 's/^  FAIL: //p' "$__tmp/eout" | head -1)"; log_fix "rename the entry to <service>-<purpose>-<identity> in $__rf, with an access-entry row in <access>/renames.tsv"; __bad=1
   done < "$__tmp/eids"
   # A value that looks like a credential. The line is reported, never the value.
-  if [ -f "$PATTERNS" ]; then
-    awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "$__tmp/pats"
-    if [ -s "$__tmp/pats" ]; then
-      "$GREP" -nE -f "$__tmp/pats" "$__rf" 2>/dev/null | cut -d: -f1 | while IFS= read -r _ln; do
-        printf '%s\n' "$_ln"
-      done > "$__tmp/hits" || :
-      while IFS= read -r _ln; do
-        [ -n "$_ln" ] || continue
-        log_fail "${__rf##*/} line $_ln holds something shaped like a credential value"
-        log_fix "remove it, rotate the credential, and store it with: harbor access add <id> ... --value-stdin"; __bad=1
-      done < "$__tmp/hits"
-    fi
+  if pattern_rows "$__tmp/pats"; then
+    "$GREP" -nE -f "$__tmp/pats" "$__rf" 2>/dev/null | cut -d: -f1 | while IFS= read -r _ln; do
+      printf '%s\n' "$_ln"
+    done > "$__tmp/hits" || :
+    while IFS= read -r _ln; do
+      [ -n "$_ln" ] || continue
+      log_fail "${__rf##*/} line $_ln holds something shaped like a credential value"
+      log_fix "remove it, rotate the credential, and store it with: harbor access add <id> ... --value-stdin"; __bad=1
+    done < "$__tmp/hits"
   else
-    log_warn "no ${PATTERNS#$ROOT/}: the credential-shape scan did not run"
+    log_fail "no rows to read in ${PATTERNS#$ROOT/}: the credential-shape scan did not run"
+    log_fix "reinstall, or restore contracts/credential-patterns.tsv"; __bad=1
   fi
   __n="$(awk -F'\t' '$1 == "N"' "$__tmp/rows" | wc -l | tr -d ' ')"
   if [ "$__bad" = 0 ]; then log_ok "$__n entr$([ "$__n" = 1 ] && echo y || echo ies) in $__rf, well formed, no credential value"; fi
@@ -439,15 +443,14 @@ cmd_add() {
   case " $KINDS " in *" $KIND "*) ;; *) fail "kind '$KIND' is not one of: $KINDS" "use one of them" 2 ;; esac
   [ "$REFNAME" = none ] || valid_ref "$REFNAME" || fail "secret ref '$REFNAME' is not [A-Za-z0-9._-]+" "use a plain reference, never the value" 2
   # A value pasted into a field is the mistake this refuses: no field may be shaped like a credential.
-  if [ -f "$PATTERNS" ]; then
-    awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "${TMPDIR:-/tmp}/access-pats.$$"
-    if printf '%s\n' "$WHAT" "$USEWHEN" "$REACHES" "$CANNOT" "$GRANT" "$REFNAME" "$CHECK" "$EXPECT" "$RENEW" "$REVOKE" "$PROBE" "$HELD" "$VNAME" \
-        | "$GREP" -qE -f "${TMPDIR:-/tmp}/access-pats.$$"; then
-      rm -f "${TMPDIR:-/tmp}/access-pats.$$"
-      fail "a field is shaped like a credential value; a register holds references, never values" "pipe the value with --value-stdin instead" 2
-    fi
+  pattern_rows "${TMPDIR:-/tmp}/access-pats.$$" || { rm -f "${TMPDIR:-/tmp}/access-pats.$$"
+    fail "no rows to read in ${PATTERNS#$ROOT/}, so no field can be checked for a credential value: nothing added" "reinstall, or restore contracts/credential-patterns.tsv" 1; }
+  if printf '%s\n' "$WHAT" "$USEWHEN" "$REACHES" "$CANNOT" "$GRANT" "$REFNAME" "$CHECK" "$EXPECT" "$RENEW" "$REVOKE" "$PROBE" "$HELD" "$VNAME" \
+      | "$GREP" -qE -f "${TMPDIR:-/tmp}/access-pats.$$"; then
     rm -f "${TMPDIR:-/tmp}/access-pats.$$"
+    fail "a field is shaped like a credential value; a register holds references, never values" "pipe the value with --value-stdin instead" 2
   fi
+  rm -f "${TMPDIR:-/tmp}/access-pats.$$"
   # harbor#978: a new ref is born under its D-36 name, and a token or app says what it is called on the vendor. A member
   # laptop gets the lint and its registry in the pinned floor (contracts/member-files.txt), so the ref gate runs there too;
   # hub-token, the one name the floor's guards require, is a tool-required exemption. The vendor-name gate needs the

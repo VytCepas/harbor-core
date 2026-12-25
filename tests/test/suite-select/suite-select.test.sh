@@ -72,6 +72,12 @@ t_section "@no-suite classifies, it never suppresses"
 t_eq "docs/generated/status.md still selects the suite that declares it" RUN "$(verdict 'docs/generated/status.md' floor-test.sh)"
 t_eq "docs/generated/status.md selects no suite that does not declare it" SKIP "$(verdict 'docs/generated/status.md' beta-test.sh)"
 
+t_section "asked from another repo it says it cannot judge, never answers about its own tree (harbor#1801)"
+F="$T_TMP/foreign"; mkdir -p "$F"; git -C "$F" init -q
+t_eq "no HARBOR_SCOPE_ROOT, a repo with no suites: exit 3" 3 \
+  "$( ( cd "$F" && unset HARBOR_SCOPE_ROOT && sh "$SEL" --list ) > "$T_TMP/foreign.out" 2>&1; echo $?)"
+t_eq "...and not one suite is listed" 0 "$(grep -cE '^(RUN|SKIP)' "$T_TMP/foreign.out")"
+
 t_section "--run"
 GO="$T_TMP/gh-output"; GS="$T_TMP/gh-summary"; RO="$T_TMP/run.out"
 run() { # <changeset> <suite> → exit code; log in $RO
@@ -323,4 +329,10 @@ t_has "a dash suite left behind by a move" "$(printf 'tests/old/x-test.sh\n' >> 
 t_has "an empty dash list" "$(printf '# none\n' > "$RG/contracts/suites-dash.txt"; reg_findings "$RG")" \
   "dash: contracts/suites-dash.txt is missing or names no suite"
 t_red ci.suites   # the falsifier this suite names for them (harbor#1422)
+
+t_section "outside a Harbor checkout it cannot judge: exit 3 naming the repo's runner, never a verdict (harbor 1.1)"
+NF="$T_TMP/notharbor"; mkdir -p "$NF"
+t_eq "--list in a repo with no declarations exits 3" 3 "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" --list >/dev/null 2>&1; echo $?)"
+t_has "...and names test-suite-run, which runs the repo's own runner" "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" --list 2>&1)" 'test-suite-run runs this repo'
+t_eq "a suite name is not answered 'must run' there either" 3 "$(HARBOR_SCOPE_ROOT="$NF" sh "$T_ROOT/bin/test-suite-select.sh" tests/x.test.sh >/dev/null 2>&1; echo $?)"
 t_done

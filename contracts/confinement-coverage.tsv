@@ -72,6 +72,7 @@ admission.gh-alias-bang	judged	not a write the confinement denies: a remote acti
 admission.gh-alias-shell	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution
 admission.gh-alias-stdin	judged	not a write the confinement denies: a remote action, a device, a schedule or an execution
 admission.handover-shell	judged	a stop-gate rule on the final message: not a Bash write
+admission.check-before-done	judged	a stop-gate rule on the turn: what was written and what ran after it, not a Bash write it could refuse
 admission.git-write-at-surface	covered	its whole target is the config dir or a floor surface in it
 admission.inplace-baseline-surface	covered	its whole target is the config dir or a floor surface in it
 admission.interpreter-at-surface	judged	running a surface is not a write the sandbox denies

@@ -4,19 +4,33 @@
 # platform: macOS-only — the manual power verbs name Homebrew's login job for Colima (brew services); the container verbs run anywhere docker does.
 . "$(dirname -- "$0")/library-log.sh"   # a second source keeps the run's counts (library-log.sh)
 
-# Every container runs the job hook from the shared events mount, so this copy is the one they run: kept equal to
-# the hook beside this script on each up --apply and tick. It was hand-copied, so a fix to it reached no runner.
+# Every container runs the job hook from $HOOKS, mounted read-only, so this copy is the one they run: kept equal to
+# the hook beside this script on each up --apply and tick. A container made before harbor#1895 runs the copy in the
+# shared events folder, which is refreshed where one already is.
 sync_hook() {
-  _src="$(dirname -- "$0")/ci-governor-hook.sh"; _dst="$EVENTS/ci-governor-hook.sh"
+  _src="$(dirname -- "$0")/ci-governor-hook.sh"
   [ -f "$_src" ] && [ -d "$EVENTS" ] || return 0
-  ! cmp -s "$_src" "$_dst" || return 0
-  if cp "$_src" "$_dst.new" && chmod 0644 "$_dst.new" && mv "$_dst.new" "$_dst"; then
-    logline "job hook installed in $EVENTS"; log_ok "job hook installed in the events mount"
-  else rm -f "$_dst.new"; log_fail "could not install the job hook into $EVENTS"; log_fix "cp $_src $_dst"; return 1; fi
+  mkdir -p "$HOOKS" && chmod 0755 "$HOOKS" || { log_fail "could not make $HOOKS"; log_fix "mkdir -p $HOOKS"; return 1; }
+  put_hook "$_src" "$HOOKS" || return 1
+  [ ! -e "$EVENTS/ci-governor-hook.sh" ] && [ ! -L "$EVENTS/ci-governor-hook.sh" ] || put_hook "$_src" "$EVENTS"
+}
+# put_hook <source> <folder> — the folder may be a job's to write: the copy is written beside the events folder, where no
+# container reaches, then renamed over the name, so no link a job planted is read through or written through.
+put_hook() {
+  _dst="$2/ci-governor-hook.sh"
+  # a plain file only is compared: reading a planted pipe would hang the tick
+  [ ! -L "$_dst" ] && [ -f "$_dst" ] && cmp -s "$1" "$_dst" && return 0
+  _tmp="$(mktemp "${EVENTS%/*}/.hook.XXXXXX")" || _tmp=""
+  # -T (GNU) or -h (BSD): a link to a folder is replaced, never entered
+  if [ -n "$_tmp" ] && { [ -L "$_dst" ] || [ ! -d "$_dst" ]; } && cat "$1" > "$_tmp" && chmod 0644 "$_tmp" \
+     && { mv -fT "$_tmp" "$_dst" 2>/dev/null || mv -fh "$_tmp" "$_dst"; }; then
+    logline "job hook installed in $2"; log_ok "job hook installed in $2"
+  else [ -z "$_tmp" ] || rm -f "$_tmp"; log_fail "could not install the job hook into $2"; log_fix "ls -la $2; cp $1 $_dst"; return 1; fi
 }
 
 # ── up: the missing containers, as provision.sh made them ─────────────────────────────────────
-create_ok() { # <name> — what create needs before it may touch anything
+create_ok() { # <name> <slug> — what create needs before it may touch anything
+  slug_ok "$2" "$1" || return 1
   mounts_ok "$1" || return 1
   "$DOCKER" image inspect "$IMAGE" >/dev/null 2>&1 \
     || { log_fail "$1: image $IMAGE is not on this box"; log_fix "set image <name> in $CONF (or HARBOR_CI_IMAGE), or build runners/linux"; return 1; }
@@ -25,7 +39,7 @@ create_ok() { # <name> — what create needs before it may touch anything
 # labels_for <name> — what a container registers with: a governance runner is also `harbor-pool`, a gate runner `harbor-gate` (harbor#1286)
 labels_for() { case "$1" in harbor-linux|harbor-linux-[0-9]) printf '%s,harbor-pool' "$LABELS" ;; harbor-gate|harbor-gate-[0-9]) printf '%s,harbor-gate' "$LABELS" ;; *) printf '%s' "$LABELS" ;; esac; }
 create() { # <slug> <name>
-  create_ok "$2" || return 1
+  create_ok "$2" "$1" || return 1
   "$GH" api -X POST "$(api_base "$1")/actions/runners/registration-token" > "$T/tok.json" 2>/dev/null \
     && jq -r '.token // empty' "$T/tok.json" > "$T/tok" 2>/dev/null && [ -s "$T/tok" ] \
     || { rm -f "$T/tok.json" "$T/tok"; log_fail "$2: GitHub gave no registration token for $1"; log_fix "gh auth status"; return 1; }
@@ -33,28 +47,44 @@ create() { # <slug> <name>
   rm -f "$T/tok.json" "$T/tok"
   _slug="$1"; _c="$2"; set --    # the read-only mounts become this function's arguments: sh has no arrays
   [ -n "${GOV_MEM:-}" ] || while IFS="$TAB" read -r r h p _w; do [ "$r" != "$(grp_of "$_c")" ] || set -- "$@" -v "$h:$p:ro"; done < "$T/mounts.tsv"
-  # GOV_MEM/GOV_CPUS/GOV_EVENTS: harbor-linux's own values (harbor#1083); a fleet container takes the config's (LIMITS)
+  _nm=$(($# / 2))
+  ! hardened "$_c" || set -- "$@" --security-opt no-new-privileges --cap-drop ALL
+  # a new container starts with an empty events folder of its own: nothing an earlier job left is carried over
+  _ev="$RUNNER_EVENTS/$_c"; rm -rf "$_ev"
+  { mkdir -p "$_ev" && : > "$_ev/trigger" && chmod 0755 "$RUNNER_EVENTS" "$_ev" && chmod 0644 "$_ev/trigger" && sync_hook; } \
+    || { rm -f "$T/env"; log_fail "$_c: could not prepare $_ev and $HOOKS"; log_fix "ls -la $RUNNER_EVENTS $HOOKS"; return 1; }
+  # GOV_MEM/GOV_CPUS: harbor-linux's own values (harbor#1083); a fleet container takes the config's (LIMITS)
   _cpu="${GOV_CPUS:-$(cpus_for "$_c")}"; _mem="${GOV_MEM:-$(mem_for "$_c")}"
   if "$DOCKER" run -d --name "$_c" --restart unless-stopped --cpus "$_cpu" --memory "$_mem" --env-file "$T/env" \
        --log-opt "max-size=$LOGSIZE" --log-opt "max-file=$LOGFILES" \
-       -v "${GOV_EVENTS:-$EVENTS}:/gov-events" "$@" \
-       -e ACTIONS_RUNNER_HOOK_JOB_STARTED=/gov-events/ci-governor-hook.sh \
-       -e ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/gov-events/ci-governor-hook.sh \
+       -v "$_ev:/gov-events" -v "$HOOKS:/gov-hook:ro" "$@" \
+       -e ACTIONS_RUNNER_HOOK_JOB_STARTED=/gov-hook/ci-governor-hook.sh \
+       -e ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/gov-hook/ci-governor-hook.sh \
        "$IMAGE" >/dev/null 2>&1; then rm -f "$T/env"
   else rm -f "$T/env"; log_fail "$_c: docker run failed"; log_fix "docker logs $_c; docker ps -a"; return 1; fi
-  logline "$_c created for $_slug (image $IMAGE$([ "$#" = 0 ] || echo ", $(($# / 2)) read-only mounts")) at cpus $_cpu, memory $_mem"; log_ok "$_c created for $_slug"
+  logline "$_c created for $_slug (image $IMAGE$([ "$_nm" = 0 ] || echo ", $_nm read-only mounts")$(! hardened "$_c" || echo ', no extra rights')) at cpus $_cpu, memory $_mem"; log_ok "$_c created for $_slug"
 }
 do_up() {
   FAILED=0
   [ "$APPLY" = 0 ] || sync_hook || FAILED=1
-  while IFS="$TAB" read -r repo slug _w c cstate _i _r busy _id _v verdict; do
+  harden_warn
+  public_off || FAILED=1
+  while IFS="$TAB" read -r repo slug w c cstate _i _r busy _id _v verdict; do
+    # an unread repo: nothing is created or started, and one that should have been counts as failed
+    if { [ "$w" = 1 ] || [ "$verdict" = org ]; } && unread "$slug"; then
+      log_skip "$repo: $(refusal visibility-unread)"
+      case "$w:$verdict" in 1:missing|1:stopped) FAILED=1 ;; esac
+      continue
+    fi
     case "$verdict" in
       missing) if [ "$APPLY" = 1 ]; then create "$slug" "$c" || FAILED=1
                elif mounts_ok "$c"; then log_note "would create $c for $slug (image $IMAGE, $NMOUNTS read-only mounts) at cpus $(cpus_for "$c"), memory $(mem_for "$c")"; else FAILED=1; fi ;;
       stopped) [ "$busy" = true ] && continue
                if [ "$APPLY" = 1 ]; then
-                 if "$DOCKER" start "$c" >/dev/null 2>&1; then logline "$c started"; log_ok "$c started"; else log_fail "$c would not start"; log_fix "docker logs $c"; FAILED=1; fi
+                 if start_box "$c"; then logline "$c started"; log_ok "$c started"; else log_fail "$c would not start"; log_fix "docker logs $c"; FAILED=1; fi
                else log_note "would start $c"; fi ;;
+      public) log_skip "$repo: $(refusal public)"
+              [ "$cstate" = absent ] || log_fix "sh $0 down $repo --apply removes its stopped container and registration" ;;
       hold) log_skip "$repo is on hold ($(awk -v r="$repo" '$1 == "hold" && $2 == r { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }' "$CONF"))" ;;
     esac
   done < "$T/rows.tsv"
@@ -62,6 +92,36 @@ do_up() {
   if [ "$INCGOV" = 1 ]; then gov_up || FAILED=1; fi
   [ "$APPLY" = 1 ] || log_note "dry run: pass --apply to do it"
   [ "$FAILED" = 0 ]
+}
+
+# start_box <container> — public_off leaves the restart policy at no; a started runner gets create's policy back
+start_box() {
+  [ "$("$DOCKER" inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$1" 2>/dev/null | tr -d ' \r\n')" = unless-stopped ] \
+    || "$DOCKER" update --restart unless-stopped "$1" >/dev/null 2>&1 || log_warn "$1: its restart policy could not be set to unless-stopped"
+  "$DOCKER" start "$1" >/dev/null 2>&1
+}
+# public_off — the runners of a repo that is public now (harbor#1895): no restart at the next VM start, and stopped once
+# idle; a running job is not cut. Only a repo GitHub says is public, never an unread one. `up` and `tick` run it.
+public_off() {
+  _pf=0
+  awk -F'\t' '$3 == 1 && $5 != "absent" && $11 == "public" { print $4 "\t" $5 "\t" $2 "\t" $8 "\t" $9 }' "$T/rows.tsv" > "$T/pub.tsv"
+  [ ! -s "$T/gov.tsv" ] || [ "$(vis "$GOV_REPO")" != public ] \
+    || awk -F'\t' '$5 != "absent" { print $4 "\t" $5 "\t" $2 "\t" $8 "\t" $9 }' "$T/gov.tsv" >> "$T/pub.tsv"
+  while IFS="$TAB" read -r c st slug busy rid; do
+    pol="$("$DOCKER" inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$c" 2>/dev/null | tr -d ' \r\n' || :)"
+    [ "$pol" != no ] || [ "$st" = running ] || continue
+    if [ "$APPLY" != 1 ]; then log_note "would stop $c once idle and set its restart policy to no: $slug is public"; continue; fi
+    if [ "$pol" != no ]; then
+      if "$DOCKER" update --restart no "$c" >/dev/null 2>&1; then logline "$c restart policy set to no: $slug is public"
+      else log_fail "$c: docker would not set its restart policy to no"; log_fix "docker update --restart no $c"; _pf=1; fi
+    fi
+    [ "$st" = running ] || continue
+    if [ "$busy" = true ] || ! still_idle "$c" "$slug" "$rid"; then
+      logline "$c is running a job, or cannot be told idle: $slug is public, it is stopped once idle"; log_skip "$c: not stopped yet ($slug is public)"
+    elif "$DOCKER" stop "$c" >/dev/null 2>&1; then logline "$c stopped: $slug is public"; log_ok "$c stopped ($slug is public)"
+    else log_fail "$c would not stop"; log_fix "docker stop $c"; _pf=1; fi
+  done < "$T/pub.tsv"
+  return "$_pf"
 }
 
 live_state() { "$DOCKER" inspect --format '{{.State.Status}}' "$1" 2>/dev/null | tr -d ' \r\n' || :; }   # running, exited, ... now
@@ -113,11 +173,17 @@ still_idle() {
 do_refresh() {
   FAILED=0; N=0; _new="$(tag_id)"
   while IFS="$TAB" read -r repo slug w c cstate _i runner busy rid _v verdict; do
-    [ "$w" = 1 ] && [ "$cstate" != absent ] && [ "$verdict" != hold ] && is_stale "$c" || continue
+    case "$verdict" in hold|public) continue ;; esac
+    [ "$w" = 1 ] && [ "$cstate" != absent ] || continue
+    ow="$(outdated_why "$c")"
+    if ! is_stale "$c"; then
+      case "$ow" in '') continue ;; 'setup unread') log_skip "$c: setup unread (docker inspect failed), left as it is"; continue ;; esac
+    fi
+    if unread "$slug"; then log_skip "$c: $slug: $(refusal visibility-unread)"; continue; fi
     N=$((N + 1)); _old="$(box_id "$c")"
     if [ "$runner" = unknown ]; then log_fail "$c: GitHub did not answer, so it cannot be told whether the runner is busy"; log_fix "gh auth status"; FAILED=1; break; fi
     [ "$busy" != true ] || { log_skip "$c is running a job; left on image $(sid "$_old"), try again when it is idle"; continue; }
-    create_ok "$c" || { FAILED=1; break; }
+    create_ok "$c" "$slug" || { FAILED=1; break; }
     if [ "$APPLY" != 1 ]; then log_note "would recreate $c for $slug: image $(sid "$_old") -> $(sid "$_new") ($IMAGE, $NMOUNTS read-only mounts)"; continue; fi
     still_idle "$c" "$slug" "$rid" || { log_skip "$c took a job since the list was read; left as it is, try again when it is idle"; continue; }
     "$DOCKER" rm -f "$c" >/dev/null 2>&1 || { log_fail "$c would not be removed"; log_fix "docker rm -f $c"; FAILED=1; break; }
@@ -126,7 +192,7 @@ do_refresh() {
     create "$slug" "$c" || { log_fail "$c was removed and not recreated; the rest are untouched"; log_fix "sh $0 up --apply"; FAILED=1; break; }
     logline "$c refreshed: image $(sid "$_old") -> $(sid "$_new")"
   done < "$T/rows.tsv"
-  [ "$N" != 0 ] || log_note "no container is on a stale image"
+  [ "$N" != 0 ] || log_note "no container is on a stale image or an old setup"
   if [ "$INCGOV" = 1 ] && [ "$FAILED" = 0 ]; then gov_refresh || FAILED=1
   elif [ "$INCGOV" = 0 ] && [ -n "$(awk -F'\t' '$12 == "stale" { print $4; exit }' "$T/gov.tsv")" ]; then
     log_note "$(awk -F'\t' '$12 == "stale" { print $4; exit }' "$T/gov.tsv") (governance) is on an older image too; refresh leaves it unless --include-governance is given"
@@ -134,21 +200,17 @@ do_refresh() {
   [ "$APPLY" = 1 ] || [ "$N" = 0 ] || log_note "dry run: pass --apply to do it"
   [ "$FAILED" = 0 ]
 }
-# gov_ref <name> <state> — the values a governance runner is made with, in GOV_MEM/GOV_EVENTS/GOV_CPUS: what the container has
+# gov_ref <name> <state> — the values a governance runner is made with, in GOV_MEM/GOV_CPUS: what the container has
 # now, or when it is absent what harbor-linux has (harbor-linux-2 is made as harbor-linux is), else the defaults (harbor#1083)
 cpus_for_gate() { _cg="$(limit "$1" cpus)"; case "$_cg" in ''|.*|*.*.*|*[!0-9.]*) _cg=1 ;; esac; printf '%s' "$_cg"; }
 gov_ref() {
   _rf="$1"; [ "$2" != absent ] || _rf=harbor-linux
-  if is_gate "$1"; then   # harbor#1286: a gate runner is small and fixed: cpus 1, memory 2g unless a limits line says otherwise; events as harbor-linux's
-    GOV_MEM="$(mem_want "$1")"; GOV_MEM="${GOV_MEM:-2g}"; GOV_CPUS="$(cpus_for_gate "$1")"
-    GOV_EVENTS="$("$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Destination "/gov-events"}}{{.Source}}{{end}}{{end}}' harbor-linux 2>/dev/null || :)"
-    [ -n "$GOV_EVENTS" ] || GOV_EVENTS="$EVENTS"; return 0
+  if is_gate "$1"; then   # harbor#1286: a gate runner is small and fixed: cpus 1, memory 2g unless a limits line says otherwise
+    GOV_MEM="$(mem_want "$1")"; GOV_MEM="${GOV_MEM:-2g}"; GOV_CPUS="$(cpus_for_gate "$1")"; return 0
   fi
   GOV_MEM="$("$DOCKER" inspect --format '{{.HostConfig.Memory}}' "$_rf" 2>/dev/null || :)"
   case "$GOV_MEM" in ''|0|*[!0-9]*) GOV_MEM=4g ;; *) GOV_MEM="${GOV_MEM}b" ;; esac
   _gl="$(mem_want "$1")"; [ -z "$_gl" ] || GOV_MEM="$_gl"   # a limits line naming it (or `harbor`) wins
-  GOV_EVENTS="$("$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Destination "/gov-events"}}{{.Source}}{{end}}{{end}}' "$_rf" 2>/dev/null || :)"
-  [ -n "$GOV_EVENTS" ] || GOV_EVENTS="$EVENTS"
   GOV_CPUS="$(awk -F= '{ gsub(/[ \t]/, "") } $1 == "linux_min" { v = $2 } END { print v }' "$CFG/.harbor-ci-governor" 2>/dev/null || :)"
   case "$GOV_CPUS" in ''|.*|*.*.*|*[!0-9.]*) GOV_CPUS=1 ;; esac
 }
@@ -158,12 +220,13 @@ gov_up() {
   _f=0
   while IFS="$TAB" read -r _r _s _w _c gs _i runner busy _id _v _vd gst; do
     case "$gs" in
-      absent) create_ok "$_c" || { _f=1; continue; }
+      absent) create_ok "$_c" "$GOV_REPO" || { _f=1; continue; }
               gov_ref "$_c" "$gs"
-              if [ "$APPLY" != 1 ]; then log_note "would create $_c for $GOV_REPO: labels $(labels_for "$_c"), image $IMAGE, cpus $GOV_CPUS, memory $GOV_MEM, events $GOV_EVENTS:/gov-events"; continue; fi
+              if [ "$APPLY" != 1 ]; then log_note "would create $_c for $GOV_REPO: labels $(labels_for "$_c"), image $IMAGE, cpus $GOV_CPUS, memory $GOV_MEM, events $RUNNER_EVENTS/$_c:/gov-events"; continue; fi
               create "$GOV_REPO" "$_c" || _f=1 ;;
       running) ;;
       *) [ "$busy" = true ] && continue
+         slug_ok "$GOV_REPO" "$_c" || { _f=1; continue; }
          if [ "$APPLY" = 1 ]; then
            if "$DOCKER" start "$_c" >/dev/null 2>&1; then logline "$_c started"; log_ok "$_c started"; else log_fail "$_c would not start"; log_fix "docker logs $_c"; _f=1; fi
          else log_note "would start $_c"; fi ;;
@@ -173,7 +236,7 @@ gov_up() {
 }
 # A governance runner runs harbor's own required checks, so it is recreated only when stale AND idle AND GitHub shows no queued
 # or in-progress run of the governance repo (an idle runner can still be the one a queued check is waiting for).
-# It keeps what it has: the events mount's source, its memory; --cpus is the governor's idle floor (linux_min), which
+# It keeps what it has: its memory; --cpus is the governor's idle floor (linux_min), which
 # the governor moves live from the next tick; the hooks and the restart policy are what create sets (harbor#1083).
 # One row at a time; the first failure stops the rest.
 gov_refresh() {
@@ -181,7 +244,11 @@ gov_refresh() {
 }
 gov_refresh_one() {
   # an absent runner (say, after a create that failed) is made again the same way, with the defaults for what it cannot read
-  [ "$gst" = stale ] || [ "$gs" = absent ] || { log_note "$_c is on the current image"; return 0; }
+  if [ "$gst" != stale ] && [ "$gs" != absent ] && ! is_outdated "$_c"; then
+    if [ "$(outdated_why "$_c")" = 'setup unread' ]; then log_skip "$_c: setup unread (docker inspect failed), left as it is"
+    else log_note "$_c is on the current image and setup"; fi
+    return 0
+  fi
   if [ "$runner" = unknown ]; then log_fail "$_c: GitHub did not answer, so it cannot be told whether the runner is busy"; log_fix "gh auth status"; return 1; fi
   [ "$busy" != true ] || { log_skip "$_c is running a job; left as it is"; return 0; }
   _q=0
@@ -191,11 +258,11 @@ gov_refresh_one() {
     _q=$((_q + $(jq '.workflow_runs | length' "$T/q.json")))
   done
   [ "$_q" = 0 ] || { log_skip "$_c: $GOV_REPO has queued or in-progress runs; left as it is, try again when they are done"; return 0; }
-  create_ok "$_c" || return 1
+  create_ok "$_c" "$GOV_REPO" || return 1
   _old="$(box_id "$_c")"; _new="$(tag_id)"
   gov_ref "$_c" "$gs"
   if [ "$APPLY" != 1 ]; then
-    log_note "would recreate $_c for $GOV_REPO: image $(sid "$_old") -> $(sid "$_new"), cpus $GOV_CPUS, memory $GOV_MEM, events $GOV_EVENTS:/gov-events"; return 0
+    log_note "would recreate $_c for $GOV_REPO: image $(sid "$_old") -> $(sid "$_new"), cpus $GOV_CPUS, memory $GOV_MEM, events $RUNNER_EVENTS/$_c:/gov-events"; return 0
   fi
   [ "$gs" = absent ] || still_idle "$_c" "$GOV_REPO" "$rid" || { log_skip "$_c took a job since the list was read; left as it is"; return 0; }
   [ "$gs" = absent ] || "$DOCKER" rm -f "$_c" >/dev/null 2>&1 || { log_fail "$_c would not be removed"; log_fix "docker rm -f $_c"; return 1; }
@@ -260,6 +327,7 @@ _off_write() {
 power_on() {
   if "$DOCKER" ps -q >/dev/null 2>&1; then [ ! -f "$OFF_STAMP" ] || INCGOV=1; return 0; fi
   INCGOV=1
+  # shellcheck disable=SC2034 # POWER_SKIP: read by ci-runners.sh
   if [ "$APPLY" != 1 ]; then log_note "docker does not answer: would start Colima ($COLIMA start), then every runner"; log_note "dry run: pass --apply to do it"; POWER_SKIP=1; return 0; fi
   _nm=""; [ ! -r "$NET_MODE" ] || read -r _ne _nm _nw < "$NET_MODE" 2>/dev/null || :
   [ "$_nm" != metered ] || log_warn "the network is metered: every job downloads its toolchain again, over mobile data"
@@ -277,13 +345,17 @@ restart_stamped() {
   for _c in $(stamp_names); do
     _st="$(live_state "$_c")"
     case "$_st" in running) continue ;; esac
+    case "$(box_vis "$_c")" in
+      public) log_skip "$_c: its repo is public, not started"; continue ;;
+      unread) log_skip "$_c: its repo's visibility is unread, not started; the manual-off stamp stays"; _rf=1; continue ;;
+    esac
     if [ -z "$_st" ]; then   # unreadable, or gone: only a docker that lists its containers without it says gone
       if "$DOCKER" ps -a --format '{{.Names}}' > "$T/pa.txt" 2>/dev/null && ! awk -v n="$_c" '$1 == n { f = 1 } END { exit !f }' "$T/pa.txt"; then
         log_note "$_c is gone (removed since), nothing to start"; continue
       fi
       log_fail "$_c: its state could not be read, so it is not known to be running"; log_fix "docker inspect $_c; docker start $_c"; _rf=1; continue
     fi
-    if "$DOCKER" start "$_c" >/dev/null 2>&1; then logline "$_c started"; log_ok "$_c started"; else log_fail "$_c would not start"; log_fix "docker logs $_c"; _rf=1; fi
+    if start_box "$_c"; then logline "$_c started"; log_ok "$_c started"; else log_fail "$_c would not start"; log_fix "docker logs $_c"; _rf=1; fi
   done
   [ "$_rf" = 0 ] || return 1
   rm -f "$OFF_STAMP"; logline "runners back on (switched off by hand earlier)"; log_ok "the runners are back; the manual-off stamp is cleared"

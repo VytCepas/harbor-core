@@ -4,9 +4,9 @@
 # STUB_HOOK_* values are shell source run by the stub's `sh -c`, so their quotes are literal.
 # shellcheck disable=SC2089,SC2090
 INSTALLERS='policy-constitution-install.sh deploy-shim-install.sh deploy-harden.sh deploy-runtime-install.sh admission-install.sh prod-guard-install.sh skill-install.sh skill-catalog.sh context-injection-install.sh pack.sh deploy-launchd-sync.sh'
-# A stub logs argv, fails when STUB_FAIL names "<script>:dry|apply", runs STUB_HOOK_<name> on apply.
-# It records a child run WITHOUT HARBOR_DEPLOY_ACTIVE=1 (#285) or WITH a CLAUDE_CONFIG_DIR, both of which deploy
-# must never hand a child, and prints one line in the log shape, for the relay into deploy's log.
+# A stub logs argv, fails when STUB_FAIL names "<script>:dry|apply", runs STUB_HOOK_<name> on apply and prints one line in the
+# log shape. It records a child run WITHOUT HARBOR_DEPLOY_ACTIVE=1 (#285) or WITH a CLAUDE_CONFIG_DIR: deploy hands a child
+# neither. STUB_NAMES: a file runtime-install says it writes, in the real one's line shape (harbor#1909).
 _stub_body='#!/bin/sh
 n=$(basename "$0")
 L="$STUB_LOG"; [ -z "${CLAUDE_CONFIG_DIR:-}" ] || L="$STUB_LOG.rehearse"
@@ -16,6 +16,7 @@ case " $* " in *" --apply "*) m=apply ;; *) m=dry ;; esac
 v=$(printf %s "$n" | tr -d ".-"); eval "h=\${STUB_HOOK_$v:-}"
 [ "$m" = apply ] && [ -n "$h" ] && sh -c "$h"
 [ "${STUB_FAIL:-}" = "$n:$m" ] && { echo "  FAIL: $n: stub failure ($m)"; echo "  fix: none automatic — see the stub"; exit 1; }
+[ "${STUB_NAMES:-}" = "" ] || [ "$n" != deploy-runtime-install.sh ] || echo "  note: bin/$STUB_NAMES (replace)"
 echo "  ok: $n stub ran ($m)"
 exit 0'
 
@@ -49,6 +50,7 @@ EOS
 #!/bin/sh
 echo "── install-drift · [check:install-drift] x/bin vs HEAD"
 [ "${STUB_STALE:-0}" = 0 ] || { echo "  FAIL: stale guard-x.sh (installed copy is 1 commit(s) behind HEAD)"; echo "  fix: none automatic — see the stub"; }
+[ -z "${STUB_DRIFT:-}" ] || printf '  FAIL: %s\n' $STUB_DRIFT | tr '=' ' '   # more rows, each <verdict>=<file> (harbor#1909)
 echo "  note: current=3 stale=${STUB_STALE:-0} modified=0 unsourced=0"
 EOS
   # floor-verify: STUB_FV=b8 fails only B8, STUB_FV=bash fails a guard probe too.

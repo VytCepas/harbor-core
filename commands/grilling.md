@@ -1,5 +1,5 @@
 ---
-description: Resolve the design tree before building it — the whole frontier, numbered, every option with its pros, cons and consequence, the recommendation first, rounds until nothing is left unasked
+description: Resolve the design tree before building — numbered decisions, options, recommendation first
 ---
 
 **For this conversation the ask-sparingly default is suspended.** Not softened —

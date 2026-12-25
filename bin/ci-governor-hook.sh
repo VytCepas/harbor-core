@@ -3,8 +3,8 @@
 #
 #   host runner:   ACTIONS_RUNNER_HOOK_JOB_STARTED=<this file> and ..._JOB_COMPLETED=<this file>
 #                  in ~/runners/<name>/.env; it posts com.harbor.ci-governor.event (notifyutil)
-#   *-linux:       the same two env vars on every runner container, with ~/runners/harbor-linux/events mounted
-#                  at /gov-events; it appends one line to /gov-events/trigger, which the host's `listen` follows,
+#   *-linux:       the same two env vars on every runner container, run from the read-only /gov-hook; it appends one
+#                  line to /gov-events/trigger (the container's own folder, harbor#1895), which `listen` follows,
 #                  and empties /tmp: the container outlives its jobs, so one job's fixed /tmp paths (uv venv
 #                  /tmp/smoke-venv, gitleaks-action's /tmp/gitleaks.tmp) failed the next job on that runner
 #
@@ -32,9 +32,12 @@ phase() { # <marker dir> → start | done
   if [ -e "$_m" ]; then rm -f "$_m" 2>/dev/null || :; echo done
   else mkdir -p "$1" 2>/dev/null && : > "$_m" 2>/dev/null; echo start; fi
 }
+# Still exit 0, but say it in the job log: a runner that cannot write its line is one the governor does not hear.
+lost() { printf '::warning::ci-governor hook: %s; this job line did not reach the governor\n' "$1"; }
 if [ -d "$EV" ]; then
-  printf '%s %s %s %s %s\n' "$(date +%s)" "$RUN" "$JOB" "$(phase "$EV/jobs")" "$REPO" >> "$EV/trigger" 2>/dev/null || :
-elif [ -f "$HERE/event-bus.sh" ] && [ "$REPO" != - ]; then
+  { printf '%s %s %s %s %s\n' "$(date +%s)" "$RUN" "$JOB" "$(phase "$EV/jobs")" "$REPO" >> "$EV/trigger"; } 2>/dev/null || lost "cannot append to $EV/trigger"
+elif [ ! -f "$HERE/event-bus.sh" ]; then lost "$EV is missing"
+elif [ "$REPO" != - ]; then
   case "$(phase "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/harbor/ci-jobs")" in
     start) _kind=ci.job.start ;; *) _kind=ci.job.done ;; esac
   sh "$HERE/event-bus.sh" emit "$_kind" "$REPO:$RUN:$JOB" --src ci-governor-hook --repo "${REPO##*/}" \
