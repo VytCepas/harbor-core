@@ -144,7 +144,7 @@ own data, and the default (`scope: repo`, or no key) is to stay home.
 | **Where it runs** | in its own tree: `repo-has` is judged there and a `run:` script runs from there, because the pack speaks for that tree, not for wherever the session started |
 | **Which events** | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`. Only a tool call touches a tree. Lint IJ1 refuses `scope: box` anywhere else, and any value other than `repo` or `box`. |
 | **Not twice** | the governed tree is never also reached: inside its own repository a pack loads once, through the repo tier |
-| **The ledger** | unchanged: `once: session` keys on the pack id, whichever tree delivered it |
+| **The ledger** | a repo tier: `once: session` keys on `repo/<id>`, whichever tree delivered it ("The ledger key") |
 
 **Measured before it was built: a `PreToolUse` note persists** (harbor#599,
 2026-09-24). The harness stores `additionalContext` in the transcript as a
@@ -175,7 +175,7 @@ collapsed to one paragraph.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `id` | no | ledger key and `--explain` label; defaults to the filename |
+| `id` | no | names the ledger key ("The ledger key") and the `--explain` label; defaults to the filename |
 | `description` | **yes** | one line saying what the rule is for, so a reader can retire it without reading its body. Lint IJ1 refuses a tracked pack without one and warns on a private pack |
 | `event` | **yes** | `PreToolUse` · `PostToolUse` · `PostToolUseFailure` · `SessionStart` · `SubagentStart` — and `PreCompact` · `SessionEnd` **only with `mode: notify`**, see below |
 | `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool. A tool call (Bash aside) that no pack's `event` and `tool` select, or whose selected packs are all spent (`once: session` or `context` key in the ledger) or short of their `needs:`, ends before the engine's other work (harbor#1805); `injection-rule.sh --match <event> <tool>` lists the packs that can select one |
@@ -293,6 +293,20 @@ id stops at 27 characters: the writer keeps 40. A line in shadow records the sam
 **A sentinel the pack got wrong** records `<pack id>--bad-row` or `<pack id>--no-note` with `d=shadow`, once a session. No
 row token can equal these, because a row id never starts with `-`. `bin/admission-observe-report.sh` lists them with
 the shadow rows, which is where the defect is read.
+
+### The ledger key
+
+| `once` | Box-tier pack | Repo-tier pack (the governed tree or a reached one) |
+|---|---|---|
+| `session` | `<id>` | `repo/<id>` |
+| `context` | `ctx:<id>` | `ctx:repo/<id>` |
+| `match` | `<id>:<cksum>` | `repo/<id>:<cksum>` |
+
+An `id` has no slash (lint IJ1), so no box key can read as a repo key.
+A repo pack therefore never spends a box pack's key, whatever its `id` (harbor#1906). All repo trees share one `repo/<id>`:
+two repositories that carry the same id speak once between them per session, the first to match, so one pack shipped to many
+repos or worktrees is said once. Box keys carry no prefix, because scripts beside the box packs write and read them by the
+bare id (`HARBOR_CONTEXT_LEDGER`, below).
 
 ### `once: context`, and what re-arms it
 

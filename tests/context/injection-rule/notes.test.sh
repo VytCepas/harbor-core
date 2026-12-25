@@ -111,7 +111,7 @@ cp "$T_ROOT/contracts/credential-patterns.tsv" "$HBT/contracts/"
 printf '# index\n' > "$T/cfg/INDEX.md"; printf '# catalog\n' > "$T/cfg/skills/skill-catalog/SKILL.md"
 printf '{}\n' > "$T/tp-none.jsonl"
 printf '{"type":"user","message":"please read INDEX.md"}\n' > "$T/tp-mention.jsonl"
-printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x/docs/agent/INDEX.md"}}]}}\n' > "$T/tp-read.jsonl"
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s"}}]}}\n' "$T/cfg/INDEX.md" > "$T/tp-read.jsonl"
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git switch -c main-fix"}}]}}' \
   '{"type":"user","message":{"content":[{"type":"tool_result","content":"NOT SENT. Discard with: gmail-write discard r-555"}]}}' > "$T/tp-own.jsonl"
 TOK_GH="ghp_$(printf '%036d' 0 | tr 0 a)"

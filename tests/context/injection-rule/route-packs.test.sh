@@ -257,7 +257,7 @@ eng "$(bash_pl if3 'ls')"; nospeak "no index resolves: silent" "$CTX" 'index-fir
 mkdir -p "$REPO/docs/agent/sub"; printf '# i\n' > "$REPO/docs/agent/INDEX.md"
 eng "$(bash_pl if4 'ls' "$T/tp-none.jsonl" '' "$REPO/docs/agent/sub")"; yes ctxid index-first; t_has "the repo's own index, found up the tree from the cwd" "$CTX" 'docs/agent/INDEX.md'
 rm -rf "$REPO/docs"; mv "$T/INDEX.md.off" "$CFG/INDEX.md"
-printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/x/docs/agent/INDEX.md"}}]}}' > "$T/tp-read.jsonl"
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s"}}]}}\n' "$CFG/INDEX.md" > "$T/tp-read.jsonl"
 eng "$(bash_pl if5 'ls' "$T/tp-read.jsonl")"; nospeak "a transcript that shows the read: silent" "$CTX" 'index-first'
 printf '{"type":"user","message":"please read INDEX.md"}\n' > "$T/tp-mention.jsonl"
 eng "$(bash_pl if6 'ls' "$T/tp-mention.jsonl")"; yes ctxid index-first
@@ -300,6 +300,28 @@ for _c in "cat $CFG/INDEX.md" "head -20 $CFG/INDEX.md" "tail -5 $CFG/INDEX.md" "
 done
 eng "$(write_pl rv18 "$CFG/INDEX.md")"; yes ctxid index-first
 t_has "(a Write of the index is not a read)" "$CTX" 'INDEX.md'
+
+t_section "index-first: only the index its note names counts as read (harbor#1906)"
+# The named index is $CFG/INDEX.md: a read counts when its path ends in cfg/INDEX.md, a `/` or the word's start before them.
+for _c in "cat $T/foreign/docs/agent/INDEX.md" "cat $CFG/NOTINDEX.md" "cat docs/INDEX.md" "cat $T/xcfg/INDEX.md" "cd $CFG && cat INDEX.md"; do
+  n=$((n + 1)); eng "$(bash_pl ix-$n "$_c")"; t_has "not a read of the named index: $_c" "$CTX" '[context:index-first]'
+done
+for _f in "$T/foreign/docs/agent/INDEX.md" "$CFG/NOTINDEX.md" "$T/xcfg/INDEX.md"; do
+  n=$((n + 1)); eng "$(read_pl ix-$n "$_f")"; t_has "not a Read of the named index: $_f" "$CTX" '[context:index-first]'
+done
+for _c in "cat cfg/INDEX.md" "cat ../cfg/INDEX.md" "cd .. && sed -n 1,40p cfg/INDEX.md | head" "cat ~/cfg/INDEX.md" 'cat "$HOME/cfg/INDEX.md"' 'head ${HOME}/cfg/INDEX.md'; do
+  n=$((n + 1)); eng "$(bash_pl ix-$n "$_c")"; nospeak "a read of the named index counts: $_c" "$CTX" 'index-first'
+done
+tp_line() { jq -cn --arg t "$1" --arg k "$2" --arg v "$3" '{type:"assistant",message:{content:[{type:"tool_use",name:$t,input:{($k):$v}}]}}'; }
+for _c in "Read|file_path|$T/foreign/docs/agent/INDEX.md" "Read|file_path|$CFG/NOTINDEX.md" "Bash|command|git log; cat $T/foreign/docs/agent/INDEX.md" "Bash|command|git log; cat $T/xcfg/INDEX.md"; do
+  n=$((n + 1)); _t="${_c%%|*}"; _r="${_c#*|}"; tp_line "$_t" "${_r%%|*}" "${_r#*|}" > "$T/tp-ix.jsonl"
+  eng "$(bash_pl ix-$n ls "$T/tp-ix.jsonl")"; t_has "no transcript read of the named index: $_r" "$CTX" '[context:index-first]'
+done
+for _c in "Bash|command|cat $CFG/INDEX.md" "Bash|command|git log; head ~/cfg/INDEX.md" "Bash|command|git log
+cat cfg/INDEX.md"; do
+  n=$((n + 1)); _t="${_c%%|*}"; _r="${_c#*|}"; tp_line "$_t" "${_r%%|*}" "${_r#*|}" > "$T/tp-ix.jsonl"
+  eng "$(bash_pl ix-$n ls "$T/tp-ix.jsonl")"; nospeak "a transcript read of the named index counts: $_r" "$CTX" 'index-first'
+done
 
 t_section "every note stays under about 400 bytes, in both wordings"
 big=0

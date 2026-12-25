@@ -1574,3 +1574,9 @@ rule	1572	context.route-test-with-change	live	standards/naming/controls.tsv
 rule	1573	route-test-with-change	live	standards/naming/controls.tsv, the id less its family
 rule	1574	check.gate-push-secrets	live	standards/naming/controls.tsv
 rule	1575	gate-push-secrets	live	standards/naming/controls.tsv, the id less its family
+rule	1576	name.label	live	standards/naming/controls.tsv
+rule	1577	label	live	standards/naming/controls.tsv, the id less its family
+rule	1578	lint.hidden-character	live	standards/naming/controls.tsv
+rule	1579	check.memory-cited-path	live	standards/naming/controls.tsv
+rule	1580	hidden-character	live	standards/naming/controls.tsv, the id less its family
+rule	1581	memory-cited-path	live	standards/naming/controls.tsv, the id less its family

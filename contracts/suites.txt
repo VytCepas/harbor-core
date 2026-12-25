@@ -48,6 +48,7 @@ tests/admission/baseline/managed.test.sh
 tests/admission/baseline/confinement.test.sh
 tests/admission/baseline/ledger.test.sh
 tests/admission/baseline/ledger-class.test.sh
+tests/admission/baseline/ledger-retry.test.sh
 tests/admission/baseline/session.test.sh
 tests/admission/baseline/status.test.sh
 tests/admission/baseline/shards.test.sh
@@ -203,6 +204,7 @@ tests/lint/conventions/mode.test.sh
 tests/lint/conventions/route.test.sh
 tests/lint/conventions/suggest-table.test.sh
 tests/lint/conventions/review-config.test.sh
+tests/lint/conventions/hidden-character.test.sh
 tests/lint/conventions/agent-architecture.test.sh
 tests/lint/name/name.test.sh
 tests/lint/rule-health/rule-health.test.sh
@@ -515,6 +517,7 @@ tests/policy/resolve/order.test.sh
 tests/standard/vendor/vendor.test.sh
 tests/standard/fleet-names/job.test.sh
 tests/memory/memory-lint/names.test.sh
+tests/memory/memory-lint/cited-path.test.sh
 tests/standard/rename/sandbox-home.test.sh
 tests/deploy/install/renamed.test.sh
 tests/deploy/install/renamed-wiring.test.sh

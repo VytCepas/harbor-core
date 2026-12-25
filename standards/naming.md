@@ -199,10 +199,10 @@ the tool that forces it.**
    - Whether a rule went red is read from `LINT_REDLOG` during `--self-test`, never from the fixture text. The
      self-test fails unless every rule goes red on every surface its `controls.tsv` row declares.
 6. **Generated from the registry** into untracked `build/` (D-40): glossary, naming guide, CLI tree (D-13), label
-   set (D-30), Vale config and rule titles.
-   - `--gen issue-taxonomy` renders `label-axes.tsv` (every label as `<axis>:<value>`, the legacy label it replaces,
-     each axis's cardinality) into the connector's taxonomy format and a legacy-to-new map. Nothing is renamed on
-     GitHub by it: label writes are an operator's, and the connector reads `contracts/issue-taxonomy.tsv` until then.
+   set (D-110), Vale config and rule titles.
+   - `--gen labels` and `--gen issue-taxonomy` render the `ok` rows of `label-axes.tsv` (every label by the name GitHub
+     carries, its axis, each axis's cardinality): the first for the label sync, the second in the connector's taxonomy
+     format, to which a suite holds the rows of `contracts/issue-taxonomy.tsv` (its header names the two kinds that differ). Label writes on GitHub are an operator's.
 7. **Header and comment rules on added lines** (harbor#978): `bin/lint-comment.sh` judges only what a branch adds. A
    new script opens `# <name> (<repo>#N) — <purpose>` on line 1, or line 2 under a shebang (`lint.file-header`), and
    more than 3 added comment lines in a row are flagged outside a header or usage block, unless a line says
@@ -254,7 +254,7 @@ back (`standard.decision-supersession`).
 | D-27 | VSM | a registry attribute only |
 | D-28 | Versioning | SemVer `standard_version` |
 | D-29 | Status words | separate closed sets; mode is `block\|warn\|shadow` |
-| D-30 | Labels and titles | `<axis>:<value>`; `<family>: <outcome>` |
+| D-30 | Labels and titles | titles are `<family>: <outcome>`; a label is named as in D-110 |
 | D-31 | Prose references | term + repo name on first use |
 | D-32 | Package layout | nested by family |
 | D-33 | Cloud and data | in scope, with registered dialects |
@@ -274,7 +274,7 @@ back (`standard.decision-supersession`).
 | D-47 | Vale | installed; CI images get it with the generated config |
 | D-48 | Commit scope | family in platform repos, a registered local `area` term in workloads |
 | D-49 | Exit codes | pass 0, fail 1, usage 2, unchecked 3, skip 0 |
-| D-50 | Workload labels | `area:<local term>` plus the shared axes |
+| D-50 | Workload labels | `area:<local term>` plus the shared labels (D-110) |
 | D-51 | Time zone | UTC everywhere |
 | D-52 | Vendored and harness names | exempt as `world-name` rows; our wrappers follow the standard |
 | D-53 | External platform objects | registered dialects, owned by the managing repo |
@@ -303,6 +303,7 @@ back (`standard.decision-supersession`).
 | D-90 | Human doc kinds follow Diátaxis | a human-read doc is a `tutorial`, `how-to`, `reference` or `explanation`, the names of D-4's `docs/<kind>/` folders; records keep their own kinds |
 | D-91 | The object slot stays open | the allowlist validators (`build/validators.txt`, `name-check`) check shape and family only; the object slot is free and no validator claims object-slot coverage. Closing it through `terms.tsv` rows is deferred. Operator decision 2026-10-27, harbor#1259 (D-38 stands) |
 | D-92 | Name rules promote on evidence | a `warn` rule run by `lint-name.sh` may go to `block` with a red proof and 0 findings in every governed repo (`bin/roots.sh --repos`), replacing D-64's 28 days for these rules; a rule with 0 findings can still false-positive on new code, and the fix then is to demote. Alias `remove_by` dates compress to 2026-11-15. Operator decision 2026-10-28, harbor#968 |
+| D-110 | Labels keep the names in use | `label-axes.tsv` holds each label as GitHub carries it (`bug`, `P0-critical`, `theme:ci`), one name per label; the axis is a column. Nothing is renamed on GitHub. Revises the label half of D-30 and of D-50. Operator decision 2026-12-25, harbor#1427 |
 
 ## 13. Workspace, private layer, packs and share (D-78 to D-85)
 
