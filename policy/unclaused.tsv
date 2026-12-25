@@ -10,4 +10,7 @@
 #   id      a standards/naming/controls.tsv id. When a clause names it, the row goes
 #   reason  why no clause asks for it
 id	reason
+lint.hidden-character	it reports characters a reader cannot see; the clause on external content is about obeying instructions, and no clause asks for a scan
 policy.control-traced	it keeps the clause register complete; no clause says that a control must serve a rule
+name.label	it answers whether a label is in the register; no clause names labels
+check.memory-cited-path	a report over the memory store; no clause asks that a cited path resolve

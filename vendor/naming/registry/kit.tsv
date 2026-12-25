@@ -69,6 +69,7 @@ register.contracts-layers-tsv	register	contracts/layers.tsv	control-plane	hub	no
 register.contracts-layout-map-tsv	register	contracts/layout-map.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-leak-patterns-tsv	register	contracts/leak-patterns.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-log-exempt-tsv	register	contracts/log-exempt.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
+register.contracts-hidden-character-exempt-tsv	register	contracts/hidden-character-exempt.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-obligation-kinds-tsv	register	contracts/obligation-kinds.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-port-paths-exempt-tsv	register	contracts/port-paths-exempt.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
 register.contracts-redteam-baseline-tsv	register	contracts/redteam-baseline.tsv	control-plane	hub	no	a contract of the control plane's tools; not inherited by a workload
