@@ -27,14 +27,12 @@ import { networkLines, pageChange } from './access-chrome-read.ts';
 
 const HERE = path.dirname(fs.realpathSync(process.argv[1] ?? import.meta.path));
 const ROOT = HERE.endsWith('/bin') ? HERE.slice(0, -4) : path.dirname(HERE);
-// The installed copy keeps its lists under bin/, which no session can edit; a checkout keeps them beside bin/.
-const DATA = fs.existsSync(path.join(HERE, 'contracts')) ? HERE : ROOT;
 let SEAMS: Record<string, any> = {};
 try { SEAMS = JSON.parse(fs.readFileSync(path.join(HERE, 'access-chrome-mcp.seams.json'), 'utf8')); } catch { /* production has none */ }
 
 const AGENT = path.join(HERE, 'access-browser-agent.sh');
-const HOSTS_FILE = path.join(DATA, 'contracts', 'browser-agent-hosts.txt');
-const SHARED_SUFFIXES = path.join(DATA, 'contracts', 'browser-shared-suffix.txt');
+const HOSTS_FILE = path.join(ROOT, 'contracts', 'browser-agent-hosts.txt');
+const SHARED_SUFFIXES = path.join(ROOT, 'contracts', 'browser-shared-suffix.txt');
 const ROUTER = 'contracts/browser-routing.md, row 4';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const OUT_MAX = 100000;
@@ -60,7 +58,7 @@ const TEXT_PAGE = '() => document.body ? document.body.innerText : ""';
 const TEXT_MAX = 40000;
 // The labels that commit a change to a live system (harbor#1541): one list for both routes, read once. Empty or missing,
 // every guarded verb is refused (guardLive), never waved through.
-const DESTRUCTIVE: string[] = (() => { try { return fs.readFileSync(path.join(DATA, 'contracts', 'live-change-words.txt'), 'utf8'); } catch { return ''; } })().split('\n')
+const DESTRUCTIVE: string[] = (() => { try { return fs.readFileSync(path.join(ROOT, 'contracts', 'live-change-words.txt'), 'utf8'); } catch { return ''; } })().split('\n')
   .map((l) => l.replace(/#.*/, '').trim().replace(/\s+/g, ' ')).filter((l) => l !== '');
 
 // Run by the shell agent: the verbs that touch Chrome's windows or wait on the operator.
@@ -221,7 +219,7 @@ function sessionName(lane: string): string {
 }
 // The lane a session name carries, for the shell agent, which names the session from the environment itself.
 function laneOf(S: string): string { const b = sessionName(''); return S.startsWith(b + '-') ? S.slice(b.length + 1) : ''; }
-const SCRIPTS: Record<string, string> = Object.fromEntries(readText(path.join(DATA, 'contracts', 'browser-script.tsv')).split('\n')
+const SCRIPTS: Record<string, string> = Object.fromEntries(readText(path.join(ROOT, 'contracts', 'browser-script.tsv')).split('\n')
   .filter((l) => l && !l.startsWith('#') && l.includes('\t')).map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]));
 const workdirOf = (s: string) => path.join((process.env.TMPDIR ?? '/tmp').replace(/\/+$/, ''), 'harbor-browser', s);
 

@@ -23,7 +23,7 @@ t_has "...under deploy too: nothing later re-pins it" "$(env -u CLAUDE_CONFIG_DI
 # The covered set is read from admission-install.sh: empty its GUARDS and library-admission.sh is banner-worthy again.
 CG="$T/cg"; mkdir -p "$CG/bin" "$CG/tests/deploy/restore" "$CG/tests/lib" "$CG/contracts"
 # the whole payload (merge-stack's .py too, harbor#1060; DATA via copy_data), or the copy is a refused half install
-cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$T_ROOT"/bin/*.ts "$T_ROOT"/bin/*.mjs "$T_ROOT"/bin/secret "$CG/bin/"; cp "$T_ROOT/tests/deploy/restore/recover.test.sh" "$CG/tests/deploy/restore/"
+cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$CG/bin/"; cp "$T_ROOT/tests/deploy/restore/recover.test.sh" "$CG/tests/deploy/restore/"
 cp "$T_ROOT/tests/lib/core.sh" "$CG/tests/lib/"; copy_data "$CG"; copy_hooks "$CG"
 sed "s/^GUARDS='.*'\$/GUARDS=''/" "$T_ROOT/bin/admission-install.sh" > "$CG/bin/admission-install.sh"
 P4="$T/p285c"; mkdir -p "$P4/.helm-pins"; printf '{}\n' > "$P4/settings.json"; printf 'stale\n' > "$P4/.helm-pins/library-admission.sh.sha256"
@@ -32,7 +32,7 @@ t_has "mutation: floor-install with no GUARDS brings the banner back" "$(env -u 
 t_section "the dry-run exit rule over a regression: runtime-install and floor-install refuse in both modes"
 # A copied bin/ whose deploy-install-stamp.sh reports a regression, so the installers' own handling is what runs.
 CB="$T/copy"; mkdir -p "$CB/bin" "$CB/tests/deploy/restore" "$CB/tests/lib"
-cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$T_ROOT"/bin/*.ts "$T_ROOT"/bin/*.mjs "$T_ROOT"/bin/secret "$CB/bin/"
+cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$CB/bin/"
 cp "$T_ROOT/tests/deploy/restore/recover.test.sh" "$CB/tests/deploy/restore/"; cp "$T_ROOT/tests/lib/core.sh" "$CB/tests/lib/"
 copy_data "$CB"; copy_hooks "$CB"
 printf '#!/bin/sh\n[ "$1" = --check ] || exit 0\nprintf "  FAIL: %%s would remove 2 installed commit(s) from %%s\\n  fix: x\\n  note: abc1234 a commit only the box has\\n" "$3" "$2"\nexit 1\n' > "$CB/bin/deploy-install-stamp.sh"

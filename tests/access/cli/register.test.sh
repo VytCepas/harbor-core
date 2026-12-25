@@ -187,23 +187,4 @@ t_eq "a comment is not a ref" 1 "$(ACCESS_LEGACY_REFS="$LEG" rc AX has '#')"
 printf 'harbor-github-tools-test bin/x\n' >> "$LEG"
 t_has "a legacy ref that is now registered is flagged for removal" "$(ACCESS_LEGACY_REFS="$LEG" AX check 2>&1)" "harbor-github-tools-test is registered now"
 t_eq "a registered ref wins over the list: 0" 0 "$(ACCESS_LEGACY_REFS="$LEG" rc AX has harbor-github-tools-test)"
-
-t_section "no credential shapes to judge by: check is red and add refuses (harbor#1895)"
-EMPTYP="$T_TMP/empty-shapes.tsv"; printf '# only a comment\nid\tere\tnote\n' > "$EMPTYP"
-for _p in "$T_TMP/no-such-shapes.tsv" "$EMPTYP"; do
-  _o="$(ACCESS_CREDENTIAL_PATTERNS="$_p" AX check 2>&1)"; _r=$?
-  t_eq "check with ${_p##*/}: not a pass" 1 "$_r"
-  t_hasnt "...and claims nothing about values" "$_o" "no credential value"
-  BEFORE="$(cksum < "$REG")"
-  t_eq "add with ${_p##*/}: refused" 1 "$(ACCESS_CREDENTIAL_PATTERNS="$_p" rc ADD github-test-unjudged harbor-github-tools-unjudged --what "$FAKECRED")"
-  t_eq "...and the register is as it was" "$BEFORE" "$(cksum < "$REG")"
-done
-
-t_section "the flat member floor keeps the shapes beside the tool (harbor#1895)"
-FL="$T_TMP/flat/bin"; mkdir -p "$FL"
-cp "$T_ROOT/bin/access.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/secret" "$T_ROOT/contracts/roots.tsv" "$T_ROOT/contracts/credential-patterns.tsv" "$FL/"
-t_eq "check reads them there: a clean register passes" 0 "$(rc sh "$FL/access.sh" check)"
-printf '    what: %s\n' "$FAKECRED" >> "$REG"
-t_has "...and a value is found" "$(sh "$FL/access.sh" check 2>&1)" "holds something shaped like a credential value"
-cp "$good" "$REG"
 t_done

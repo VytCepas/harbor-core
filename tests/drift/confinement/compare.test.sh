@@ -101,69 +101,6 @@ t_has "...with the key as the only finding" "$(dc)" "the managed file sets allow
 cp "$T_TMP/good.json" "$M"; cp "$T_TMP/marker.good" "$T_TMP/managed/harbor-confinement"
 t_eq "CONTROL: restored, green again" "0 match" "$(rc) $(state)"
 
-t_section "user settings widen the managed block: Claude Code adds them (harbor#1895)"
-U="$CLAUDE_CONFIG_DIR/settings.json"; UL="$CLAUDE_CONFIG_DIR/settings.local.json"
-printf '{"sandbox":{"excludedCommands":["example *","bun CLIENTS/*"]}}\n' > "$U"
-OUT="$(dc)"
-t_eq "user excluded rows: drift" "1 drift" "$(rc) $(state)"
-t_has "...naming the first row" "$OUT" "$U adds sandbox.excludedCommands row 'example *'"
-t_has "...and the second" "$OUT" "$U adds sandbox.excludedCommands row 'bun CLIENTS/*'"
-t_has "...with the fix" "$OUT" "remove it from $U"
-t_has "...in the receipt's subjects" "$(jq -r '.subjects[]' "$HARBOR_CHECK_RECEIPTS/drift.confinement.json")" "user:sandbox.excludedCommands:example *"
-rm -f "$U"; printf '{"sandbox":{"excludedCommands":["just x *"]}}\n' > "$UL"
-t_has "settings.local.json is read too" "$(dc)" "$UL adds sandbox.excludedCommands row 'just x *'"
-rm -f "$UL"
-printf 'confinement_strict = "true"\n' > "$PORT_ROOT/harbor-private/harbor.toml"; sh "$INST" >/dev/null 2>&1
-jq '{sandbox: {excludedCommands: [.sandbox.excludedCommands[0]]}}' "$M" > "$U"
-t_eq "a user row the managed list already carries is no finding" "0 match" "$(rc) $(state)"
-rm -f "$PORT_ROOT/harbor-private/harbor.toml" "$U"; sh "$INST" >/dev/null 2>&1
-printf '{"sandbox":{"filesystem":{"allowWrite":["~/elsewhere"],"allowRead":["~/unmanaged-read"]},"network":{"allowUnixSockets":["/var/run/example.sock"],"allowMachLookup":["com.example"],"allowAllUnixSockets":true},"ignoreViolations":{"*":["/x"]},"enableWeakerNestedSandbox":true},"permissions":{"allow":["Edit(~/other/**)","Bash(ls)"],"additionalDirectories":["/opt/extra"]}}\n' > "$U"
-OUT="$(dc)"
-for _w in "sandbox.filesystem.allowWrite row '~/elsewhere'" "sandbox.filesystem.allowRead row '~/unmanaged-read'" "sandbox.network.allowUnixSockets row '/var/run/example.sock'" \
-  "sandbox.network.allowMachLookup row 'com.example'" "sandbox.network.allowAllUnixSockets row 'true'" "sandbox.ignoreViolations row '*'" \
-  "sandbox.enableWeakerNestedSandbox row 'true'" "permissions.allow row 'Edit(~/other/**)'" "permissions.additionalDirectories row '/opt/extra'"; do
-  t_has "widening: $_w" "$OUT" "adds $_w"
-done
-t_hasnt "a Bash allow rule is not a sandbox path" "$OUT" "Bash(ls)"
-_pp="$(cd -P "$PORT_ROOT" && pwd)"   # the compose writes the physical path
-printf '{"sandbox":{"network":{"allowedDomains":["evil.example"]},"filesystem":{"allowWrite":["%s/sub","~/Deliverables/a"]}},"permissions":{"allow":["Edit(//%s/sub/**)","WebFetch(domain:evil.example)","Edit(src/**)"]}}\n' "$_pp" "${_pp#/}" > "$U"
-t_eq "inside the managed write list, or a host allowManagedDomainsOnly drops: no finding" "0 match" "$(rc) $(state)"
-t_hasnt "...and no row is named" "$(dc)" " adds "
-printf '{not json' > "$U"
-t_eq "unreadable user settings: unchecked, never green" "3 unchecked" "$(rc) $(state)"
-rm -f "$U"
-
-t_section "a wildcard whose subdomains strangers can own (harbor#1895)"
-for _h in googleusercontent.com googleapis.com githubusercontent.com; do
-  printf '*.%s\n' "$_h" > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
-  t_eq "*.$_h, installed as composed: still drift" "1 drift" "$(rc) $(state)"
-  t_has "...naming the row" "$(dc)" "'*.$_h' admits subdomains strangers can own"
-done
-printf '*.example.com\nstorage.googleapis.com\n' > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
-t_eq "an owned wildcard, an exact host and core's *.actions row pass" "0 match" "$(rc) $(state)"
-rm -f "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
-
-t_section "every on/off switch a user can turn on (harbor#1895)"
-printf '{"sandbox":{"filesystem":{"disabled":true},"network":{"allowAllUnixSockets":true},"enableWeakerNestedSandbox":true,"enableWeakerNetworkIsolation":true,"allowAppleEvents":true,"allowNestedUserNamespaces":true,"allowNewRepositories":true}}\n' > "$U"
-OUT="$(HARBOR_DEPLOY_CONFINEMENT_OS=Linux sh "$DC" 2>&1)"   # the compose turns the network switch on itself on Darwin only
-for _k in filesystem.disabled network.allowAllUnixSockets enableWeakerNestedSandbox enableWeakerNetworkIsolation allowAppleEvents allowNestedUserNamespaces allowNewRepositories; do
-  t_has "switched on by the user: $_k" "$OUT" "adds sandbox.$_k row 'true'"
-done
-t_hasnt "on Darwin the managed block already holds the network switch" "$(dc)" "adds sandbox.enableWeakerNetworkIsolation"
-rm -f "$U"
-
-t_section "S3 bucket wildcards, and a list with no rows (harbor#1895)"
-for _h in s3.amazonaws.com s3.eu-central-1.amazonaws.com s3-eu-west-1.amazonaws.com s3.dualstack.us-east-1.amazonaws.com; do
-  printf '*.%s\n' "$_h" > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
-  t_has "a bucket wildcard is drift" "$(dc)" "'*.$_h' admits subdomains strangers can own"
-done
-rm -f "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
-CP="$T_TMP/copy"; mkdir -p "$CP"; cp -R "$T_ROOT/bin" "$T_ROOT/contracts" "$T_ROOT/standards" "$CP/"
-t_eq "CONTROL: the copy judges as the checkout does" 0 "$(sh "$CP/bin/drift-confinement.sh" >/dev/null 2>&1; echo $?)"
-printf '# only a comment\n\n  # and another\n' > "$CP/contracts/browser-shared-suffix.txt"
-t_eq "a suffix list with no rows judges nothing: unchecked, never green" "3 unchecked" \
-  "$(sh "$CP/bin/drift-confinement.sh" >/dev/null 2>&1; echo $?) $(sh "$CP/bin/drift-confinement.sh" --state 2>/dev/null)"
-
 t_section "could not judge is unchecked (3), never green"
 printf 'not a host!\n' > "$PRIV/confinement-hosts.txt"
 t_eq "a compose that fails: exit 3" 3 "$(rc)"

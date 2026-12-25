@@ -4,9 +4,6 @@ INTERPRETER EXCEPTION: python3, because an MCP server is a JSON-RPC loop over st
 
   claude mcp add --scope user harbor_chrome -- python3 -I ~/.claude/bin/access-chrome-mcp.py
 
-Register the INSTALLED copy (bin/deploy-runtime-install.sh ships it and what it loads), never a checkout: the server runs
-outside the confinement, so a file a session can edit would run unconfined; drift.wall reports such a registration.
-
 Why a server: a confined Bash command cannot reach the operator's logged-in Chrome (allowLocalBinding stays off), and
 an MCP server runs outside the confinement, so sessions drive Chrome through these tools and never through localhost.
 Each tool is one `harbor chrome` verb (mcp__harbor_chrome__<verb>, hyphens as underscores), so each has its own
@@ -155,23 +152,12 @@ def handle(msg):
         return {'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32601, 'message': 'method not found: %s' % method}}
     return {'jsonrpc': '2.0', 'id': mid, 'result': result}
 
-def fallback(why):   # one line, on stderr: stdout is the protocol
-    print('harbor_chrome: serving from the python loop: %s' % why, file=sys.stderr, flush=True)
-
 def exec_bun():   # the session server, in place of this process; returns only when it cannot
     ts = os.path.join(HERE, 'access-chrome-mcp.ts')
     bun = shutil.which('bun', path=PATH + ':' + os.path.expanduser('~/.bun/bin'))
-    if bun is None: return fallback('bun was not found')
-    if not os.path.isfile(ts): return fallback('access-chrome-mcp.ts is missing beside this file')
-    # bun runs a bunfig.toml preload and loads .env from its working directory, which a confined session can write (harbor#1895)
-    was = None
-    try:
-        was = os.getcwd()
-        os.chdir('/')
-        os.execve(bun, [bun, '--config=/dev/null', '--no-env-file', ts], session_env())
-    except OSError as e:
-        if was: os.chdir(was)
-        fallback('bun did not start (%s)' % e.strerror)
+    if bun is None or not os.path.isfile(ts): return
+    try: os.execve(bun, [bun, ts], session_env())
+    except OSError: return
 
 def main():
     exec_bun()

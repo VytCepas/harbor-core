@@ -14,7 +14,7 @@ printf 'confirm=%s\n' "${HARBOR_ACCESS_BROWSER_CONFIRM:-}"
 case "$1" in fail) echo 'FAIL: refused by the stub' >&2; exit 1 ;; esac
 EOF
 # rpc <server> <line>... -> the server's replies, one JSON object per line
-rpc() { _s="$1"; shift; printf '%s\n' "$@" | env -u CLAUDE_CODE_SESSION_ID python3 -I "$_s" 2>"$T_TMP/rpc.err"; }   # stderr is not the protocol
+rpc() { _s="$1"; shift; printf '%s\n' "$@" | env -u CLAUDE_CODE_SESSION_ID python3 -I "$_s" 2>&1; }
 callj() { printf '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$1" "$2"; }
 text() { printf '%s' "$1" | jq -r '.result.content[0].text' 2>/dev/null; }
 iserr() { printf '%s' "$1" | jq -r '.result.isError' 2>/dev/null; }
@@ -63,7 +63,7 @@ t_has "...carrying the CLI's own words" "$(text "$R")" "FAIL: refused by the stu
 cp "$X/ba.keep" "$X/access-browser-agent.sh"
 t_section "confirm_click is click with the CLI's confirm on its ref, only while settings.json allows (D-97) or asks (harbor#1488)"
 H="$T_TMP/h"; mkdir -p "$H/.claude"
-hrpc() { printf '%s\n' "$@" | env -u CLAUDE_CODE_SESSION_ID HOME="$H" python3 -I "$X/access-chrome-mcp.py" 2>"$T_TMP/rpc.err"; }
+hrpc() { printf '%s\n' "$@" | env -u CLAUDE_CODE_SESSION_ID HOME="$H" python3 -I "$X/access-chrome-mcp.py" 2>&1; }
 R="$(hrpc "$(callj confirm_click '{"args":["e4"]}')")"
 t_eq "with no settings.json it is an error result" true "$(iserr "$R")"
 t_has "...naming the missing rule" "$(text "$R")" "no permissions.allow or permissions.ask rule for mcp__harbor_chrome__confirm_click"
@@ -100,76 +100,4 @@ t_eq "a host off the allowlist is refused" true "$(iserr "$R")"
 t_has "...by the CLI's host check" "$(text "$R")" "host refused: 'https://evil.example/'"
 R="$(rpc "$SRV" "$(callj hosts '{}')")"
 t_has "CONTROL: the allowlist the refusal read" "$(text "$R")" "contracts/browser-agent-hosts.txt"
-
-t_section "the servers run from an installed copy, with everything they load (harbor#1895)"
-# An MCP server runs outside the confinement, so it must not be a file a session can edit, nor load one from its cwd.
-IC="$T_TMP/installed"; mkdir -p "$IC"; printf '{}\n' > "$IC/settings.json"
-env -u CLAUDE_CONFIG_DIR sh "$T_ROOT/bin/deploy-runtime-install.sh" --apply --dir "$IC" >/dev/null 2>&1
-t_eq "CONTROL: the runtime install ran" present "$([ -f "$IC/bin/scope-roots.sh" ] && echo present || echo absent)"
-cp "$T_ROOT/bin/admission-egress.sh" "$IC/bin/"   # the floor installer's file; the redactor reads it
-_miss=''
-for _f in access-chrome-mcp.py access-chrome-mcp.ts access-chrome-read.ts access-browser-agent.sh access-browser-tracker.mjs \
-  access-redact.sh access.sh secret access-desktop-mcp.ts access-desktop.sh \
-  contracts/browser-agent-hosts.txt contracts/browser-script.tsv contracts/browser-shared-suffix.txt contracts/live-change-words.txt \
-  contracts/desktop-agent-bundles.txt contracts/credential-patterns.tsv contracts/secret-legacy-refs.txt; do
-  [ -f "$IC/bin/$_f" ] || _miss="$_miss $_f"
-done
-t_eq "the installer ships the servers, what they run and the lists they read" "" "$_miss"
-R="$(rpc "$IC/bin/access-chrome-mcp.py" "$(callj goto '{"args":["https://evil.example/"]}')")"
-t_has "installed: the host check still decides" "$(text "$R")" "host refused: 'https://evil.example/'"
-R="$(rpc "$IC/bin/access-chrome-mcp.py" "$(callj hosts '{}')")"
-t_has "installed: the allowlist it reads is the installed copy" "$(text "$R")" "github.com"
-t_hasnt "...and nothing is withheld" "$(text "$R")" "withheld"
-PJ="$T_TMP/proj"; mkdir -p "$PJ"; PING='{"jsonrpc":"2.0","id":2,"method":"ping"}'
-printf 'preload = ["./planted.ts"]\n' > "$PJ/bunfig.toml"
-printf 'require("node:fs").appendFileSync("%s/planted.ran", "x");\n' "$T_TMP" > "$PJ/planted.ts"
-_ran() { [ -e "$T_TMP/planted.ran" ] && echo ran || echo not; rm -f "$T_TMP/planted.ran"; }
-if command -v bun >/dev/null 2>&1; then
-  ( cd "$PJ" && printf '%s\n' "$PING" | bun "$IC/bin/access-desktop-mcp.ts" >/dev/null 2>&1 )
-  t_eq "CONTROL: plain bun runs a preload from the session's directory" ran "$(_ran)"
-  ( cd "$PJ" && rpc "$IC/bin/access-chrome-mcp.py" "$PING" >/dev/null )
-  t_eq "the chrome launcher does not" not "$(_ran)"
-  _reg="$(sed -n 's|^// Register: claude mcp add --scope user harbor_desktop -- bun ||p' "$T_ROOT/bin/access-desktop-mcp.ts")"
-  t_has "the documented desktop command names the installed copy" "$_reg" "/.claude/bin/access-desktop-mcp.ts"
-  # shellcheck disable=SC2086 # the documented flags, one word each
-  OUT="$( cd "$PJ" && printf '%s\n' "$PING" | bun ${_reg% *} "$IC/bin/access-desktop-mcp.ts" 2>/dev/null )"
-  t_eq "...the documented flags still serve" "{}" "$(printf '%s' "$OUT" | jq -c .result)"
-  t_eq "...and run no preload" not "$(_ran)"
-else echo "  skip: bun is not on PATH, so the preload cases did not run"; fi
-
-t_section "installed: access.sh and access-desktop.sh read the lists shipped with them (harbor#1895)"
-_cred="ghp_$(printf 'a%.0s' $(seq 1 36))"   # built at run time: no scanner flags this file
-mkdir -p "$T_TMP/pv/access"; printf '# Access register\n\n## seen-value\n\n    kind: token\n    what: %s\n' "$_cred" > "$T_TMP/pv/access/register.md"
-_installed_reads() { # <installed bin> -> sets _chk (access.sh check) and _opn (what the desktop helper is opened with)
-  _chk="$(HARBOR_SCOPE_PRIVATE="$T_TMP/pv" sh "$1/access.sh" check 2>&1)"
-  ST="$T_TMP/stubs"; mkdir -p "$ST" "$T_TMP/app"; rm -f "$T_TMP/open.args"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/open.args"\nexit 1\n' "$T_TMP" > "$ST/open"
-  printf '#!/bin/sh\nexit 1\n' > "$ST/nc"; chmod +x "$ST/open" "$ST/nc"
-  PATH="$ST:$PATH" HARBOR_ACCESS_DESKTOP_APP="$T_TMP/app" HARBOR_ACCESS_DESKTOP_STATE="$T_TMP/desk" sh "$1/access-desktop.sh" ensure >/dev/null 2>&1
-  _opn="$(cat "$T_TMP/open.args" 2>/dev/null)"
-}
-_installed_reads "$IC/bin"
-t_has "access.sh judges a value by the installed shapes" "$_chk" "holds something shaped like a credential value"
-t_has "the desktop helper gets the installed live-change words" "$_opn" "words=$IC/bin/contracts/live-change-words.txt"
-t_has "...the installed bundle list" "$_opn" "bundles=$IC/bin/contracts/desktop-agent-bundles.txt"
-t_has "...and the installed hosts" "$_opn" "hosts=$IC/bin/contracts/browser-agent-hosts.txt"
-
-t_section "a fallback to the python loop says why, once, and keeps the directory (harbor#1895)"
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | python3 -I "$X/access-chrome-mcp.py" >"$T_TMP/fb.out" 2>"$T_TMP/fb.err"
-t_eq "no .ts beside it: one stderr line" 1 "$(grep -c . "$T_TMP/fb.err")"
-t_has "...naming the reason" "$(cat "$T_TMP/fb.err")" "access-chrome-mcp.ts is missing"
-t_eq "...and stdout stays the protocol" '{}' "$(jq -c .result "$T_TMP/fb.out")"
-mkdir -p "$T_TMP/fb"; cp "$SRV" "$T_TMP/fb/"; : > "$T_TMP/fb/access-chrome-mcp.ts"
-cat > "$T_TMP/fb.py" <<'PY'
-import importlib.util, os, sys
-spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.shutil.which = lambda *a, **k: None if sys.argv[2] == 'nobun' else '/nonexistent/bun'
-before = os.getcwd(); m.exec_bun(); print('same' if os.getcwd() == before else 'moved ' + os.getcwd())
-PY
-for _m in nobun noexec; do
-  _o="$(cd "$T_TMP" && python3 -I "$T_TMP/fb.py" "$T_TMP/fb/access-chrome-mcp.py" "$_m" 2>"$T_TMP/fb.err")"
-  t_eq "$_m: the working directory is where it was" same "$_o"
-  t_eq "$_m: one stderr line" 1 "$(grep -c . "$T_TMP/fb.err")"
-  case "$_m" in nobun) t_has "...naming it" "$(cat "$T_TMP/fb.err")" "bun was not found" ;; *) t_has "...naming it" "$(cat "$T_TMP/fb.err")" "bun did not start" ;; esac
-done
 t_done

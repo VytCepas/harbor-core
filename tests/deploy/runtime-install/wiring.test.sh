@@ -101,7 +101,7 @@ ri --apply --dir "$HD" >/dev/null 2>&1
 t_eq "an install re-renders it to the one entry the manifest wants" 1 "$(_tnn "$HD")"
 t_eq "...which runs the copy in this config dir" "/bin/sh $HD/bin/ticket-note.sh" "$(jq -r '[.hooks.Stop[]?.hooks[]?.command | select(contains("ticket-note.sh"))][0]' "$HD/settings.json")"
 CM="$T/hk-bad-src"; mkdir -p "$CM/bin" "$CM/tests/deploy/restore" "$CM/tests/lib"
-cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$T_ROOT"/bin/*.ts "$T_ROOT"/bin/*.mjs "$T_ROOT"/bin/secret "$CM/bin/"; cp "$T_ROOT/tests/deploy/restore/recover.test.sh" "$CM/tests/deploy/restore/"
+cp "$T_ROOT"/bin/*.sh "$T_ROOT"/bin/*.awk "$T_ROOT"/bin/*.py "$CM/bin/"; cp "$T_ROOT/tests/deploy/restore/recover.test.sh" "$CM/tests/deploy/restore/"
 cp "$T_ROOT/tests/lib/core.sh" "$CM/tests/lib/"; copy_data "$CM"; copy_hooks "$CM"
 printf 'bogus\tkey\n' >> "$CM/hooks/ticket-note/manifest.tsv"
 HB="$T/hk-bad"; mkdir -p "$HB"; printf '{}' > "$HB/settings.json"

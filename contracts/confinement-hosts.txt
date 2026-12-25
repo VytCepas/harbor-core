@@ -2,7 +2,6 @@
 # One host per line, in Claude Code's `sandbox.network.allowedDomains` shape (`*.` admits subdomains).
 # Each row sits under a comment saying why. The private layer's confinement-hosts.txt is read after
 # this file (contracts/private-layer.md); workload hosts go there, because lint-domain holds core at zero.
-# Name exact hosts under a domain where strangers publish: drift.confinement reports a `*.` row there (harbor#1895).
 # Keep it short and stable (#555 decision 11): under allowManagedDomainsOnly a new host is an operator
 # sudo install, so an occasional tool goes through the open retry instead of a new row.
 
@@ -36,8 +35,6 @@ productionresultssa18.blob.core.windows.net
 productionresultssa19.blob.core.windows.net
 # GitHub release assets and file downloads `gh release download` and `gh api` redirects fetch
 objects.githubusercontent.com
-# `gh release download` redirects here now (seen 2026-12-24); named, since a `*.` row over this domain is drift (harbor#1895)
-release-assets.githubusercontent.com
 # a nested `claude -p`, which Harbor's own suites and workflows start (#1297 round 1)
 api.anthropic.com
 # uv resolving a script's dependencies on a cache miss

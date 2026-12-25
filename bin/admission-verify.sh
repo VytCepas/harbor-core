@@ -388,7 +388,7 @@ if [ "$IL_LIVE" -eq 1 ] || [ -n "${HARBOR_SCOPE_MANAGED_SETTINGS:-}" ]; then
     case "$_cst" in
       match) ok "confinement: the installed sandbox block matches the compose [check:drift.confinement]" ;;
       not-installed) log_skip "confinement: not installed; the operator's sudo sh $HERE/deploy-confinement.sh installs it [check:drift.confinement]" ;;
-      drift) adv "confinement: the installed sandbox block differs from the compose, or user settings or a wildcard widen it [check:drift.confinement]" "sh $HERE/drift-confinement.sh" ;;
+      drift) adv "confinement: the installed sandbox block differs from the compose [check:drift.confinement]" "sh $HERE/drift-confinement.sh" ;;
       *) adv "confinement: drift-confinement could not judge (exit $_crc) [check:drift.confinement]" "sh $HERE/drift-confinement.sh" ;;
     esac
   else
