@@ -160,8 +160,10 @@ explain() { [ "$MODE" = explain ] && printf '%s\n' "$*" >&2 || true; }
 # pattern passes through to that grep in the sweep (harbor#1805: a `mcp__x__.*` pack had kept every tool of its event alive).
 # With PFP set (the sweep, a payload of 8 KB or less) a pack whose `payload-contains` or `writes-file` fails is dropped here too, by the same
 # answers as `pred`: each gated Bash pack cost the shell loop ~5 ms of CPU on every call (harbor#1801).
+# The per-tool gate alone sets GSEEN and OTREE, which also drop a pack that is spent (its `once: session|context` key is in the ledger GSEEN)
+# or that `needs: other-tree` when OTREE is 0: two packs that select every Read had kept the gate from ending any (harbor#1805).
 prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack file; stdout: the lines that can match $EVENT $TOOL
-  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="${1:-$MODE}" _PF_PL="${PFP:-}" _PF_WF="${_WF:-}" awk -F '\t' '
+  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="${1:-$MODE}" _PF_PL="${PFP:-}" _PF_WF="${_WF:-}" _PF_SEEN="${GSEEN:-}" _PF_OT="${OTREE:-}" awk -F '\t' '
     function sel(tl, t,   n, a, i, p) {
       if (tl == "" || tl == t) return 1
       n = split(tl, a, "|")
@@ -172,8 +174,9 @@ prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack
       }
       return 0
     }
+    BEGIN { s = ENVIRON["_PF_SEEN"]; if (s != "") { while ((getline l < s) > 0) spent[l] = 1; close(s) } }
     $1 == "" { next }
-    { f = $1; ev = ""; tl = ""; hev = 0; htl = 0; ln = 0; no = ""; id = f; sub(/^.*\//, "", id); sub(/\.md$/, "", id); hid = 0
+    { f = $1; on = ""; nd = ""; ev = ""; tl = ""; hev = 0; htl = 0; ln = 0; no = ""; id = f; sub(/^.*\//, "", id); sub(/\.md$/, "", id); hid = 0
       while ((getline l < f) > 0) {
         ln++
         sub(/\r$/, "", l)
@@ -181,6 +184,8 @@ prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack
         if (l ~ /^---[[:space:]]*$/) break
         if (l ~ /^event:/ && !hev) { hev = 1; ev = l; sub(/^event:[ \t]*/, "", ev) }
         if (l ~ /^tool:/ && !htl)  { htl = 1; tl = l; sub(/^tool:[ \t]*/, "", tl) }
+        if (l ~ /^once:/ && on == "")  { on = l; sub(/^once:[ \t]*/, "", on) }
+        if (l ~ /^needs:/ && nd == "") { nd = l; sub(/^needs:[ \t]*/, "", nd) }
         if (l ~ /^id:/ && !hid)    { hid = 1; v = l; sub(/^id:[ \t]*/, "", v); if (v != "") id = v }
         if (no == "" && ENVIRON["_PF_PL"] != "" && l ~ /^when:[ \t]*payload-contains /) {
           v = l; sub(/^when:[ \t]*/, "", v); no = v; sub(/^payload-contains /, "", v); n = split(v, a, "|")
@@ -189,7 +194,10 @@ prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack
         if (no == "" && ENVIRON["_PF_WF"] == "1" && l ~ /^when:[ \t]*writes-file[ \t]*$/) no = "writes-file"
       }
       close(f)
+      key = (on == "context" ? "ctx:" : "") id
       if (ev != ENVIRON["_PF_EV"]) { why = "event " ev " != " ENVIRON["_PF_EV"] }
+      else if ((on == "" || on == "session" || on == "context") && (key in spent)) { why = "already delivered this session (" key ")" }
+      else if (nd == "other-tree" && ENVIRON["_PF_OT"] == "0") { why = "needs: other-tree, and the call stands in and names none" }
       else if (sel(tl, ENVIRON["_PF_TL"])) { if (no == "") { print; next } why = "predicate failed -> " no }
       else { why = "tool " tl " does not match " ENVIRON["_PF_TL"] }
       if (ENVIRON["_PF_X"] == "explain") print "skip " id ": " why > "/dev/stderr" }'
@@ -197,7 +205,35 @@ prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack
 
 # THE PER-TOOL GATE (harbor#1805): every pack file the sweep could load for a call that is not Bash, a superset of it. The box tier,
 # the governed tree, and every tree above the call's path (the only tree such a call reaches), found by walking up for .git, no git fork.
-# The walk is physical, as _top's is, and pays the fork that resolves it only when a link or a dot segment is on the path. -> _GF
+# The walk is physical, as _top's is, and pays the fork that resolves it only when a link or a dot segment is on the path. -> _GF, OTREE
+gate_walk() { # <absolute or relative path, or empty> -> _gw, the trees at and above it, one per line
+  _gw=''; _gp="$1"
+  [ -n "$_gp" ] || return 0
+  while [ ! -d "$_gp" ]; do case "$_gp" in /*/*|[!/]*/*) _gp="${_gp%/*}" ;; /*) _gp=/ ;; *) _gp=. ;; esac; done
+  case "$_gp" in /*) case "$_gp/" in */./*|*/../*|*//*) _gl=1 ;; *) _gl=0 ;; esac ;; *) _gl=1 ;; esac
+  _ga="$_gp"
+  while [ "$_gl" = 0 ] && [ -n "$_ga" ]; do [ ! -L "$_ga" ] || _gl=1; _ga="${_ga%/*}"; done
+  [ "$_gl" = 0 ] || _gp="$(_phys "$_gp")"
+  while :; do
+    [ ! -e "$_gp/.git" ] || _gw="$_gw$NL$_gp"
+    case "$_gp" in /|'') break ;; /*/*) _gp="${_gp%/*}" ;; *) _gp=/ ;; esac
+  done
+}
+# Only the nearest tree counts, as git's --show-toplevel answers for repo-tier.sh: a worktree inside its own checkout is not also the checkout.
+other_tree() { # <gate_walk's list> -> 0 when its nearest tree is not the governed one and carries repo rules
+  while IFS= read -r _t; do
+    [ -n "$_t" ] && { [ -f "$_t/.git" ] || [ -e "$_t/.git/HEAD" ]; } || continue
+    [ "$_t" != "$REPO" ] || return 1
+    for _f in "$_t"/context-rules/*/*.md; do
+      case "$_f" in "$_t"/context-rules/user/*) continue ;; esac
+      [ ! -f "$_f" ] || return 0
+    done
+    return 1
+  done <<OT
+$1
+OT
+  return 1
+}
 gate_files() {
   if [ -n "$MR" ]; then _gd="$(box_dirs)"; else _gd="$CFG/context-rules/user"; fi
   _gp="$PPATH"
@@ -208,18 +244,9 @@ gate_files() {
     '~/'*) _gp="$HOME/${_gp#\~/}" ;;
     *)     if [ -n "$CWDP" ]; then _gp="$CWDP/$_gp"; else _gp=''; fi ;;
   esac
-  _gt="$REPO"
-  if [ -n "$_gp" ]; then
-    while [ ! -d "$_gp" ]; do case "$_gp" in /*/*|[!/]*/*) _gp="${_gp%/*}" ;; /*) _gp=/ ;; *) _gp=. ;; esac; done
-    case "$_gp" in /*) case "$_gp/" in */./*|*/../*|*//*) _gl=1 ;; *) _gl=0 ;; esac ;; *) _gl=1 ;; esac
-    _ga="$_gp"
-    while [ "$_gl" = 0 ] && [ -n "$_ga" ]; do [ ! -L "$_ga" ] || _gl=1; _ga="${_ga%/*}"; done
-    [ "$_gl" = 0 ] || _gp="$(_phys "$_gp")"
-    while :; do
-      [ ! -e "$_gp/.git" ] || _gt="$_gt$NL$_gp"
-      case "$_gp" in /|'') break ;; /*/*) _gp="${_gp%/*}" ;; *) _gp=/ ;; esac
-    done
-  fi
+  gate_walk "$_gp"; _gt="$REPO$_gw"
+  OTREE=0; ! other_tree "$_gw" || OTREE=1
+  if [ "$OTREE" = 0 ]; then gate_walk "$CWDP"; ! other_tree "$_gw" || OTREE=1; fi
   while IFS= read -r _t; do
     [ -n "$_t" ] || continue
     for _d in "$_t"/context-rules/*/; do
@@ -243,6 +270,7 @@ if [ "$MODE" = match ]; then
   [ -n "$EVENT" ] && [ -n "$TOOL" ] || { printf '  FAIL: injection-rule: --match needs an event and a tool\n  fix: sh %s --match PreToolUse Read\n' "$0" >&2; exit 2; }
   PPATH=''; CWDP=''
   gate_files
+  OTREE=''   # no call to judge: every pack its event: and tool: can select is listed
   printf '%s' "$_GF" | prefilter quiet | sed "s|^$HOME/|~/|"
   exit 0
 fi
@@ -366,21 +394,24 @@ esac
 [ -n "$EVENT" ] || exit 0
 
 # -- the per-tool gate (harbor#1805) --
-# A tool call no pack's `event:` and `tool:` can select ends here, before the token, the ledger, the trees and the sweep (one awk, gate_files).
+# A tool call ends here when no pack's `event:` and `tool:` select it, or each that does is spent or short of its `needs:` (one awk, gate_files):
+# before the token, the ledger's upkeep, the trees and the sweep.
 # The list it keeps stands in for the sweep's own prefilter below, so a call that goes on pays no second awk.
 # Bash is not gated: its trees come from the command's parse (shell_targets), and a GIT_DIR or GIT_WORK_TREE moves a tree the walk cannot see.
-GATE=''
+GATE=''; GSEEN=''; OTREE=''
 if [ -z "$MR" ] && [ -n "$TOOL" ] && [ "$TOOL" != Bash ] && [ -z "${GIT_DIR:-}${GIT_WORK_TREE:-}" ]; then
   case "$EVENT" in
     PreToolUse|PostToolUse|PostToolUseFailure)
       gate_files
+      case "$SID" in *[!A-Za-z0-9._-]*|'') ;; *) [ "$MODE" != hook ] || [ ! -f "$CFG/state/inject/$SID.seen" ] || GSEEN="$CFG/state/inject/$SID.seen" ;; esac
       # A gate that fails is no gate: the call goes on to the full sweep.
       if GATE="$(prefilter quiet <<GF
 $_GF
 GF
 )"; then
-        [ -n "$GATE" ] || { explain "skip every pack: no event: and tool: selects $EVENT $TOOL"; exit 0; }
-      else GATE=''; fi ;;
+        [ -n "$GATE" ] || { explain "skip every pack: no event: and tool: selects $EVENT $TOOL, or what it selects cannot speak"; exit 0; }
+      else GATE=''; fi
+      GSEEN=''; OTREE='' ;;
   esac
 fi
 
@@ -1102,7 +1133,7 @@ sweep_select() {
     _sf="${_sl%%"$TAB"*}"
     case "$NL$GATE$NL" in
       *"$NL$_sf$NL"*) printf '%s\n' "$_sl" ;;
-      *) explain "skip ${_sf##*/}: no event: and tool: selects $EVENT $TOOL" ;;
+      *) explain "skip ${_sf##*/}: the per-tool gate dropped it (event:, tool: or needs:)" ;;
     esac
   done
   return 0

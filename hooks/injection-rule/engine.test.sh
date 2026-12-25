@@ -1170,6 +1170,87 @@ gran >/dev/null
 t_eq "the same Read in the governed tree is stopped" not "$(gfire "$(tool_ev PreToolUse Read file_path "$REPO/README.md" g7)" >/dev/null; gran)"
 rm -rf "$GO" "$T/gatelinks"; rm -f "$GL/context-rules/user/projects.tsv"
 
+t_section "the per-tool gate: the two notes that select every Read cost nothing once spent (harbor#1805)"
+# The shipped packs themselves, beside the same marking token script. index-first speaks once a session; repo-tier only about a second tree.
+GS="$T/spentcfg"; mkdir -p "$GS/bin" "$GS/context-rules/user"; cp "$SUT" "$GS/bin/"; sed "s|$GL/|$GS/|" "$GL/bin/govern-token.sh" > "$GS/bin/govern-token.sh"
+for _p in index-first.md index-first.sh repo-tier-not-loaded.md repo-tier.sh route-lib.sh; do cp "$T_ROOT/context-rules/user/$_p" "$GS/context-rules/user/"; done
+printf '# index\n' > "$GS/INDEX.md"
+GP="$T/spentrepo"; GF="$T/spentother"; mkdir -p "$GP" "$GF/context-rules/other"; ( cd "$GP" && git init -q . ); ( cd "$GF" && git init -q . ); printf 'x\n' > "$GF/README.md"
+pack "$GF/context-rules/other" far-rule.md <<'PACK'
+---
+id: far-rule
+event: PreToolUse
+tool: Bash
+when: always
+once: never
+---
+FAR-NOTE
+PACK
+sfire() { # <session> <tool> <path> [cwd] -> the engine's stdout
+  jq -cn --arg s "$1" --arg t "$2" --arg p "$3" --arg c "${4:-$GP}" \
+    '{hook_event_name:"PreToolUse",tool_name:$t,session_id:$s,cwd:$c,tool_input:{file_path:$p,path:$p}}' \
+    | CLAUDE_CONFIG_DIR="$GS" CLAUDE_PROJECT_DIR="$GP" sh "$GS/bin/injection-rule.sh" 2>/dev/null; }
+sran() { if [ -e "$GS/token-ran" ]; then echo ran; else echo not; fi; rm -f "$GS/token-ran"; }
+t_has "a first Read, the index not read: the index note arrives" "$(sfire s1 Read "$GP/a")" '[context:index-first]'
+sran >/dev/null
+for _t in Read Glob Grep; do
+  t_eq "...then a $_t in the governed tree is silent" "" "$(sfire s1 "$_t" "$GP/a")"
+  t_eq "...and stops at the gate" not "$(sran)"
+done
+t_has "the session moves into a tree whose rules are not loaded: said then" "$(sfire s1 Read "$GF/README.md" "$GF")" 'REPO RULES NOT LOADED'
+sran >/dev/null
+t_eq "...once: the next Read there is silent" "" "$(sfire s1 Read "$GF/README.md" "$GF")"
+t_eq "...and stops at the gate" not "$(sran)"
+t_eq "a first call that reads the index is silent" "" "$(sfire s2 Read "$GS/INDEX.md")"
+sran >/dev/null
+t_eq "...and the next Read is silent" "" "$(sfire s2 Read "$GP/a")"
+t_eq "...stopping at the gate" not "$(sran)"
+# A worktree inside its own checkout: the checkout above it is not a tree this call stands in or names.
+mkdir -p "$GF/wt"; ( cd "$GF/wt" && git init -q . ); printf 'x\n' > "$GF/wt/a"
+jq -cn --arg p "$GF/wt/a" --arg c "$GF/wt" '{hook_event_name:"PreToolUse",tool_name:"Read",session_id:"s2",cwd:$c,tool_input:{file_path:$p}}' \
+  | CLAUDE_CONFIG_DIR="$GS" CLAUDE_PROJECT_DIR="$GF/wt" sh "$GS/bin/injection-rule.sh" >/dev/null 2>&1
+t_eq "a Read in a worktree nested in a checkout that carries rules stops at the gate" not "$(sran)"
+t_has "...while a path into the other tree, from a folder in no tree, still speaks" "$(sfire s2 Grep "$GF" /)" 'REPO RULES NOT LOADED'
+t_has "a path in no tree, the cwd in the other: still speaks" "$(sfire s3 Read "$T/outside.txt" "$GF")" 'REPO RULES NOT LOADED'
+# s6 has read the index and repo-tier has not spoken, so only needs: can end its calls.
+sfire s6 Read "$GS/INDEX.md" >/dev/null; sran >/dev/null
+mkdir -p "$GP/context-rules/repo"; cp "$GF/context-rules/other/far-rule.md" "$GP/context-rules/repo/"
+sfire s6 Read "$GP/a" >/dev/null; t_eq "the governed tree's own rules do not make it another tree" not "$(sran)"
+sfire s6 Read "$GF/wt/a" "$GF/wt" >/dev/null; t_eq "only the nearest tree counts: a bare worktree in a checkout with rules" not "$(sran)"
+GU="$T/spentuser"; mkdir -p "$GU/context-rules/user"; ( cd "$GU" && git init -q . ); cp "$GF/context-rules/other/far-rule.md" "$GU/context-rules/user/"
+sfire s6 Read "$GU/a" "$GU" >/dev/null; t_eq "a tree with only user/ rules carries no repo rules" not "$(sran)"
+t_has "--match lists a needs: pack" "$(cd "$GP" && CLAUDE_CONFIG_DIR="$GS" sh "$SUT" --match PreToolUse Read)" repo-tier-not-loaded.md
+jq -cn --arg c "cat $GS/INDEX.md" --arg d "$GP" '{hook_event_name:"PreToolUse",tool_name:"Bash",session_id:"s7",cwd:$d,tool_input:{command:$c}}' \
+  | HL_LIB="$T_ROOT/bin/library-admission.sh" CLAUDE_CONFIG_DIR="$GS" CLAUDE_PROJECT_DIR="$GP" sh "$GS/bin/injection-rule.sh" >/dev/null 2>&1
+sran >/dev/null
+t_eq "a Bash read of the index spends index-first's key" "" "$(sfire s7 Read "$GP/a")"
+t_eq "...so the next Read stops at the gate" not "$(sran)"
+spack() { # <once> — the one pack left to select s6's Reads
+  pack "$GS/context-rules/user" gate-once.md <<PACK
+---
+id: gate-once
+event: PreToolUse
+tool: Read
+when: always
+once: $1
+---
+GATE-ONCE-NOTE
+PACK
+}
+spack context
+t_has "a once: context pack speaks" "$(sfire s6 Read "$GP/a")" GATE-ONCE-NOTE
+sran >/dev/null; sfire s6 Read "$GP/a" >/dev/null
+t_eq "...and its ctx: key ends the next call at the gate" not "$(sran)"
+printf 'gate-once\n' >> "$GS/state/inject/s6.seen"
+for _o in never match; do
+  spack "$_o"; t_has "once: $_o is not spent by its id in the ledger" "$(sfire s6 Read "$GP/a")" GATE-ONCE-NOTE
+done
+spack session
+_se="$(jq -cn --arg d "$GP" '{hook_event_name:"PreToolUse",tool_name:"Read",session_id:"s6",cwd:$d,tool_input:{file_path:($d+"/a")}}' \
+  | CLAUDE_CONFIG_DIR="$GS" CLAUDE_PROJECT_DIR="$GP" sh "$GS/bin/injection-rule.sh" --explain 2>&1)"
+t_has "--explain reads no ledger, at the gate as in the sweep" "$_se" 'FIRE gate-once'
+rm -rf "$GP" "$GF" "$GU"
+
 t_section "--match: the packs whose event: and tool: can select a call, derived from their front matter (harbor#1805)"
 pack "$GL/context-rules/user" gate-read.md <<'PACK'
 ---

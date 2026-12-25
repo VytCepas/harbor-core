@@ -3,10 +3,6 @@
 # owners: -
 # Off switch: delete this pack and reinstall the rules (control row context.index-first).
 set -u
-# A silent answer leaves the session key unspent, so the engine asks again on every call: once the index is known read, a marker
-# beside the session's ledger (HARBOR_CONTEXT_LEDGER) ends the asking before any process is forked.
-M="${HARBOR_CONTEXT_LEDGER:+$HARBOR_CONTEXT_LEDGER.index-read}"
-[ -n "$M" ] && [ -e "$M" ] && exit 0
 case "$0" in */*) _H="${0%/*}" ;; *) _H=. ;; esac
 . "$_H/route-lib.sh" 2>/dev/null || exit 0
 hl_init
@@ -24,8 +20,10 @@ done
 [ -n "$IDX" ] || exit 0
 
 # This call reads it, or an earlier one did: silent, key unspent. Only a READER counts (the Read tool; cat, head, tail, sed -n, grep, less,
-# bat of it), never a mention: `echo see INDEX.md` and 'rm INDEX.md' read nothing. The marker write cannot fail loudly: a missing ledger dir is fine.
-mark() { [ -z "$M" ] || ( : > "$M" ) 2>/dev/null || :; }
+# bat of it), never a mention: `echo see INDEX.md` and 'rm INDEX.md' read nothing.
+# A silent answer leaves the session key unspent and the engine asks again on every call, so a read spends this pack's `once:` key in the
+# session's ledger itself (harbor#1805). The write cannot fail loudly: no ledger is fine.
+mark() { [ -z "${HARBOR_CONTEXT_LEDGER:-}" ] || ( printf 'index-first\n' >> "$HARBOR_CONTEXT_LEDGER" ) 2>/dev/null || :; }
 if [ "$HL_TOOL" = Read ]; then case "$HL_FP" in *INDEX.md) mark; exit 0 ;; esac; fi
 if [ "$HL_TOOL" = Bash ] && hl_segs | awk -F'\t' '
     $1 ~ /^(cat|head|tail|less|more|bat|grep|rg|nl)$/ || ($1 == "sed" && $2 ~ /(^| )-n( |$)/) { n = split($2, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /INDEX\.md$/) f = 1 }

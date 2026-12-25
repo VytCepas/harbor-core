@@ -4085,6 +4085,9 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
     /*|*..*) bad context.pack-shape "pack's spoke: must be a plain filename beside it: $_rel -> $_sp" ;;
     *) [ -f "$(dirname "$f")/$_sp" ] || bad context.pack-shape "pack names a spoke: script that is not beside it: $_rel -> $_sp" ;;
   esac
+  # `needs:` is a frozen enum (harbor#1805): the engine ignores a value it does not know, so a typo keeps the hint engine starting.
+  _nd="$(_ij_fm "$f" | awk -F': *' '$1=="needs"{print $2;exit}')"
+  case "$_nd" in ''|other-tree) ;; *) bad context.pack-shape "pack declares needs: $_nd — the one value is other-tree: $_rel" ;; esac
   # `scope:` is a frozen enum and `box` needs a tool call (harbor#599): a near miss reads as consent to a
   # human while the engine, comparing exactly, keeps the pack home.
   _sc="$(_ij_fm "$f" | awk -F': *' '$1=="scope"{print $2;exit}')"

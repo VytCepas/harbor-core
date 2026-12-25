@@ -6,6 +6,7 @@ event: PreToolUse
 tool: Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob
 when: always
 once: session
+needs: other-tree
 run: repo-tier.sh
 ---
 

@@ -2901,13 +2901,14 @@ floor_marketplace_sha() { # <json-file>
 #
 # floor_plugins_loaded <json> — "key TAB scope TAB project TAB dir" per entry, `-` when absent
 # (tab is IFS whitespace). A shape it cannot read exactly gives a `-` dir: the full walk.
-floor_plugins_loaded() {
+floor_plugins_loaded() { _floor_plugins_rows "$1" || true; }
+_floor_plugins_rows() { # the same, with jq's exit status: floor_instr_probe must know when it failed
   jq -r 'if (.plugins | type) != "object" or any(.plugins[]; type != "array" or any(.[]; type != "object"))
          then "?\t-\t-\t-" else
            .plugins | to_entries[] | .key as $k | .value[]
            | [$k, (.scope // "user"), (.projectPath // "-"), (.installPath // "-")] | map(tostring)
            | if any(.[]; . == "" or test("[\t\n\r\\\\]")) then ["?", "-", "-", "-"] else . end | @tsv
-         end' "$1" 2>/dev/null || true
+         end' "$1" 2>/dev/null
 }
 # floor_installed_sha <installed_plugins.json> — floor_pluginmeta_sha's form, minus the three
 # fields a re-extraction rewrites. Only used while the loaded dirs are hashed by content.
@@ -3021,29 +3022,31 @@ floor_instr_diff() {
 # SYMLINKS ARE THE WHOLE GAME HERE: a plain `find -type f` does not match a symlink, so a planted link was invisible and a symlinked top-level CLAUDE.md recorded as "absent" (red-team B8-02, B8-03). Two things are recorded for every tree: the CONTENT reached by following links, and the LINK TARGETS themselves, so re-pointing a link is drift even when the new target is byte-identical.
 # True when a projects/<x>/memory link only points at another projects/<y>/memory of the same config dir that
 # is a real directory: absolute, no `..`, one level, so the walk pins its content under its own path anyway.
+# Never a dot-named <y>: the glob skips it and the harness names no project so. The walk lists those stores by their own globs.
 floor_instr_shared_memory() { # <config-dir> <surface glob> <link target>
   [ "$2" = 'projects/*/memory' ] || return 1
   case "$3" in "$1"/projects/*/memory) ;; *) return 1 ;; esac
   case "$3" in *..*|*//*) return 1 ;; esac
   _ism="${3#"$1"/projects/}"; _ism="${_ism%/memory}"
-  case "$_ism" in ''|*/*) return 1 ;; esac
+  case "$_ism" in ''|.*|*/*) return 1 ;; esac
   [ -d "$3" ] && [ ! -L "$3" ]
 }
 # floor_instr_memlinks <config-dir> — the projects/*/memory links that are NOT exempt (floor_instr_shared_memory),
-# decided from ONE readlink over one snapshot of the links, not a fork per link (1,298 links cost ~10 s at load 24,
+# decided from one batched readlink over one snapshot of the links, not a fork per link (1,298 links cost ~10 s at load 24,
 # harbor#559). Prints `ok` and then those links. Any doubt — a failed readlink, or a target with a newline in it —
 # prints nothing, and every link is then decided one by one as before.
 floor_instr_memlinks() { # <config-dir>
   # Numbered variables, then one `set --`: appending with `set -- "$@" x` per link is quadratic (6.7 s user).
   _iml_c="$1"; _iml_n=0; _iml_r=''
-  for _iml_p in "$_iml_c"/projects/*/memory; do
+  for _iml_p in "$_iml_c"/projects/*/memory "$_iml_c"/projects/.[!.]*/memory "$_iml_c"/projects/..?*/memory; do
     [ -L "$_iml_p" ] || continue
     _iml_n=$((_iml_n + 1)); eval "_iml_p$_iml_n=\$_iml_p"; _iml_r="$_iml_r \"\$_iml_p$_iml_n\""
   done
   eval "set -- $_iml_r"
   [ $# -gt 0 ] || { printf 'ok\n'; return 0; }
   # The `.` keeps a target's trailing newline from being stripped: it must make the count wrong, not vanish.
-  _iml_t="$(readlink -- "$@" 2>/dev/null || exit 1; printf .)" || return 0
+  # Through xargs, which keeps the order and splits by size, so no number of links passes the argument limit (harbor#559).
+  _iml_t="$(printf '%s\0' "$@" | xargs -0 readlink -- 2>/dev/null || exit 1; printf .)" || return 0
   _iml_t="${_iml_t%.}"
   [ "$(printf '%s' "$_iml_t" | wc -l)" -eq $# ] || return 0
   printf 'ok\n'
@@ -3143,10 +3146,14 @@ floor_instr_manifest() { # <config-dir>
 '
   _mlx="$(floor_instr_memlinks "$_cfg")"
   _mdn=0; _mdr=''
+  # The stores of dot-named projects, which projects/*/memory does not match: only those that exist, so none adds no line.
+  set --
+  for _p in "$_cfg"/projects/.[!.]*/memory "$_cfg"/projects/..?*/memory; do [ -e "$_p" ] || [ -L "$_p" ] || continue; set -- "$@" "$_p"; done
   for _g in $FLOOR_INSTR_SURFACES; do
     # A surface may be a glob (projects/*/memory). Unmatched globs come back
     # literally, which the -f/-d tests below then record as absent.
-    for _p in "$_cfg"/$_g; do
+    for _p in "$_cfg"/$_g "$@"; do
+      [ "$_g" = 'projects/*/memory' ] || case "$_p" in "$_cfg"/projects/.*) continue ;; esac
       # Quoted, the strip is literal: an unquoted ${_p#$_cfg/} glob-matched [ ? * (P10-05).
       # No fork per path: 1,300+ memory links made this loop the session-start cost (harbor#559).
       _s="${_p#"$_cfg"/}"
@@ -3182,44 +3189,59 @@ floor_instr_manifest() { # <config-dir>
 # floor_instr_probe <config-dir> — the B8 cache key (124ey1kjcu0 P4): the walk's own operands and prunes, each entry's lstat (ctime too,
 # so a backdated mtime still moves it), each link's target and the stat through it; a directory by its entries, not its times.
 # A superset of what the manifest reads, by batched stat: extra coverage costs a miss, never a stale hit. Nothing printed: walk.
+# FAIL CLOSED (harbor#559): a part that fails says so by its exit status and there is no key. With its error dropped, a memory
+# listing past the argument limit left a key that no memory edit moved.
 floor_instr_probe() { # <config-dir>
-  _floor_instr_probe_raw "$1" | awk -F'|' -v OFS='|' '$2 ~ /^[Dd]irectory$/ { $4 = ""; $5 = ""; $6 = "" } { print }'
+  _ipo="$(_floor_instr_probe_raw "$1")" || return 1
+  printf '%s\n' "$_ipo" | awk -F'|' -v OFS='|' '$2 ~ /^[Dd]irectory$/ { $4 = ""; $5 = ""; $6 = "" } { print }'
 }
 _floor_instr_probe_raw() { # <config-dir>
   _ipc="${1%/}"
   if stat -c %s "$_ipc" >/dev/null 2>&1; then _ipf=-c; _ipe='E|%F|%i|%s|%.9Y|%.9Z|%N'; _ipt='T|%F|%i|%s|%.9Y|%.9Z|%n'
   elif stat -f %z "$_ipc" >/dev/null 2>&1; then _ipf=-f; _ipe='E|%HT|%i|%z|%Fm|%Fc|%Y|%N'; _ipt='T|%HT|%i|%z|%Fm|%Fc||%N'
-  else return 0; fi
+  else return 1; fi
+  # The stat through links. GNU stat fails on a dangling one (BSD prints the link itself), which is a state and not a failure:
+  # its own line above already holds its target. So on a failure, once more without the dangling ones.
+  _ipd='f=$1 t=$2; shift 2; stat -L "$f" "$t" "$@" 2>/dev/null && exit 0
+        for p do shift; [ ! -e "$p" ] || set -- "$@" "$p"; done; [ $# -eq 0 ] || exec stat -L "$f" "$t" "$@"'
   # settings.json and settings.local.json decide which plugins load (floor_plugins_unloaded), so they are read too.
-  stat "$_ipf" "$_ipe" "$_ipc/settings.json" "$_ipc/settings.local.json" 2>/dev/null
-  _ipm=''; _ipy=''
-  for _g in $FLOOR_INSTR_SURFACES; do
-    case "$_g" in plugins) ;; 'projects/*/memory') _ipy=1 ;; *) _ipm="$_ipm \"\$_ipc\"/$_g" ;; esac
+  # An absent operand is left out: find would call it a failure.
+  _ipy=''; set --
+  for _g in settings.json settings.local.json $FLOOR_INSTR_SURFACES; do
+    case "$_g" in plugins) continue ;; 'projects/*/memory') _ipy=1; continue ;; esac
+    for _ipp in "$_ipc"/$_g; do [ -e "$_ipp" ] || [ -L "$_ipp" ] || continue; set -- "$@" "$_ipp"; done
   done
-  [ -z "$_ipm" ] || eval "find $_ipm" '\( -name .git -o -name .in_use \) -prune -o \( -type l -o \( ! -name .last_inuse_sweep ! -name .gcs-sha \) \) -exec stat "$_ipf" "$_ipe" {} + -type l -exec stat -L "$_ipf" "$_ipt" {} +' 2>/dev/null
-  # The memory stores, unquoted glob as in the walk. A link to <cfg>/projects/<one>/memory (the shape floor_instr_shared_memory
-  # exempts) needs no stat through it: its target is an operand of this same find. That skips ~2,200 worktree links.
+  [ $# -eq 0 ] || find "$@" \( -name .git -o -name .in_use \) -prune -o \( -type l -o \( ! -name .last_inuse_sweep ! -name .gcs-sha \) \) \
+       -exec stat "$_ipf" "$_ipe" {} + -type l -exec sh -c "$_ipd" sh "$_ipf" "$_ipt" {} + 2>/dev/null || return 1
+  # The memory stores, the walk's globs. The stat goes through every link, the ones floor_instr_shared_memory exempts too: a
+  # pattern that told those apart was wrong for a dot-named project and a backslash in the path, and cost more than it saved.
   if [ -n "$_ipy" ]; then
-    _ipx="$_ipc/projects/*/memory"; case "$_ipc" in *[][*?]*) _ipx="$_ipc/.no-such-shape/." ;; esac
-    find "$_ipc"/projects/*/memory \( -name .git -o -name .in_use \) -prune -o \
-         \( -type l -o \( ! -name .last_inuse_sweep ! -name .gcs-sha \) \) -exec stat "$_ipf" "$_ipe" {} + \
-         -type l ! \( -lname "$_ipx" ! -lname "$_ipc/projects/*/*/memory" ! -lname '*..*' ! -lname '*//*' \) \
-         -exec stat -L "$_ipf" "$_ipt" {} + 2>/dev/null
+    set -- "$_ipc"/projects/*/memory
+    [ -e "$1" ] || [ -L "$1" ] || set --
+    for _ipp in "$_ipc"/projects/.[!.]*/memory "$_ipc"/projects/..?*/memory; do [ -e "$_ipp" ] || [ -L "$_ipp" ] || continue; set -- "$@" "$_ipp"; done
+    # xargs splits by size, by what the environment leaves: one command cannot take every store (harbor#559).
+    [ $# -eq 0 ] || printf '%s\0' "$@" | xargs -0 sh -c 'f=$1 e=$2 t=$3 d=$4; shift 4
+        exec find "$@" \( -name .git -o -name .in_use \) -prune -o \
+             \( -type l -o \( ! -name .last_inuse_sweep ! -name .gcs-sha \) \) -exec stat "$f" "$e" {} + \
+             -type l -exec sh -c "$d" sh "$f" "$t" {} +' sh "$_ipf" "$_ipe" "$_ipt" "$_ipd" 2>/dev/null || return 1
+    set --
   fi
   case " $FLOOR_INSTR_SURFACES " in *" plugins "*) ;; *) return 0 ;; esac
   [ -e "$_ipc/plugins" ] || [ -L "$_ipc/plugins" ] || return 0
   find "$_ipc/plugins" \( -name .git -o -name .in_use \) -prune -o \
        \( -type l -o \( ! -name .last_inuse_sweep ! -name .gcs-sha ! -name .last-complete-round ! -name .orphaned_at \) \) \
-       -exec stat "$_ipf" "$_ipe" {} + -type l -exec stat -L "$_ipf" "$_ipt" {} + 2>/dev/null
+       -exec stat "$_ipf" "$_ipe" {} + -type l -exec sh -c "$_ipd" sh "$_ipf" "$_ipt" {} + 2>/dev/null || return 1
   # Each loaded plugin's dir, as floor_instr_tree walks it (-H, its own prunes), wherever its installPath points.
   if [ -f "$_ipc/plugins/installed_plugins.json" ] && command -v jq >/dev/null 2>&1; then
-    floor_plugins_loaded "$_ipc/plugins/installed_plugins.json" | while IFS="$(printf '\t')" read -r _ipk _ips _ipp _ipl; do
+    _ipj="$(_floor_plugins_rows "$_ipc/plugins/installed_plugins.json")" || return 1
+    printf '%s\n' "$_ipj" | while IFS="$(printf '\t')" read -r _ipk _ips _ipp _ipl; do
       [ -n "$_ipl" ] && [ "$_ipl" != - ] || continue
       printf 'P|%s\n' "$_ipl"
+      [ -e "$_ipl" ] || [ -L "$_ipl" ] || continue
       find -H "$_ipl" \( -name .git -o -name .in_use \) -prune -o \
            \( -type l -o \( ! -name .orphaned_at ! -name .last-complete-round ! -name .gcs-sha \) \) \
-           -exec stat "$_ipf" "$_ipe" {} + -type l -exec stat -L "$_ipf" "$_ipt" {} + 2>/dev/null
-    done
+           -exec stat "$_ipf" "$_ipe" {} + -type l -exec sh -c "$_ipd" sh "$_ipf" "$_ipt" {} + 2>/dev/null || exit 1
+    done || return 1
   fi
   return 0
 }
@@ -3235,7 +3257,7 @@ floor_instr_probe_settled() { # <now-epoch>, the probe on stdin
 # holds; only the B8 gate uses it, the pinner and floor-verify always walk. The cache sits in .helm-context, which a session cannot write.
 floor_instr_manifest_cached() { # <config-dir> <cache-file> <library-path>
   _imc_now="$(date +%s 2>/dev/null)" || _imc_now=0
-  _imc_p="$(floor_instr_probe "$1")"
+  _imc_p="$(floor_instr_probe "$1")" || _imc_p=''
   _imc_k=''
   if [ -n "$_imc_p" ]; then
     _imc_k="$({ printf '%s\n%s\n' "$1" "$FLOOR_INSTR_SURFACES"; floor_sha < "$3"; printf '%s\n' "$_imc_p"; } | floor_sha)" || _imc_k=''

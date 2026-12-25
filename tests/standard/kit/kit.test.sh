@@ -102,6 +102,15 @@ t_has "a vendored tool removed is named" "$(sh "$K" --carries "$R" 2>&1)" "tool.
 rm "$R/vendor/naming/code-design.md"
 t_has "a vendored standard removed is named" "$(sh "$K" --carries "$R" 2>&1)" "standard.code-design lacks vendor/naming/code-design.md"
 t_eq "…and --carries exits 1" "exit 1" "$(sh "$K" --carries "$R" >/dev/null 2>&1; echo "exit $?")"
+mkrepo "$T/yardlike" scaffolder; printf 'repo-kind: scaffolder  # a comment beside the kind\n' > "$T/yardlike/.agents/config.yaml"
+t_has "a comment beside the kind is not part of it" "$(sh "$K" --carries "$T/yardlike" 2>&1)" "its kind 'scaffolder' lists"
+printf 'repo-kind: scaffolder_x\n' > "$T/yardlike/.agents/config.yaml"
+t_has "a mistyped kind is refused whole, never cut to a kind that exists" "$(sh "$K" --carries "$T/yardlike" 2>&1)" "kind 'scaffolder_x'"
+printf 'repo-kind: scaffolder\n' > "$T/yardlike/.agents/config.yaml"
+mkdir -p "$T/yardlike/templates/base"; mv "$T/yardlike/vendor" "$T/yardlike/templates/base/vendor"
+t_eq "a scaffolder's package is read where it scaffolds it from, templates/base" "exit 0" "$(sh "$K" --carries "$T/yardlike" >/dev/null 2>&1; echo "exit $?")"
+rm "$T/yardlike/templates/base/vendor/naming/standard-kit.sh"
+t_has "…and a tool missing there is named with that path" "$(sh "$K" --carries "$T/yardlike" 2>&1)" "tool.standard-kit lacks templates/base/vendor/naming/standard-kit.sh"
 mkdir -p "$T/nokind"; t_eq "a repo that declares no kind is unchecked, never green" "exit 3" "$(sh "$K" --carries "$T/nokind" >/dev/null 2>&1; echo "exit $?")"
 
 t_done

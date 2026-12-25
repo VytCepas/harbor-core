@@ -178,10 +178,11 @@ collapsed to one paragraph.
 | `id` | no | ledger key and `--explain` label; defaults to the filename |
 | `description` | **yes** | one line saying what the rule is for, so a reader can retire it without reading its body. Lint IJ1 refuses a tracked pack without one and warns on a private pack |
 | `event` | **yes** | `PreToolUse` · `PostToolUse` · `PostToolUseFailure` · `SessionStart` · `SubagentStart` — and `PreCompact` · `SessionEnd` **only with `mode: notify`**, see below |
-| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool. A tool call (Bash aside) that no pack's `event` and `tool` select ends before the engine's other work (harbor#1805); `injection-rule.sh --match <event> <tool>` lists the packs that can select one |
+| `tool` | no | tool-name matcher. `Write\|Edit` alternation is accepted. Absent means any tool. A tool call (Bash aside) that no pack's `event` and `tool` select, or whose selected packs are all spent (`once: session` or `context` key in the ledger) or short of their `needs:`, ends before the engine's other work (harbor#1805); `injection-rule.sh --match <event> <tool>` lists the packs that can select one |
 | `when` | **yes** | a predicate. **Repeatable, and repeats are ANDed** |
 | `class` | no | `route` (the note names the operator's standing tool: use it or say why not) or `finding` (it reports state, and asks nothing). The engine prints it after the id, so no pack types it in its text. Absent or any other value reads as `finding`; the packs suite fails a shipped pack that does not state one |
 | `once` | no | `session` (default) · `context` · `match` · `never` |
+| `needs` | no | `other-tree`: the pack can only speak when the call's `cwd` or path stands in a tree, not the governed one, that carries repo rules. Elsewhere the per-tool gate drops it; the script still decides what it says. Put it only on a pack that is silent in every other case. Only the gate reads it: a Bash call and a non-tool event do not use it. The engine ignores an unknown value, and lint IJ1 refuses one |
 | `mode` | no | `inform` (default) or `notify`, which also emits a `systemMessage` to the operator |
 | `summary` | no | the operator-facing line for `mode: notify`, unless a `run:` script supplies the line — see below |
 | `run` | no | a script beside the pack whose **stdout is the note**; empty stdout means no note. It may instead return a **decision**, or lead with the **person's line** — see below |

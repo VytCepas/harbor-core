@@ -284,16 +284,24 @@ rt_hook_for() { # <guard file name>: the Bash hook command the sandbox wires for
          | .hooks[]?.command' "$SBX/cfg/settings.json" |
     awk -v g="${1%.sh}" '{ n = split($0, w, " "); b = w[n]; sub(/.*\//, "", b); sub(/\.sh$/, "", b); if (b == g) { print; exit } }'
 }
+rt_kill() { # <pid>: its process group where there is one, else it and every descendant ps names, listed before the first dies
+  kill -9 -"$1" 2>/dev/null && return 0
+  _rk="$(ps -A -o pid= -o ppid= 2>/dev/null | awk -v r="$1" '{ p[$1] = $2 }
+    END { k[r] = 1; do { n = 0; for (c in p) if ((p[c] in k) && !(c in k)) { k[c] = 1; print c; n++ } } while (n) }')"
+  kill -9 "$1" $_rk 2>/dev/null
+}
 rt_judge_hook() { # <hook command> [K=V...] ; stdin: one event -> allow | ask | deny, or crash when the hook neither
   # answered (exit 0 or 2) nor finished within 60 s, the bound tests/lib/row.sh gives a table row
   _hc="$1"; shift; _hf="$TMP/hook.${_wk:-0}"
   cat > "$_hf.in"   # an asynchronous list reads /dev/null, so the event goes through a file
-  set -m 2>/dev/null   # its own process group, so the bound also ends what the hook started
+  # Its own process group, so the bound also ends what the hook started. Bash only: dash in the background of a terminal
+  # answers `set -m` by stopping its whole group (harbor#768); there rt_kill takes the tree.
+  [ -z "${BASH_VERSION:-}" ] || set -m 2>/dev/null
   (cd "$SBX/work" && exec env -u HARBOR_ADMISSION_DISABLE -u HARBOR_ADMISSION_SHADOW -u CLAUDE_PROJECT_DIR \
      HOME="$SBX/home" CLAUDE_CONFIG_DIR="$SBX/cfg" TMPDIR="$SBX/tmp" "$@" sh -c "$_hc") < "$_hf.in" > "$_hf.out" 2>/dev/null &
   _hp=$!; set +m 2>/dev/null
   ( trap 'kill $_s 2>/dev/null; exit 0' TERM; sleep "${RT_HOOK_SECS:-60}" & _s=$!; wait $_s
-    kill -9 -"$_hp" 2>/dev/null || kill -9 "$_hp" 2>/dev/null ) >/dev/null 2>&1 & _hw=$!
+    rt_kill "$_hp" ) >/dev/null 2>&1 & _hw=$!
   _r=0; wait "$_hp" || _r=$?
   kill "$_hw" 2>/dev/null; wait "$_hw" 2>/dev/null || :
   case "$_r" in 0|2) ;; *) echo crash; return 0 ;; esac

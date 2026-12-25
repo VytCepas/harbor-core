@@ -251,7 +251,7 @@ printf '# index\n' > "$CFG/INDEX.md"
 eng "$(bash_pl if1 'ls')"; yes ctxid index-first; t_has "the first call names the index" "$CTX" 'INDEX.md'
 eng "$(bash_pl if1 'ls')"; nospeak "the second call is silent" "$CTX" 'index-first'
 eng "$(read_pl if2 "$CFG/INDEX.md")"; nospeak "a first call that reads the index is silent" "$CTX" 'index-first'
-eng "$(bash_pl if2 'ls')"; nospeak "...and so is the next call (the marker), with no transcript to show the read" "$CTX" 'index-first'
+eng "$(bash_pl if2 'ls')"; nospeak "...and so is the next call (the read spent the pack's key), with no transcript to show the read" "$CTX" 'index-first'
 mv "$CFG/INDEX.md" "$T/INDEX.md.off"
 eng "$(bash_pl if3 'ls')"; nospeak "no index resolves: silent" "$CTX" 'index-first'
 mkdir -p "$REPO/docs/agent/sub"; printf '# i\n' > "$REPO/docs/agent/INDEX.md"
