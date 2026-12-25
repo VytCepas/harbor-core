@@ -64,6 +64,36 @@ t_eq "ordinary pipes pass the filter" "exit 0" "$(red)"
 t_eq "byte for byte" "same" "$(cmp -s "$T_TMP/in" "$T_TMP/out" && echo same)"
 t_eq "--check on them is 0" "exit 0" "$(red --check)"
 
+t_section "a form field's value in an element dump (a Playwright call log) is masked (harbor#1916)"
+HEXV="0a1b2c3d""4e5f6071""8293a4b5""c6d7e8f9"
+{
+  printf '  - locator resolved to <input disabled id="js_ho" type="text" aria-labelledby="js_hp" value="%s" class="x1"/>\n' "$HEXV"
+  printf "  - locator resolved to <input type='password' value='%s'>\n" "$TOK"
+  printf '  - <input type=text value=%s class=x>\n' "$TOK"
+  printf '  - <INPUT VALUE="%s">\n' "$TOK"
+  printf '  - <input value="%s" data-x="1" value="%s"><input value="%s">\n' "$TOK" "$TOK" "$TOK"
+  printf '  - <input title="a>b" value="%s">\n' "$TOK"
+  printf '  - <textarea name="n">%s</textarea>\n' "$TOK"
+  printf '  - locator resolved to <input\n      type="password" value="%s">\n' "$TOK"
+} > "$T_TMP/in"
+t_eq "the filter passes" "exit 0" "$(red)"
+t_eq "no field value is left" 0 "$(o | grep -cE "$HEXV|$TOK")"
+t_has "the element keeps its other attributes" "$(o)" 'aria-labelledby="js_hp" value="[REDACTED]" class="x1"/>'
+t_has "a single-quoted value is masked, quotes kept" "$(o)" "<input type='password' value='[REDACTED]'>"
+t_has "an unquoted value is masked" "$(o)" '<input type=text value=[REDACTED] class=x>'
+t_has "an uppercase tag and attribute are masked" "$(o)" '<INPUT VALUE="[REDACTED]">'
+t_has "a textarea's text is masked" "$(o)" '<textarea name="n">[REDACTED]</textarea>'
+t_eq "--check on it is 1" "exit 1" "$(red --check)"
+{
+  printf '  <option value="LT">Lietuva</option> and value="kept" in prose\n'
+  printf '  - <input data-value="keep" aria-valuenow="5">\n'
+  printf '  - <input type="checkbox" value="">\n'
+  printf '  - <input type="text">\n  next line value="kept" after the tag closed\n'
+} > "$T_TMP/in"
+t_eq "an option, prose, data-value, an empty value and a closed tag pass" "exit 0" "$(red)"
+t_eq "byte for byte" "same" "$(cmp -s "$T_TMP/in" "$T_TMP/out" && echo same)"
+t_eq "--check on them is 0" "exit 0" "$(red --check)"
+
 t_section "what is not a secret passes byte for byte"
 {
   printf '      - textbox "Login" [active] [ref=e26]: someone@example.com\n'
