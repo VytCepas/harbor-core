@@ -15,10 +15,22 @@ owner_verdict() {
 # An org with N runners has N rows and one variable: a slug is decided once (_sd), on the first row that acts or skips,
 # and self-hosted needs only one of its runners running and online.
 do_switch() {
-  CHANGED=0; _sd=" "
+  CHANGED=0; SWFAIL=0; _sd=" "
   while IFS="$TAB" read -r _repo slug w _c cstate _i runner _b _id cur verdict; do
-    [ "$w" = 1 ] && [ "$verdict" != hold ] || continue
+    [ "$w" = 1 ] || continue
     case "$_sd" in *" $slug "*) continue ;; esac
+    # harbor#1895: a refused repo is never set; a public one already set is unset, an unread one keeps what it has
+    if unread "$slug"; then _sd="$_sd$slug "; log_skip "$slug: $(refusal visibility-unread)"; continue; fi
+    case "$verdict" in
+      public)
+        _sd="$_sd$slug "; log_skip "$slug: $(refusal public)"
+        [ "$cur" = self-hosted ] || continue
+        if [ "$APPLY" != 1 ]; then log_note "would unset CI_RUNS_ON on $slug"
+        elif var_del "$slug" >/dev/null 2>&1; then logline "$slug CI_RUNS_ON self-hosted -> unset (public repo)"; CHANGED=$((CHANGED + 1))
+        else SWFAIL=1; log_fail "$slug is public and its CI_RUNS_ON could not be unset"; log_fix "gh variable delete CI_RUNS_ON -R $slug"; fi
+        continue ;;
+      hold) continue ;;
+    esac
     [ "$cstate" != absent ] || [ "$runner" = online ] || [ "$runner" = offline ] || continue
     _src="ci-runner-switch.sh"; case "$slug" in */*) ;; *) _src="ci-runner-switch.sh --org $slug" ;; esac
     owner_verdict "$slug" || { _sd="$_sd$slug "; log_skip "$slug: no fresh verdict from $_src; CI_RUNS_ON left as it is"; continue; }
@@ -38,7 +50,7 @@ do_switch() {
       else log_warn "$slug: the CI_RUNS_ON delete failed"; log_fix "gh auth status"; fi
     fi
   done < "$T/rows.tsv"
-  return 0
+  return "$SWFAIL"
 }
 
 # the repos a self-hosted, online runner serves: its own repo, or every listed repo of its org
@@ -46,10 +58,13 @@ serve_targets() {
   : > "$T/targets"
   while IFS="$TAB" read -r _repo slug w _c cstate _i runner _b _id cur verdict; do
     [ "$w" = 1 ] && [ "$cur" = self-hosted ] && [ "$cstate" = running ] && [ "$runner" = online ] || continue
+    [ "$verdict" != public ] || continue
     case "$slug" in */*) printf '%s\n' "$slug" >> "$T/targets" ;;
       *) awk -F'\t' -v o="$slug/" '$11 == "org" && index($2, o) == 1 { print $2 }' "$T/rows.tsv" >> "$T/targets" ;; esac
   done < "$T/rows.tsv"
-  awk '!seen[$0]++' "$T/targets" > "$T/targets.u" && mv "$T/targets.u" "$T/targets"   # an org's N runners serve its repos once
+  awk '!seen[$0]++' "$T/targets" > "$T/targets.u"   # an org's N runners serve its repos once
+  : > "$T/targets"
+  while read -r slug; do unread "$slug" || printf '%s\n' "$slug" >> "$T/targets"; done < "$T/targets.u"
 }
 
 # ── rerun-refused: runs GitHub refused for billing, once each, only where a local runner can now take them ──

@@ -33,6 +33,7 @@ for _p in "$SRC/credential-patterns.tsv" "$SRC/../contracts/credential-patterns.
 TAB="$(printf '\t')"
 
 TAG='[check:memory.member-notes]'
+# shellcheck disable=SC2034 # LOG_TOOL: read by library-log.sh (the summary line)
 LOG_TOOL="member-memory $TAG"   # the summary line names the check too (LOG_TOOL names only the summary here: log_file is not used)
 ok() { log_ok "$TAG $1"; }
 note_() { log_note "$TAG $1"; }

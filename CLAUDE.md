@@ -2,12 +2,8 @@
 
 @AGENTS.md
 
-That bare line is an IMPORT and has to stay bare. Claude Code expands `@path`
-and nothing else, so a markdown link to the same file loads nothing. Backticks
-or a code fence disable the import the same way.
-
-`AGENTS.md` is the source of truth. Claude-only details go in its
-`## Claude Code specifics` section, not here.
+The line above is an import and stays bare: a link, backticks or a code fence load nothing. `AGENTS.md` is the
+source of truth; Claude-only details go in its `## Claude Code specifics`.
 
 ## Compact Instructions
 

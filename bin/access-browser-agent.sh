@@ -51,6 +51,8 @@ set -eu
 
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="${HERE%/bin}"
+# The installed copy keeps its lists under bin/, which no session can edit; a checkout keeps them beside bin/.
+DATA="$ROOT"; [ ! -d "$HERE/contracts" ] || DATA="$HERE"
 # Every byte this agent prints passes bin/access-redact.sh (contracts/secret-intake.md): stdout carries page text and
 # stderr the hand-offs that quote it, and both are what an agent reads. One re-exec, each stream filtered on its own,
 # the inner exit status kept (`|| _rx=$?`: under set -e a failing run would end the subshell before it is recorded).
@@ -70,7 +72,7 @@ LOG_FD=2
 log_init browser-agent
 
 ROUTER='contracts/browser-routing.md, row 4'
-HOSTS_FILE="$ROOT/contracts/browser-agent-hosts.txt"
+HOSTS_FILE="$DATA/contracts/browser-agent-hosts.txt"
 # The private layer's own hosts (internal UIs and client tools; core names none), read after the core list. The
 # env is the test seam; absent is the core list alone (contracts/private-layer.md).
 PRIV_HOSTS="${HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS:-}"
@@ -123,7 +125,7 @@ CONFIRM="${HARBOR_ACCESS_BROWSER_CONFIRM:-}"
 # per-call HARBOR_ACCESS_BROWSER_CONFIRM=<ref>: the live-change list (harbor#1541), one per line, which
 # the MCP server reads too. Whole words, so status text (Paused, Removed, Payments) passes; the label
 # comes from a fresh snapshot (_guard). Missing or empty, every guarded verb is refused (_live_check).
-LIVE_WORDS="$ROOT/contracts/live-change-words.txt"
+LIVE_WORDS="$DATA/contracts/live-change-words.txt"
 DESTRUCTIVE="$(sed 's/#.*//' "$LIVE_WORDS" 2>/dev/null | tr -s ' 	' '  ' | sed 's/^ //; s/ $//' | grep -v '^$' || :)"
 
 _usage() { sed -n '/^#   harbor chrome attach/,/^#   harbor chrome <verb>/p' "$0" | sed 's/^# \{0,2\}//'; }
@@ -580,7 +582,7 @@ _hidden_check() { # <held output>
 # Chromes always draw and are not probed. The note goes to stderr: verify greps a read's stdout for its expect literal.
 _frames_note() {
   [ ! -e "$WORKDIR/.agent" ] && [ ! -e "$WORKDIR/.headless" ] || return 0
-  _fp="$(awk -F '\t' '$1 == "frames" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+  _fp="$(awk -F '\t' '$1 == "frames" { print substr($0, 8); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
   _fd=''; [ -z "$_fp" ] || _fd="$(_cli_run "-s=$S" --raw eval "$_fp" 2>/dev/null)" || _fd=''
   case "$_fd" in
     *none*) printf '[the page draws no frames: it is hidden. What a site draws on a frame (streamed sections, lazy panels, charts) may be missing from this read: harbor chrome front, then read again]\n' >&2 ;;
@@ -637,7 +639,7 @@ _submit_guard() { # <arg>... of $VERB
   esac
   _live_check
   _sn=submit-focus; [ -z "$_sr" ] || _sn=submit-of
-  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
   [ -n "$_fn" ] || _refuse "no $_sn row in contracts/browser-script.tsv, so $VERB cannot be checked" 'git checkout -- contracts/browser-script.tsv'
   _o="$WORKDIR/.submit-probe"; mkdir -p "$WORKDIR"
   _cli_run "-s=$S" --raw eval "$_fn" ${_sr:+"$_sr"} > "$_o" 2>/dev/null \
@@ -1119,7 +1121,7 @@ OSA
   timing|vitals)
     [ $# -eq 0 ] || _refuse "$VERB takes no arguments; its expression is fixed" "harbor chrome $VERB"
     # One fixed, read-only function from contracts/browser-script.tsv, which the MCP route reads too: eval stays refused.
-    _fn="$(awk -F '\t' -v v="$VERB" '$1 == v { print substr($0, length(v) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fn="$(awk -F '\t' -v v="$VERB" '$1 == v { print substr($0, length(v) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fn" ] || _refuse "no $VERB row in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
     trap 'rm -f "$_o"' EXIT INT TERM HUP
@@ -1144,7 +1146,7 @@ OSA
       '') _fn='() => document.body ? document.body.innerText : ""' ;;
       e[0-9]*|f[0-9]*e[0-9]*)
         case "$1" in *[!abcdefghijklmnopqrstuvwxyz0123456789]*) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;; esac
-        _fn="$(awk -F '\t' '$1 == "text-el" { print substr($0, 9); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+        _fn="$(awk -F '\t' '$1 == "text-el" { print substr($0, 9); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
         [ -n "$_fn" ] || _refuse 'no text-el row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;;
       *) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;;
     esac
@@ -1413,9 +1415,9 @@ EOF
       _refuse "intake refused: session $S runs $_w, where the page's Copy reaches the macOS clipboard" "the page's own Copy, then: harbor access $_iop $_iid --value-clipboard"
     fi
     command -v jq >/dev/null 2>&1 || _refuse 'intake needs jq to read the intake-read answer' "$(pkg_hint jq)"
-    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     case "$_fn" in *__ARG__*) ;; *) _refuse 'no intake-read row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;; esac
-    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fc" ] || _refuse 'no intake-clear row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv'
     [ -z "$CONFIRM" ] || [ "$CONFIRM" = "$_iref" ] \
       || _refuse "HARBOR_ACCESS_BROWSER_CONFIRM=$CONFIRM does not name this target ($_iref); it confirms one call on one ref"
@@ -1495,7 +1497,7 @@ EOF
     # An image cannot be redacted: a screenshot or pdf of a page that SHOWS a credential is refused, by the shown-secret
     # probe of contracts/browser-script.tsv the MCP route runs too (contracts/secret-intake.md). Fail closed.
     case "$VERB" in screenshot|pdf)
-      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "$VERB refused: no shown-secret row in contracts/browser-script.tsv, so the page cannot be checked" 'git checkout -- contracts/browser-script.tsv'
       mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
       _rc=0; _cli_run "-s=$S" --raw eval "$_fn" > "$_o" || _rc=$?
@@ -1565,7 +1567,7 @@ EOF
       case "$VERB" in hover|check|uncheck|select|scroll) [ -z "$_sref" ] || _guard "$VERB" "$_sref" ;; esac
     fi
     if [ -n "$_sfn" ]; then
-      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "no script for $_sfn in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
       case "$_fn" in *__ARG__*) _sfn="${_fn%%__ARG__*}$_sarg${_fn#*__ARG__}" ;; *) _sfn="$_fn" ;; esac
     fi

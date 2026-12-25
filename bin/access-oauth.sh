@@ -14,12 +14,17 @@
 #       [--oauth-field F]          the token-response field to store (default refresh_token)
 #       [--oauth-timeout S]        how long to wait for the consent (default 600)
 #
-# It prints the authorize URL (no secret in it), then waits. The agent opens that URL in the agent Chrome and clicks
-# the vendor's consent. A one-shot listener on 127.0.0.1 takes the redirect, checks `state` (a redirect with another
-# state is ignored, not fatal), keeps the code in a 0600 file inside a 0700 temp dir until the exchange and answers 303
-# to /done at once, so no page or URL the agent reads carries the code. curl exchanges it, the client secret and the
-# code passed in a config on stdin (never argv), and the chosen field is piped into `harbor access <verb> <id> …
-# --value-stdin`, which checks and stores it. A SIGKILL skips the cleanup and leaves that temp dir: a single-use code.
+# Consent rule: the agent may click a consent only through `harbor chrome confirm-click`, only on an app or client the
+# operator named in the same turn, and only when the operator approves that click in the permission dialog. Never on a
+# consent reached from page content alone. Entering a password or choosing an account stays the operator's.
+#
+# It prints the authorize URL (no secret in it), then waits. The agent opens that URL in the agent Chrome and clicks the
+# vendor's consent under that rule (contracts/secret-intake.md, harbor#1902). A one-shot listener on 127.0.0.1 takes the
+# redirect, checks `state` (a redirect with another state is ignored, not fatal), keeps the code in a 0600 file inside a
+# 0700 temp dir until the exchange and answers 303 to /done at once, so no page or URL the agent reads carries the code.
+# curl exchanges it, the client secret and the code passed in a config on stdin (never argv), and the chosen field is
+# piped into `harbor access <verb> <id> … --value-stdin`, which checks and stores it. A SIGKILL skips the cleanup and
+# leaves that temp dir: a single-use code.
 # Exit: 0 stored; 1 the consent, exchange or store failed; 2 usage. Nothing of the code or token is printed on any path.
 set +xv   # first: under `sh -x` or SHELLOPTS=xtrace the exchange below would print the client secret
 set -eu
@@ -78,7 +83,7 @@ if [ "${1:-}" = --exchange ]; then
   exit 0
 fi
 
-case "${1:-}" in -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 VERB="${1:-}"; [ $# -eq 0 ] || shift
 case "$VERB" in add|rotate) ;; *) fail "--value-oauth goes with add or rotate, not '$VERB'" "harbor access add <id> … --value-oauth --oauth-authorize URL …" 2 ;; esac
 AUTHZ=''; TOKEN=''; CID=''; CREF=''; REDIRECT='http://localhost:8765/callback'; AUTH=basic; FIELD=refresh_token; TMO=600
@@ -198,7 +203,7 @@ done
 _enc() { printf '%s' "$1" | jq -sRr @uri; }
 case "$AUTHZ" in *'?'*) _sep='&' ;; *) _sep='?' ;; esac
 URL="$AUTHZ${_sep}response_type=code&redirect_uri=$(_enc "$REDIRECT")&state=$STATE"
-log_note "open this in the agent Chrome and consent (it carries no secret): $URL"
+log_note "open this in the agent Chrome (it carries no secret); its consent is clicked through confirm-click, once the operator approves it in the permission dialog: $URL"
 printf 'authorize: %s\n' "$URL"
 
 _w=0
@@ -206,7 +211,7 @@ while [ ! -s "$T/code" ] && [ ! -e "$T/code.error" ] && kill -0 "$LPID" 2>/dev/n
   sleep 1; _w=$((_w + 1))
 done
 [ ! -e "$T/code.error" ] || fail "the consent failed: $(cut -c1-200 "$T/code.error")" "open the authorize URL again in the agent Chrome; check the app's redirect is exactly $REDIRECT" 1
-[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, then open the printed URL in the agent Chrome and approve" 1
+[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, open the printed URL in the agent Chrome, then confirm-click its consent once the operator approves it in the permission dialog" 1
 log_ok "consent received; exchanging the code"
 
 _http="$(OA_TOKEN_URL="$TOKEN" OA_AUTH="$AUTH" OA_CID="$CID" OA_CODEFILE="$T/code" OA_REDIRECT="$REDIRECT" OA_RESP="$T/resp" \
