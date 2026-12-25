@@ -4,8 +4,7 @@
 #   sh bin/deploy.sh --apply --live          preflight, one [y/N], snapshot, install, verify, re-pin [y/N]
 #   --only C[,C…]   just these components: constitution shim sec0 runtime floor prod-guard skills inject packs
 #                   yard fleet (each repo's own just install; the harbor verbs route here; one snapshot, same gates).
-#                   A component this run cannot install FAILS preflight; its fix is --only without it. With runtime
-#                   or floor, so does a stale or hand-edited bin/ file no selected component installs: verify would.
+#                   A component this run cannot install FAILS preflight; its fix is --only without it.
 #                   inject also runs packs (dry run and install), so a refusing pack fails --only inject too
 #   no --only      core (constitution shim sec0 runtime floor skills inject packs) plus the optional components harbor.toml
 #                   `components` names: yard fleet prod-guard collector; key unset = every component (harbor#1149)
@@ -718,7 +717,6 @@ _plan() {
     # shellcheck disable=SC2086
     sh "$ROOT/bin/"$_p >"$WORK/out" 2>&1 </dev/null || _r_rc=$?
     { printf '\n=== %s (rc=%s)\n' "$_p" "$_r_rc"; cat "$WORK/out"; } >>"$PLAN"
-    cat "$WORK/out" >>"$WORK/named"
     # prod-guard copies yard's prod_guard.py; a box without yard cannot install it.
     if [ "${_p%% *}" = prod-guard-install.sh ] && grep -q '^  FAIL: no prod_guard.py at' "$WORK/out"; then
       [ -z "$LOG_PATH" ] || _relay "$WORK/out" >/dev/null
@@ -746,42 +744,12 @@ _plan() {
     log_ok "${_p%% *}: its dry run passes"
     _relay --brief "$WORK/out"
   done
-  _left_out
   _want_any packs inject && _packs_plan
   _launchd_snap; _launchd_plan
   _mods_check
   for _x in yard fleet; do _want "$_x" && _xr_plan "$_x"; done
   [ -z "$UNREACH" ] || _unreachable
   return 0
-}
-
-# With runtime or floor selected, verify judges every installed bin/ file, so a stale or hand-edited one that no selected
-# component installs fails it after the write and the box is restored (harbor#1909): said here, before it. A file is the run's own when the manifest's owner or a
-# selected installer's dry run says so (two components can write one file, and the manifest keeps the last).
-_left_out() {
-  [ -n "$ONLY" ] && [ -s "$WORK/drift.pre" ] || return 0
-  : >"$WORK/left"; _lo_add=''; _lo_none=0
-  # Whole names, not substrings: `gcloud-credentials` in a dry run says nothing about `gcloud`.
-  { cat "$WORK/named" 2>/dev/null || :; } | tr -s ' \t' '\n\n' | sed 's#^\(.*/\)*bin/##; s/[,;)]$//' >"$WORK/named.w"
-  awk '$1=="FAIL:" && ($2=="stale" || $2=="modified") { print $3 }' "$WORK/drift.pre" >"$WORK/left.in"
-  while IFS= read -r _lf; do
-    _lo="$(awk -v f="$_lf" '!/^#/ && ($3 == "bin/" f || $3 == f) { print $4; exit }' "$CFG/.harbor-manifest" 2>/dev/null || :)"
-    case "$_lo" in skills-install|skill-catalog) _lo=skills ;; *) _lo="${_lo%-install}" ;; esac
-    if [ -n "$_lo" ] && _want "$_lo"; then continue; fi
-    if grep -qxF -- "$_lf" "$WORK/named.w"; then continue; fi
-    printf '%s (%s)\n' "$_lf" "${_lo:-no owner on record}" >>"$WORK/left"
-    if [ -z "$_lo" ]; then _lo_none=1
-    else case ",$_lo_add," in *",$_lo,"*) ;; *) _lo_add="$_lo_add,$_lo" ;; esac; fi
-  done <"$WORK/left.in"
-  [ -s "$WORK/left" ] || return 0
-  # prod-guard's source is another checkout: without it, the run this names would be refused in turn.
-  _lo_pg=''
-  case ",$_lo_add," in *,prod-guard,*) _lo_pg="$(sh "$ROOT/bin/prod-guard-install.sh" --live 2>/dev/null </dev/null | sed -n 's/^  FAIL: \(no prod_guard.py at .*\)/\1/p' | head -1)" ;; esac
-  if [ -n "$_lo_pg" ]; then _fx="none: prod-guard cannot be installed here ($_lo_pg), and a file it owns is stale: make its source reachable first"
-  elif [ "$_lo_none" -eq 0 ]; then _fx="$(_only_cmd "$ONLY$_lo_add")"
-  else _fx='none: run it without --only, so every component installs its own files'; fi
-  _bad "--only leaves out $(wc -l <"$WORK/left" | tr -d ' ') stale or hand-edited file(s) this run's verify would fail on after the write" "$_fx"
-  _notes <"$WORK/left"
 }
 
 # ── UNREACHABLE: asked for, and cannot be installed here (operator decision, 2026-09-30) ──────────
