@@ -2,11 +2,16 @@
 # policy-check.sh (harbor#1026, #1028) — the constitution as a register: every clause a row, every row traced.
 #
 #   sh bin/policy-check.sh --census              every bold-led clause of policy/constitution.md beside its row; a clause with no row,
-#                                                a row with no clause, or a repeated anchor is a finding
-#   sh bin/policy-check.sh --deployed [FILE]     the same anchors against the deployed constitution (default ~/.claude/CLAUDE.md)
+#                                                a row with no clause, or a repeated anchor is a finding. A `repo:harbor` row is
+#                                                anchored in AGENTS.md instead, and finding its lead in the constitution is one (D-101)
+#   sh bin/policy-check.sh --deployed [FILE]     the same anchors against the deployed constitution (default ~/.claude/CLAUDE.md),
+#                                                less the repo:harbor rows, which the box file never carries
 #   sh bin/policy-check.sh --shape               strength, binding, modality and relation values against terms.tsv and the grammar
 #   sh bin/policy-check.sh --trace               trace down: a clause with neither a control nor `judgment`, or a control id that is no row
 #   sh bin/policy-check.sh --trace-up            trace up: a control that no clause names (counts by type; --all lists them)
+#   sh bin/policy-check.sh --trace-up --added [BASE]   the controls new since BASE (a git ref, judged from the merge-base, or a tree; default
+#                                                HARBOR_CI_BASE, else origin/main): each is named by a clause or has a reason in
+#                                                policy/unclaused.tsv. No base is exit 3, never a pass (harbor#1848)
 #   sh bin/policy-check.sh --check               --census, --shape and --trace: what lint-conventions runs
 #   sh bin/policy-check.sh --motivation          each clause's issues, derived from commit subjects that touched its anchor and from
 #                                                coverage-incidents.tsv; a clause with none is a finding
@@ -34,13 +39,16 @@ log_init policy-check
 LOG_FD=2   # stdout carries the answer (--ask, --why, --gen); findings and the summary go to stderr
 ROOT="$(CDPATH='' cd -- "$HERE/.." && pwd)"
 TAB="$(printf '\t')"
-MODE=''; ARG=''; ARG2=''; GENCHECK=0; ALL=0; DEPLOYED_FILE=''
-usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
+MODE=''; ARG=''; ARG2=''; GENCHECK=0; ALL=0; DEPLOYED_FILE=''; ADDED=''
+usage() { sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; }
+# a refusal to judge: the log line, and where to read why (contracts/logging.md)
+lg_fail() { _lf="$1"; shift; log_fail "$(printf "$_lf" "$@")"; log_nofix "bin/policy-check.sh --help (harbor#1026)"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) if [ "$MODE" = gen ]; then GENCHECK=1; else MODE=check; fi ;;
     --census|--shape|--trace|--trace-up|--motivation|--self-test|--enforcement) MODE="${1#--}" ;;
     --deployed) MODE=deployed; case "${2:-}" in ''|--*) ;; *) DEPLOYED_FILE="$2"; shift ;; esac ;;
+    --added) ADDED="${HARBOR_CI_BASE:-origin/main}"; case "${2:-}" in ''|--*) ;; *) ADDED="$2"; shift ;; esac ;;
     --promotion|--report) MODE="${1#--}" ;;
     --why|--notes|--gen) MODE="${1#--}"; [ $# -ge 2 ] || { usage >&2; exit 2; }; ARG="$2"; shift ;;
     --ask) MODE=ask; [ $# -ge 2 ] || { usage >&2; exit 2; }; ARG="$2"; shift; case "${2:-}" in ''|--*) ;; *) ARG2="$2"; shift ;; esac ;;
@@ -53,10 +61,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$MODE" ] || { usage >&2; exit 2; }
+[ -z "$ADDED" ] || [ "$MODE" = trace-up ] || { usage >&2; exit 2; }
 CONST="$ROOT/policy/constitution.md"; CLAUSES="$ROOT/policy/clauses.tsv"
+# a `repo:harbor` clause loads in Harbor sessions only, so its prose is Harbor's AGENTS.md, never the box file (D-101)
+REPO_PROSE="$ROOT/AGENTS.md"
 TERMS="$ROOT/standards/naming/terms.tsv"; CONTROLS="$ROOT/standards/naming/controls.tsv"
-# a refusal to judge: the log line, and where to read why (contracts/logging.md)
-lg_fail() { _lf="$1"; shift; log_fail "$(printf "$_lf" "$@")"; log_nofix "bin/policy-check.sh --help (harbor#1026)"; }
 # findings are counted in a file: most are raised inside a `| while read` subshell, which a plain counter would not survive
 FOUNDF="$(mktemp "${TMPDIR:-/tmp}/pc.XXXXXX")"; trap 'rm -f "$FOUNDF"' EXIT
 finding() { log_warn "[policy.$1] $2"; echo x >> "$FOUNDF"; }
@@ -106,30 +115,36 @@ blocks() {
 rows() { awk '/^#/ || /^[ \t]*$/ { next } { print }' "$1"; }
 # a column by name: col FILE NAME -> that column of every data row, in order
 col() { rows "$1" | awk -F'\t' -v c="$2" 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == c) k = i; if (!k) { print "policy-check: no column " c > "/dev/stderr"; exit 3 } next } { print $k }'; }
+has_col() { rows "$1" | awk -F'\t' -v c="$2" 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == c) k = 1; exit } END { exit !k }'; }
 
 do_census() {
   need "$CONST" "$CLAUSES"
   _a="$(mktemp "${TMPDIR:-/tmp}/pc.XXXXXX")"; _r="$(mktemp "${TMPDIR:-/tmp}/pc.XXXXXX")"; anchors "$CONST" | cut -f2 > "$_a"
-  rows "$CLAUSES" | awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "id") ci = i; if ($i == "anchor") ai = i } if (!ci || !ai) exit 3; next } { print $ci "\t" $ai }' > "$_r" \
-    || { lg_fail 'policy/clauses.tsv has no id or anchor column'; rm -f "$_a" "$_r"; exit 3; }
+  if [ -f "$REPO_PROSE" ]; then anchors "$REPO_PROSE" | cut -f2 > "$_a.repo"; else : > "$_a.repo"; fi
+  rows "$CLAUSES" | awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "id") ci = i; if ($i == "anchor") ai = i; if ($i == "binding") bi = i } if (!ci || !ai || !bi) exit 3; next } { print $ci "\t" $ai "\t" $bi }' > "$_r" \
+    || { lg_fail 'policy/clauses.tsv has no id, anchor or binding column'; rm -f "$_a" "$_a.repo" "$_r"; exit 3; }
   awk -F'\t' -v quiet="${QUIET:-0}" '
     FILENAME == ARGV[1] { n++; P[$0]++; ord[n] = $0; next }
-    { R[$2]++; id[$2] = $1; rid[$1]++ }
+    FILENAME == ARGV[2] { Q[$0]++; next }
+    { R[$2]++; id[$2] = $1; rid[$1]++; if ($3 == "repo:harbor") H[$2] = 1 }
     END {
       for (i = 1; i <= n; i++) { a = ord[i]; if (a in seen) continue; seen[a] = 1
         if (!quiet) printf "%s\t%s\n", (a in R) ? id[a] : "-", substr(a, 1, 78)
         if (P[a] > 1) printf "FIND\tduplicate-anchor\tthe anchor %c%s%c opens %d clauses in the prose; an anchor must be unique\n", 34, substr(a, 1, 60), 34, P[a]
-        if (!(a in R)) printf "FIND\tclause-no-row\tthe prose clause %c%s%c has no row in policy/clauses.tsv\n", 34, substr(a, 1, 70), 34 }
-      for (a in R) { if (!(a in P)) printf "FIND\trow-no-clause\trow %s anchors %c%s%c and no bold-led block of the prose opens with that text\n", id[a], 34, substr(a, 1, 60), 34
+        if (a in H) printf "FIND\tclause-wrong-file\trow %s is bound to repo:harbor, so its clause %c%s%c belongs in AGENTS.md, not the box constitution\n", id[a], 34, substr(a, 1, 60), 34
+        else if (!(a in R)) printf "FIND\tclause-no-row\tthe prose clause %c%s%c has no row in policy/clauses.tsv\n", 34, substr(a, 1, 70), 34 }
+      for (a in R) { if (a in H) { if (!(a in Q)) printf "FIND\trow-no-clause\trow %s is bound to repo:harbor and anchors %c%s%c, which opens no bold-led block of AGENTS.md\n", id[a], 34, substr(a, 1, 60), 34
+          else if (Q[a] > 1) printf "FIND\tduplicate-anchor\tthe anchor %c%s%c opens %d clauses in AGENTS.md; an anchor must be unique\n", 34, substr(a, 1, 60), 34, Q[a] }
+        else if (!(a in P)) printf "FIND\trow-no-clause\trow %s anchors %c%s%c and no bold-led block of the prose opens with that text\n", id[a], 34, substr(a, 1, 60), 34
         if (R[a] > 1) printf "FIND\tduplicate-row\ttwo rows carry the anchor %c%s%c\n", 34, substr(a, 1, 60), 34 }
       for (i in rid) if (rid[i] > 1) printf "FIND\tduplicate-id\tthe id %s is on %d rows\n", i, rid[i]
-      printf "SUM\t%d\t%d\n", n, length(R) }' "$_a" "$_r" > "$_a.out"
+      printf "SUM\t%d\t%d\n", n, length(R) }' "$_a" "$_a.repo" "$_r" > "$_a.out"
   grep -v '^FIND	\|^SUM	' "$_a.out" || :
   awk -F'\t' '$1 == "FIND" { print $2 "\t" $3 }' "$_a.out" | while IFS="$TAB" read -r _k _m; do finding "$_k" "$_m"; done
   _fn="$(grep -c '^FIND	' "$_a.out" || :)"
   awk -F'\t' '$1 == "SUM" { printf "policy-check: census: %d clause(s) in the prose, %d row(s) in the register", $2, $3 }' "$_a.out"
   printf ', %d finding(s)\n' "$_fn"
-  rm -f "$_a" "$_r" "$_a.out"
+  rm -f "$_a" "$_a.repo" "$_r" "$_a.out"
 }
 
 do_deployed() {
@@ -137,15 +152,19 @@ do_deployed() {
   _d="${DEPLOYED_FILE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md}"
   [ -f "$_d" ] || { lg_fail 'no deployed constitution at %s, so nothing was judged' "$_d"; exit 3; }
   _a="$(mktemp "${TMPDIR:-/tmp}/pc.XXXXXX")"; anchors "$_d" | cut -f2 > "$_a"
-  _miss="$(col "$CLAUSES" anchor | awk -F'\t' 'NR == FNR { A[$0] = 1; next } !($0 in A) { print substr($0, 1, 70) }' "$_a" -)"
-  _extra="$(rows "$CLAUSES" | awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "anchor") k = i; next } { print $k }' | awk -F'\t' 'NR == FNR { R[$0] = 1; next } !($0 in R) { print substr($0, 1, 70) }' - "$_a")"
+  # a repo:harbor row is never asked of the box file: it loads from Harbor's AGENTS.md (harbor/D-101). Files are told apart by
+  # FILENAME, never NR == FNR: an empty first file (a box file with no anchor) would make every row look present.
+  rows "$CLAUSES" | awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) { if ($i == "anchor") k = i; if ($i == "binding") b = i } if (!k || !b) exit 3; next } { print $b "\t" $k }' > "$_a.rows" \
+    || { lg_fail 'policy/clauses.tsv has no anchor or binding column'; rm -f "$_a" "$_a.rows"; exit 3; }
+  _miss="$(awk -F'\t' 'FILENAME == ARGV[1] { A[$0] = 1; next } $1 != "repo:harbor" && !($2 in A) { print substr($2, 1, 70) }' "$_a" "$_a.rows")"
+  _extra="$(awk -F'\t' 'FILENAME == ARGV[1] { if ($1 != "repo:harbor") R[$2] = 1; next } !($0 in R) { print substr($0, 1, 70) }' "$_a.rows" "$_a")"
   _nm=0; _ne=0
   [ -z "$_miss" ] || _nm="$(printf '%s\n' "$_miss" | grep -c .)"
   [ -z "$_extra" ] || _ne="$(printf '%s\n' "$_extra" | grep -c .)"
   [ "$_nm" -eq 0 ] || { finding deployed-missing "$_nm row(s) anchor text the deployed constitution does not carry (it is behind the source: sh bin/policy-constitution-install.sh):"; printf '%s\n' "$_miss" | few | sed 's/^/    /'; }
   [ "$_ne" -eq 0 ] || { finding deployed-extra "$_ne bold-led block(s) of the deployed constitution have no row:"; printf '%s\n' "$_extra" | few | sed 's/^/    /'; }
   printf 'policy-check: deployed %s: %d row(s) without their anchor, %d clause(s) without a row\n' "$_d" "$_nm" "$_ne"
-  rm -f "$_a"
+  rm -f "$_a" "$_a.rows"
 }
 
 # a closed set from terms.tsv: ids of the rows whose class list holds CLASS
@@ -202,6 +221,36 @@ do_trace_up() {
   fi
   printf 'policy-check: trace-up: %d of %d control(s) are named by a clause\n' "$(( $(col "$CONTROLS" id | grep -c .) - _t ))" "$(col "$CONTROLS" id | grep -c .)"
   rm -f "$_u" "$_u.out"
+}
+
+# the controls BASE lacks: each serves a clause, or policy/unclaused.tsv says why none (harbor#1848)
+do_trace_added() {
+  need "$CLAUSES" "$CONTROLS"
+  # a column the join reads is gone: the pipe below would swallow that and print a pass, or a finding on every control
+  has_col "$CONTROLS" emitted && has_col "$CLAUSES" enforced_by \
+    || { lg_fail '%s has no emitted column, or %s no enforced_by: --added judged NOTHING' "${CONTROLS#"$ROOT"/}" "${CLAUSES#"$ROOT"/}"; exit 3; }
+  # no id column, or no row, is "could not look": it would read as a branch that added nothing
+  col "$CONTROLS" id 2>/dev/null | grep -q . || { lg_fail '%s names no control (no id column, or no row): --added judged NOTHING' "${CONTROLS#"$ROOT"/}"; exit 3; }
+  _w="$(mktemp -d "${TMPDIR:-/tmp}/pc.XXXXXX")"; _un="$ROOT/policy/unclaused.tsv"
+  if [ -d "$ADDED" ]; then cp "$ADDED/standards/naming/controls.tsv" "$_w/base" 2>/dev/null || :
+  elif _mb="$(git -C "$ROOT" merge-base "$ADDED" HEAD 2>/dev/null)"; then git -C "$ROOT" show "$_mb:standards/naming/controls.tsv" > "$_w/base" 2>/dev/null || :; fi
+  { [ -s "$_w/base" ] && col "$_w/base" id 2>/dev/null | grep -q .; } || { rm -rf "$_w"; lg_fail 'no base to compare against (%s): --added judged NOTHING' "$ADDED"; exit 3; }
+  { col "$_w/base" id | sed 's/^/B	/'
+    col "$CLAUSES" enforced_by | tr ',' '\n' | sed 's/^/U	/'
+    [ ! -f "$_un" ] || rows "$_un" | awk -F'\t' 'NR > 1 { print "R\t" $1 "\t" $2 }'
+    rows "$CONTROLS" | awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) H[$i] = i; next } { print "K\t" $H["id"] "\t" $H["emitted"] }'; } \
+  | awk -F'\t' '
+    $1 == "B" { B[$2] = 1; next }
+    $1 == "U" { U[$2] = 1; next }
+    $1 == "R" { gsub(/[[:space:]]/, "", $3); if ($3 == "" || $3 == "-") print "unclaused-no-reason\t" $2 ": its policy/unclaused.tsv row gives no reason"; R[$2] = 1; next }
+    { named = ($2 in U) || ($3 != "-" && ($3 in U))
+      if (named && ($2 in R)) print "unclaused-named\t" $2 ": a clause names it, so its policy/unclaused.tsv row goes"
+      if ($2 in B) next
+      n++; if (!named && !($2 in R)) print "control-unnamed\t" $2 ": a new control no clause names; add it to the enforced_by of the clause it serves (policy/clauses.tsv), or a row with the reason to policy/unclaused.tsv" }
+    END { print "SUM\t" n + 0 }' > "$_w/out"
+  grep -v '^SUM	' "$_w/out" | while IFS="$TAB" read -r _k _m; do finding "$_k" "$_m"; done
+  printf 'policy-check: trace-up: %d control(s) new since %s\n' "$(sed -n 's/^SUM	//p' "$_w/out")" "$ADDED"
+  rm -rf "$_w"
 }
 
 # motivation: clause id -> issues. Sources: commit subjects whose commit changed the clause's anchor text in the constitution
@@ -434,6 +483,8 @@ do_selftest() {
     _out="$(cd "$_d" && sh "$HERE/policy-check.sh" --root "$_d" $_args 2>&1)" || _rc=$?
     if [ "$_want" = none ]; then
       [ "$_rc" -eq 0 ] || { _f=$((_f+1)); log_fail "${_d%/} should pass and exited $_rc"; log_nofix "harbor#1026"; }
+    elif [ "$_want" = unchecked ]; then
+      [ "$_rc" -eq 3 ] || { _f=$((_f+1)); log_fail "${_d%/} should be unchecked (exit 3) and exited $_rc"; log_nofix "harbor#1026"; }
     elif [ "$_rc" -ne 1 ] || ! printf '%s' "$_out" | grep -q "\[policy\.$_want\]"; then
       _f=$((_f+1)); log_fail "${_d%/} should raise policy.$_want (exit $_rc)"; log_nofix "harbor#1026"
     fi
@@ -448,7 +499,7 @@ case "$MODE" in
   deployed) do_deployed ;;
   shape) do_shape ;;
   trace) do_trace ;;
-  trace-up) do_trace_up ;;
+  trace-up) if [ -n "$ADDED" ]; then do_trace_added; else do_trace_up; fi ;;
   motivation) do_motivation ;;
   why) do_why ;;
   notes) do_notes ;;
