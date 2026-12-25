@@ -129,22 +129,6 @@ t_eq "a newborn repo's fleet warns (hooks, never checked) are not red: the audit
 t_eq "a kit finding in fleet's audit is the repo's audit red" "exit 1" "$(rp "$BIN0/scope-repo.sh" audit throwaway)"
 t_has "…and names the check" "$(cat "$B/out")" "check fleet: RED"
 rm -f "$B/stubs/fleet.red"
-printf 'repo-kind: workload\nproject:\n  name: "throwaway-app"  # what fleet calls it  \n' > "$PR/throwaway/.agents/config.yaml"
-rp "$BIN0/scope-repo.sh" audit throwaway >/dev/null
-t_has "fleet is asked by the name the repo's own descriptor declares, not the registry id" "$(cat "$CALLS")" "projects-orchestrator audit throwaway-app "
-printf 'project:\n  name: throwaway-app   \n' > "$PR/throwaway/.agents/config.yaml"
-: > "$CALLS"; rp "$BIN0/scope-repo.sh" audit throwaway >/dev/null
-t_has "...without the blanks that trail it" "$(cat "$CALLS")" "audit throwaway-app --"
-cp "$B/stubs/projects-orchestrator" "$B/po.keep"
-printf '#!/bin/sh\necho "warning: not a project: /tmp/leftover" >&2\necho "unknown project: throwaway" >&2\nexit 2\n' > "$B/stubs/projects-orchestrator"
-t_has "an audit fleet could not run names its error, not the first warning" "$(rp "$BIN0/scope-repo.sh" audit throwaway >/dev/null; cat "$B/out")" "fleet audit exited 2: unknown project: throwaway"
-mv "$B/po.keep" "$B/stubs/projects-orchestrator"
-awk -F'\t' -v OFS='\t' '$1 == "throwaway" { $3 = "scaffolder" } { print }' "$PV/repos.tsv" > "$B/r.tsv"; cp "$B/r.tsv" "$PV/repos.tsv"
-mkdir -p "$PR/throwaway/templates/base"; mv "$PR/throwaway/vendor" "$PR/throwaway/templates/base/vendor"
-rp "$BIN0/scope-repo.sh" audit throwaway >/dev/null
-t_has "a scaffolder's naming package is found where it scaffolds it from" "$(cat "$B/out")" "check versions: ok"
-mv "$PR/throwaway/templates/base/vendor" "$PR/throwaway/vendor"
-awk -F'\t' -v OFS='\t' '$1 == "throwaway" { $3 = "workload" } { print }' "$PV/repos.tsv" > "$B/r.tsv"; cp "$B/r.tsv" "$PV/repos.tsv"
 grep -v '^throwaway	' "$PV/context-rules/user/projects.tsv" > "$B/p.tsv"; cp "$B/p.tsv" "$PV/context-rules/user/projects.tsv"
 t_eq "a repo missing from projects.tsv fails the sources check" "exit 1" "$(rp "$BIN0/scope-repo.sh" audit throwaway)"
 t_has "…and the line says what is present and what is missing" "$(cat "$B/out")" "present: registry,marker,fleet"

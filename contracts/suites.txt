@@ -671,3 +671,4 @@ tests/skill/prove/changed.test.sh
 tests/context/injection-rule/retry-cap.test.sh
 tests/test/suite-fast/suite-fast.test.sh
 tests/context/injection-rule/agent-scratch.test.sh
+tests/access/cli/consent-rule.test.sh

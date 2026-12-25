@@ -139,21 +139,19 @@ case "$MODE" in
 --carries)
   [ -d "$REPO" ] || die "no such directory: $REPO"
   REPO="$(CDPATH= cd -- "$REPO" && pwd -P)"
-  if [ -z "$KIND" ]; then KIND="$(sed -n "s/^repo-kind:[[:space:]]*[\"']\{0,1\}\([^\"'#[:space:]]*\).*/\1/p" "$REPO/.agents/config.yaml" 2>/dev/null | head -n 1)"; fi
+  if [ -z "$KIND" ]; then KIND="$(sed -n 's/^repo-kind:[[:space:]]*//p' "$REPO/.agents/config.yaml" 2>/dev/null | head -n 1 | tr -d "\"' \r")"; fi
   [ -n "$KIND" ] || { log_fail "$REPO declares no repo-kind (its .agents/config.yaml has no repo-kind: line)"; log_fix "add 'repo-kind: <kind>' to .agents/config.yaml, or pass --kind"; log_end || :; exit 3; }
-  P=vendor/naming   # the scaffolder keeps the package where it scaffolds it from (contracts/seams.tsv, naming-package-yard)
-  [ "$KIND" != scaffolder ] || [ -d "$REPO/$P" ] || P=templates/base/vendor/naming
-  V="$REPO/$P"
+  V="$REPO/vendor/naming"
   F="${TMPDIR:-/tmp}/standard-kit.$$"; : > "$F.f"; N=0
   kit_rows "$KIND" > "$F.rows"
   [ -s "$F.rows" ] || { log_fail "kit.tsv lists nothing for the kind '$KIND'"; log_fix "sh $0 --render $KIND"; rm -f "$F".*; log_end || :; exit 3; }
   while IFS="$TAB" read -r _id _item _ref _share _vend; do
     N=$((N + 1)); _miss=''
     case "$_item" in
-      register) [ "$_vend" = yes ] && { _b="${_ref##*/}"; [ -f "$V/registry/$_b" ] || _miss="$P/registry/$_b"; } ;;
-      tool|standard) [ "$_vend" = yes ] && { _b="${_ref##*/}"; [ -f "$V/$_b" ] || _miss="$P/$_b"; } ;;
-      control)  [ "$_vend" = yes ] && { awk -F'\t' -v f="$_ref." 'index($1, f) == 1 { found = 1 } END { exit !found }' "$V/registry/controls.tsv" 2>/dev/null || _miss="a $_ref.* row in $P/registry/controls.tsv"; } ;;
-      pin)      awk -F'\t' -v a="$_ref" '$2 == a { found = 1 } END { exit !found }' "$V/registry/versions.tsv" 2>/dev/null || _miss="a $_ref row in $P/registry/versions.tsv" ;;
+      register) [ "$_vend" = yes ] && { _b="${_ref##*/}"; [ -f "$V/registry/$_b" ] || _miss="vendor/naming/registry/$_b"; } ;;
+      tool|standard) [ "$_vend" = yes ] && { _b="${_ref##*/}"; [ -f "$V/$_b" ] || _miss="vendor/naming/$_b"; } ;;
+      control)  [ "$_vend" = yes ] && { awk -F'\t' -v f="$_ref." 'index($1, f) == 1 { found = 1 } END { exit !found }' "$V/registry/controls.tsv" 2>/dev/null || _miss="a $_ref.* row in vendor/naming/registry/controls.tsv"; } ;;
+      pin)      awk -F'\t' -v a="$_ref" '$2 == a { found = 1 } END { exit !found }' "$V/registry/versions.tsv" 2>/dev/null || _miss="a $_ref row in vendor/naming/registry/versions.tsv" ;;
       template|check) [ -e "$REPO/$_ref" ] || _miss="$_ref" ;;
     esac
     [ -z "$_miss" ] || printf 'kit: %s lacks %s\n' "$_id" "$_miss" >> "$F.f"

@@ -168,9 +168,8 @@ if [ "${1:-}" = "--_one" ]; then
   # still printing, on a loaded runner (27-182 s recorded, 900 s+ measured). No timeout(1) needed, so the
   # Mac enforces it too. Each tick is a log-size read and a kill -0: no fork a signal could be lost in.
   # Monitor mode gives the suite its own process group for _killtree; a shell with no tty (dash) declines it, and
-  # there ps still walks the tree. Bash only: dash in the background of a terminal answers `set -m` by stopping its
-  # whole group (harbor#768). Stdin stays /dev/null, as it is for any background job without monitor mode.
-  [ -z "${BASH_VERSION:-}" ] || set -m 2>/dev/null || :
+  # there ps still walks the tree. Stdin stays /dev/null, as it is for any background job without monitor mode.
+  set -m 2>/dev/null || :
   if [ -n "$_sink" ]; then "$@" > "$_sink" 2>&1 < /dev/null & else "$@" >&2 2>&1 < /dev/null & fi
   _sp=$!; set +m 2>/dev/null || :
   # Its own group is out of reach of a signal to the run's group, so a stopped worker takes its suite with it (_sig).
