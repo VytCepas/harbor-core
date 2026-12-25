@@ -293,7 +293,7 @@ bin/pin-instructions.sh	installed	derived: shipped by admission-install.sh
 bin/policy-check.sh	installed	derived: shipped by admission-install.sh
 bin/policy-constitution-install.sh	installed	derived: called by bin/admission-verify.sh
 bin/prod-guard-ambient.sh	installed	derived: wired by prod-guard-install.sh
-bin/prod-guard-install.sh	installed	derived: called by bin/prod-guard-ambient.sh
+bin/prod-guard-install.sh	ship	derived: called by bin/deploy.sh
 bin/proposal.sh	installed	derived: called by bin/drift-renew-check.sh
 bin/scope-layers.sh	ci-gate	derived: called by bin/deploy-push.sh
 bin/scope-managed-folders.sh	ship	derived: called by bin/drift-wall.sh

@@ -256,6 +256,53 @@ t_has "...with no --only left to offer, so its fix is to make it reachable" "$(g
 unset STUB_PI; run '' --only floor --live
 t_eq "the control: a box with neither repo, deploying only what it can reach" 0 "$RC"
 t_hasnt "...names neither repo" "$(out)" "yard"
+t_section "--only refuses, before any write, a stale file no selected component installs (harbor#1909)"
+# verify judges every installed bin/ file, so such a run wrote its files, failed on the others and was restored.
+STUB_STALE=1; export STUB_STALE
+fixture onlystale; mkdir -p "$C/bin"; printf 'aaaa 100755 bin/guard-x.sh runtime-install bbbb\n' > "$C/.harbor-manifest"
+run '' --only floor --live
+t_eq "a stale runtime file, floor alone: the plan fails" 1 "$RC"
+t_has "...naming the file and its component" "$(out)" "guard-x.sh (runtime)"
+t_eq "...its fix adds that component" "  fix: sh '$REPO/bin/deploy.sh' --only floor,runtime --live" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)"
+run '' --only floor,runtime --live
+t_eq "that fix passes" 0 "$RC"
+t_hasnt "...with no such failure" "$(out)" "--only leaves out"
+run '' --live; t_hasnt "no --only: the check stands down" "$(out)" "--only leaves out"
+run '' --only skills --live; t_hasnt "a run whose verify reads no bin/ file: the same" "$(out)" "--only leaves out"
+# Two components can write one file: the manifest keeps the last writer, the selected one's dry run names it.
+printf 'aaaa 100755 bin/guard-x.sh floor-install bbbb\n' > "$C/.harbor-manifest"
+STUB_NAMES=guard-x.sh; export STUB_NAMES
+run '' --only runtime --live; t_hasnt "a file the selected component installs too is no reason" "$(out)" "--only leaves out"
+STUB_NAMES=my-guard-x.sh; run '' --only runtime --live
+t_has "a longer name that holds the file's name does not cover it" "$(out)" "guard-x.sh (floor)"
+STUB_NAMES=guard-x.sh.bak; run '' --only runtime --live
+t_has "...nor one that starts with it" "$(out)" "guard-x.sh (floor)"
+unset STUB_NAMES; : > "$C/.harbor-manifest"; run '' --only floor --live
+t_has "no owner on record: refused all the same" "$(out)" "guard-x.sh (no owner on record)"
+t_has "...and its fix is the run without --only, since no list is known to cover it" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)" "run it without --only"
+# Several files: a hand-edited one counts, each owner is added once, and the catalog's file belongs to skills.
+printf 'a 1 bin/guard-x.sh runtime-install b\na 1 bin/guard-y.sh runtime-install b\na 1 bin/hook-z.sh inject-install b\na 1 bin/book.sh skill-catalog b\n' > "$C/.harbor-manifest"
+STUB_DRIFT='modified=guard-y.sh stale=hook-z.sh stale=book.sh'; export STUB_DRIFT
+run '' --only floor,skills --live
+t_has "a hand-edited file counts" "$(out)" "guard-y.sh (runtime)"
+t_hasnt "a file of the skill catalog is the skills component's" "$(out)" "book.sh (skills)"
+t_eq "...three left out, each owner named once in the fix" "  fix: sh '$REPO/bin/deploy.sh' --only floor,skills,runtime,inject --live" "$(grep -A1 '^  FAIL: --only leaves out 3 ' "$T/out.txt" | sed -n 2p)"
+unset STUB_DRIFT; : > "$LOGF"
+run 'y\n' --apply --only floor --live
+t_eq "the apply is refused too" 1 "$RC"
+t_has "...before any write" "$(out)" "PREFLIGHT FAILED"
+t_eq "...with no installer's apply run" 0 "$(grep -c -- '--apply' "$LOGF")"
+STUB_NAMES='x (as '"$C"'/bin/guard-x.sh'; export STUB_NAMES; : > "$C/.harbor-manifest"; run '' --only runtime --live
+t_hasnt "a file named by its full path is covered" "$(out)" "--only leaves out"; unset STUB_NAMES
+# prod-guard's source is another checkout: without it, adding the component would only be refused in turn.
+printf 'aaaa 100755 bin/guard-x.sh prod-guard-install bbbb\n' > "$C/.harbor-manifest"
+printf '#!/bin/sh\necho "  FAIL: no prod_guard.py at /x"; echo "  fix: none automatic"; exit 1\n' > "$REPO/bin/prod-guard-install.sh"; commit_push pg
+run '' --only floor --live
+t_has "an owner that cannot be installed here is no fix" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)" "none automatic — see prod-guard cannot be installed here (no prod_guard.py at /x)"
+STUB_STALE=0; fixture onlyfresh; mkdir -p "$C/bin"; run '' --only floor --live
+t_eq "nothing stale: floor alone passes" 0 "$RC"
+unset STUB_STALE
+
 fixture xrcheck; xrepo "$STUB_PI" install; echo 1 > "$STUB_PI/.rc.check"
 run 'y\nn\n' --apply --live
 t_eq "an installed build that differs from its tree fails verify" 1 "$RC"
