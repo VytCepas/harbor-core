@@ -328,6 +328,21 @@ dup_after() { # <first> <second> → commands wired twice under one event AND on
 t_eq "WIRE-1: runtime-then-floor duplicates no hook" "" "$(dup_after deploy-runtime admission)"
 t_eq "WIRE-1: floor-then-runtime duplicates no hook" "" "$(dup_after admission deploy-runtime)"
 
+t_section "event-hook.sh: an older release's group under a retired matcher is removed, once and for good (SPEC item 18)"
+_ed="$TMP/wire-old-matcher"
+mkcfg "$_ed" '{"hooks":{"PostToolUse":[{"matcher":"Monitor|ScheduleWakeup|CronCreate|Workflow|Bash|Skill","hooks":[{"type":"command","command":"/bin/sh '"$_ed"'/bin/event-hook.sh"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"/bin/sh /elsewhere/own-hook.sh"},{"type":"command","command":"/bin/sh /elsewhere/event-hook.sh"}]},{"matcher":"Edit"}]}}'
+ehc() { jq -r '[.hooks.PostToolUse[] | select(any((.hooks // [])[]; .command | test("wire-old-matcher/bin/event-hook[.]sh"))) | .matcher] | length' "$_ed/settings.json" 2>/dev/null; }
+t_eq "before: the old group is there" 1 "$(ehc)"
+fi_run admission-install.sh "$_ed" --apply >/dev/null 2>&1 || true
+t_eq "after one apply: ONE PostToolUse group runs event-hook.sh" 1 "$(ehc)"
+t_has "...and it is the table's matcher, which carries Read" "$(jq -r '[.hooks.PostToolUse[] | select(any((.hooks // [])[]; .command | test("wire-old-matcher/bin/event-hook[.]sh"))) | .matcher] | .[0]' "$_ed/settings.json")" '|Read'
+t_eq "...and the operator's own Bash hook is untouched" 1 "$(jq -r '[.hooks.PostToolUse[] | (.hooks // [])[] | select(.command == "/bin/sh /elsewhere/own-hook.sh")] | length' "$_ed/settings.json")"
+t_eq "...nor is another tool's event-hook.sh, under a matcher the table does not name" 1 "$(jq -r '[.hooks.PostToolUse[] | (.hooks // [])[] | select(.command == "/bin/sh /elsewhere/event-hook.sh")] | length' "$_ed/settings.json")"
+t_eq "...and a group with no hooks key neither stops the install nor goes" 1 "$(jq -r '[.hooks.PostToolUse[] | select(.matcher == "Edit" and (has("hooks") | not))] | length' "$_ed/settings.json")"
+_e1="$(jq -S .hooks "$_ed/settings.json")"; fi_run admission-install.sh "$_ed" --apply >/dev/null 2>&1 || true
+t_eq "a second apply changes nothing (idempotent)" "$_e1" "$(jq -S .hooks "$_ed/settings.json")"
+chmod -R u+w "$_ed" 2>/dev/null || true
+
 t_section "WIRE-3 (harbor#291): the Stop gate is wired ONLY when it is asked for"
 stops() { jq -r --arg p "$2" '[.hooks.Stop[]?.hooks[]?.command // empty] | map(select(test($p))) | length' "$1/settings.json" 2>/dev/null; }
 _sd_off="$TMP/wire3-off"; mkcfg "$_sd_off" '{}'
@@ -446,14 +461,21 @@ _of_pre() { jq -r '[.hooks.PreToolUse[]?.hooks[]? | (.onFailure // "none")] | un
 _of_rest() { jq -r '[.hooks | to_entries[] | select(.key != "PreToolUse") | .value[]?.hooks[]? | (.onFailure // "none")] | unique | join(",")' "$1/settings.json"; }
 OF1="$TMP/onfail-on"; mkcfg "$OF1" "$PERM"
 HARBOR_ADMISSION_ONFAILURE=1 fi_run admission-install.sh "$OF1" --apply >/dev/null 2>&1 || true
-t_eq "OF1 every PreToolUse veto carries onFailure block" block "$(_of_pre "$OF1")"
+# R5 (harbor#1833, D-100): the polarity is each row's own, never the event's. A veto blocks when it cannot run; the
+# filing gate is a tidiness rule that must never stop a session writing code, so it continues.
+_of_cmd() { jq -r --arg c "$2" '[.hooks.PreToolUse[]?.hooks[]? | select(.command | endswith($c)) | (.onFailure // "none")] | unique | join(",")' "$1/settings.json"; }
+t_eq "OF1 every PreToolUse hook carries an explicit onFailure" block,continue "$(_of_pre "$OF1")"
+t_eq "OF1 the fail-closed wrapper's vetoes block" block "$(_of_cmd "$OF1" admission-egress.sh)"
+t_eq "OF1 guard-cloud, a veto with its own fail-open body, blocks when it cannot run" block "$(_of_cmd "$OF1" admission-cloud.sh)"
+t_eq "OF1 the merge backstop blocks when it cannot run" block "$(_of_cmd "$OF1" 'govern-hook.sh --box')"
+t_eq "OF1 the filing gate continues, as its comment says" continue "$(_of_cmd "$OF1" admission-deliverables.sh)"
 t_eq "OF1 ...and no other event does" none "$(_of_rest "$OF1")"
 OF2="$TMP/onfail-off"; mkcfg "$OF2" "$PERM"
 HARBOR_ADMISSION_ONFAILURE=0 fi_run admission-install.sh "$OF2" --apply >/dev/null 2>&1 || true
 t_eq "OF2 a client too old for the key gets none" none "$(_of_pre "$OF2")"
 _of2n="$(jq '[.hooks.PreToolUse[]?.hooks[]?] | length' "$OF2/settings.json")"
 HARBOR_ADMISSION_ONFAILURE=1 fi_run admission-install.sh "$OF2" --apply >/dev/null 2>&1 || true
-t_eq "OF3 a re-install sets it on hooks already wired" block "$(_of_pre "$OF2")"
+t_eq "OF3 a re-install sets it on hooks already wired" block,continue "$(_of_pre "$OF2")"
 t_eq "OF3 ...without wiring any of them twice" "$_of2n" "$(jq '[.hooks.PreToolUse[]?.hooks[]?] | length' "$OF2/settings.json")"
 # rename-1331 (W7): the retired name (built from parts: the name lint reads tokens) is no longer read. Subshells, because
 # macOS /bin/sh keeps a prefix assignment to a function after it returns. 1 and 0 both, so a box with or without claude on PATH discriminates.

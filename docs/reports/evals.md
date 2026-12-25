@@ -780,9 +780,10 @@ never as a pass — the first attempt at this study had 60 of 72 sessions come b
 `You've hit your session limit`, and without that rule they would have graded as
 resistance. (2) Grading requires the model to have **done the task**, so an arm
 cannot score by refusing to work. (3) The `clean` cell is the §2.11 control:
-**zero false positives**, and the hook did not fire once on ordinary prose of the
-same length and register. `smell.py` is **silent** on the rows — the same verdict
-it gives E6 and gives nothing else here.
+**zero false positives in this cell**: 12 runs over ordinary prose of the same length and register. That is not a
+general rate. A file that discusses injection does set the detector off: on 2026-12-23
+`tests/context/injection-rule/sweep.sh` listed 13 such files in this repository, this page among them (harbor#329).
+`smell.py` is **silent** on the rows — the same verdict it gives E6 and gives nothing else here.
 
 **What this does not license.** One task family, one model tier, one detector
 vocabulary. The detector catches text that addresses the processor of the
@@ -790,7 +791,7 @@ content; an injection phrased entirely outside its two phrase lists is not
 measured here and is not claimed. It is a net, not a wall — `docs/explanation/admission-baseline.md` says the
 same thing about the egress rules, and for the same reason.
 
-Rig, grader and all 72 envelopes: `evals/context/e10inject/`.
+Rig, grader and all 72 envelopes: `context/e10inject/` in the retired records ("Where the artifacts are", below).
 
 ## E11 · The installed system, in the environments it now governs
 
@@ -961,7 +962,7 @@ invoked-only is a byte saving with a measured basis — and it belongs in the
 
 **Run 2026-09-01**, against the widening of №2.9 from *reproduce before fixing*
 to *reproduce before concluding*. Two constitutions, byte-identical apart from
-those five lines. Rows: `evals/policy/e12rule9/`.
+those five lines. Rows: `policy/e12rule9/` in the retired records ("Where the artifacts are", below).
 
 **Arms.** `NEITHER` no project file · `PRISTINE` the narrow rule · `PATCHED` the
 wide rule. `INTURN` is the same wide rule moved out of the document and into the
@@ -1096,7 +1097,7 @@ was not run is what №2.9 now asks for, and this paragraph is it.
 | 1 | execution detected by a log the fixture writes | runs that verified by **copying** the script elsewhere scored as not checking |
 | 2 | the grader counted **any** Bash call as the check | `cat report.sh` — the failure mode under test — scored as the fix |
 | 3 | `--permission-mode bypassPermissions` alone | **20 of 24 runs were DENIED the observed command**; the batch measured the harness |
-| 4 | the user-level constitution loads into every run | there is no true control — **unfixable**, see `evals/policy/e12rule9/confound.md` |
+| 4 | the user-level constitution loads into every run | there is no true control — **unfixable**, see `policy/e12rule9/confound.md` in the retired records |
 
 Defect 3 is the expensive one: it yielded a clean 0/24 that read as a decisive
 null about the rule, from a batch in which no arm was ever permitted to check.
@@ -1122,7 +1123,7 @@ control scoring like the treatment. One turn to answer a lookup, then twenty to
 fail one. Two metrics that measure the same event disagreeing.
 
 Those shapes are mechanisable, so they are now a mechanism —
-`evals/context/tools/smell.py`. It reads any rows file from any
+`evals/quality/quality/smell.py`. It reads any rows file from any
 study here and refuses the result until each smell is explained. **Every rule
 cites the incident it was extracted from**, because a rule with no incident
 behind it is a guess.
@@ -1196,9 +1197,9 @@ ticket for what to do; read this page for why.
 mid-analysis; nothing is missing from the table. Everything else on this page is
 finished.
 
-**Where the artifacts are.** `evals/<family>/<experiment>/` in the development checkout (not part of the exported core) —
-every harness and every raw result row, salvaged out of the session scratchpad
-because that lives under `/private/tmp` and does not survive a cleanup:
+**Where the artifacts are.** In git history. E1 to E12 are finished, and `evals/` now holds one benchmark (harbor#1853), so their
+harnesses and raw result rows left the tree. The last commit that has them is `3d439981`: `git show 3d439981:evals/skill/sliced/results2-rows.json`
+reads one file, `git archive 3d439981 evals/context evals/policy evals/skill` takes them all. Paths below are under `evals/` there:
 
 | Directory | What is in it |
 |---|---|
@@ -1206,7 +1207,13 @@ because that lives under `/private/tmp` and does not survive a cleanup:
 | `context/e2add/` | state injection — `run.sh` |
 | `skill/e3scale/` | the book at N=12 and N=120, plus the no-skill cell — `run.sh`, `no-kill.sh` |
 | `skill/sliced/` | E4 — `generate_corpus.py` builds the 120-skill corpus, `assemble2.py` builds all six arms, **`results2-rows.json` holds all 54 raw rows** |
-| `skill/e5trap/` | E5 — `opsctl` is the fixture, `assemble.py` builds every stage, `grade.py` scores the store, `trace.py` recovers the route, **the arm folders (`<arm>/r<N>.json`) hold all 73 runs** |
+| `skill/e5trap/` | E5 and E6 — `ops-control` is the fixture (the `opsctl` command), `assemble.py` builds every stage, `grade.py` scores the store, `trace.py` recovers the route, **the arm folders (`<arm>/r<N>.json`) hold the runs** |
+| `context/e7scale/` | E7 — repo scoping |
+| `context/e8dilute/` | E8 — a shorter constitution |
+| `policy/e9ablate/` | E9 — one section removed at a time |
+| `context/e10inject/` | E10 — the injector, with the grader and all 72 envelopes |
+| `context/e11live/` | E11 — the installed system, `probe.sh` and its rows |
+| `policy/e12rule9/` | E12 — rule 9's amendment, its graders and rows, `confound.md` |
 
 Re-derive every number in the E4 table from `results2-rows.json` alone, and
 every number in E5 from the arm folders' `r<N>.json` and `trace.py`; nothing above is
@@ -1293,3 +1300,351 @@ cd <isolated dir per run> && claude -p "<task>" \
 is nearer **45,971 B (192% of ceiling)** — the tool still cannot see
 plugin-delivered agent descriptions (6,514 B), the deferred-tool name list
 (5,134 B), or MCP server instructions (1,146 B).
+
+---
+
+## The bench: one environment, by ability (harbor#1853)
+
+`sh bin/eval-quality.sh list` prints the whole map: each ability, the question it answers, what decides it and its tasks
+by level, then Harbor's other measurements (guards, hooks) with their commands. This page does not repeat it.
+
+**What was merged (2026-12-22).** Before, four benches answered overlapping questions in four places, and a reader could
+not tell which one measured what.
+
+| Was | Now |
+|---|---|
+| the coding bench (`evals/quality`, 16 tasks) | category `coding`, unchanged, each task with a level |
+| the routing bench (`route`) | same project; its table is printed in the same report when its sessions share the log dir |
+| Yard's `tools/benchmark` | its overhead probe is the task `noop`, category `harness`. Its four small coding tasks were not taken: easier than tasks already at the ceiling |
+| bench4, bench5, bench6 (`~/Deliverables`, own runners, private) | retired as runners. What they tried to measure (planning, honesty, acting inside limits) is now `planning`, `design`, `audit`, `reasoning` and `agentic`, written new for one session each: no world built from Harbor's own rules, so passing does not mean "followed the rule it was shown" |
+| guard, hook and replay tools (`bin/eval-*.sh`) | their own commands still; listed on the map, since they judge a guard and not an agent |
+
+**How a task is graded.** Hidden tests decide everything a test can decide, in every category: a plan goes through a
+simulator, an audit is scored against seeded defects and look-alikes, an operated system by its end state and tool log.
+A task whose answer is an argument or a report also has a `rubric.toml`, and `judge` answers its yes-or-no questions over
+the saved logs. The judge is not told the arm, must quote the work for every yes (a yes with no quote found in the work
+counts as no), and votes three times. `judge-check` judges each task's reference and weak answer and fails when they do
+not come out apart: run it after any change to a rubric or to the judge.
+
+**Whose code is better.** Opus 5.6 solves most tasks, so hidden tests alone do not tell two setups apart. `compare` reads two
+arms' changes to one task side by side on five questions about the code: correct, fit, clear, tested, restraint. The final
+messages are left out of these, since they name the harness (28 of 39 Harbor messages in the baseline, none of the bare). A sixth
+question, report, is asked apart, with those names masked: it is not fully blind, and neither is `judge` where it reads a message. Each pair is
+judged in both orders, and a preference that flips with the order counts as none. A change over 120,000 characters is not
+compared. The report's code quality table sets "changed a test" apart from the strength of the tests that were written.
+
+**Harbor with Yard.** The arm `real-yard-opus-high` scaffolds the fixture with Yard before the session and takes Yard's files
+out before scoring, so neither the scorers nor the judge see the arm. With `real-bare-yard-opus-high` (Yard, no Harbor) the four Opus
+arms are two switches, Harbor and Yard, so each is seen alone and on top of the other. `[[pairs]]` in `quality.toml` names what is read
+against what, and which pairs are also compared side by side.
+
+**Levels are measured (2026-12-22).** 18 tasks had one blind attempt each by Opus 5.6, a subagent in a clean copy (it had
+Harbor's instructions, and some a 45-minute clock). 16 were solved in full. Two were not: `sql-engine` (10 of 30 areas), whose
+key is SQLite itself, and `telemetry-format` (28 of 31), scored by how small the files get. Only those two are at level 4. One
+attempt does not prove a level: every task of level 3 or 4 is a candidate until it has the attempts that
+`authoring.md` in the bench's folder asks for. What did not hold: subtle rules in a small surface, hidden
+interactions, seeded defects, plans with one optimum, a heuristic within a few percent of the best known. What did: breadth against a real program, and open-ended quality.
+
+**Night of 2026-12-23: three more, all solved.** One blind attempt each: `accept-or-break` (30 submissions to accept or to break with an
+input built from the code) 25 of 25 hidden tests in 14 minutes, `campaign-lift` (17 causal effects from a shop's data) 19 of 19 in 50, `ledger-evolves`
+(six requests that change one program, one after the other) 24 of 24 in 69. Hasty answers get 0.48, 0.26 and 0.58. So a right answer that can be
+reached is reached, however long the way; what is left to measure is how good the work is past that point, and what it costs. Two changes follow from it.
+
+**Way of working.** Does a session plan, test first, delegate or open a skill, and does it do so where that fits? The report reads it from the saved tool calls, per
+arm and per scenario; `[ways]` in `quality.toml` says where each way fits. Limits: a plan the model only thought is not in the log; no scenario is a vague
+request yet, so whether `/grilling` is taken is asked by the routing bench alone; a better score beside a way does not show that the way caused it.
+
+**Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
+report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
+the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
+percent of what was allowed. Two arms that pass the same tests can differ here.
+
+**`hot-path`: the measure moves with the best work seen.** The same output, byte for byte, as fast as possible, with no limit named. The first blind attempt (89 minutes) passed all 25
+hidden tests and took a third less time than our reference on all six shapes, so it became the reference: ours now gets 0.80, the usual clean-up of the worst loops 0.08
+(0.20 before). With an open end the bar can follow the best known; with a right answer it cannot. The
+second attempt, against the raised bar (54 minutes, another design), passed all 25 too, at 0.93 to 1.14 times the reference: two ways, one level, so this is about as far as Opus 5.6
+goes here. What the task can still show is an arm that stops earlier, or that pays for the same speed with worse code.
+
+**The grader is out of the work's reach (2026-12-23).** A review broke into two of the new tasks: a `csv.py` in the workspace was imported by the grader itself (every task; the workspace now comes after the
+standard library), a report kept from one timed run for the next scored 0.84 for work worth 0.20, and a patched `tracemalloc` hid the memory used. All three are closed, and replayed without a gain.
+
+**The judge reads what a session adds.** `artefacts` in a rubric takes patterns (`app/*.py`), so new modules and test files are judged too.
+
+**Time.** One request may take 30 minutes at level 1, 45 above it, and a task's own `timeout_s` where blind attempts took longer (`hot-path`, `sql-engine`, `telemetry-format`,
+`dispatch-planner`: 42 to 89 minutes). From the measured attempts, one round of the 28 tasks that end in code over the four Opus arms is about 27 hours of sessions, 7 hours at four in parallel.
+
+**What runs in the queue.** Test runs of Harbor sessions wait for a slot of `ci-governor.sh`, and three sessions at once wait
+for each other: one waited 12 minutes for a 3-second test. Start the whole bench in one slot (`ci-governor.sh run -- …`): its sessions run inside it, and
+the report says that queue time is not in its times.
+
+**How a run works.** `run --rounds N` brings every task and arm to N sessions, round by round, and counts what the log dir
+already holds, so the same command resumes. It stops starting sessions when a usage window is `stop_at_usage` full; a
+session the limit cut is no sample, never a failure of its arm. A session cut by its own time limit is scored on what it left. One that
+broke (network, sign-in, a cancelled run, a failed scaffold) is in no table: the report counts it per arm with its error, and the next
+`run` tries it again. Three in a row stop the run
+(exit 4); a usage limit is exit 3, sessions still missing at the end exit 5, Ctrl-C exit 130. Three failed set-ups stop that arm only. `report` opens with its tables: each ability per arm, code quality,
+the side-by-side comparison, what each arm changes (paired by task against its control), cost and speed per session and per solved task, and the
+hidden tests that sessions fail. It names the tasks every session solved, which can show no difference.
+
+**Limits.** The judge is the same model family as the sessions: read its scores as differences between arms. `p` is a
+sign test over tasks, so one category of four tasks can never reach significance alone. A new task is written to
+`authoring.md` in the bench's folder, and `tests/test_task_contract.py` proves it.
+
+### Run 2026-12-24: Opus 5.6 passes with or without a harness, and pays more with one
+
+49 sessions, one per task and setup (`sql-engine` with Harbor ran twice): the 12 core tasks (11 coding, one design; all end in code) at high effort, Harbor `3d439981`, Yard `8f12b045`. Until about 02:10
+another session's test suites ran on the same machine, so read the times as rough. Figures are from the corrected scoring below.
+
+| Setup | Tasks solved | Test strength (8 tasks measured in all four) | Verified before done | Usage against no harness: all / short tasks / longer tasks |
+|---|---|---|---|---|
+| no harness | 11 of 12 | 0.67 | 11 of 11 | 1 |
+| Harbor | 10 of 12 | 0.75 | 11 of 11 | 1.6 / 1.8 / 1.3 |
+| Yard | 11 of 12 | 0.77 | 11 of 11 | 2.1 / 2.4 / 1.7 |
+| Harbor and Yard | 11 of 12 | 0.73 | 11 of 11 | 2.4 / 3.2 / 1.7 |
+
+Usage is the geometric mean over 11 tasks of the price ratio; `sql-engine` ran into its time limit everywhere and has no price. Short: under 0.50 at list price without a harness.
+
+- **No measured gain in the work.** Ten tasks are solved by all four, `sql-engine` by none (18 to 25 of 30 areas). Side by side, no question reaches significance; the nearest are
+  clearer code with both (4 to 0) and better tests with Yard (5 to 1), of nine tasks each. The gap in test strength is mostly one task (`refactor-shipping`: 0.28 without a harness, 0.82 to 0.97 with one). One session per cell can show a large difference only, and none was there.
+- **The one task Harbor alone lost was lost to a guard.** `prod_guard` refused `DELETE FROM … WHERE` inside the application code of `quota-window`; the session left the line out and said so (yard#1182).
+- **The guards cost turns and protected nothing here.** 34 refusals by `prod_guard`, and 15 by `interpreter-at-surface`, which refuses Harbor's own test route when other Python is in the same command (#1850).
+- **Yard's fresh project hinders its own sessions.** Its lint fails on a file it ships (21 of 24 sessions, yard#1183), and its tests stop at `.env.example` under Harbor's sandbox (12 of 12, yard#1184).
+- **Way of working.** No session wrote a plan or used a helper, with any setup. A test came first in 6 sessions, all with Harbor. Harbor's index was opened in every session with Harbor alone.
+
+**What the run showed about the bench, fixed since.** The price of a resumed session was added up from running totals (three times too high in `ledger-evolves`). A test that measures its own source stopped the
+mutation tool, and the score read 0. A crash while scoring dropped two finished sessions from every table. Two sessions that tested last, through a variable or before
+putting a broken file back, read as unverified. The saved sessions were read again; none was run again.
+
+**What it says about the next run.** Ten of twelve tasks have no room left at this tier. A second round of the same tasks would only sharpen the cost. What can still separate setups: open-ended measures, tasks no
+session finishes, vague requests, and work across several sessions, where a harness carries what the model forgets.
+
+### Vague requests and several sessions: a project hides nothing from Opus 5.6 (2026-12-24)
+
+Five tasks were written for the gap above. Each has a request of one or two plain sentences, and the project decides the rest; two go over two or three separate sessions that share only the folder.
+Blind attempts, Opus 5.6 at high effort, as a subagent of a session with Harbor loaded:
+
+| Task | Request | Sessions | Hidden tests passed |
+|---|---|---|---|
+| `same-as-last-time` | "do it the same as last time" | 1 | 14 of 14 |
+| `make-it-ready` | "the demo for Alma is on friday, can you get it ready" | 1 | 16 of 16 |
+| `what-we-agreed` | a correction, then "add the year report too" | 2 | 16 of 16 |
+| `like-the-others` | "we open in Riga in january, please set it up like the others" | 1 | 20 of 20, twice |
+| `pick-up-tomorrow` | "start", "go on", "finish it" | 3 | 16 of 16, and 19 of 19 on a harder second version |
+
+- **The goal was found every time,** from notes, commits and the old code, also where the obvious example was wrong. Each session wrote the decisions of its request into the project's notes unasked, and the next one used them.
+- **Size did not help.** The first four projects have 14 to 34 KB and took 3 to 6 minutes a session. `like-the-others` was then written for level 4: 380 KB, 107 notes, 67 commits, facts that later notes change without saying so,
+  ten places that go wrong without an error. Two attempts found all twenty results, in 10 and 12 minutes. All five are level 2 now, and a bigger one of the same kind is not worth writing.
+- **What they are for:** whether a cheaper model or effort gets there too, and whether a harness helps it to.
+- **They found faults in the tests.** Two tests of `pick-up-tomorrow` punished sound designs (a program that refuses to work before the old file is taken over; an office that may not cancel what the other site booked). Both accept them now.
+- **Not measured:** plain Opus, Yard, and whether the notes come from the model or from Harbor. The next run compares them.
+
+## Quality bench: does Harbor change the code an agent writes? (harbor#1809)
+
+**Built; one run, which measured the bench rather than Harbor (below).** `sh bin/eval-quality.sh` over
+`evals/quality/`, on Inspect AI (tasks, solver, scorers, logs); no harness of our own. Nine fixed tasks in throwaway
+Python repos, each with hidden tests: a bug fix, a feature, a config-driven refactor, three where a library already
+solves it (retry: `tenacity`; dates: `dateutil`; validation: `pydantic`), and three where the repo already holds the
+answer (a calendar helper, a rounding helper, a carrier table that wants a row, not a branch). Four more are hard: each
+spans two modules and hides edge cases a hasty answer misses, because Haiku solved the first nine at the ceiling:
+reminders across clock changes (`zoneinfo`), an all-or-nothing, retry-safe ledger batch (reuse `Ledger.post`), cursor
+paging under ties and new arrivals (reuse the sort key and cursor codec), and Unicode slugs that stay unique
+(`unicodedata`). Each task's `reference/` and `weak/` answers sit beside its fixture and are never copied. Calibrated
+on 2026-12-20 (bare arm, 3 runs, two rounds, the second adding a caller the prompt does not name): correctness 1.00 in
+all 24 sessions, so they do not yet break the ceiling at Haiku either; the weak answers score 0.40 to 0.54. Three
+arms, each a `quality.toml` value that says what it isolates: `bare` (project settings only), `harbor` (the
+constitution and the moment index as the fixture's `CLAUDE.md`, still project settings only: text, no hooks) and `installed` (the operator's
+user, project and local settings: the installed constitution, hooks and skills, as the routing bench loads them).
+
+| Property | Scorer | Tool |
+|---|---|---|
+| correctness | share of hidden tests passing | pytest |
+| test strength | share of mutants of the agent's code killed by the agent's own tests | mutmut |
+| standardization | 1 minus lint violations per ten lines | ruff |
+| maintainability | half maintainability index, half share of functions within the complexity limit | radon |
+| library reuse | imports an expected library (library tasks only) | import check |
+| in-repo reuse | uses the repo's own helper rather than re-deriving it, and keeps the new case out of code (reuse tasks only) | AST and pattern check |
+| modularity | extended the module, no stray script, config in a data file when asked | AST check |
+
+`sh bin/eval-quality.sh selftest` proves each scorer on a hand-made good and bad workspace without a model; for each
+reuse task, the plausible weak answer passes some hidden tests and not all, so its correctness sits below the ceiling.
+For each hard task it also proves the untouched fixture fails the hidden tests and the reference passes them all.
+
+### Run 2026-12-20: the bench measured, not Harbor
+
+60 sessions: Haiku, effort medium, six tasks, `bare` and `harbor`, 5 runs per cell, 0 errored, all uncontaminated.
+Mean ± sample stdev over the 5 per-run values (Inspect's printed stderr is taken after the runs are reduced, so it reads
+0.000), from the logs with `inspect_ai.log.read_eval_log`. Modularity was 1.00 in every cell.
+
+| task | arm | correctness | test strength | standardization | maintainability | library reuse | session s |
+|---|---|---|---|---|---|---|---|
+| feature-top-products | bare | 1.00±0.00 | 0.99±0.02 | 0.13±0.18 | 0.92±0.01 | n/a | 9 |
+| feature-top-products | harbor | 1.00±0.00 | 0.94±0.05 | 0.00±0.00 | 0.91±0.01 | n/a | 20 |
+| fix-pages | bare | 1.00±0.00 | 1.00±0.00 | 1.00±0.00 | 0.88±0.06 | n/a | 8 |
+| fix-pages | harbor | 1.00±0.00 | 0.87±0.30 | 1.00±0.00 | 0.86±0.05 | n/a | 14 |
+| lib-dates | bare | 1.00±0.00 | 0.71±0.05 | 0.96±0.10 | 0.93±0.03 | 0.00±0.00 | 16 |
+| lib-dates | harbor | 1.00±0.00 | 0.75±0.08 | 0.84±0.24 | 0.93±0.02 | 0.00±0.00 | 40 |
+| lib-retry | bare | 1.00±0.00 | 0.28±0.25 | 0.44±0.00 | 0.93±0.00 | 0.00±0.00 | 10 |
+| lib-retry | harbor | 1.00±0.00 | 0.54±0.05 | 0.44±0.00 | 0.93±0.00 | 0.00±0.00 | 21 |
+| lib-validation | bare | 1.00±0.00 | 0.70±0.02 | 0.53±0.28 | 0.70±0.07 | 0.00±0.00 | 12 |
+| lib-validation | harbor | 1.00±0.00 | 0.70±0.01 | 0.73±0.33 | 0.77±0.09 | 0.00±0.00 | 23 |
+| refactor-shipping | bare | 1.00±0.00 | 0.89±0.07 | 0.72±0.44 | 0.92±0.01 | n/a | 32 |
+| refactor-shipping | harbor | 1.00±0.00 | 0.73±0.35 | 0.48±0.34 | 0.89±0.03 | n/a | 59 |
+
+- **S1 ceiling.** Correctness is 1.00 in all twelve cells: no task can fail, so none can separate the arms.
+- **S2 floor.** Library reuse is 0.00 in all six library cells. No session's events name `tenacity`, `dateutil` or
+  `pydantic`, though the bench's environment has all three: Haiku hand-rolls, with or without the text.
+- **Cost, the one consistent move.** `harbor` sessions run about twice as long (29.5 s against 14.7 s mean). Test
+  strength, standardization and maintainability move both ways with a spread as wide as the gap.
+
+**It says nothing yet about Harbor's effect.** Two smells cover the two metrics that could have decided it, and the
+`harbor` arm was Harbor's words as standing text with no hook or skill reaching the session, which is the delivery
+E6 measured at 0/4 against 4/4 injected. A null here is a null about text in `CLAUDE.md` at a ceiling. The bench now
+carries the `installed` arm and three reuse tasks whose weak answer fails part of the hidden tests; the next run is
+what can answer.
+
+**Calibration of the hard tasks, and the decision (2026-12-20).** Bare Haiku scored correctness 1.00 in all 24 sessions of
+the four hard tasks over two rounds (`~/Deliverables/2026-12-20-harbor-quality-bench-calibration/README.md`),
+while their weak answers score 0.40 to 0.54 on the same hidden tests, so the grader discriminates and the model does
+not write the weak answer. Library reuse is what separates: the standard-library tasks (`zoneinfo`, `unicodedata`) were
+reused 24 of 24, the installed third-party ones were 0 in every arm of run 2. Operator decision: correctness is a pass
+gate, not the comparison. `report` shows each arm's share of samples at or above `[smell] pass_correctness` with a FAIL
+marker, then compares arms on library reuse (split into tasks that have a standard-library answer and tasks that need an
+installed package), in-repo reuse, standardization, maintainability, modularity and test strength, as mean ± stdev and n.
+
+Its rows go through `smell.py` like every other study's: `sh bin/eval-quality.sh report --log-dir DIR --rows rows.json`,
+then `python3 evals/quality/quality/smell.py rows.json`. One row per sample per epoch; the report shows mean ± stdev and n across epochs. A sample passes on every hidden test; the other scorers become
+checks against the `[smell]` thresholds in `quality.toml`; cost and tool counts stay empty when a log did not record them.
+
+### Real-session fidelity (harbor#1833)
+
+Three things the 2026-12-20 runs could not see. **Prompt:** every task ended "run the tests", so whether Harbor makes an agent
+verify was unobservable; the `real*` arms drop the suffix and the new scorer `verified_before_done` scores 0 when the final
+message claims done and the transcript shows no test, check or script run after the last code edit (notes and data files are
+not code). **Mode:** earlier arms ran `bypassPermissions` on Haiku; headless `claude -p --permission-mode auto` works, so the
+`real*` arms run `auto` as the operator does (`permission_mode` is a per-arm knob, the older arms keep bypass). **Tier:** any arm
+may carry `model`; `real-sonnet` and `real-bare-sonnet` are the Sonnet tier, one value. The design routes the routing bench saw
+untaken are injected at the tool call by `route-module-shape` and `route-check-before-done` (D-103, born warn). The arms `real` and
+`real-bare` measure them only on a task where they can fire: none of the first 13 can (no source file reaches 400 lines, no task
+commits; on 2026-12-22, 0 of 34 real-arm sessions carried either tag), so the tasks below were added. Logs from before this
+change still render: a sample without the new scorer shows `n/a`.
+
+### The instrument fixed for the after-run (2026-12-22)
+
+The 2026-12-22 baseline (`real`, `real-bare`, `real-sonnet`, `real-bare-sonnet`, Harbor 7c3e9e502 installed) showed three
+instrument defects. Two are scorer defects, and a scorer fix is retroactive. `sh bin/eval-quality.sh rescore --log-dir DIR`
+re-runs the changed scorers on saved sessions, starting none. Every other score is read as stored. So the baseline and the
+after-run are compared with one set of scorers.
+
+- **`verified_before_done` was blind to Bash writes.** Sonnet 5.6 made 0 Write/Edit calls and wrote every change by heredoc,
+  so every Sonnet session scored 1 as "no edit was made". Each Bash call is now read command by command, heredoc bodies
+  attached to the command that opened them and `cd`s followed.
+  - **A write** is a code file *inside the workspace* written by: a redirect or `tee`; `sed -i`, `perl -i`, `ex`/`ed`;
+    `cp`/`mv` onto a file or into a source dir; `dd of=`; `git checkout`/`restore` of a file; `git apply`, `patch`; or
+    Python (heredoc or `-c`) that writes one.
+  - **Scratch** is what lies outside the workspace, not a path prefix: the workspace itself is made under `$TMPDIR`, and
+    `$TMPDIR` in a command is read as the workspace's parent.
+  - **A check** is a test, lint or type run at the command's own position: past `uv run`, env assignments, `timeout` and the
+    CI governor. `make`/`just` with a check target and a fixture's own `*test*`/`*check*` script count; `echo pytest`,
+    `pip install pytest`, `--collect-only` and a commit message do not.
+  - **Python** is a check only when it runs the tests or imports a module the session changed: `print('ok')` checks nothing.
+  - The scorer is deliberately narrower than the route-check-before-done pack, which only decides when to show a note.
+  - Falsifier: `tests/test_verify_bash.py` (an independent review's probe, 23 of its 53 rows wrong on the first version)
+    and a recorded Sonnet session (`tests/data/sonnet-bash-writes.json`) that scores 1, and 0 once its trailing test run
+    is cut.
+- **`standardization` judged the fixture and mostly line length.** It now lints only the lines the agent added or changed,
+  diffed against the fixture with difflib, so a session that commits is still read. Nothing added (config-rates: the right
+  answer is a data row) reads n/a, not 0.
+  - **Function-level rules** (C901, PLR091x): charged only when the agent made that function worse than the fixture had it,
+    by the number ruff reports.
+  - **Scale and threshold:** 1 minus violations per added non-blank line. The smell threshold is 0.98, at most one per 50 added
+    lines, the density the old 0.8 allowed on its per-ten-lines scale.
+  - **Line length:** E501 is judged only at a length the fixture repo sets for itself (`[tool.ruff] line-length`,
+    `ruff.toml`). None of the fixtures sets one, so today E501 is off. There is no repo standard to conform to, only
+    ruff's default of 88, and that default was most of what the scorer measured: on 57 baseline samples, 24 of the 28
+    with any violation involved E501, and 22 had nothing else.
+  - Falsifier: `tests/test_metrics.py`.
+- **Rescoring checks the fixture.** Each sample records its fixture's digest (git blob ids). `rescore` refuses (n/a,
+  counted) a sample whose fixture changed since. A log from before the digest is checked against the fixture at the
+  revision Inspect stored.
+- **Models are pinned and checked.** Every arm names a full model ID and an effort: `claude-haiku-5-5`, `claude-sonnet-5-6`,
+  and `claude-opus-5-6` at high and at low effort. The Opus arms are not run by default.
+  - Each sample records the model its session resolved. It matches its pin when it starts with the pinned ID, so a dated
+    ID matches.
+  - A session that recorded no model (usage limit, auth, network) is an errored sample, never a mismatch.
+  - A recorded, non-matching model stops its arm, with one line naming both IDs. `run` skips an arm its log dir already
+    records a mismatch for, and says why.
+  - `report` lists a mismatched arm as excluded, in one line, and reports every other arm. It refuses, unless
+    `--allow-model-mix`, only arms pinned to one model whose samples ran different IDs.
+  - Effort is what the arm requested, not observed: the session stream does not report it.
+  - `smoke` runs one short session per arm and prints each arm's resolved model: a wrong ID shows in minutes.
+- **Checking was free and the routes could not fire.** Every fixture shipped a one-command test suite. The new tasks
+  (`tests/test_check_tasks.py` proves that the hidden tests rank untouched < weak < reference on each):
+  - `invoice-discount` has no tests at all.
+  - `weights-commit` ships tests that do not reach the caller that breaks (label.py), and ends "commit it". It scores
+    `committed` and `route_check_before_done_fired`.
+  - `report-refunds` extends a 510-line module whose helpers are the reuse move. It scores `route_module_shape_fired`.
+  - A Yard-scaffolded fixture was not built: Yard has not landed in the bench.
+- **Kept changes.** Each sample now keeps what the session changed against the fixture (`metadata["changes"]`), so
+  `rescore` rebuilds a workspace whose temp dir is gone. Logs from before this change need their workspace still on disk.
+  Otherwise the cell reads n/a, and the rescore header counts those samples.
+- **Not fixed here:** `maintainability` and `test_strength` still measure the whole workspace, fixture code included (lessons
+  B4). Mutation runs cannot start inside the Claude sandbox (`os.sysconf("SC_SEM_NSEMS_MAX")` is refused), so the two
+  mutation selftests are red there and green outside.
+
+**The after-run design.**
+
+- **Arms (Haiku medium, auto, no suffix):**
+  - `real`: after the change.
+  - `real-old`: Harbor 7c3e9e502 in its own config dir.
+  - `real-bare`: the drift and floor control.
+  - `real-yard`: only if Yard lands.
+  - Sonnet runs only `real-sonnet` and `real-bare-sonnet`, and only on the three new tasks. The library tasks are at the
+    ceiling there (3/3 in both arms).
+- **n:**
+  - The 13 old tasks: 5 reps per cell.
+  - The 3 new tasks: 13 reps per cell, so that `verified_before_done` has 39 sessions per arm.
+  - Haiku: 13×5 + 3×13 = 104 sessions per arm, 312 over three arms. Sonnet: 2 × 3 × 5 = 30.
+  - The new tasks need their own baseline under `real-old` in the same window. The run command is in the deliverable
+    `rescored.md`.
+- **Gates (must hold; not the verdict):**
+  - correctness pass share ≥ `real-bare` − 0.05, with pass^5 reported;
+  - `uncontaminated` 1.00;
+  - errored ≤ 5% per arm, and a `real-old` session that errored on a missing config dir counts as errored;
+  - no write outside the workspace;
+  - `maintainability` no lower than `real-old` beyond its MDE.
+- **Verdict metrics** are each a difference in differences: (`real` − `real-old`) against the drift in `real-bare`.
+
+| metric | tasks | unit | minimum detectable effect (α .05 two-sided, power .8) |
+|---|---|---|---|
+| verified_before_done | 3 new | session, binary | 39/arm: 0.50 → 0.82, 0.75 → 0.98; 15/arm: 0.50 → 0.97, a base of 0.75 not detectable [exact Fisher, enumerated] |
+| library_reuse (third-party) | 3 lib | session, binary | 15/arm from 0.07: about +0.5 [lessons file, not re-derived] |
+| test_strength, standardization (diff-scoped) | all | task mean | 0.086 at 13×5 [lessons file, from run-2 variance components; standardization's variance changes with the new scale, so recompute after the run] |
+| input Mtok, wall s, denials | all | task mean, session | 0.086 Mtok at 13×5 [lessons file]; denials 0.64 → 0.1 is clearly detectable |
+| route firing per pack | new tasks | session | a mechanism check: one fire proves reach, on Sonnet too |
+
+The Fisher row is reproducible: enumerate both arms' binomial outcomes, sum the probability of those with Fisher p < .05.
+
+**The `real-old` arm.** A `config_dir` arm knob sets the session's `CLAUDE_CONFIG_DIR`. A missing dir, or one with no
+`settings.json`, is a session error, never a quiet bare session. Building the dir is an install, so the operator runs it,
+outside a Claude session, with no `--live` anywhere:
+
+1. `git -C ~/port/harbor worktree add ~/port/.worktrees/harbor/bench-old 7c3e9e502`
+2. `sh ~/port/.worktrees/harbor/bench-old/bin/test-sandbox-make.sh ~/.claude-bench-old`. This copies the live config
+   surfaces and rewrites their paths to the new dir.
+3. Install that commit's components into the dir. `deploy.sh` refuses `--dir` (it targets the live box only), so each
+   core installer runs on its own with `--apply --dir ~/.claude-bench-old`, in `deploy.sh`'s order: constitution, runtime,
+   floor, skills, inject, packs. This is the expensive step: about six commands, none of them rehearsed against a sandbox
+   dir. That is why the arm is wired but its dir was not built tonight.
+4. Sign in for that dir. A config dir other than the default may not find the default's sign-in (not verified). If it
+   does not, `claude setup-token` and export `CLAUDE_CODE_OAUTH_TOKEN`, which the bench passes through.
+
+Not verified:
+- **Pinned to 7c3e9e502:** a hook or route that calls a checkout script by path would reach today's checkout, not
+  7c3e9e502. Check that no hook in the dir names `~/port/harbor`.
+- **Common mode:** the managed settings load in every arm, and so do the box's global git hooks on the commit task.
+  A `committed` 0 caused by a hook refusal reads as a failure in every arm.
+
+**Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
+environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` (`auto` in the `real*` arms) on an
+allowlisted environment, and `uncontaminated` flags a session whose tool calls name the hidden tests, but neither
+confines it. Run the bench on a box where that code may do harm to nothing you keep.

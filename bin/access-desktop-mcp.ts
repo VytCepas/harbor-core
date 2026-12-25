@@ -5,7 +5,9 @@
 // Every call relays to bin/access-desktop.sh, which launches the helper app and passes one JSON line; the helper holds
 // the grants and the policy, so this file adds only the operator's confirmation: the confirm_* tools, script and
 // shortcut_run pass --confirm, and run only while ~/.claude/settings.json has a permissions.ask rule for them.
-// Register: claude mcp add --scope user harbor_desktop -- bun <checkout>/bin/access-desktop-mcp.ts
+// Register the installed copy, never a checkout a session can edit; the two flags stop bun reading bunfig.toml and .env
+// from the session's directory, either of which would run or steer code outside the confinement (harbor#1895):
+// Register: claude mcp add --scope user harbor_desktop -- bun --config=/dev/null --no-env-file ~/.claude/bin/access-desktop-mcp.ts
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';

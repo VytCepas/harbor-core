@@ -3,6 +3,9 @@
 # root-owned managed-settings.json against what deploy-confinement.sh --compose builds from core and private now.
 # A moved PORT_ROOT, a new private host, a strict or credentials key flipped in harbor.toml, or a hand edit all read
 # as drift. Lists compare as sets: the order of rows is not policy.
+# Two more findings (harbor#1895). Claude Code ADDS some user-settings rows to the managed ones (excluded commands,
+# write and read paths, Edit allow rules, sockets; code.claude.com/docs/en/sandbox-admin-config), so each one the
+# compose does not carry is drift. So is a composed `*.` host whose subdomains strangers can own.
 #   sh drift-confinement.sh            exit 0 matched or not installed, 1 drift, 3 unchecked (D-29, never a green)
 #   sh drift-confinement.sh --state    the same, plus one word on stdout: match | drift | not-installed | unchecked,
 #                                      and no receipt (floor-verify's read; a verifier writes nothing)
@@ -90,13 +93,17 @@ $1"; [ "$STATUS" = 0 ] || status_drift "$1" "the installed sandbox block equals 
 [ "$STATUS" = 0 ] || status_ok "$(printf '%s\n' "$WANT" | jq -r '[paths(type != "object" and type != "array")] | length' 2>/dev/null || echo 0)"
 [ "$SB" = 1 ] || { log_note "$P the marker is present but $MF holds no sandbox block: the ledger reads every call as confined"; add marker-without-block; }
 [ "$MKP" = 1 ] || { log_note "$P $MF holds a sandbox block but the marker is missing: the ledger reads every call as off"; add block-without-marker; }
-# The marker's one policy line is the P3 skip (harbor#1300): harbor.toml flipped since the install reads as drift.
+# The marker's policy lines are the P3 skip (harbor#1300) and the excluded rows the ledger counts by (harbor/D-100):
+# harbor.toml flipped since the install reads as drift.
 if [ "$MKP" = 1 ]; then
   _wm="$(sh "$HERE/deploy-confinement.sh" --marker 2>/dev/null)" || unchecked "harbor.toml cannot be read for the marker" "sh $HERE/deploy-confinement.sh --marker"
   _hm="$(cat "$MK" 2>/dev/null)" || _hm=""
-  if [ "$_hm" != "$_wm" ]; then
+  if [ "$(printf '%s\n' "$_hm" | grep -x 'skip=covered' || :)" != "$(printf '%s\n' "$_wm" | grep -x 'skip=covered' || :)" ]; then
     case "$_wm" in *skip=covered*) _ws=on ;; *) _ws=off ;; esac
     log_note "$P the marker's P3 skip is not what harbor.toml asks for now (the install would write it $_ws)"; add marker-skip
+  fi
+  if [ "$(printf '%s\n' "$_hm" | grep '^exclude=' || :)" != "$(printf '%s\n' "$_wm" | grep '^exclude=' || :)" ]; then
+    log_note "$P the marker's excluded rows are not what the compose has now, so the ledger would count those calls wrong"; add marker-excluded
   fi
 fi
 _ifs=$IFS; IFS='
@@ -105,12 +112,72 @@ for _l in $AE; do log_note "$P $MF sets $_l: allowAppleEvents removes the sandbo
 for _l in $LACKS; do log_note "$P the installed block lacks: $_l"; add "lacks:$_l"; done
 for _l in $EXTRA; do log_note "$P the installed block has what the compose does not: $_l"; add "extra:$_l"; done
 IFS=$_ifs
+# The managed half is closed only if the user's half adds nothing. allowedDomains and WebFetch rules are not judged:
+# allowManagedDomainsOnly drops them. Repository settings are not either: the strict or managed-domains block ignores them.
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+# stdin is one user settings file; one `key<TAB>row` line per entry that widens the composed block ($want)
+WIDEN='
+  def clean: tostring | gsub("[\t\n\r]"; " ");
+  def path: if startswith("//") then .[1:] elif . == "~" or startswith("~/") then $home + .[1:] elif startswith("/") then . else $cfg + "/" + . end;
+  def base: sub("(/\\*\\*?)+$"; "") | sub("/$"; "");
+  def covered($rows): base as $p | ($p | test("(^|/)\\.\\.(/|$)") | not) and any($rows[] | path | base; . as $w | $p == $w or ($p | startswith($w + "/")));
+  ($want.filesystem.allowWrite // []) as $w | ($want.filesystem.allowRead // []) as $r | (.sandbox // {}) as $s
+  | ( (($s.excludedCommands // []) - ($want.excludedCommands // []) | .[] | ["sandbox.excludedCommands", .]),
+      ($s.filesystem.allowWrite // [] | .[] | select(path | covered($w) | not) | ["sandbox.filesystem.allowWrite", .]),
+      ($s.filesystem.allowRead // [] | .[] | select(path | covered($r) | not) | ["sandbox.filesystem.allowRead", .]),
+      ($s.network.allowUnixSockets // [] | .[] | ["sandbox.network.allowUnixSockets", .]),
+      ($s.network.allowMachLookup // [] | .[] | ["sandbox.network.allowMachLookup", .]),
+      ($s.ignoreViolations // {} | keys[] | ["sandbox.ignoreViolations", .]),
+      (["filesystem","disabled"], ["network","allowAllUnixSockets"], ["enableWeakerNestedSandbox"], ["enableWeakerNetworkIsolation"],
+       ["allowAppleEvents"], ["allowNestedUserNamespaces"], ["allowNewRepositories"]
+       | . as $k | select(($s | getpath($k)) == true and ($want | getpath($k)) != true) | ["sandbox." + ($k | join(".")), "true"]),
+      (.permissions.allow // [] | .[] | select(type == "string" and test("^Edit\\(.*\\)$")) | . as $rule | .[5:-1]
+       | select(startswith("/") or startswith("~"))
+       | (if startswith("//") then .[1:] elif startswith("/") then $cfg + . else path end)
+       | select(covered($w) | not) | ["permissions.allow", $rule]),
+      (.permissions.additionalDirectories // [] | .[] | select(path | covered($w) | not) | ["permissions.additionalDirectories", .]) )
+  | map(clean) | join("\t")'
+NU=0
+for _uf in "$CFG/settings.json" "$CFG/settings.local.json"; do
+  [ -f "$_uf" ] || continue
+  _rows="$(jq -r --arg home "$HOME" --arg cfg "$CFG" --argjson want "$WANT" "$WIDEN" "$_uf" 2>/dev/null)" \
+    || unchecked "$_uf is unreadable or not the JSON shape of a settings file, so what it adds to the sandbox is unknown" "jq . '$_uf'"
+  _ifs=$IFS; IFS='
+'
+  set -f
+  for _l in $_rows; do
+    _k="${_l%%"$(printf '\t')"*}"; _v="${_l#*"$(printf '\t')"}"
+    N=$((N + 1)); NU=$((NU + 1)); SUBJ="$SUBJ
+user:$_k:$_v"
+    log_note "$P $_uf adds $_k row '$_v' to the managed sandbox: remove it from $_uf"
+    [ "$STATUS" = 0 ] || status_drift "user:$_k:$_v" "no user row widens the managed sandbox" "$_uf adds it" "remove it from $_uf"
+  done
+  set +f; IFS=$_ifs
+done
+# A `*.` row is judged against the list the browser's allow-host refuses with: the domain itself, or a parent of one.
+SHARED="$HERE/../contracts/browser-shared-suffix.txt"
+# Rows, not bytes: a list of comments alone would pass every wildcard.
+[ "$(sed 's/#.*//' "$SHARED" 2>/dev/null | grep -c '[^[:space:]]')" -gt 0 ] || unchecked "$SHARED is missing or has no rows, so no wildcard host can be judged" "git checkout -- contracts/browser-shared-suffix.txt"
+NW=0
+for _h in $(printf '%s' "$WANT" | jq -r '.network.allowedDomains // [] | .[] | select(startswith("*."))' \
+    | awk 'FILENAME != "-" { sub(/#.*/, ""); gsub(/[ \t\r]/, ""); if ($0 != "") s[$0] = 1; next }
+           { d = substr($0, 3); for (x in s) if (x == d || substr(x, length(x) - length(d)) == "." d) { print d; break } }' "$SHARED" -); do
+  N=$((N + 1)); NW=$((NW + 1)); SUBJ="$SUBJ
+shared-wildcard:*.$_h"
+  log_note "$P host row '*.$_h' admits subdomains strangers can own: name the exact hosts in confinement-hosts.txt (core's or the private layer's)"
+  [ "$STATUS" = 0 ] || status_drift "shared-wildcard:*.$_h" "exact hosts only under a shared domain" "the row '*.$_h'" "edit confinement-hosts.txt, then $FIX"
+done
 if [ "$N" = 0 ]; then
   log_ok "$P the installed sandbox block matches the compose ($(printf '%s\n' "$WANT" | jq -r '[paths(type != "object" and type != "array")] | length') leaves)"
   finish green match 0
 fi
-log_fail "$P the installed confinement differs from the compose in $N place(s), listed above"
-log_fix "$FIX (re-composes and writes; review the rows above first: a hand edit there is lost)"
+if [ "$NU$NW" = 00 ]; then
+  log_fail "$P the installed confinement differs from the compose in $N place(s), listed above"
+  log_fix "$FIX (re-composes and writes; review the rows above first: a hand edit there is lost)"
+else
+  log_fail "$P the confinement is wider than it should be in $N place(s), listed above ($NU from user settings, $NW shared wildcard(s))"
+  log_fix "remove the named user rows and name exact hosts, then $FIX for what differs from the compose"
+fi
 set -f; IFS='
 '
 # shellcheck disable=SC2086
