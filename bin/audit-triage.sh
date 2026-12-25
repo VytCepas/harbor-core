@@ -535,11 +535,9 @@ PARTITION_LIST
   # The repair routes before it prescribes: it names `harbor verify` as the check and the installer as conditional on what it says, because guard presence is floor-verify's and REF-1's question (header: the scope is the ledger). It prints the date the row goes quiet so the claim can be falsified by waiting.
   if [ "$N_WRAPDENY" -gt 0 ]; then
     _fc2_rows() { # <jq-date-predicate> <severity> <suffix> <repair-suffix> [as-of-date] [demote-date]
-      jq -r --arg c "$FC_CUTOFF" --arg i "$FC_INSTALL_DATE" "select(.g==\"wrapper\" and .d==\"deny\")|select($1)|\"\(.r) \(.ts|try fromdateiso8601 catch -1)\"" "$REC" 2>/dev/null \
-        | sort -k1,1 -k2,2n \
-        | awk '{ n[$1]++; if (!($1 in ev) || $2 < 0 || $2 - t0 >= 60) { ev[$1]++; t0 = $2 } }  # harbor#1249: a burst inside one minute is one event
-               END { for (r in n) print ev[r], r, n[r] }' | sort -rn \
-        | awk -v sev="$2" -v sfx="$3" -v rsfx="$4" -v when="${5:-}" -v clears="${6:-}" '{ n=$1; r=$2; cnt = "x" n; if ($3 > n) cnt = cnt ", " $3 " records"
+      jq -r --arg c "$FC_CUTOFF" --arg i "$FC_INSTALL_DATE" "select(.g==\"wrapper\" and .d==\"deny\")|select($1)|.r" "$REC" 2>/dev/null \
+        | sort | uniq -c | sort -rn \
+        | awk -v sev="$2" -v sfx="$3" -v rsfx="$4" -v when="${5:-}" -v clears="${6:-}" '{ n=$1; r=$2
                  repair = "run `harbor verify` and read which guard fails to reach a verdict"
                  if (r ~ /no-jq/)         repair = "install jq — without it every floor_field returns empty and a guard sees an empty command"
                  if (r ~ /guard-missing/) repair = "run `harbor verify` first — admission-install.sh only helps if that reports a guard absent or unwired, and a green floor means this record is spent"
@@ -549,7 +547,7 @@ PARTITION_LIST
                    repair = "recorded " when ", not now: " repair
                    if (clears != "") repair = repair "; clears " clears " if nothing new lands"
                  }
-                 printf "FC-2\t%s\t%s (%s)%s\tthe floor could not EVALUATE a tool call: on fail-closed wiring it denied one with no rule behind it, and on the advisory wiring it recorded this and let the call through — the record is identical either way, and carries neither the tool nor the exit code\t%s%s\n", sev, r, cnt, sfx, repair, rsfx }'
+                 printf "FC-2\t%s\t%s (x%d)%s\tthe floor could not EVALUATE a tool call: on fail-closed wiring it denied one with no rule behind it, and on the advisory wiring it recorded this and let the call through — the record is identical either way, and carries neither the tool nor the exit code\t%s%s\n", sev, r, n, sfx, repair, rsfx }'
     }
     _fc2_last="$(jq -r 'select(.g=="wrapper" and .d=="deny")|.ts[0:10]' "$REC" 2>/dev/null | sort | awk 'END{print $0}')"
     # The day the row goes quiet, computed so the reader can check it: a record dated D leaves the crit half on D + horizon + 1. Same BSD -v / GNU -d idiom as FC_CUTOFF; empty when neither resolves, and the clause is then not printed.

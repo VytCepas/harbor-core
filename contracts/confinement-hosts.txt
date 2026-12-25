@@ -2,7 +2,7 @@
 # One host per line, in Claude Code's `sandbox.network.allowedDomains` shape (`*.` admits subdomains).
 # Each row sits under a comment saying why. The private layer's confinement-hosts.txt is read after
 # this file (contracts/private-layer.md); workload hosts go there, because lint-domain holds core at zero.
-# Name exact hosts under a domain where strangers publish: drift.confinement reports a `*.` row there (harbor#1895).
+# Name exact hosts under a domain where strangers publish: drift.confinement reports a `*.` row there (harbor#1895), unless the row ends in `# accepted: <owner>/<repo>#<n>`.
 # Keep it short and stable (#555 decision 11): under allowManagedDomainsOnly a new host is an operator
 # sudo install, so an occasional tool goes through the open retry instead of a new row.
 

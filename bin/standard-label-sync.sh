@@ -3,12 +3,14 @@
 #
 #   sh bin/standard-label-sync.sh [--repo OWNER/NAME]...          the plan, read only (the default): the dry run
 #   sh bin/standard-label-sync.sh --apply [--remove-retired]      execute the plan on GitHub (a person's step: nothing runs it)
-#   sh bin/standard-label-sync.sh --check                         the manual check: the labels outside the register as a delta and ages
+#   sh bin/standard-label-sync.sh --check                         the scheduled check: the labels outside the register as a delta and ages
 #   options: --registry DIR (default standards/naming) · --gh PATH · --config-dir DIR · --today YYYY-MM-DD
 #
-# THE REGISTER is label-axes.tsv, by the names in use (harbor/D-110): no plan renames a label. An `ok` row (`lint-name.sh --gen labels`)
-# is created where it is missing, a `local` or `<prefix>*` row is only accepted, label-retired.tsv holds the RETIRED. A live label is
-# registered (nothing to do) · retired (remove, only with --apply --remove-retired) · unregistered (a finding, never touched).
+# THE REGISTER is `lint-name.sh --gen labels` (the families terms.tsv derives and every label row of label-axes.tsv), the
+# RENAMES are label-axes.tsv's `legacy` column (a rename keeps the issues that carry the label), the RETIRED are
+# label-retired.tsv. A live label is one of: registered (nothing to do) · a legacy name (rename, or merge into the
+# registered label when both exist) · retired (remove, only with --apply --remove-retired) · unregistered (a finding, never
+# touched: add its register row, its legacy mapping or a retired row). A registered label that is missing is created.
 # Without --repo the repos are the ones scope-roots.sh --repos lists that declare a repo-kind and have a github origin.
 #
 # --check is check id standard.label-registered: the report is the delta and the ages, never the census; state in
@@ -16,7 +18,7 @@
 # days), one [check:...] line in checks.log when something changed. The plan is the check's remedy: the same engine without
 # --check is control check.label-sync (manual, corrective).
 #
-# Exit 0 nothing to do (--check: nothing new) · 1 a plan line, an unregistered label or an unread repo (--check: a new finding) · 2 usage ·
+# Exit 0 nothing to do (--check: nothing new) · 1 a plan line or unregistered label (--check: a new finding) · 2 usage ·
 # 3 unchecked: no repo could be read. Only --apply writes to GitHub; --check writes only under <config>/cache.
 set -u
 LC_ALL=C; export LC_ALL
@@ -60,8 +62,8 @@ if ! sh "$ROOT/bin/lint-name.sh" --gen labels --root "$T/root" --registry "$REG"
   log_fail "[check:$ID] the register could not be generated (unchecked)"; log_fix "sh bin/lint-name.sh --gen labels"; log_end || :; exit 3
 fi
 grep -v -e '^#' -e '^name	' "$T/root/build/naming/labels.tsv" > "$T/register"
-# every label and prefix a repo may carry, whatever its status; an axis row (value `-`) is no label
-awk -F'\t' '/^#/ || !H[FILENAME]++ { next } $3 != "-" { print $1 }' "$REG/label-axes.tsv" > "$T/accepted"
+# legacy -> label, from the rows that are labels and whose legacy name differs from the label
+awk -F'\t' '/^#/ || !H[FILENAME]++ { next } $3 != "-" && $4 != "-" && $4 != $1 { print $4 "\t" $1 }' "$REG/label-axes.tsv" > "$T/map"
 if [ -r "$REG/label-retired.tsv" ]; then grep -v -e '^#' -e '^id	' "$REG/label-retired.tsv" | cut -f1 > "$T/retired"; else : > "$T/retired"; fi
 
 # ── the repos ────────────────────────────────────────────────────────────────
@@ -90,20 +92,20 @@ while IFS= read -r _repo; do
   NREAD=$((NREAD + 1))
   awk -F'\t' -v repo="$_repo" -v OFS='\t' '
     FILENAME == ARGV[1] { DESC[$1] = $2; ORD[++nr] = $1; next }
-    FILENAME == ARGV[2] { ACC[++na] = $1; next }
+    FILENAME == ARGV[2] { MAP[$1] = $2; next }
     FILENAME == ARGV[3] { RET[++nt] = $1; next }
-    { LIVE[tolower($1)] = 1; LORD[++nl] = $1 }
-    # a row is a label, or a prefix ending in * that takes a value after it; GitHub names ignore case, so this does
-    function held(P, n, l,   i, p, k) { l = tolower(l); for (i = 1; i <= n; i++) { p = tolower(P[i]); k = length(p) - 1
+    { LIVE[$1] = 1; LORD[++nl] = $1 }
+    function retired(l,   i, p) { for (i = 1; i <= nt; i++) { p = RET[i]
       if (p == l) return 1
-      if (substr(p, k + 1) == "*" && length(l) > k && substr(l, 1, k) == substr(p, 1, k)) return 1 } return 0 }
+      if (substr(p, length(p)) == "*" && index(l, substr(p, 1, length(p) - 1)) == 1) return 1 } return 0 }
     END {
       for (i = 1; i <= nl; i++) { l = LORD[i]
-        if (held(ACC, na, l)) continue
-        if (held(RET, nt, l)) print repo, "remove", l, "-"
+        if (l in DESC) continue
+        if (l in MAP) { n = MAP[l]; if ((n in LIVE) || (n in MOVED)) print repo, "merge", l, n; else { print repo, "rename", l, n; MOVED[n] = 1 } }
+        else if (retired(l)) print repo, "remove", l, "-"
         else print repo, "unregistered", l, "-" }
-      for (i = 1; i <= nr; i++) { n = ORD[i]; if (!(tolower(n) in LIVE)) print repo, "create", n, DESC[n] }
-    }' "$T/register" "$T/accepted" "$T/retired" "$T/live" >> "$T/plan"
+      for (i = 1; i <= nr; i++) { n = ORD[i]; if (!(n in LIVE) && !(n in MOVED)) print repo, "create", n, DESC[n] }
+    }' "$T/register" "$T/map" "$T/retired" "$T/live" >> "$T/plan"
 done < "$T/repos"
 
 if [ "$NREAD" -eq 0 ]; then
@@ -112,23 +114,25 @@ fi
 
 # ── plan / apply ─────────────────────────────────────────────────────────────
 _count() { awk -F'\t' -v r="$1" -v a="$2" '$1 == r && $2 == a { n++ } END { print n + 0 }' "$T/plan"; }
-_fixtext() { # <action> -> what to do about a label outside the register
+_fixtext() { # <action> <label> <target> -> what to do about a label outside the register
   case "$1" in
+    rename) printf 'apply the rename to %s (label-axes.tsv legacy column)' "$3" ;;
+    merge) printf 'both it and %s exist: relabel its issues to %s, then delete it (--apply does)' "$3" "$3" ;;
     remove) printf 'retired (label-retired.tsv): remove it (--apply --remove-retired)' ;;
-    *) printf 'add its row to standards/naming/label-axes.tsv, or retire it in label-retired.tsv' ;;
+    *) printf 'add its row to standards/naming/label-axes.tsv, map it in the legacy column, or retire it in label-retired.tsv' ;;
   esac
 }
 
 if [ "$MODE" = plan ] || [ "$MODE" = apply ]; then
   while IFS= read -r _repo; do
     if grep -qx "$_repo" "$T/unread"; then printf '%s: not read\n' "$_repo"; continue; fi
-    printf '%s: %s create, %s remove (retired), %s unregistered\n' "$_repo" \
-      "$(_count "$_repo" create)" "$(_count "$_repo" remove)" "$(_count "$_repo" unregistered)"
-    awk -F'\t' -v r="$_repo" '$1 == r { printf "  %-12s %s\n", $2, $3 }' "$T/plan"
+    printf '%s: %s rename, %s merge, %s create, %s remove (retired), %s unregistered\n' "$_repo" \
+      "$(_count "$_repo" rename)" "$(_count "$_repo" merge)" "$(_count "$_repo" create)" "$(_count "$_repo" remove)" "$(_count "$_repo" unregistered)"
+    awk -F'\t' -v r="$_repo" '$1 == r { printf "  %-12s %s%s\n", $2, $3, ($4 == "-" ? "" : ($2 == "create" ? "" : "  ->  " $4)) }' "$T/plan"
   done < "$T/repos"
   _total="$(grep -c . "$T/plan" | tr -d ' ')"
   if [ "$MODE" = plan ]; then
-    printf 'dry run: nothing was changed. --apply executes create; --apply --remove-retired also removes.\n'
+    printf 'dry run: nothing was changed. --apply executes create, rename and merge; --apply --remove-retired also removes.\n'
     log_end || :; [ "$_total" -eq 0 ] && [ ! -s "$T/unread" ] || exit 1; exit 0
   fi
   # apply: a person's step. Every call is one gh argument vector, never a shell string.
@@ -136,12 +140,18 @@ if [ "$MODE" = plan ] || [ "$MODE" = apply ]; then
   while IFS="$TAB" read -r _repo _act _a _b; do
     case "$_act" in
       create) "$GH" label create "$_a" --repo "$_repo" --description "$_b" > /dev/null < /dev/null || _rc=1 ;;
+      rename) "$GH" label edit "$_a" --repo "$_repo" --name "$_b" > /dev/null < /dev/null || _rc=1 ;;
+      merge)
+        "$GH" issue list --repo "$_repo" --label "$_a" --state all --limit 1000 --json number --jq '.[].number' < /dev/null | while IFS= read -r _n; do
+          "$GH" issue edit "$_n" --repo "$_repo" --add-label "$_b" --remove-label "$_a" > /dev/null < /dev/null || exit 1; done || _rc=1
+        "$GH" pr list --repo "$_repo" --label "$_a" --state all --limit 1000 --json number --jq '.[].number' < /dev/null | while IFS= read -r _n; do
+          "$GH" pr edit "$_n" --repo "$_repo" --add-label "$_b" --remove-label "$_a" > /dev/null < /dev/null || exit 1; done || _rc=1
+        [ "$_rc" -ne 0 ] || "$GH" label delete "$_a" --repo "$_repo" --yes > /dev/null < /dev/null || _rc=1 ;;
       remove)
         if [ "$REMOVE" = 1 ]; then "$GH" label delete "$_a" --repo "$_repo" --yes > /dev/null < /dev/null || _rc=1
         else printf '  skipped (needs --remove-retired): remove %s on %s\n' "$_a" "$_repo"; fi ;;
     esac
   done < "$T/plan"
-  [ ! -s "$T/unread" ] || _rc=1   # a repo that was not read was not synced
   log_end || :; exit "$_rc"
 fi
 
@@ -179,8 +189,8 @@ _show() { # <label> <file> <with fix text>
     _i=$((_i + 1)); [ "$_i" -le "$CAP" ] || break
     if [ "$3" = fix ]; then
       _r="${_x#label-outside-register }"; _rp="${_r%%: *}"; _lb="${_r#*: }"
-      _p="$(awk -F'\t' -v r="$_rp" -v l="$_lb" '$1 == r && $3 == l { print $2; exit }' "$T/plan")"
-      printf '  %-8s %s: %s\n' "$_h" "$_x" "$(_fixtext "$_p")"
+      _p="$(awk -F'\t' -v r="$_rp" -v l="$_lb" '$1 == r && $3 == l { print $2 "\t" $4; exit }' "$T/plan")"
+      printf '  %-8s %s: %s\n' "$_h" "$_x" "$(_fixtext "${_p%%"$TAB"*}" "$_lb" "${_p#*"$TAB"}")"
     else printf '  %-8s %s\n' "$_h" "$_x"; fi
     _h=""
   done < "$2"

@@ -24,13 +24,11 @@ done
 # A silent answer leaves the session key unspent and the engine asks again on every call, so a read spends this pack's `once:` key in the
 # session's ledger itself (harbor#1805). The write cannot fail loudly: no ledger is fine.
 mark() { [ -z "${HARBOR_CONTEXT_LEDGER:-}" ] || ( printf 'index-first\n' >> "$HARBOR_CONTEXT_LEDGER" ) 2>/dev/null || :; }
-# Only the named index counts: a path ending <its folder>/INDEX.md (harbor#1906). Accepted loss: `cd` into it, then `cat INDEX.md`, notes once more.
-_d="${IDX%/*}"; _d="${_d##*/}"; _ix="$(printf '%s' "$_d" | sed 's/[][\.*^$+?(){}|]/\\&/g')/INDEX\\.md"
-if [ "$HL_TOOL" = Read ]; then case "/$HL_FP" in */"$_d/INDEX.md") mark; exit 0 ;; esac; fi
-if [ "$HL_TOOL" = Bash ] && hl_segs | _IX="$_ix" awk -F'\t' '
-    $1 ~ /^(cat|head|tail|less|more|bat|grep|rg|nl)$/ || ($1 == "sed" && $2 ~ /(^| )-n( |$)/) { n = split($2, a, " "); for (i = 1; i <= n; i++) if (("/" a[i]) ~ ("/" ENVIRON["_IX"] "$")) f = 1 }
+if [ "$HL_TOOL" = Read ]; then case "$HL_FP" in *INDEX.md) mark; exit 0 ;; esac; fi
+if [ "$HL_TOOL" = Bash ] && hl_segs | awk -F'\t' '
+    $1 ~ /^(cat|head|tail|less|more|bat|grep|rg|nl)$/ || ($1 == "sed" && $2 ~ /(^| )-n( |$)/) { n = split($2, a, " "); for (i = 1; i <= n; i++) if (a[i] ~ /INDEX\.md$/) f = 1 }
     END { exit !f }'; then mark; exit 0; fi
-if [ -n "$HL_TP" ] && [ -f "$HL_TP" ] && grep -Eq '"name": *"Read"[^}]*"file_path": *"([^"]*/)?'"$_ix"'"|"command": *"(([^"\\]|\\.)*([ ;&|"]|\\n))?(cat|head|tail|less|more|bat|grep|rg|sed -n[^"]*) ([^"]*[ /])?'"$_ix" "$HL_TP" 2>/dev/null; then
+if [ -n "$HL_TP" ] && [ -f "$HL_TP" ] && grep -Eq '"name": *"Read"[^}]*"file_path": *"[^"]*INDEX\.md"|"command": *"([^"\\]|\\.)*(^|[ ;&|"])(cat|head|tail|less|more|bat|grep|rg|sed -n[^"]*) [^"]*INDEX\.md' "$HL_TP" 2>/dev/null; then
   mark; exit 0
 fi
 

@@ -3,11 +3,10 @@
 # over a memory store. No LLM, no Bun, no network: every finding is a fact about
 # the files, reproducible by anyone with awk and git.
 #
-# Five checks, not the same kind of thing:
+# Four checks, not the same kind of thing:
 #   dangling    a note links to a slug no note carries. HARD under --strict.
 #   dead-path   a note cites ](./relative) that does not resolve. HARD.
 #   collision   two notes share a slug, so every link to it is ambiguous. HARD.
-#   cited-path  a note cites an absolute or ~ path that is not there (check memory.cited-path, harbor#643). REPORT-ONLY.
 #   stale       not touched in a long time. REPORT-ONLY always: age is not a defect, and failing on it teaches
 #               touching files to silence a linter (constitution §2.11, a false positive is a defect).
 # Why sh and not the engine: it must run where bun does not (CI preflight), so the dangling definition exists in two
@@ -55,11 +54,6 @@ memory-lint (harbor#6) — deterministic anti-rot over a memory store
   --json         machine-readable report
   --stale-days N staleness threshold in days (default 365, report-only)
   --names        also judge note and folder names (below), report-only
-  CITED-PATH (check memory.cited-path, report-only, off with HARBOR_MEMORY_CITED_PATHS=0): an absolute or ~ path a note
-  cites that does not exist. Not judged: a pattern, placeholder or URL, a line that says the path is gone, and (counted
-  as unchecked) a missing path in a system folder (/etc, /var, /usr, /home, /root, /srv: it may be a server's) or inside
-  a repo under PORT_ROOT (default ~/port) that is not checked out.
-
   --strict-names implies --names, and also exit 1 on a name finding. Names are report-only without it, because the live store predates
                  D-24 and a gate that is red on day one gets switched off (CONSTITUTION No.2.11)
 
@@ -99,7 +93,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 # -L is not cosmetic (harbor#608): a governed repo's silo is a SYMLINK to the $HOME store, and `find` without -L does
 # not follow a symlinked start path, so the walk returned nothing while the index was real and every pointer read as dangling.
 find -L "$STORE" -type d \( -name '.*' -o -name node_modules -o -name indexes \) -prune -o \
-     -type f -name '*.md' -print 2>"$TMP/unread" | LC_ALL=C sort > "$TMP/files"
+     -type f -name '*.md' -print 2>/dev/null | LC_ALL=C sort > "$TMP/files"
 
 # slug<TAB>relpath for every note, in a stable order.
 : > "$TMP/slugs"
@@ -204,87 +198,6 @@ for f in $(cat "$TMP/files"); do
 done
 IFS="$OLDIFS"
 
-# ── cited absolute and ~ paths (check memory.cited-path, harbor#643) ────────
-# `file<TAB>line<TAB>path` per candidate, one awk over every note. A URL never starts a token with / or ~, and a line that says a path is gone is history.
-cited_of() { # <file>...
-  awk '
-    { l = tolower($0); gsub(/—|–/, " ", l); gsub(/~?\/[^ `)]*/, "", l) }   # the words of a path are not the note saying it is gone
-    l ~ /gone|removed|deleted|retired|decommissioned|no longer|not exist|n.t exist|never existed|missing|moved|renamed|replaced|formerly|obsolete|absent|wiped|dropped|resolves? nowhere|used to |~~/ { next }
-    {
-      s = $0
-      gsub(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^ \t`"<>|]*/, " ", s)   # a URL, its query included, cites nothing here
-      n = split(s, t, /[ \t`"()|;=,]+/)
-      for (i = 1; i <= n; i++) {
-        p = t[i]
-        sub(/^(\047|‘)+/, "", p)   # an apostrophe inside a name stays
-        sub(/^(\*\*|<|\[)/, "", p); sub(/(\*\*|\]|>)$/, "", p)
-        if (p !~ /^~?\//) continue
-        if (p ~ /[*?{}<>$%\\]|\[|\]|\.\.\.|…|XXX|YYYY|NNN|^\/path\/|\/path\/to|^~\/path(\/|$)/) continue
-        sub(/[:#].*$/, "", p); sub(/(\047|’|[.!\/])+$/, "", p)
-        if (p ~ /[-_]$/ || p ~ /\/\//) continue
-        if (p ~ /^~\/./ || p ~ /^\/[^\/]+\/./) printf "%s\t%d\t%s\n", FILENAME, FNR, p
-      }
-    }
-  ' "$@"
-}
-# 0 there or not ours to judge · 1 missing · 2 unchecked. No process: a store can miss hundreds of paths.
-cited_missing() { # <path as cited>
-  case "$1" in "~/"*) _cp="$HOME/${1#??}" ;; *) _cp="$1"; _c1="${1#/}"; [ -d "/${_c1%%/*}" ] || return 0 ;; esac
-  [ ! -e "$_cp" ] || return 0
-  case "$1" in /etc/*|/var/*|/usr/*|/home/*|/root/*|/srv/*) return 2 ;; esac   # a system path may be a server this note is about
-  _pr="${PORT_ROOT:-$HOME/port}"
-  case "$_cp" in "$_pr"/*) _rp="${_cp#"$_pr"/}"; [ -d "$_pr/${_rp%%/*}" ] || return 2 ;; esac
-  _an="$_cp"
-  while [ -n "$_an" ] && [ ! -e "$_an" ]; do _nx="$_an"; _an="${_an%/*}"; done
-  [ -n "$_an" ] || return 1
-  if [ -d "$_an" ]; then
-    { [ -r "$_an" ] && [ -x "$_an" ]; } || return 2
-    # A token cut at a space: the directory holds a name that goes on past it.
-    set +f
-    for _e in "$_an/${_nx##*/} "*; do
-      if [ -e "$_e" ]; then set -f; return 0; fi
-    done
-    set -f
-  fi
-  return 1
-}
-# Sets CP, the path to report. The whole token first; then without a dash that follows it, and a possessive.
-cited_state() { # <token>
-  CP="$1"
-  cited_missing "$CP"; _cs=$?
-  [ "$_cs" -ne 0 ] || return 0
-  _t="${CP%%—*}"; _t="${_t%%–*}"
-  while :; do case "$_t" in *[./!]) _t="${_t%?}" ;; *) break ;; esac; done
-  _t="${_t%\'s}"; _t="${_t%’s}"
-  [ "$_t" != "$CP" ] || return "$_cs"
-  CP="$_t"
-  cited_missing "$CP"
-}
-: > "$TMP/cited"
-UNCHECKED=0
-UNREAD=0
-if [ "${HARBOR_MEMORY_CITED_PATHS:-1}" != 0 ]; then
-  # One note awk cannot open would end its run over all the others.
-  while IFS= read -r f; do
-    if [ -r "$f" ]; then printf '%s\n' "$f"; else printf '%s\n' "$f" >> "$TMP/unread"; fi
-  done < "$TMP/files" > "$TMP/readable"
-  UNREAD="$(grep -c . "$TMP/unread" || :)"
-  OLDIFS="$IFS"
-  IFS='
-'
-  # shellcheck disable=SC2046 # one note per line, noglob is on
-  set -- $(cat "$TMP/readable")
-  IFS="$OLDIFS"
-  [ "$#" -eq 0 ] || cited_of "$@" | LC_ALL=C sort -u -t'	' -k1,1 -k2,2n -k3 > "$TMP/candidates"
-  [ ! -f "$TMP/candidates" ] || while IFS='	' read -r f ln p; do
-    cited_state "$p" && continue
-    case $? in
-      1) printf '%s\t%s\t%s\n' "${f#"$STORE"/}" "$ln" "$CP" >> "$TMP/cited" ;;
-      *) UNCHECKED=$((UNCHECKED + 1)) ;;
-    esac
-  done < "$TMP/candidates"
-fi
-
 # ── collisions ──────────────────────────────────────────────────────────────
 cut -f1 "$TMP/slugs" | LC_ALL=C sort | uniq -d > "$TMP/dupslugs"
 
@@ -359,7 +272,6 @@ N_DANGLING="$(count "$TMP/dangling")"
 N_DEADPATH="$(count "$TMP/deadpath")"
 N_DUP="$(count "$TMP/dupslugs")"
 N_STALE="$(count "$TMP/stale")"
-N_CITED="$(count "$TMP/cited")"
 N_NOTES="$(count "$TMP/files")"
 
 if [ "$JSON" -eq 1 ]; then
@@ -379,14 +291,7 @@ if [ "$JSON" -eq 1 ]; then
     _f=0
     printf '{"path":"%s","line":%s,"cites":"%s"}' "$rel" "$ln" "$p"
   done < "$TMP/deadpath"
-  printf '],"cited_paths":['
-  _f=1
-  while IFS='	' read -r rel ln p; do
-    [ "$_f" -eq 1 ] || printf ','
-    _f=0
-    printf '{"check":"memory.cited-path","path":"%s","line":%s,"cites":"%s"}' "$rel" "$ln" "$p"
-  done < "$TMP/cited"
-  printf '],"cited_paths_unchecked":%s,"collisions":[' "$((UNCHECKED + UNREAD))"
+  printf '],"collisions":['
   _f=1
   while IFS= read -r s; do
     [ -n "$s" ] || continue
@@ -409,9 +314,6 @@ else
   while IFS='	' read -r rel ln p; do
     printf 'DEAD-PATH %s:%s cites %s\n' "$rel" "$ln" "$p"
   done < "$TMP/deadpath"
-  while IFS='	' read -r rel ln p; do
-    printf 'CITED-PATH [check:memory.cited-path] %s:%s cites %s\n' "$rel" "$ln" "$p"
-  done < "$TMP/cited"
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     printf 'COLLISION slug "%s" is carried by:\n' "$s"
@@ -434,12 +336,6 @@ log_head "$N_NOTES note(s) in $STORE"
 _gate "$N_DANGLING" "dangling reference(s)" "write the note each DANGLING line names, or drop the link"
 _gate "$N_DEADPATH" "dead path citation(s)" "correct the path each DEAD-PATH line cites"
 _gate "$N_DUP" "slug collision(s)" "rename or merge the notes each COLLISION line lists"
-if [ "$N_CITED" -gt 0 ]; then
-  log_warn "[check:memory.cited-path] $N_CITED cited path(s) not there, report-only"
-  log_fix "correct the path each CITED-PATH line cites, say on that line that it is gone, or retire the note"
-fi
-[ "$UNREAD" -eq 0 ] || log_warn "[check:memory.cited-path] $UNREAD note(s) or folder(s) could not be read: their paths are not judged"
-[ "$UNCHECKED" -eq 0 ] || log_note "[check:memory.cited-path] $UNCHECKED cited path(s) unchecked: a system folder, a repo not checked out, or an unreadable folder"
 if [ "$N_NAMES" -gt 0 ]; then
   _nfix="rename the note or folder each NAME-* line names (D-24 <subject>-<claim>, lowercase kebab); links follow the slug"
   if [ "$STRICT_NAMES" -eq 1 ]; then log_fail "$N_NAMES name finding(s)"; log_fix "$_nfix"; else log_warn "$N_NAMES name finding(s), report-only without --strict-names"; log_fix "$_nfix"; fi

@@ -163,7 +163,7 @@ explain() { [ "$MODE" = explain ] && printf '%s\n' "$*" >&2 || true; }
 # The per-tool gate alone sets GSEEN and OTREE, which also drop a pack that is spent (its `once: session|context` key is in the ledger GSEEN)
 # or that `needs: other-tree` when OTREE is 0: two packs that select every Read had kept the gate from ending any (harbor#1805).
 prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack file; stdout: the lines that can match $EVENT $TOOL
-  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="${1:-$MODE}" _PF_PL="${PFP:-}" _PF_WF="${_WF:-}" _PF_SEEN="${GSEEN:-}" _PF_OT="${OTREE:-}" _PF_BOX="$CFG/context-rules/user/" awk -F '\t' '
+  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="${1:-$MODE}" _PF_PL="${PFP:-}" _PF_WF="${_WF:-}" _PF_SEEN="${GSEEN:-}" _PF_OT="${OTREE:-}" awk -F '\t' '
     function sel(tl, t,   n, a, i, p) {
       if (tl == "" || tl == t) return 1
       n = split(tl, a, "|")
@@ -194,7 +194,7 @@ prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack
         if (no == "" && ENVIRON["_PF_WF"] == "1" && l ~ /^when:[ \t]*writes-file[ \t]*$/) no = "writes-file"
       }
       close(f)
-      key = (on == "context" ? "ctx:" : "") (index(f, ENVIRON["_PF_BOX"]) == 1 && index(substr(f, length(ENVIRON["_PF_BOX"]) + 1), "/") == 0 ? "" : "repo/") id
+      key = (on == "context" ? "ctx:" : "") id
       if (ev != ENVIRON["_PF_EV"]) { why = "event " ev " != " ENVIRON["_PF_EV"] }
       else if ((on == "" || on == "session" || on == "context") && (key in spent)) { why = "already delivered this session (" key ")" }
       else if (nd == "other-tree" && ENVIRON["_PF_OT"] == "0") { why = "needs: other-tree, and the call stands in and names none" }
@@ -1200,11 +1200,8 @@ WHEN
     # `match` keys the ledger on what matched, so a benign hit on a document ABOUT injection does not spend the session's single note.
     # The known false-positive set is in tests/context/injection-rule/sweep.sh, not here.
     fm_get once; _once="$FMV"; [ -n "$_once" ] || _once=session
-    # A repo tier's keys carry repo/: a repo pack cannot spend a box pack's key, which installed scripts write under the bare id (harbor#1906).
-    _kid="repo/$_id"
-    { [ -z "$MR" ] && [ "$_dir" != "$CFG/context-rules/user" ]; } || _kid="$_id"
-    _key="$_kid"
-    [ "$_once" != context ] || _key="ctx:$_kid"
+    _key="$_id"
+    [ "$_once" != context ] || _key="ctx:$_id"
     # The command is part of the subject (harbor#180): without it every Bash command hashed to one empty subject and `once: match` acted as `once: session`.
     # Keyed on the raw command, not the matched prefix, so two merges of different PR numbers each speak.
     if [ "$_once" = match ]; then
@@ -1219,7 +1216,7 @@ WHEN
         _SUBJ_CK="${_SUBJ_CK% *}${_SUBJ_CK#* }"
         _SUBJ_OK=1
       fi
-      _key="$_kid:$_SUBJ_CK"
+      _key="$_id:$_SUBJ_CK"
     fi
     if [ "$_once" != never ] && already "$_key"; then
       explain "skip $_id: already delivered this session ($_key)"; continue

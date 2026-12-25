@@ -39,7 +39,7 @@ standards/naming/renames.tsv	row	id old new surface wave remove_by reason	id	sur
 standards/naming/frozen.tsv	row	id kind name since share	id		standard	bin/standard-frozen-generate.sh	a name a stranger types or reads, frozen with the date it first appeared
 standards/naming/repo-kinds.tsv	row	id required optional note	id		standard	bin/lint-name.sh	the top-level entries each kind of repo carries
 standards/naming/dialects.tsv	row	id owner platform checker example note	id		standard	-	a naming dialect a repo may register for objects the standard does not name
-standards/naming/label-axes.tsv	row	id axis value globs min max status meaning	id		standard	bin/lint-name.sh	an issue label by the name GitHub carries, on its axis
+standards/naming/label-axes.tsv	row	id axis value legacy globs min max status meaning	id		standard	bin/lint-name.sh	an issue label as axis:value with the legacy label it replaces
 standards/naming/label-retired.tsv	row	id replaced_by reason	id		standard	bin/standard-label-sync.sh	a label the register retires, with the label that absorbs it
 standards/naming/verbs.tsv	row	id meaning exit kinds note	id	kinds>standards/naming/repo-kinds.tsv:id@space	standard	bin/lint-name.sh	a task verb a repo kind must carry in its justfile
 standards/naming/versions.tsv	row	id axis name value sha hold_at hold_reason upgrade note	id		standard	bin/lint-name.sh	the versions register: runtimes, tools, libraries and GitHub Actions, with hold_at and upgrade-as-PR (harbor#1426)
@@ -80,13 +80,12 @@ contracts/standard-coverage.tsv	row	id kind path header note	id		standard	bin/st
 contracts/fresh-checks.tsv	none	file check fix needs?	file+check		doc	bin/doc-fresh-verify.sh	a generated file and the command that proves it current
 contracts/hooks-external.tsv	none	script event why	script		lint	bin/lint-conventions.sh	a hook the box runs that no installer wires
 contracts/hook-latency.tsv	row	event hook tool timeout_s p50_ms p95_ms budget_x budget_ms	event+hook+tool		eval	bin/eval-hook-latency.sh	the latency budget of every hook the installers wire, in calibration units, derived from a measurement; held on CI by tests/eval/hook-latency/budget.test.sh (harbor#1706)
-contracts/issue-taxonomy.tsv	none	kind label glob meaning	kind+label		standard	bin/standard-issue-label.sh	the connector's labels by its own kinds, held to label-axes.tsv by tests/lint/name/issue-taxonomy.test.sh
+contracts/issue-taxonomy.tsv	none	kind label glob meaning	kind+label		standard	bin/standard-issue-label.sh	the issue type and theme sets, generated from label-axes.tsv
 contracts/launchd-wall-exempt.tsv	none	label path reason	label+path		admission	bin/drift-launchd-wall.sh	a launchd job allowed to run code from inside the confinement write list, with the reason (harbor#1442)
 contracts/layers.tsv	row	path layer note	path		deploy	bin/lint-layout-map.sh	the layer of every path
 contracts/layout-map.tsv	row	entry kind layer note	entry	layer>standards/naming/terms.tsv:id	standard	bin/lint-layout-map.sh	the kind and layer of each top-level repo entry
 contracts/leak-patterns.tsv	row	id kind pattern note	id		lint	bin/lint-leaks.sh	a pattern for a value that must not leave the box
 contracts/log-exempt.tsv	row	path kind why	path	path>path:	lint	bin/lint-conventions.sh	a script exempt from the run-log format, only shrinking
-contracts/hidden-character-exempt.tsv	row	path codepoints why	path	path>path:	lint	bin/lint-conventions.sh	a character a tracked file is allowed to hold, per code point
 contracts/obligation-kinds.tsv	row	kind open close deadline owner on_stop outlives reconcile opens_when	kind		status	bin/status-obligations.sh	a kind of obligation and how it opens and closes
 contracts/port-paths-exempt.tsv	row	file text why	file+text		lint	bin/lint-port-paths.sh	a line allowed to name a port path
 contracts/redteam-baseline.tsv	row	corpus id reason	corpus+id		eval	bin/eval-redteam-corpus.sh	an accepted finding of the red-team corpus

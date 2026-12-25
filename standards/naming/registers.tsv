@@ -46,7 +46,7 @@ injection	controls.tsv	type=injection	inject-ids:context-rules	a rule pack the i
 ci	controls.tsv	type=ci	required-checks:contracts/required-checks.tsv=VytCepas/harbor	a required CI check on harbor's main
 hook	controls.tsv	type=hook	hook-rules:hooks/pre-commit,hooks/pre-push,hooks/commit-msg	a refusal or gate in one of harbor's git hooks, marked `# control: <id>` beside the code that decides it (harbor#1422)
 vale	controls.tsv	type=vale	-	a prose rule of the Vale config generated from aliases.tsv
-label-axis	label-axes.tsv	-	-	an issue label by the name GitHub carries, on its axis (D-110); renders the label set and the connector's taxonomy (harbor#978)
+label-axis	label-axes.tsv	-	-	an issue label as <axis>:<value> with the legacy label it replaces; renders issue-taxonomy.tsv (harbor#978)
 writer	writers.tsv	-	-	a script that creates a named thing, and the command patterns that find one (harbor#978)
 word	words.tsv	-	-	an English or technical word a name may carry beyond the terms (D-18, harbor#984)
 schema	schemas.tsv	-	-	the schema of every .tsv register: columns, key, references, owner and reader (harbor#1424)

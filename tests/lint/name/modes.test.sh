@@ -113,8 +113,7 @@ t_has "the glossary carries the generated marker" "$(head -1 "$M/build/naming/gl
 t_exit "the glossary is valid UTF-8 (a byte-cut → made 234 rows invalid, harbor#950)" 0 iconv -f UTF-8 -t UTF-8 "$M/build/naming/glossary.md"
 t_has "…and its broader chain is whole" "$(grep '^| \*\*lint\*\*' "$M/build/naming/glossary.md")" "audit → "
 t_has "the CLI tree parses a family script back into its tuple" "$(cat "$M/build/naming/cli-tree.txt")" "harbor lint name    <- bin/lint-name.sh"
-t_has "the label set is the names in use (D-110)" "$(cat "$M/build/naming/labels.tsv")" "$(printf 'theme:memory\t')"
-t_hasnt "…and no family: label is derived from terms.tsv" "$(cat "$M/build/naming/labels.tsv")" "family:"
+t_has "the label set is <axis>:<value>" "$(cat "$M/build/naming/labels.tsv")" "$(printf 'family:admission\t')"
 t_has "the Vale swap list comes from the legacy aliases" "$(cat "$M/build/vale/styles/Harbor/Legacy.yml")" "'oldword': alerting"
 t_has "…and the spelling swap from the spelling aliases (D-16)" "$(cat "$M/build/vale/styles/Harbor/Spelling.yml")" "'behaviour': behavior"
 if command -v vale > /dev/null 2>&1; then

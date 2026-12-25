@@ -6,7 +6,6 @@ date: 2026-10-04
 supersedes: -
 superseded_by: -
 source: research/10-hierarchy-modularity.md
-revised_by: D-110
 owner: @VytCepas
 ---
 

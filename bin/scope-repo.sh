@@ -138,7 +138,7 @@ chk_labels() { # 0 the register's labels, 1 a plan line, 3 no slug
   _sl="$(slug_of)"; [ -n "$_sl" ] || { echo "no GitHub slug (give --slug owner/name)"; return 3; }
   # shellcheck disable=SC2086
   sh "$SRC/standard-label-sync.sh" --repo "$_sl" $GH_ARG --config-dir "$CFG" > "$W/labels.out" 2>&1; _r=$?
-  [ "$_r" -eq 0 ] || echo "$(grep -c -E '^  (create|remove|unregistered)' "$W/labels.out" || :) label change(s) planned for $_sl (harbor repo new --github applies them)"
+  [ "$_r" -eq 0 ] || echo "$(grep -c -E '^  (create|rename|merge|remove|unregistered)' "$W/labels.out" || :) label change(s) planned for $_sl (harbor repo new --github applies them)"
   return "$_r"
 }
 chk_versions() {

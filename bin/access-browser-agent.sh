@@ -617,6 +617,76 @@ _copy_click() { # <label>
   case " ${_cw#* copy }" in *' key '*|*' token '*|*' secret '*) return 0 ;; esac
   return 1
 }
+# A vendor's consent (harbor#1910, contracts/secret-intake.md): granting an app access is the operator's yes each time, so an
+# agent's call here never commits on an OAuth page; the MCP tool confirm_consent does, once they said it. Same rules as
+# access-chrome-mcp.ts consentUrl, nameOf, grants and declines. The operator's own terminal is not held.
+_consent_url() { # <url>
+  _su="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | sed 's/[?#].*//')"
+  case "$_su" in http://*/*|https://*/*) _sp="${_su#*://}"; _sp="/${_sp#*/}" ;; *) return 1 ;; esac
+  # a letter or digit written as %xx in a path is only ever a disguise
+  printf '%s' "$_sp" | /usr/bin/grep -qE '%(3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])' && return 0
+  case "${_sp%/}/" in */authorize/|*/authorise/) case "${_sp%/}" in */authorize|*/authorise) return 0 ;; esac ;; esac
+  case "$_sp/" in */privacy/consent/*|/u/consent/*) return 0 ;; */oauth/applications/*) return 1 ;; esac
+  case "$_sp" in */doc/*|*/docs/*|*/documentation/*|*/guide/*|*/guides/*|*/help/*|*/support/*|*/learn/*|*/blog/*) return 1 ;; esac
+  case "${_su#*://}" in
+    doc.*|docs.*|developer.*|developers.*|learn.*|help.*|support.*) return 1 ;;
+    login.*|signin.*|accounts.*|auth.*|sso.*|id.*|identity.*|passport.*) case "$_sp/" in */consent/*) return 0 ;; esac ;;
+  esac
+  printf '%s' "$_sp" | tr '/' '\n' | /usr/bin/grep -qxE '(oauth2?|authori[sz]e)(\.(php|html?|aspx?|jsp))?'
+}
+_unquoted() { # <label> — a name with a colon comes in YAML's single quotes: 'button "Authorize: Acme"'
+  case "$1" in "'"*) printf '%s' "$1" | sed -E "s/^'//; s/'[[:space:]]*:?[[:space:]]*\$//; s/''/'/g" ;; *) printf '%s' "$1" ;; esac
+}
+_button_name() { # <label> — the button as a reader names it: `button "Allow"` and a nameless button over `generic: Allow` are Allow
+  _unquoted "$1" | sed -E -e 's/^[a-z]+ "(([^"\\]|\\.)*)".*/\1/' -e 't q' -e 's/^[a-z]+//' -e 's/(^| )- [a-z]+/ /g' -e 's/[:"]/ /g' -e ':q' -e 's/\\(.)/\1/g' \
+    | LC_ALL=C sed "s/$(printf '\302\240')/ /g; s/$(printf '\342\200')[$(printf '\200-\212\257')]/ /g; s/$(printf '\341\232\200')/ /g; s/$(printf '\342\201\237')/ /g; s/$(printf '\343\200\200')/ /g" | tr -s ' ' | sed 's/^ //; s/ $//'   # any Unicode space reads as a space
+}
+_grants() { # <label> — a button that says it anywhere; anything else (a link, a row) only where it starts with it
+  _gw=" $(_words "$(_button_name "$1")" | sed 's/^ *//; s/ *$//') "
+  case "$1" in button*|"'button"*) ;; *) _gw="^$_gw" ;; esac
+  for _gp in authorize authorise 'allow access' 'grant access' autorizuoti įgalioti 'leisti prieigą' 'suteikti prieigą'; do
+    case "$_gw" in "^ $_gp "*) return 0 ;; '^'*) ;; *" $_gp "*) return 0 ;; esac
+  done
+  return 1
+}
+_consent_guard() { # <verb> [<ref> <label>]
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || _enforced || return 0
+  # Asked of the page, not read off the tab list, where the page's title stands beside it.
+  _cq="$(awk -F '\t' '$1 == "page-url" { print substr($0, 10); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
+  [ -n "$_cq" ] || _refuse "no page-url row in contracts/browser-script.tsv, so $1 cannot be checked for a consent" 'git checkout -- contracts/browser-script.tsv'
+  mkdir -p "$WORKDIR"; _co="$WORKDIR/.consent-url"
+  _cli_run "-s=$S" --raw eval "$_cq" >"$_co" 2>/dev/null || { _gone_check "$_co"; : >"$_co"; }
+  _cu="$(jq -r 'strings' "$_co" 2>/dev/null || sed -n 's/^"\(.*\)"$/\1/p' "$_co")"; rm -f "$_co"
+  [ -n "$_cu" ] || _refuse "$1 refused: the page's address could not be read, so a consent page cannot be told from another" 'harbor chrome tab-list'
+  _cn=''; [ -z "${2:-}" ] || _cn="$(_button_name "$3")"
+  _cd="$(_words "$_cn" | sed 's/^ *//; s/ *$//')"
+  if _consent_url "$_cu"; then
+    case "$1:$_cd" in click:*|dblclick:*)
+      case "$_cd" in cancel|deny|decline|reject|back|'go back'|no|'no thanks'|'not now'|atšaukti|atmesti|atgal|ne) return 0 ;; esac ;;
+    esac
+  else
+    [ -n "${2:-}" ] && _grants "$3" || return 0
+  fi
+  _cr="${2:-}"; _ct="'$_cn' ($_cr) "   # no quote inside a ${x:-word}: macOS's sh reads it as an opening one
+  [ -n "$_cr" ] || { _cr='<ref of that button>'; _cn="<the button's name>"; _ct=''; }
+  _handoff "consent $1 refused: ${_ct}on $(_url_host "$_cu") may grant an app access, and that is the operator's yes each time (harbor#1910)" \
+    "only for an app the operator named in this turn: mcp__harbor_chrome__confirm_consent with args [\"$_cr\", \"$_cn\", \"<the app>\", \"$(_url_host "$_cu")\"]"
+}
+# The ways to commit that name no button, or press at a place rather than on the one judged (access-chrome-mcp.ts consentKeys).
+# Typing counts: a typed space or line break activates the focused button. Moving keys pass.
+_consent_keys() { # <arg>... of $VERB
+  _ck=''; _cs=''; _cf=''
+  for _a in "$@"; do case "$_a" in --submit) _cs=1 ;; --real|--force|--modifiers=*) _cf=1 ;; -*) ;; *) [ -n "$_ck" ] || _ck="$_a" ;; esac; done
+  case "$VERB" in
+    press|keydown|keyup)
+      case "${_ck#Shift+}" in Tab|Escape|PageUp|PageDown|Home|End|ArrowUp|ArrowDown|ArrowLeft|ArrowRight) return 0 ;; esac ;;
+    fill) [ -n "$_cs" ] || return 0 ;;
+    click|dblclick|check|uncheck|select) [ -n "$_cf" ] || return 0 ;;
+    mousedown|drag|type) ;;
+    *) return 0 ;;
+  esac
+  _consent_guard "$VERB"
+}
 # The agent Chrome or the headless lane with no window: a page's Copy lands in that Chrome's own clipboard, never the
 # macOS one, so --value-clipboard reads and empties the operator's (2026-11-23). attach --show writes .shown.
 _no_window() { { [ -e "$WORKDIR/.agent" ] || [ -e "$WORKDIR/.headless" ]; } && [ ! -e "$WORKDIR/.shown" ]; }
@@ -692,6 +762,7 @@ _guard() { # <verb> <ref>
   [ -n "$_rec" ] || _refuse "ref $2 is not in the current snapshot (stale after a page change)" 'harbor chrome snapshot'
   G_ROOT="$(printf '%s' "$_rec" | cut -f1)"; G_FRAME="$(printf '%s' "$_rec" | cut -f2)"
   G_BOX="$(printf '%s' "$_rec" | cut -f3)"; G_LABEL="$(printf '%s' "$_rec" | cut -f4- | tr -s ' 	' ' ' | sed 's/^ *- //; s/ $//')"
+  case "$1" in click|dblclick|check|uncheck|select|intake) _consent_guard "$1" "$2" "$G_LABEL" ;; esac
   if _hit="$(_destructive "$G_LABEL")"; then
     if [ "$CONFIRM" = "$2" ]; then
       log_warn "operator-confirmed destructive $1: '$G_LABEL' ($2, matches '$_hit')"
@@ -731,6 +802,13 @@ _force_click() { # <ref> [button]
         sub(/^ *- /, "", l); gsub(/  +/, " ", l); sub(/ +$/, "", l); print r "\t" l
       }
     }' "$WORKDIR/harbor-guard.yml")"
+  if [ -n "$_over" ] && { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || _enforced; }; then   # harbor#1910: no confirm passes a consent
+    printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do ! _grants "$_l" || printf '%s\t%s\n' "$_r" "$_l"; done > "$WORKDIR/harbor-force.hit"
+    if [ -s "$WORKDIR/harbor-force.hit" ]; then
+      IFS='	' read -r _r _l < "$WORKDIR/harbor-force.hit"
+      _handoff "consent click refused: the press at $_xy lands on or through '$(_button_name "$_l")' ($_r), which may grant an app access (harbor#1910)" "harbor chrome click $1"
+    fi
+  fi
   if [ -n "$_over" ] && [ "$CONFIRM" != "$1" ]; then
     printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do
       if _hit="$(_destructive "$_l")"; then printf '%s\t%s\t%s\n' "$_r" "$_l" "$_hit"; fi
@@ -1493,6 +1571,7 @@ EOF
         -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs" ;;
       esac
     done
+    _consent_keys "$@"
     case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac
     # An image cannot be redacted: a screenshot or pdf of a page that SHOWS a credential is refused, by the shown-secret
     # probe of contracts/browser-script.tsv the MCP route runs too (contracts/secret-intake.md). Fail closed.

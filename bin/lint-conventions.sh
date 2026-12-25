@@ -797,67 +797,6 @@ if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 }
 
-# ── lint.hidden-character · no character a reader cannot see in a tracked text file (harbor#484) ──
-# C0 but TAB and LF, C1, soft hyphen, ALM, zero width, bidi controls, word joiner, BOM and Unicode tags, written as
-# byte escapes, so this file exempts nothing of its own. A binary is what git calls binary AND a binary extension.
-# U+200D is text only inside an emoji sequence: after U+FE0F or a four-byte emoji, before an emoji or a symbol.
-rule_lint_hidden_character() {
-rule "lint.hidden-character no tracked text file holds a zero-width, bidirectional-control, tag or other control character (harbor#484)"
-if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
-  _hc="${TMPDIR:-/tmp}/hidden.$$"; _hcx="$ROOT/contracts/hidden-character-exempt.tsv"
-  [ -f "$_hcx" ] || _hcx=/dev/null
-  _hcd="$ROOT/evals/hidden-character-exempt.txt"
-  [ -f "$_hcd" ] || _hcd=/dev/null
-  git -C "$ROOT" -c core.quotePath=false ls-files --eol 2>/dev/null \
-    | awk -F'\t' '$1 ~ /(^| )[iw]\/-text/ && tolower($2) ~ /\.(gz|xz|bz2|zip|zst|db|sqlite|xlsx|docx|pptx|pdf|png|jpe?g|gif|webp|ico|woff2?|ttf|otf)$/ { print ":(exclude,literal)" $2 }' > "$_hc.skip"
-  _hcifs="$IFS"; IFS="$_NL"; set -f
-  # shellcheck disable=SC2046 # one pathspec per line
-  set -- $(cat "$_hc.skip")
-  set +f; IFS="$_hcifs"
-  _hcrc=0
-  ( : > "$_hc.raw" ) 2>/dev/null || _hcrc=temp
-  [ "$_hcrc" = temp ] || LC_ALL=C git -C "$ROOT" -c core.quotePath=false grep --full-name --no-color -a -n -o -P \
-    '[\x00-\x08\x0B-\x1F]|\xC2[\x80-\x9F\xAD]|\xD8\x9C|\xE2\x80[\x8B\x8C\x8E\x8F\xAA-\xAE]|(?<!\xEF\xB8\x8F)(?<!\xF0\x9F[\x80-\xBF][\x80-\xBF])\xE2\x80\x8D|\xE2\x80\x8D(?!\xF0\x9F|\xE2[\x98-\xAD])|\xE2\x81[\xA0\xA6-\xA9]|\xEF\xBB\xBF|\xF3\xA0[\x80\x81][\x80-\xBF]' \
-    -- . "$@" > "$_hc.raw" 2>/dev/null || _hcrc=$?
-  # 1 is no match; a git without PCRE exits 128, and that is not a clean tree, nor is a scan with no temp file or a failed awk.
-  case "$_hcrc" in 0|1)
-    # NUL reaches awk as TAB, which the pattern never matches.
-    LC_ALL=C tr '\000' '\t' < "$_hc.raw" | LC_ALL=C awk -v dev="$_hcd" '
-      BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
-      FILENAME != "-" {
-        if ($0 ~ /^[ \t]*(#|$)/) next
-        split($0, c, "\t"); if (c[1] == "path") next
-        list = (FILENAME == dev) ? "the dev-layer list" : "contracts/hidden-character-exempt.tsv"
-        if (c[3] !~ /[^ \t]/) print "NOWHY\t" c[1] "\t" list "\t-"
-        n = split(c[2], cp, " "); for (i = 1; i <= n; i++) allow[c[1] SUBSEP cp[i]] = list
-        next
-      }
-      match($0, /:[0-9]+:[^:]*$/) {
-        f = substr($0, 1, RSTART - 1); split(substr($0, RSTART + 1), p, ":"); m = p[2]
-        len = length(m); v = (m == "\t") ? 0 : ord[substr(m, 1, 1)]
-        if (len > 1) v = v % (len == 2 ? 32 : len == 3 ? 16 : 8)
-        for (i = 2; i <= len; i++) v = v * 64 + ord[substr(m, i, 1)] % 64
-        u = sprintf("U+%04X", v)
-        if ((f SUBSEP u) in allow) { seen[f SUBSEP u] = 1; next }
-        if (!((f, p[1], u) in done)) { done[f, p[1], u] = 1; print "HIT\t" f "\t" p[1] "\t" u }
-      }
-      END { for (k in allow) if (!(k in seen)) { split(k, q, SUBSEP); print "STALE\t" q[1] "\t" allow[k] "\t" q[2] } }
-    ' "$_hcx" "$_hcd" - > "$_hc.hits" || _hcrc=awk
-    while IFS='	' read -r _hck _hcp _hcn _hcc; do
-      case "$_hck" in
-        HIT)   bad lint.hidden-character "$_hcp:$_hcn $_hcc — remove it, or add a row with its reason to contracts/hidden-character-exempt.tsv" "$_hcp" ;;
-        STALE) [ ! -f "$ROOT/$_hcp" ] || bad lint.hidden-character "$_hcn allows $_hcc in $_hcp, which holds none: drop it from the row" "$_hcp" ;;
-        NOWHY) bad lint.hidden-character "$_hcn: the row for $_hcp has no reason" "$_hcp" ;;
-      esac
-    done < "$_hc.hits" ;;
-  esac
-  case "$_hcrc" in 0|1) ;; *) _hard lint.hidden-character "the scan did not run (git grep -P's exit, temp or awk: $_hcrc): no file was judged" ;; esac
-  rm -f "$_hc.skip" "$_hc.raw" "$_hc.hits"
-else
-  _advn lint.hidden-character no-git; _advp '  ADVISORY [lint.hidden-character] not a git checkout — NO file was scanned\n'
-fi
-}
-
 # ── F1 · the floor's kill-switch convention (docs/explanation/admission-baseline.md) ──────────────────────
 rule_F1() {
 rule "admission.kill-switch-first every wired decider's first live line is the HARBOR_ADMISSION_DISABLE check, or it is listed exempt with a reason (harbor#954)"
@@ -4095,8 +4034,6 @@ for f in "$ROOT"/context-rules/*/*.md "${_INJ_DIR:-/nonexistent}"/*/*.md; do
       _or="$(_ij_fm "$f" | awk -F': *' '$1=="order"{print $2;exit}')"
       case "$_or" in ''|*[!0-9]*) [ -z "$_or" ] || bad context.pack-shape "order: is not a whole number ($_or): $_rel" ;; esac ;;
   esac
-  # repo/<id> is a repo tier's ledger key, so no id may hold a slash (harbor#1906).
-  case "$(_ij_fm "$f" | awk -F': *' '$1=="id"{print $2;exit}')" in */*) bad context.pack-shape "id: has a slash, which the ledger key reserves: $_rel" ;; esac
   _ev="$(_ij_fm "$f" | awk -F': *' '$1=="event"{print $2;exit}')"
   case "$_ev" in
     PreToolUse|PostToolUse|PostToolUseFailure|SessionStart|SubagentStart|PreCompact|SessionEnd) ;;

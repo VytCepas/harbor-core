@@ -1,4 +1,0 @@
-watches: **a memory note that cites a path which is not there** (harbor#643), by `bin/memory-lint.sh`: every absolute or `~` path in a note of the store. Not judged: a pattern, a placeholder, a URL, a line saying the path is gone, and, counted as unchecked, a missing path in a system folder or in a repo under `PORT_ROOT` that is not checked out
-schedule: not scheduled: it runs when `bin/memory-lint.sh` is run by hand (`just memory-lint`); falsifier: `sh tests/memory/memory-lint/cited-path.test.sh`
-notifies: whoever ran it: one `CITED-PATH [check:memory.cited-path]` line per path on stdout and a WARN with the count; never a failing exit, `--strict` included
-red: a note sends a session to a dead path: correct the path, say on that line that it is gone, or retire the note. Disable: `HARBOR_MEMORY_CITED_PATHS=0`

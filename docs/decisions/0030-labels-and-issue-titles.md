@@ -6,7 +6,6 @@ date: 2026-10-04
 supersedes: -
 superseded_by: -
 source: research/08-gap-review.md
-revised_by: D-110
 owner: @VytCepas
 ---
 

@@ -83,10 +83,6 @@ order: soon
 mkdir -p "$TMP/ij1d/inject.d/box"; printf -- '---\ndescription: d\nevent: PreToolUse\nwhen: always\n---\nb\n' > "$TMP/ij1d/inject.d/box/old.md"
 t_has "a tracked rule in the retired inject.d/ is refused" "$(lint1 IJ1 "$TMP/ij1d" || true)" 'retired inject.d/ layout'
 
-t_has "an id: with a slash is refused: repo/<id> is the repo tier's ledger key (harbor#1906)" "$(_ij1d 'description: d
-id: repo/demo
-')" 'has a slash'
-
 t_section "IJ2: the registry's second direction (harbor#177)"
 IJR="$TMP/ij-root"; IJP="$TMP/ij-priv"; IJH="$TMP/ij-home"
 mkdir -p "$IJR/context-rules/user" "$IJP/context-rules/user" "$IJP/context-rules/seeded" "$IJH/selfseeded/context-rules/selfseeded" "$IJH/barren" "$IJH/seeded" "$IJH/selfnew/context-rules/selfnew"

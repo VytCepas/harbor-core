@@ -6,7 +6,7 @@ t_init
 
 G="$T_ROOT/bin/admission-ask.sh"
 cat > "$CLAUDE_CONFIG_DIR/settings.json" <<'JSON'
-{"permissions":{"allow":["Bash(acme-write mutate *)"],"ask":["Bash(acme-write mutate *--apply*)","Bash(acme --write *)","Bash(git push:*)","mcp__harbor_chrome__confirm_click","mcp__danger","mcp__glob_*","Monitor"]}}
+{"permissions":{"allow":["Bash(acme-write mutate *)"],"ask":["Bash(acme-write mutate *--apply*)","Bash(acme --write *)","Bash(git push:*)","mcp__harbor_chrome__confirm_click","mcp__harbor_chrome__confirm_consent","mcp__danger","mcp__glob_*","Monitor"]}}
 JSON
 mkdir -p "$HOME/proj/.claude"
 printf '%s' '{"permissions":{"ask":["Bash(acme-sync set *--yes*)"]}}' > "$HOME/proj/.claude/settings.local.json"
@@ -160,6 +160,21 @@ t_eq "...and so does a run by Monitor" "deny deny" "$(both "$AC")"
 _rq="$(jq -cn --arg c "$AC" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto"}' | sh "$G")"
 t_has "the deny says to quote exactly the command" "$_rq" 'exactly the whole command between backticks'
 t_has "...and which answers clear it" "$_rq" 'Yes, run it once'
+
+t_section "a vendor's consent: one quoted yes, one click (harbor#1910)"
+cs() { verdict mcp__harbor_chrome__confirm_consent '' "$(jq -cn --arg tp "$TP" --argjson i "$1" '{permission_mode:"auto",transcript_path:$tp,tool_input:$i}')"; }
+CJ='{"args":["e40","Allow","Example App","accounts.google.com"]}'
+one "Allow Example App?" Yes
+t_eq "a yes that quotes no call is none" deny "$(cs "$CJ")"
+one "Click \`mcp__harbor_chrome__confirm_consent $CJ\`?" Yes
+t_eq "a yes to the quoted call" allow "$(cs "$CJ")"
+t_eq "...not for another app" deny "$(cs '{"args":["e40","Allow","Other App","accounts.google.com"]}')"
+t_eq "...nor another host" deny "$(cs '{"args":["e40","Allow","Example App","evil.example"]}')"
+t_eq "...nor from a subagent, whose clicks this transcript never shows" deny "$(verdict mcp__harbor_chrome__confirm_consent '' "$(jq -cn --arg tp "$TP" --argjson i "$CJ" '{permission_mode:"auto",transcript_path:$tp,tool_input:$i,agent_id:"a1"}')")"
+use c1 mcp__harbor_chrome__confirm_consent "$CJ"; res c1 'clicked button by script'
+t_eq "...and it runs once" deny "$(cs "$CJ")"
+one "Click \`mcp__harbor_chrome__confirm_consent $CJ\`?" No
+t_eq "a no" deny "$(cs "$CJ")"
 
 t_section "a yes to a tool call names the tool and each value whole; a click's label is the one on record"
 tl() { verdict mcp__danger__drop '' "$(jq -cn --arg tp "$TP" --argjson i "$1" '{permission_mode:"auto",transcript_path:$tp,tool_input:$i}')"; }

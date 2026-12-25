@@ -25,7 +25,7 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `standards/naming/frozen.tsv` | standard | id | `id kind name since share` | - | `bin/standard-frozen-generate.sh` | a name a stranger types or reads, frozen with the date it first appeared |
 | `standards/naming/repo-kinds.tsv` | standard | id | `id required optional note` | - | `bin/lint-name.sh` | the top-level entries each kind of repo carries |
 | `standards/naming/dialects.tsv` | standard | id | `id owner platform checker example note` | - | - | a naming dialect a repo may register for objects the standard does not name |
-| `standards/naming/label-axes.tsv` | standard | id | `id axis value globs min max status meaning` | - | `bin/lint-name.sh` | an issue label by the name GitHub carries, on its axis |
+| `standards/naming/label-axes.tsv` | standard | id | `id axis value legacy globs min max status meaning` | - | `bin/lint-name.sh` | an issue label as axis:value with the legacy label it replaces |
 | `standards/naming/label-retired.tsv` | standard | id | `id replaced_by reason` | - | `bin/standard-label-sync.sh` | a label the register retires, with the label that absorbs it |
 | `standards/naming/verbs.tsv` | standard | id | `id meaning exit kinds note` | kinds>standards/naming/repo-kinds.tsv:id@space | `bin/lint-name.sh` | a task verb a repo kind must carry in its justfile |
 | `standards/naming/versions.tsv` | standard | id | `id axis name value sha hold_at hold_reason upgrade note` | - | `bin/lint-name.sh` | the versions register: runtimes, tools, libraries and GitHub Actions, with hold_at and upgrade-as-PR (harbor#1426) |
@@ -66,13 +66,12 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/fresh-checks.tsv` | doc | file+check | `file check fix needs?` | - | `bin/doc-fresh-verify.sh` | a generated file and the command that proves it current |
 | `contracts/hooks-external.tsv` | lint | script | `script event why` | - | `bin/lint-conventions.sh` | a hook the box runs that no installer wires |
 | `contracts/hook-latency.tsv` | eval | event+hook+tool | `event hook tool timeout_s p50_ms p95_ms budget_x budget_ms` | - | `bin/eval-hook-latency.sh` | the latency budget of every hook the installers wire, in calibration units, derived from a measurement; held on CI by tests/eval/hook-latency/budget.test.sh (harbor#1706) |
-| `contracts/issue-taxonomy.tsv` | standard | kind+label | `kind label glob meaning` | - | `bin/standard-issue-label.sh` | the connector's labels by its own kinds, held to label-axes.tsv by tests/lint/name/issue-taxonomy.test.sh |
+| `contracts/issue-taxonomy.tsv` | standard | kind+label | `kind label glob meaning` | - | `bin/standard-issue-label.sh` | the issue type and theme sets, generated from label-axes.tsv |
 | `contracts/launchd-wall-exempt.tsv` | admission | label+path | `label path reason` | - | `bin/drift-launchd-wall.sh` | a launchd job allowed to run code from inside the confinement write list, with the reason (harbor#1442) |
 | `contracts/layers.tsv` | deploy | path | `path layer note` | - | `bin/lint-layout-map.sh` | the layer of every path |
 | `contracts/layout-map.tsv` | standard | entry | `entry kind layer note` | layer>standards/naming/terms.tsv:id | `bin/lint-layout-map.sh` | the kind and layer of each top-level repo entry |
 | `contracts/leak-patterns.tsv` | lint | id | `id kind pattern note` | - | `bin/lint-leaks.sh` | a pattern for a value that must not leave the box |
 | `contracts/log-exempt.tsv` | lint | path | `path kind why` | path>path: | `bin/lint-conventions.sh` | a script exempt from the run-log format, only shrinking |
-| `contracts/hidden-character-exempt.tsv` | lint | path | `path codepoints why` | path>path: | `bin/lint-conventions.sh` | a character a tracked file is allowed to hold, per code point |
 | `contracts/obligation-kinds.tsv` | status | kind | `kind open close deadline owner on_stop outlives reconcile opens_when` | - | `bin/status-obligations.sh` | a kind of obligation and how it opens and closes |
 | `contracts/port-paths-exempt.tsv` | lint | file+text | `file text why` | - | `bin/lint-port-paths.sh` | a line allowed to name a port path |
 | `contracts/redteam-baseline.tsv` | eval | corpus+id | `corpus id reason` | - | `bin/eval-redteam-corpus.sh` | an accepted finding of the red-team corpus |

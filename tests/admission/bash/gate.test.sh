@@ -66,6 +66,8 @@ t_eq "harbor chrome: the read verbs, fill/find/press/type and confirm_click (D-9
 t_eq "harbor chrome: confirm_click is no longer an ask (D-97)" false "$(jq '.permissions.ask | index("mcp__harbor_chrome__confirm_click") != null' "$_s")"
 t_eq "...and confirm_allow_host is one, with no allow (harbor#1768)" "true false" \
   "$(jq -r '[(.permissions.ask | index("mcp__harbor_chrome__confirm_allow_host") != null), (.permissions.allow | index("mcp__harbor_chrome__confirm_allow_host") != null)] | join(" ")' "$_s")"
+t_eq "...and so is confirm_consent (harbor#1910)" "true false" \
+  "$(jq -r '[(.permissions.ask | index("mcp__harbor_chrome__confirm_consent") != null), (.permissions.allow | index("mcp__harbor_chrome__confirm_consent") != null)] | join(" ")' "$_s")"
 jq '.permissions.allow += ["mcp__harbor_chrome__click"]' "$_s" > "$T_TMP/wide"
 t_eq "RED-PROOF: an allowed click is seen" yes "$([ "$(chrome_allow "$T_TMP/wide")" != "$(chrome_allow "$_s")" ] && echo yes || echo no)"
 # D-95: harbor desktop's reads are allowed; its confirm tools are asks; its inputs stay with the classifier.
