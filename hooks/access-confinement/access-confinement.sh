@@ -4,6 +4,8 @@
 #   <cache>/gh-<account>            the App installation token, as mint-token.sh caches it (expiry, token)
 #   <cache>/orgs.tsv                the owner->account table (not secret; the denied dir hides it from the shim)
 #   <cache>/gcloud-<role>           a gcx role's access token alone, for CLOUDSDK_AUTH_ACCESS_TOKEN_FILE
+#   <cache>/adc-<role>, .exp        the role's application-default token: a second login, often another account, so it is
+#                                   never swapped for the first. bin/gcloud prints it to a confined caller (harbor#1895)
 #   <cache>/gcloud-<role>.exp       its refresh-by time;  <cache>/gcloud-<role>.properties  the role's config (no secret)
 # The cache is readable from inside the confinement and writable only outside it (contracts/confinement-paths.txt).
 # It acts only while the confinement is installed (the marker deploy-confinement.sh leaves beside managed settings).
@@ -67,6 +69,21 @@ gmint() {
   [ ! -f "$IDS/$1/configurations/config_$_cfg" ] || put "$IDS/$1/configurations/config_$_cfg" "$C/gcloud-$1.properties"
 }
 
+# amint <role> [budgeted] -> the role's application-default token, where the role has such a login. A failed mint
+# leaves the token it has, which a hook running beside this one may just have written, and is not tried again for five
+# minutes: the command may name the role on every call. One the budget cut off (.slow) waits on unnamed calls only.
+amint() {
+  [ -f "$IDS/$1/application_default_credentials.json" ] || return 0
+  stale "$C/adc-$1.exp" 300 && stale "$C/adc-$1.retry" 0 || return 0
+  [ -z "${2:-}" ] || { ! over && stale "$C/adc-$1.slow" 0; } || return 0
+  _t=; gtok "$1" "${2:-}" application-default print-access-token || _t=
+  rm -f "$C/gcloud-$1.$$"
+  case "$_t" in
+    ''|*[!A-Za-z0-9._-]*) _w=retry; [ -z "${2:-}" ] || ! over || _w=slow; printf '%s\n' $((NOW + 300)) > "$C/adc-$1.$_w" ;;
+    *) printf '%s\n' "$_t" > "$C/adc-$1.$$" && mv "$C/adc-$1.$$" "$C/adc-$1" && printf '%s\n' $((NOW + 1500)) > "$C/adc-$1.exp" || rm -f "$C/adc-$1.$$" ;;
+  esac
+}
+
 # gcloud through gcx, first each role the command names: nothing below may spend the hook's timeout before them.
 _named=" $(printf '%s\n' "$CMD" | grep -oE '(^|[^A-Za-z0-9_-])gcx[[:space:]]+[A-Za-z0-9_-]+' | awk '{ print $NF }' | sort -u | tr '\n' ' ')"
 for _r in $_named; do gmint "$_r"; done
@@ -86,9 +103,12 @@ for _a in VytCepas $(awk -F'\t' 'NF >= 2 && $2 ~ /^[A-Za-z0-9-]+$/ { print $2 }'
   sh "$APPD/mint-token.sh" "$_a" "$LEFT" >/dev/null 2>&1 && [ -f "$APPD/token-$_a" ] && put "$APPD/token-$_a" "$C/gh-$_a"
 done
 
+# The named roles' second login comes after GitHub's: a slow one must not cost a push its token.
+for _r in $_named; do amint "$_r"; done
+
 # Then each role minted before, near its refresh-by time, within the budget: the one tried longest ago first.
 for _f in $(cd "$C" && ls -tr gcloud-*.exp); do
   _r="${_f#gcloud-}"; _r="${_r%.exp}"
-  case "$_named " in *" $_r "*) ;; *) gmint "$_r" budgeted ;; esac
+  case "$_named " in *" $_r "*) ;; *) gmint "$_r" budgeted; amint "$_r" budgeted ;; esac
 done
 exit 0

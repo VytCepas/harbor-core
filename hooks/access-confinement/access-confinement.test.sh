@@ -82,6 +82,36 @@ printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"
 run 'gcx tools gcloud projects list' >/dev/null
 t_eq "output that is not a token is never written" ya29.adc-tools "$(cat "$C/gcloud-tools")"
 
+t_section "the application-default login is a second token, kept apart (harbor#1895)"
+cat > "$T_BIN/gcx" <<'EOF'
+#!/bin/sh
+echo "gcx $*" >> "$CALLS"
+case "$*" in *application-default*) [ -n "${GCX_ADC_FAILS:-}" ] && exit 1; echo "ya29.adc-$1" ;; *) echo "ya29.cli-$1" ;; esac
+EOF
+rm -f "$C"/gcloud-tools* "$C"/adc-*; : > "$LOG"
+run 'gcx tools gcloud projects list' >/dev/null
+t_eq "a role with no such login gets one token, and no second mint" "absent 1" "$([ -e "$C/adc-tools" ] && echo present || echo absent) $(calls 'gcx tools')"
+echo '{}' > "$IDS/tools/application_default_credentials.json"
+run 'gcx tools gcloud projects list' >/dev/null
+t_eq "a role with both keeps them apart" "ya29.cli-tools ya29.adc-tools" "$(cat "$C/gcloud-tools") $(cat "$C/adc-tools")"
+t_eq "...mode 600" 600 "$(fs_mode "$C/adc-tools")"
+_n="$(calls 'gcx tools')"; run 'gcx tools gcloud projects list' >/dev/null
+t_eq "...and a fresh one is not minted twice" "$_n" "$(calls 'gcx tools')"
+printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"; printf 'old\n' > "$C/adc-tools"; printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"
+run 'bun clients/x/stage.ts' >/dev/null
+t_eq "a script that names no role still finds it refreshed" ya29.adc-tools "$(cat "$C/adc-tools")"
+printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"
+GCX_ADC_FAILS=1 run 'gcx tools gcloud projects list' >/dev/null
+t_eq "a failed mint keeps the token a hook beside it may just have written" ya29.adc-tools "$(cat "$C/adc-tools")"
+_n="$(calls application-default)"; GCX_ADC_FAILS=1 run 'gcx tools gcloud projects list' >/dev/null
+t_eq "...and is not tried again on the next call" "$_n" "$(calls application-default)"
+unset GCX_ADC_FAILS   # bash in POSIX mode keeps an assignment made before a function call
+printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.retry"; printf 'old\n' > "$C/adc-tools"; run 'gcx tools gcloud projects list' >/dev/null
+t_eq "...but is once the wait is over" ya29.adc-tools "$(cat "$C/adc-tools")"
+rm -f "$C"/adc-tools*; printf '%s\nold\n' $(($(date +%s) + 100)) > "$C/gh-VytCepas"; : > "$LOG"; run 'gcx tools gcloud version; gh pr list' >/dev/null
+t_eq "a push's GitHub token is minted before the second login" "mint gcx" "$(grep -E '^mint VytCepas|application-default' "$LOG" | awk '{ print $1 }' | tr '\n' ' ' | sed 's/ $//')"
+rm -f "$C"/adc-* "$IDS/tools/application_default_credentials.json"
+
 t_section "the named role first, the rest within the budget, inside the harness's timeout"
 # Six roles minted together go stale together; refreshed in sort order by a slow gcx, they ran the hook into its
 # timeout before the named one, last of them. A copy with a 2 s budget against a 2 s gcx, killed at 6 s.
@@ -135,6 +165,17 @@ t_eq "...printing nothing" "" "$(cat "$T_TMP/hook.out")"
 t_eq "...the role keeping its old token for a later call" old-slow "$(cat "$C/gcloud-slow")"
 t_eq "...its temp file gone, a killed hook's old one swept, a live hook's kept" gh-VytCepas.4243 "$(find "$C" -name '*.[0-9]*' | sed 's|.*/||')"
 rm -f "$C/gh-VytCepas.4243"
+# harbor#1895: a second login the budget cut off is not a failed one
+echo '{}' > "$IDS/slow/application_default_credentials.json"; rm -f "$C"/adc-*
+printf '%s\n' $(($(date +%s) + 1400)) > "$C/gcloud-slow.exp"; : > "$LOG"
+killed 6 'ls'
+t_eq "a second login cut off at the budget's end is tried once" "1 none" "$(calls 'gcx slow') $([ -e "$C/adc-slow" ] && echo minted || echo none)"
+killed 6 'ls'; t_eq "...and not on the next call that does not name it" 1 "$(calls 'gcx slow')"
+cat > "$T_BIN/gcx" <<'EOF'
+#!/bin/sh
+echo "gcx $*" >> "$CALLS"; echo "ya29.new-$1"
+EOF
+killed 6 'gcx slow gcloud version'; t_eq "...but a call that names it mints it at once" ya29.new-slow "$(cat "$C/adc-slow")"
 
 t_section "fail-open, always"
 OUT="$(printf 'not json' | sh "$HOOK" 2>&1)"; RC=$?

@@ -139,6 +139,15 @@ for _h in googleusercontent.com googleapis.com githubusercontent.com; do
   t_eq "*.$_h, installed as composed: still drift" "1 drift" "$(rc) $(state)"
   t_has "...naming the row" "$(dc)" "'*.$_h' admits subdomains strangers can own"
 done
+printf '*.googleapis.com   # accepted: acme/repo#12 (until measured)\n' > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
+t_eq "a row that names the ticket that accepted it: no drift" "0 match" "$(rc) $(state)"
+t_has "...yet it is named on every run" "$(dc)" "'*.googleapis.com' admits subdomains strangers can own, accepted in acme/repo#12"
+printf '*.googleapis.com   # accepted: acme/repo#12\n*.githubusercontent.com\n' > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
+t_eq "...and it covers no other row" "1 drift" "$(rc) $(state)"
+for _w in '# accepted' '# accepted: later' '# reason: acme/repo#12'; do
+  printf '*.googleapis.com   %s\n' "$_w" > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
+  t_eq "a row with '$_w' names no ticket: drift" "1 drift" "$(rc) $(state)"
+done
 printf '*.example.com\nstorage.googleapis.com\n' > "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1
 t_eq "an owned wildcard, an exact host and core's *.actions row pass" "0 match" "$(rc) $(state)"
 rm -f "$PRIV/confinement-hosts.txt"; sh "$INST" >/dev/null 2>&1

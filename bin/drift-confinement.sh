@@ -5,7 +5,8 @@
 # as drift. Lists compare as sets: the order of rows is not policy.
 # Two more findings (harbor#1895). Claude Code ADDS some user-settings rows to the managed ones (excluded commands,
 # write and read paths, Edit allow rules, sockets; code.claude.com/docs/en/sandbox-admin-config), so each one the
-# compose does not carry is drift. So is a composed `*.` host whose subdomains strangers can own.
+# compose does not carry is drift. So is a composed `*.` host whose subdomains strangers can own, unless its row says
+# `# accepted: <owner>/<repo>#<n>`, the ticket that decided it: that one is named on every run and is no drift.
 #   sh drift-confinement.sh            exit 0 matched or not installed, 1 drift, 3 unchecked (D-29, never a green)
 #   sh drift-confinement.sh --state    the same, plus one word on stdout: match | drift | not-installed | unchecked,
 #                                      and no receipt (floor-verify's read; a verifier writes nothing)
@@ -158,10 +159,15 @@ done
 SHARED="$HERE/../contracts/browser-shared-suffix.txt"
 # Rows, not bytes: a list of comments alone would pass every wildcard.
 [ "$(sed 's/#.*//' "$SHARED" 2>/dev/null | grep -c '[^[:space:]]')" -gt 0 ] || unchecked "$SHARED is missing or has no rows, so no wildcard host can be judged" "git checkout -- contracts/browser-shared-suffix.txt"
+_priv="${HARBOR_DEPLOY_CONFINEMENT_PRIVATE-$(sh "$HERE/scope-roots.sh" --private 2>/dev/null || :)}"
+ACCEPTED="$(cat "$HERE/../contracts/confinement-hosts.txt" ${_priv:+"$_priv/confinement-hosts.txt"} 2>/dev/null \
+  | sed -nE 's|^\*\.([A-Za-z0-9.-]+)[[:space:]]+#[[:space:]]*accepted: ([A-Za-z0-9-]+/[A-Za-z0-9._-]+#[0-9]+)([^0-9].*)?$|\1 \2|p')"
 NW=0
 for _h in $(printf '%s' "$WANT" | jq -r '.network.allowedDomains // [] | .[] | select(startswith("*."))' \
     | awk 'FILENAME != "-" { sub(/#.*/, ""); gsub(/[ \t\r]/, ""); if ($0 != "") s[$0] = 1; next }
            { d = substr($0, 3); for (x in s) if (x == d || substr(x, length(x) - length(d)) == "." d) { print d; break } }' "$SHARED" -); do
+  _at="$(printf '%s\n' "$ACCEPTED" | awk -v h="$_h" '$1 == h { print $2; exit }')"
+  if [ -n "$_at" ]; then log_note "$P host row '*.$_h' admits subdomains strangers can own, accepted in $_at"; continue; fi
   N=$((N + 1)); NW=$((NW + 1)); SUBJ="$SUBJ
 shared-wildcard:*.$_h"
   log_note "$P host row '*.$_h' admits subdomains strangers can own: name the exact hosts in confinement-hosts.txt (core's or the private layer's)"
