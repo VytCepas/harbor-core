@@ -68,7 +68,7 @@ reset() { rm -f "$CACHE/main-tip-verdict.json" "$CACHE/checks.log"; AT=$NOW; wfs
 CFGD="$T_TMP/cfg"; mkdir -p "$CFGD"; printf '[]\n' > "$T_TMP/snap.json"
 # Harbor's own slug is named by log-lib's repo_slug (harbor#1149): the fleet cases run a copy laid out as runtime-install lays it, with
 # the pin beside it, so the slug is o/harbor whatever remote this checkout has.
-MTI="$T_TMP/inst/bin"; mkdir -p "$MTI"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/library-hub.sh" "$MTI/"; printf '# pin\no/harbor\n' > "$MTI/repo-slug.txt"
+MTI="$T_TMP/inst/bin"; mkdir -p "$MTI"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$MTI/"; printf '# pin\no/harbor\n' > "$MTI/repo-slug.txt"
 fleet() { FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CHECK_RECEIPTS="$CACHE/checks" HARBOR_TEST_NOW="${AT:-$NOW}" CLAUDE_CONFIG_DIR="$CFGD" HARBOR_STATUS_FLEET_SNAPSHOT="$T_TMP/snap.json" \
           sh "$MTI/ci-main-tip-verdict.sh" "$@"; }
 TIP_AGE=$((3 * 3600))
@@ -309,7 +309,7 @@ fleet >/dev/null 2>&1 || :
 t_eq "the six repos give the same verdicts in the same order as before" "$_before" "$(_verdicts)"
 _pk="$(_peak "$GH_SLOW")"
 t_eq "their reads overlapped (a peak above one) and never above the cap" yes "$([ "${_pk:-0}" -ge 2 ] && [ "${_pk:-0}" -le 6 ] && echo yes || echo "no (peak ${_pk:-none})")"
-SER="$T_TMP/ser/bin"; mkdir -p "$SER"; cp "$MTI/library-log.sh" "$MTI/library-fs.sh" "$MTI/library-hub.sh" "$MTI/repo-slug.txt" "$SER/"
+SER="$T_TMP/ser/bin"; mkdir -p "$SER"; cp "$MTI/library-log.sh" "$MTI/repo-slug.txt" "$SER/"
 awk '{ i = index($0, "TIP_PAR=6"); if (i) { $0 = substr($0, 1, i - 1) "TIP_PAR=1" substr($0, i + 9); n++ } print } END { exit n == 1 ? 0 : 3 }' "$MTI/ci-main-tip-verdict.sh" > "$SER/ci-main-tip-verdict.sh" && t_pass || t_fail "the mutation did not apply"
 rm -rf "$GH_SLOW" "$GH_SLOW.peak"
 FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CHECK_RECEIPTS="$CACHE/checks" HARBOR_TEST_NOW="${AT:-$NOW}" CLAUDE_CONFIG_DIR="$CFGD" HARBOR_STATUS_FLEET_SNAPSHOT="$T_TMP/snap.json" \
@@ -320,7 +320,7 @@ unset GH_SLOW; rm -rf "$T_TMP/slow"
 t_section "fleet: harbor's own repository is named by repo_slug, never spelled in the script (harbor#1149)"
 reset; printf '[]\n' > "$T_TMP/snap.json"; : > "$CFGD/.harbor-ci-runners"
 R=other/fork; commits f1 f2; wfstate active; runs f1:success f2:success
-TREE="$T_TMP/tree"; mkdir -p "$TREE/bin" "$TREE/contracts"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/library-hub.sh" "$TREE/bin/"
+TREE="$T_TMP/tree"; mkdir -p "$TREE/bin" "$TREE/contracts"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$TREE/bin/"
 printf 'o/pinned\n' > "$TREE/contracts/repo-slug.txt"; git -C "$TREE" init -q; git -C "$TREE" remote add origin https://github.com/other/fork.git
 GH_LOG="$T_TMP/calls2.log"; export GH_LOG; : > "$GH_LOG"
 FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CHECK_RECEIPTS="$CACHE/checks" HARBOR_TEST_NOW="$NOW" CLAUDE_CONFIG_DIR="$CFGD" HARBOR_STATUS_FLEET_SNAPSHOT="$T_TMP/snap.json" \
@@ -328,26 +328,13 @@ FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CHECK_RECEI
 t_eq "a copy in a checkout judges that checkout's origin as harbor, not the pin" "other/fork" "$(jq -r '[.repos[].repo] | join(" ")' "$CACHE/main-tip-verdict.json")"
 t_eq "...and asks GitHub about nothing else" 0 "$(grep -c 'o/pinned\|o/harbor' "$GH_LOG" | tr -d ' ')"
 unset GH_LOG
-NOPIN="$T_TMP/nopin/bin"; mkdir -p "$NOPIN"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/library-hub.sh" "$NOPIN/"; rm -f "$CACHE/main-tip-verdict.json"
+NOPIN="$T_TMP/nopin/bin"; mkdir -p "$NOPIN"; cp "$T_ROOT/bin/ci-main-tip-verdict.sh" "$T_ROOT/bin/library-log.sh" "$NOPIN/"; rm -f "$CACHE/main-tip-verdict.json"
 _np="$(FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_SCOPE_CACHE_DIR="$CACHE" CLAUDE_CONFIG_DIR="$CFGD" HARBOR_STATUS_FLEET_SNAPSHOT="$T_TMP/snap.json" sh "$NOPIN/ci-main-tip-verdict.sh" 2>&1; echo "rc=$?")"
 t_has "an install with no pin cannot name harbor: it judges nothing and exits 3 (unchecked)" "$_np" 'rc=3'
 t_has "...and says why" "$_np" 'harbor'"'"'s own repository is not derivable'
 t_eq "...and writes no verdict that would leave harbor out" no "$([ -f "$CACHE/main-tip-verdict.json" ] && echo yes || echo no)"
 _np1="$(FX="$FX" HARBOR_TEST_GH="$GH" HARBOR_CI_TIP_REPO=other/fork HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CHECK_RECEIPTS="$CACHE/checks" HARBOR_TEST_NOW="$NOW" sh "$NOPIN/ci-main-tip-verdict.sh" 2>&1; echo "rc=$?")"
 t_has "...unless HARBOR_CI_TIP_REPO names the one repo to judge" "$_np1" 'rc=0'
-
-t_section "harbor#1425: an old project list judges nothing"
-printf '[]\n' > "$T_TMP/snap.json"; touch -t 202601010000 "$T_TMP/snap.json"; GH_LOG="$T_TMP/calls.log"; export GH_LOG; : > "$GH_LOG"
-_o="$(HARBOR_SCOPE_FLEET_CONTROLLER_BIN=/nonexistent fleet 2>&1; echo "rc=$?")"
-t_has "old list and no Fleet: exit 3" "$_o" "rc=3"
-t_has "...the age is said" "$_o" "days old"
-t_eq "...and GitHub was not asked" 0 "$(grep -c . "$GH_LOG" || true)"
-
-t_section "harbor#1425: neither a list nor a Fleet"
-rm -f "$T_TMP/snap.json"; _o="$(fleet 2>&1; echo "rc=$?")"
-t_has "a machine without Fleet says what it judged" "$_o" "judged only this repo and the config's repo lines"
-: > "$T_TMP/fleet.yaml"; _o="$(HARBOR_SCOPE_FLEET_FILE="$T_TMP/fleet.yaml" fleet 2>&1; echo "rc=$?")"
-t_has "a machine configured for Fleet judges nothing" "$_o" "rc=3"
 
 t_red check.main-tip-verdict   # the falsifier this suite names for them (harbor#1422)
 t_done

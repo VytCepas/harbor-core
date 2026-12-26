@@ -1287,7 +1287,7 @@ build, because a rule that blocks ordinary work gets switched off.</p>
 <tr><td><code>contracts/control-plane-state.md</code></td><td>The <code>.helm-*</code> state files — which ones a session may write</td></tr>
 <tr><td><code>contracts/descriptor.md</code></td><td>Descriptor seam (L3 → L2 + L0) — ALREADY FIRST-CLASS: EXTEND, do not reinvent</td></tr>
 <tr><td><code>contracts/finding.md</code></td><td>CONTRACT — a finding: its key, its digest, its age, and a person's disposition</td></tr>
-<tr><td><code>contracts/fleet-controller-json.md</code></td><td><code>--json</code> output seam (L2 Fleet → L0 Helm)</td></tr>
+<tr><td><code>contracts/fleet-controller-json.md</code></td><td><code>--json</code> output seam (L2 Fleet → L0 Helm) — FREEZE before Helm consumes it</td></tr>
 <tr><td><code>contracts/gates.md</code></td><td>Gates — where a checker lives, and who runs it</td></tr>
 <tr><td><code>contracts/hooks.md</code></td><td>Hooks — which moment, which mechanism, and which channel is actually proven</td></tr>
 <tr><td><code>contracts/host-profile.md</code></td><td>Box-profile seam (L0 Helm → L3 Yard) — FROZEN v1 (the plan's ONLY up-pointing read)</td></tr>
@@ -1498,7 +1498,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/baseline/annotate.test.sh</code></td><td><code>bin/* hooks/* fixtures/* contracts/* vendor/* docs/generated/status.md tests/admission/baseline/fixture.sh tests/admission/baseline/baseline.test.sh tests/admission/baseline/* tests/admission/bash/fixture.sh tests/lib/core.sh go/admission-bash/*</code></td></tr>
 <tr><td><code>tests/access/gcloud-credentials/gcloud-credentials.test.sh</code></td><td><code>bin/gcloud-credentials tests/access/gcloud-credentials/gcloud-credentials.test.sh bin/library-log.sh bin/secret bin/access.sh bin/scope-roots.sh tests/cli/keychain-stub.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/housekeeping/clean/clean.test.sh</code></td><td><code>bin/housekeeping-clean.sh bin/library-fs.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/clean.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
-<tr><td><code>tests/housekeeping/clean/list-age.test.sh</code></td><td><code>bin/housekeeping-clean.sh bin/library-fs.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/list-age.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
 <tr><td><code>tests/access/browser/browser.test.sh</code></td><td><code>bin/access-browser.sh bin/access-browser-cdp.mjs* bin/library-log.sh bin/scope-roots.sh tests/access/browser/browser.test.sh contracts/browser-routing.md tests/lib/core.sh tests/cli/browser/agent-stub.sh</code></td></tr>
 <tr><td><code>tests/access/browser-hosts-add/browser-hosts-add.test.sh</code></td><td><code>bin/access-browser-hosts-add.sh bin/library-log.sh contracts/browser-agent-hosts.txt tests/access/browser-hosts-add/browser-hosts-add.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/access/secret/secret.test.sh</code></td><td><code>bin/secret bin/access.sh bin/scope-roots.sh contracts/secret-legacy-refs.txt tests/access/secret/secret.test.sh tests/cli/keychain-stub.sh tests/cli/libsecret-stub.sh tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
@@ -1678,7 +1677,6 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/test/lib/check.test.sh</code></td><td><code> tests/*.sh tests/*.jq tests/*.jsonl bin/admission-* bin/library-admission.sh contracts/suites.txt</code></td></tr>
 <tr><td><code>tests/standard/log-lib/log-lib.test.sh</code></td><td><code> bin/library-log.sh tests/standard/log-lib/log-lib.test.sh tests/lib/core.sh bin/lint-conventions.sh contracts/log-exempt.tsv</code></td></tr>
 <tr><td><code>tests/deploy/install-lib/install-lib.test.sh</code></td><td><code> bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh</code></td></tr>
-<tr><td><code>tests/standard/fs-lib/fleet-list.test.sh</code></td><td><code>bin/library-fs.sh bin/library-hub.sh tests/standard/fs-lib/fleet-list.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/standard/fs-lib/fs-lib.test.sh</code></td><td><code>bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*</code></td></tr>
 <tr><td><code>tests/deploy/deploy/deploy.test.sh</code></td><td><code>bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/deploy.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/deploy/deploy/standard.test.sh</code></td><td><code>bin/* contracts/* policy/constitution.md skills/* vendor/* commands/* context-rules/* tests/deploy/restore/recover.test.sh tests/deploy/deploy/standard.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh</code></td></tr>
@@ -2563,7 +2561,6 @@ score a plumbing gap as a verdict on the idea.</p>
 <tr><td><code>library-clipboard.sh</code></td><td>library-clipboard.sh (harbor#1597, contracts/secret-intake.md) — read and empty the system clipboard on macOS, Wayland, X11 and WSL2,</td></tr>
 <tr><td><code>library-fs.sh</code></td><td>library-fs.sh (harbor#618) — a file's mtime, size, mode and owner on BSD and GNU stat, one spelling.</td></tr>
 <tr><td><code>library-git-safe.sh</code></td><td>library-git-safe.sh (harbor#1278) — git for a member hook, on a repo the agent can write. Sourced; never run.</td></tr>
-<tr><td><code>library-hub.sh</code></td><td>library-hub.sh (harbor#1278) — shared helpers for the hub and member formats. Sourced, never run, so it sets no shell option. Format: contracts/hub.md.</td></tr>
 <tr><td><code>library-log.sh</code></td><td>library-log.sh (harbor#771) — the one log format (contracts/logging.md), sourced by every tool that logs.</td></tr>
 <tr><td><code>lint-findings-run.sh</code></td><td>lint-findings-run.sh (harbor#856) — the scheduled entry of contracts/finding.md: reconcile, then heal.</td></tr>
 <tr><td><code>member-tests.sh</code></td><td>member-tests.sh (harbor#1278) — check <code>member.tests</code>, holds contracts/member-law.md §8: a code change in a registered project comes with a test.</td></tr>

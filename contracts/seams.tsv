@@ -26,16 +26,13 @@ id	kind	producer	consumer	copy_path	pin	schema	freshness	owner	allowed_lag	reaso
 naming-package-yard	vendor	harbor	yard	templates/base/vendor/naming/	MANIFEST.tsv#harbor_commit	-	check.seam-fresh	standard	0	-
 naming-package-harbor	vendor	harbor	harbor	vendor/naming/	MANIFEST.tsv#harbor_commit	-	check.seam-fresh	standard	0	harbor vendors its own package so the tree is judged by the copy a stranger receives
 naming-package-scaffolded	vendor	yard	scaffolded	vendor/naming/	MANIFEST.tsv#harbor_commit	-	check.standard.fleet-names	standard	0	each scaffolded repo is read by the weekly fleet-names job, which runs standard-vendor.sh --check on it
-naming-package-fleet	vendor	harbor	fleet	vendor/naming/	MANIFEST.tsv#harbor_commit	-	check.standard.fleet-names	standard	0	a yard upgrade delivers fleet's copy, and the weekly fleet-names job compares it with harbor's package (standard-vendor.sh --check)
+naming-package-fleet	vendor	yard	fleet	vendor/naming/	MANIFEST.tsv#harbor_commit	-	check.standard.fleet-names	standard	0	fleet is itself a repo yard scaffolded: its copy arrives by a yard upgrade, so it is held to what yard ships (the scaffolded row's check) and never to harbor directly
 descriptor-schema-fleet	contract	yard	fleet	fixtures/deploy/scaffolder/schemas/descriptor.schema.json	fixtures/deploy/scaffolder/config-v2.yaml#project_init_version	schemas/descriptor.schema.json	check.seam-fresh	scope	0	-
 usage-event-schema-fleet	contract	yard	fleet	fixtures/deploy/scaffolder/schemas/usage-event.schema.json	fixtures/deploy/scaffolder/config-v2.yaml#project_init_version	schemas/usage-event.schema.json	check.seam-fresh	observability	0	-
 marker	format	harbor	yard	-	-	contracts/schemas/marker-cases.schema.json	-	scope	0	read in place: contracts/marker.md is the spec and fixtures/marker/cases.json the cases both readers run
 marker-fleet	format	harbor	fleet	-	-	contracts/schemas/marker-cases.schema.json	-	scope	0	read in place, as the yard row
 descriptor	format	yard	fleet	-	-	schemas/descriptor.schema.json	-	scope	0	read in place by harbor and fleet; descriptor-schema-fleet is the copy fleet validates against
-fleet-controller-json	format	fleet	harbor	-	-	schemas/snapshot.v1.schema.json	-	scope	0	snapshot, events, audit, audit-digest and watch each have a schema under fleet's schemas/
-snapshot-schema-harbor	contract	fleet	harbor	contracts/schemas/fleet-snapshot-v1.schema.json	-	schemas/snapshot.v1.schema.json	check.seam-fresh	scope	0	the schemas/README.md its description names is Fleet's, not held here
-audit-schema-harbor	contract	fleet	harbor	contracts/schemas/fleet-audit-v1.schema.json	-	schemas/audit-v1.schema.json	check.seam-fresh	scope	0	-
-watch-schema-harbor	contract	fleet	harbor	contracts/schemas/fleet-watch-v1.schema.json	-	schemas/watch-v1.schema.json	check.seam-fresh	scope	0	-
+fleet-controller-json	format	fleet	harbor	-	-	schemas/snapshot.v1.schema.json	-	scope	0	snapshot, events and audit-digest are three schemas under schemas/; fleet's tests validate the live output against each
 observability-log	format	yard	fleet	-	-	schemas/usage-event.schema.json	-	observability	0	the child's hook log, read by fleet events --json; usage-event-schema-fleet is the copy
 event-bus	format	harbor	harbor	-	-	-	-	event	0	no schema yet: the kinds are contracts/event-kinds.tsv and the line shape is contracts/streams.tsv; a schema is the next row of this lane
 archify	upstream	archify	harbor	vendor/archify/	-	-	-	skill	0	a third party's tree with its own PROVENANCE.md; refused files are listed there (harbor#392)

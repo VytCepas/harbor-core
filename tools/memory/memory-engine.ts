@@ -108,14 +108,12 @@ function main(argv: string[]): number {
       return 2;
     }
     const limitRaw = values.limit as string | undefined;
-    const limit = limitRaw === undefined ? (asJson ? 0 : 10) : Number.parseInt(limitRaw, 10);
+    const limit = limitRaw === undefined ? 0 : Number.parseInt(limitRaw, 10);
     if (limitRaw !== undefined && (!Number.isFinite(limit) || limit < 0)) {
       console.error(`memory-engine: --limit expects a non-negative integer, got '${limitRaw}'`);
       return 2;
     }
-    const all = search(corpus, rest.join(" "));
-    const hits = limit > 0 ? all.slice(0, limit) : all;
-    const more = all.length - hits.length;
+    const hits = search(corpus, rest.join(" "), { limit });
     if (asJson) {
       console.log(
         JSON.stringify({
@@ -124,7 +122,6 @@ function main(argv: string[]): number {
           root,
           query: rest.join(" "),
           count: hits.length,
-          more,
           results: hits.map((h) => ({
             slug: h.slug,
             path: h.relPath,
@@ -140,7 +137,7 @@ function main(argv: string[]): number {
       console.log(`${h.score.toFixed(3)}  ${h.slug}  (${h.relPath})`);
       if (h.excerpt.length > 0) console.log(`       ${h.excerpt}`);
     }
-    console.log(`memory: ${hits.length} result(s), tier bm25${more > 0 ? `; ${more} more (--limit 0 = all)` : ""}`);
+    console.log(`memory: ${hits.length} result(s), tier bm25`);
     return 0;
   }
 

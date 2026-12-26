@@ -123,7 +123,6 @@ set -eu
 # The report's header, notes and summary are log-lib lines (contracts/logging.md); its rows are data.
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-fs.sh"
-. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-hub.sh"
 log_init harbor-clean
 
 HOME_DIR="${HARBOR_HOUSEKEEPING_CLEAN_HOME:-$HOME}"
@@ -449,17 +448,9 @@ repos() {
       for _d in "$HOME_DIR"/*/ "${PORT_ROOT:-$HOME_DIR/port}"/*/; do
         [ -e "$_d/.git" ] && printf '%s\n' "${_d%/}"
       done
-      # harbor#1425: the list only ADDS repos to the walk above, and an old one adds none
-      if command -v jq >/dev/null 2>&1; then
-        _sr="$(dirname -- "$0")/scope-roots.sh"; _frc=0
-        fleet_list "${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/fleet-snapshot.json" \
-          "${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$_sr" --get HARBOR_SCOPE_FLEET_CONTROLLER_BIN 2>/dev/null || :)}" \
-          "${HARBOR_SCOPE_FLEET_FILE:-$(sh "$_sr" --get HARBOR_SCOPE_FLEET_FILE 2>/dev/null || :)}" "$TMPD/snap.json" || _frc=$?
-        case "$_frc" in
-          0) jq -r '.[]? | .descriptor.path? // empty' "$TMPD/snap.json" 2>/dev/null || true ;;
-          1) log_warn "$LIST_WHY: only the repos found on disk are swept" >&2 ;;
-          2) log_note "no project list and no Fleet on this machine: swept only the repos found on disk" >&2 ;;
-        esac
+      _fs="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/fleet-snapshot.json"
+      if [ -f "$_fs" ] && command -v jq >/dev/null 2>&1; then
+        jq -r '.[]? | .descriptor.path? // empty' "$_fs" 2>/dev/null || true
       fi
     } | awk -v n="$REPO_HINT" 'n == "" { print; next } { b = $0; sub(/\/+$/, "", b); sub(/.*\//, "", b); if (tolower(b) == n) print }' \
       | while IFS= read -r _d; do

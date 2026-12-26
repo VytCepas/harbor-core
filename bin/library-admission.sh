@@ -184,7 +184,6 @@ floor_in_repo() {
   [ -n "$d" ] || d="$PWD"
   # Walk the PHYSICAL path: the stops are equality tests, so spellings (`$HOME/.`, symlinks) must not matter (R7, P13-fs-02). Resolved once; a cwd that does not exist keeps its raw spelling (M16/M17).
   if _rd="$(CDPATH= cd -P -- "$d" 2>/dev/null && pwd -P)" && [ -n "$_rd" ]; then d="$_rd"; fi
-  _fir_start="$d"   # where the session stands, for floor_repo_wires
   _hm="${HOME:-}"
   if [ -n "$_hm" ] && _rh="$(CDPATH= cd -P -- "$_hm" 2>/dev/null && pwd -P)" && [ -n "$_rh" ]; then
     _hm="$_rh"
@@ -230,15 +229,12 @@ floor_in_repo() {
 }
 
 # floor_repo_wires "<hook> [<hook>...]" <plugin> - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
-# Read from the rendered settings at the repo floor_in_repo found: a PreToolUse hook whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND installed for this repo.
-# INSTALLED FOR THIS REPO (harbor#1919): a user- or managed-scoped record of installed_plugins.json, or a project- or local-scoped one whose projectPath is this folder, compared physically. Any other record is another project's install.
-# A session started below the root reads no project settings, so neither the hook nor the plugin counts there (measured on Claude Code 2.1.358). A worktree with no record of its own stays armed: that the main checkout's record loads there is not proven.
-# A symlinked .claude or settings file is refused. No jq, bad JSON or a shape not named here: not wired, stay armed.
+# Read from the rendered settings at the repo floor_in_repo found: a PreToolUse hook whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND listed in installed_plugins.json.
+# A symlinked .claude or settings file is refused. No jq or bad JSON: not wired, stay armed.
 floor_repo_wires() {
   _rwh="$1"; _rwp="$2"
   ! floor_member_mode || return 1   # harbor#1278: allowManagedHooksOnly means a repo's own guard never runs, whatever its settings say
   floor_in_repo || return 1
-  [ "$_fir_start" = "$HARBOR_ADMISSION_MARKER_DIR" ] || return 1
   _rw="$HARBOR_ADMISSION_MARKER_DIR/.claude"
   { [ -d "$_rw" ] && [ ! -L "$_rw" ]; } || return 1
   set --
@@ -253,30 +249,18 @@ floor_repo_wires() {
     if "$FLOOR_GREP" -qF -e "$_rwn" "$@" 2>/dev/null; then _rwhit=0; break; fi
   done
   [ "$_rwhit" = 0 ] || return 1
-  _rwi="$(floor_config_dir)/plugins/installed_plugins.json"
-  if [ -f "$_rwi" ] && [ -r "$_rwi" ]; then set -- --rawfile i "$_rwi" "$@"; else set -- --arg i '' "$@"; fi
-  # Out: `hook`, or one line per record: `any`, or its projectPath. A path holding a control character would break the line, so its record is dropped.
   _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" '
     ($h | split(" ") | map(select(length > 0))) as $hs
     | if ([.[] | .hooks.PreToolUse[]?.hooks[]?.command // empty | strings | select(. as $c | any($hs[]; . as $n | $c | contains($n)))] | length) > 0
     then "hook"
-    else [reduce .[] as $s ({}; . + ($s.enabledPlugins // {})) | to_entries[]
-         | select(.value == true and (.key | startswith($p + "@"))) | .key] as $ks
-    | ($i | fromjson? | objects | .plugins | objects) as $r | $ks[] as $k | $r[$k] | arrays | .[] | objects
-    | if .scope == "user" or .scope == "managed" then "any"
-      elif .scope == "project" or .scope == "local" then .projectPath | strings | select(startswith("/") and (explode | all(. > 31)))
-      else empty end
+    else reduce .[] as $s ({}; . + ($s.enabledPlugins // {})) | to_entries[]
+         | select(.value == true and (.key | startswith($p + "@"))) | .key
     end' "$@" 2>/dev/null)" || return 1
+  [ -n "$_rwk" ] || return 1
   [ "$_rwk" != hook ] || return 0
-  _rwnl='
-'
-  while [ -n "$_rwk" ]; do
-    _rwd="${_rwk%%"$_rwnl"*}"
-    if [ "$_rwd" = any ] || [ "$_rwd" = "$_fir_start" ] \
-      || [ "$(CDPATH= cd -P -- "$_rwd" 2>/dev/null && pwd -P)" = "$_fir_start" ]; then return 0; fi
-    case "$_rwk" in *"$_rwnl"*) _rwk="${_rwk#*"$_rwnl"}" ;; *) _rwk="" ;; esac
-  done
-  return 1
+  "$FLOOR_JQ" -e --arg ks "$_rwk" \
+    '[($ks | split("\n"))[] as $n | .plugins[$n]? | select(type == "array" and length > 0)] | length > 0' \
+    "$(floor_config_dir)/plugins/installed_plugins.json" >/dev/null 2>&1
 }
 
 # floor_collapse_dots <text> - collapse `//`, `/./` and `/x/../` to a fixpoint. ONE collapse, every caller: three disagreeing partial ones made one path a protected surface to one guard and ordinary to another (P13-fs-02).

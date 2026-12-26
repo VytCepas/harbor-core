@@ -29,14 +29,14 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 |---|---|---|---|---|---|
 | policy | policy/ | system | source | living | 4 |
 | standard | standards/ | system | source | versioned | 33 |
-| contract | contracts/ | system | source | versioned | 52 |
+| contract | contracts/ | system | source | versioned | 49 |
 | decision-record | docs/decisions/ | element | source | dated | 110 |
 | hook | hooks/ | component | source | living | 53 |
 | skill | skills/ | component | source | living | 80 |
 | fixture | fixtures/ | element | source | living | 514 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 94 |
-| test | tests/ | component | source | living | 799 |
+| test | tests/ | component | source | living | 797 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -59,7 +59,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `bin/` | 337 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 121 | 9 | 1 |
-| `contracts/` | 145 | 16 | 2 |
+| `contracts/` | 142 | 16 | 2 |
 | `docs/` | 378 | 27 | 9 |
 | `fixtures/` | 514 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 799 | 30 | 1 |
+| `tests/` | 797 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -99,7 +99,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | eval | control-plane | 15 | 12 | 0 | 4 | 0 | 0 |
 | event | observability | 3 | 20 | 0 | 14 | 0 | 2 |
 | gate | control-plane | 21 | 19 | 0 | 10 | 0 | 6 |
-| housekeeping | control-plane | 1 | 2 | 0 | 3 | 0 | 0 |
+| housekeeping | control-plane | 1 | 1 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
 | lint | control-plane | 26 | 81 | 0 | 21 | 5 | 41 |
@@ -111,7 +111,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 15 | 0 | 0 |
 | skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
-| standard | policy-function | 18 | 30 | 143 | 10 | 14 | 66 |
+| standard | policy-function | 18 | 29 | 143 | 10 | 14 | 66 |
 | status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
 | test | control-plane | 5 | 6 | 2 | 15 | 2 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
@@ -945,7 +945,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 98 |
-| `contracts/` | 109 |
+| `contracts/` | 106 |
 | `docs/` | 139 |
 | `fixtures/` | 274 |
 | `go/` | 23 |

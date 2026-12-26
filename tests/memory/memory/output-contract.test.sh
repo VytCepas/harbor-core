@@ -38,14 +38,4 @@ t_eq "exit 0" "exit 0" "$(run --root "$T_TMP/none" findme)"
 t_eq "stdout is empty" "" "$(OUT)"
 t_has "the WARN names the path" "$(ERR)" "  WARN: no store at $T_TMP/none"
 t_eq "the summary counts a warning" "memory: 0 ok, 0 failed, 1 warnings" "$(ERR | tail -1)"
-t_section "one search, ten results, and how many more (harbor#1425)"
-M="$T_TMP/many"; mkdir -p "$M"; for i in 01 02 03 04 05 06 07 08 09 10 11 12 13; do printf 'consent mode %s\n' "$i" > "$M/n$i.md"; done
-for _rung in grep bm25; do
-  _bun=/nonexistent/bun; [ "$_rung" = grep ] || _bun="$(command -v bun || :)"
-  [ -n "$_bun" ] || { echo "  SKIP: no bun on this machine, so the bm25 tier is not judged"; continue; }
-  _o="$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" consent mode 2>&1)"
-  t_eq "$_rung: the last line says how many more" "memory: 10 result(s), tier $_rung; 3 more (--limit 0 = all)" "$(printf '%s\n' "$_o" | tail -1)"
-  t_eq "$_rung: --limit 0 is all" "memory: 13 result(s), tier $_rung" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" --limit 0 consent mode 2>&1 | tail -1)"
-  t_eq "$_rung: --json keeps every hit" "13 0" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" --json consent mode 2>/dev/null | jq -r '"\(.count) \(.more)"')"
-done
 t_done

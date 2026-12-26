@@ -85,27 +85,13 @@ if [ "$MODE" != not-adopted ] && [ -n "$_fb" ] && [ -x "$_fb" ]; then
     done | sort -u > "$W/fleet"
   fi
 fi
-# a repo fleet.yaml excludes with a reason (a comment above the entry, or after it) is not missing from fleet; a bare entry is
-: > "$W/excluded"
-if [ "$fleet_ok" -eq 1 ] && [ -n "$_ff" ] && [ -f "$_ff" ]; then
-  awk '/^[^ #-]/ { in_x = /^exclude:/; why = 0; next } !in_x { next }
-    /^[ \t]*#/ { why = 1; next }
-    /^[ \t]*-[ \t]/ { l = $0; sub(/^[ \t]*-[ \t]+/, "", l); r = why || l ~ /[ \t]#/; sub(/[ \t]+#.*$/, "", l); gsub(/["\047]|[ \t]+$/, "", l); if (r) print l }
-    { why = 0 }' "$_ff" > "$W/reasoned"
-  awk -F'\t' '{ print $2 }' "$W/rows" | while IFS= read -r _p; do
-    while IFS= read -r _g; do
-      # shellcheck disable=SC2254 # the entry is a glob, as fleet matches it
-      case "${_p##*/}" in $_g) printf '%s\n' "$_p" >> "$W/excluded"; break ;; esac
-    done < "$W/reasoned"
-  done
-fi
 [ "$fleet_ok" -eq 1 ] || [ "$MODE" = not-adopted ] || log_note "fleet discovery is unchecked: ${_fb:+$_fb failed}${_fb:-no fleet CLI (HARBOR_SCOPE_FLEET_CONTROLLER_BIN)}"
 [ "$PROJ_OK" -eq 1 ] || log_note "projects.tsv is unchecked: the box tier has none"
 
 awk -F'\t' -v projok="$PROJ_OK" -v fleetok="$fleet_ok" -v mode="$MODE" -v dir="$W" -v priv="$PRIV" '
   function load(f, set,   l) { while ((getline l < f) > 0) set[l] = 1; close(f) }
   function add(s, w) { return s == "" ? w : s "," w }
-  BEGIN { load(dir "/proj", P); load(dir "/marker", M); load(dir "/fleet", F); load(dir "/disk", D); load(dir "/excluded", XC) }
+  BEGIN { load(dir "/proj", P); load(dir "/marker", M); load(dir "/fleet", F); load(dir "/disk", D) }
   { id = $1; path = $2; kind = $3; gov = $9; cov = $11
     R[path] = 1; ID[path] = id; byid[id] = path; KIND[path] = kind; GOV[path] = gov; COV[path] = cov; order[++n] = path }
   END {
@@ -128,7 +114,7 @@ awk -F'\t' -v projok="$PROJ_OK" -v fleetok="$fleet_ok" -v mode="$MODE" -v dir="$
       if (inreg && gov == "yes") {
         if (projok && COV[p] != "-" && COV[p] != "" && !(p in PP)) miss = add(miss, "projects.tsv")
         if (!(p in M)) miss = add(miss, "marker")
-        if (fleetok && !(p in F) && !(p in XC)) miss = add(miss, "fleet")
+        if (fleetok && !(p in F)) miss = add(miss, "fleet")
       }
       if (miss != "") printf "%s\tpresent: %s\tmissing: %s\n", p, (pres == "" ? "-" : pres), miss
     } }' "$W/rows" > "$W/out"

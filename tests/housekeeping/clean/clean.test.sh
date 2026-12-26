@@ -5,8 +5,7 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="$T_ROOT/bin/housekeeping-clean.sh"
 H="$(CDPATH= cd -P -- "$T_TMP" && pwd -P)/box"; CFG="$H/.claude"; SCR="$T_TMP/scratch"
-# A current, empty project list: without one the tool asks this machine's own Fleet and says so on stderr, which run() merges into --json.
-mkdir -p "$CFG/cache" "$SCR"; printf '[]\n' > "$CFG/cache/fleet-snapshot.json"
+mkdir -p "$CFG" "$SCR"
 export HARBOR_HOUSEKEEPING_CLEAN_SCRATCH="$SCR" HARBOR_SCOPE_CACHE_DIR="$CFG/cache" HARBOR_HOUSEKEEPING_CLEAN_GH=none
 run()   { HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" "$@" 2>&1; }
 apply() { HARBOR_HOUSEKEEPING_CLEAN_HOME="$H" CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" --apply "$@" >/dev/null 2>&1; }

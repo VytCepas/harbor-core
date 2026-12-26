@@ -50,7 +50,7 @@ RECOVERY='deploy-restore.sh deploy-harden.sh library-log.sh deploy-install-lib.s
 # EVENT PRODUCERS (harbor#1043): the hook and the bus it calls. Not guards (nothing can veto, the floor never depends on them): copied and recorded in the manifest but NOT content-pinned and not in $GUARDS. floor-uninstall reads this line too.
 EVENTS='event-bus.sh event-hook.sh'
 # APPROVAL GATE (harbor#1018): the tools the ask and allow rules name, their shared library, and merge-stack with its merge backstop (ship contract §5b.10). Copied and recorded, NOT pinned and NOT in $GUARDS: no hook runs them, and B6 blocks every session over a pinned file with no kill-switch line. The rules name these installed copies because a session cannot write <cfg>/bin (B1, guard-bash, guard-selfedit). floor-uninstall reads this line too.
-GATES='library-fs.sh library-hub.sh library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-queue.sh gate-merge-check.sh policy-check.sh gate-merge-stack.sh gate-merge-stack-resolve.py deploy-fleet.sh worktree.sh memory-route.sh'
+GATES='library-fs.sh library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-queue.sh gate-merge-check.sh policy-check.sh gate-merge-stack.sh gate-merge-stack-resolve.py deploy-fleet.sh worktree.sh memory-route.sh'
 # BUILT ON THE BOX (D6): the Go port of admission-bash.sh, compiled here from go/admission-bash with the
 # toolchain go.mod pins, never shipped as bytes. It replaces the sh guard in the Bash and Monitor rows only when the build
 # succeeds AND it answers a fixed payload set byte for byte as admission-bash.sh does; otherwise the sh guard stays wired

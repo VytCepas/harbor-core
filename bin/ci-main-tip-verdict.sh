@@ -65,8 +65,6 @@
 # Run by status-fleet-snapshot-refresh.sh every 300s. POSIX sh, jq, gh (HARBOR_TEST_GH swaps in a fake).
 set -eu
 . "$(dirname -- "$0")/library-log.sh"
-. "$(dirname -- "$0")/library-fs.sh"
-. "$(dirname -- "$0")/library-hub.sh"
 log_init main-tip-verdict
 
 case "${1:-}" in
@@ -114,10 +112,11 @@ api() { "$GH" api "$1" 2>/dev/null; }
 # The fleet, one OWNER/NAME a line: harbor, the snapshot's repos with workflows, the config's `repo` lines.
 fleet() {
   if [ -n "${HARBOR_CI_TIP_REPO:-}" ]; then printf '%s\n' "${HARBOR_CI_TIP_REPO:-}"; return 0; fi
+  SNAP="${HARBOR_STATUS_FLEET_SNAPSHOT:-$CACHE_DIR/fleet-snapshot.json}"
   {
     printf '%s\n' "$SELF"
-    if [ -s "$T/snap.json" ]; then
-      jq -r '.[] | .descriptor | select(.path != null) | .path' "$T/snap.json" 2>/dev/null | while IFS= read -r _p; do
+    if [ -s "$SNAP" ]; then
+      jq -r '.[] | .descriptor | select(.path != null) | .path' "$SNAP" 2>/dev/null | while IFS= read -r _p; do
         [ -d "$_p/.github/workflows" ] || continue
         git -C "$_p" remote get-url origin 2>/dev/null | grep -F 'github.com' \
           | sed -E 's#(\.git)?/?$##; s#.*[:/]([^/:]+/[^/:]+)$#\1#' || :
@@ -274,14 +273,6 @@ judge() {
 }
 
 # ── judge every repo; a repo that did not answer keeps its last entry, flagged ─────────────────
-if [ -z "${HARBOR_CI_TIP_REPO:-}" ]; then   # harbor#1425: a current project list or nothing
-  SNAP="${HARBOR_STATUS_FLEET_SNAPSHOT:-$CACHE_DIR/fleet-snapshot.json}"
-  _ff="${HARBOR_SCOPE_FLEET_FILE:-$(sh "$(dirname -- "$0")/scope-roots.sh" --get HARBOR_SCOPE_FLEET_FILE 2>/dev/null || :)}"
-  _fb="${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$(dirname -- "$0")/scope-roots.sh" --get HARBOR_SCOPE_FLEET_CONTROLLER_BIN 2>/dev/null || :)}"
-  _frc=0; fleet_list "$SNAP" "$_fb" "$_ff" "$T/snap.json" || _frc=$?
-  [ "$_frc" != 1 ] || { log_fail "$LIST_WHY, so nothing was judged"; log_fix "$_fb snapshot --fleet $_ff --json"; exit 3; }
-  [ "$_frc" != 2 ] || log_note "no project list and no Fleet on this machine: judged only this repo and the config's repo lines"
-fi
 fleet > "$T/fleet.txt"
 # The repos are independent (each judge reads and writes only its own $T/r<N> and $T/entry.<N>.json), and each is a handful of
 # sequential GitHub round trips: measured 2026-11-28, ~4 minutes of a tick on a loaded box. So they run TIP_PAR at a time; the

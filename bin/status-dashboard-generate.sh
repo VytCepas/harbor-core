@@ -44,7 +44,6 @@ esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 # One log format (contracts/logging.md), on stderr: stdout is the page itself under --stdout.
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
-. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-fs.sh"
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2; log_init dashboard-gen
 OUT="$ROOT/build/dashboard.html"
@@ -453,11 +452,6 @@ printf '</section>\n'
 # memory store inline, bodies included, and none of that belongs on a page.
 printf '<section><h2>Fleet</h2>\n'
 if [ -f "$FSNAP" ]; then
-  _fm="$(fs_mtime "$FSNAP")"   # harbor#1425: a page that shows the list says how old it is
-  if [ -n "$_fm" ]; then _fa=$(($(date +%s) - _fm))
-    if [ "$_fa" -ge 0 ]; then printf '<p class="none">Written %s min ago.</p>\n' "$((_fa / 60))"
-    else printf '<p class="none">The snapshot is dated in the future: check the clock of this machine.</p>\n'; fi
-  fi
   # ASK THE SHAPE QUESTION SEPARATELY FROM THE CONTENT QUESTION. Rendering rows
   # and then treating "no rows" as "not an array" collapses two states that mean
   # opposite things: the valid empty snapshot a box with nothing scaffolded

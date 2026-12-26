@@ -52,17 +52,6 @@ t_eq "the stand-down applies from a subdirectory (up-walk)" "" "$(run "$T/wired/
 pay "$T/wired" "$DEL" | env -u CLAUDE_CONFIG_DIR TMPDIR="$T" HOME="$T/nohome" sh "$SHIM" "$T/stub_guard.py" >/dev/null 2>&1
 t_eq "a stand-down exits 0, never a deny" 0 "$?"
 
-t_section "no stand-down for a plugin that carries the same guard (harbor#1919)"
-# Its hook has no onFailure block, so a timeout there lets the call through: the ambient guard answers as well.
-PH="$T/plughome"; PD="$PH/.claude/plugins/cache/mk/project-init-workflow/2.0"
-amb "$PH"; mkdir -p "$PD/hooks" "$PH/has/.agents" "$PH/has/.claude"; cp "$T/stub_guard.py" "$PD/hooks/prod_guard.py"
-printf 'context: repo\n' > "$PH/has/.agents/config.yaml"
-printf '{"enabledPlugins":{"project-init-workflow@mk":true}}\n' > "$PH/has/.claude/settings.json"
-printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"${CLAUDE_PLUGIN_ROOT}\\"/hooks/prod_guard.py"}]}]}}\n' > "$PD/hooks/hooks.json"
-printf '{"version":2,"plugins":{"project-init-workflow@mk":[{"scope":"project","projectPath":"%s","installPath":"%s"}]}}\n' "$PH/has" "$PD" > "$PH/.claude/plugins/installed_plugins.json"
-t_has "installed for this repo and byte-identical: the ambient guard still answers" \
-  "$(rune "$PH/has" "$DEL" "$PH/.claude/hooks/prod_guard.py" -u CLAUDE_CONFIG_DIR TMPDIR="$T" HOME="$PH" CLAUDE_PROJECT_DIR="$PH/has")" STUB_ASKED
-
 t_section "the ambient config dir is NOT a project (2026-07-31)"
 AMB="$T/fakehome/.claude"; amb "$T/fakehome"; mkdir -p "$T/fakehome/work/deep"; wire_shim "$T/fakehome"
 t_has "does NOT stand down on the config dir that wires this shim" \

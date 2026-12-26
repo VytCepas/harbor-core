@@ -57,7 +57,6 @@ tests/admission/baseline/paths.test.sh
 tests/admission/baseline/annotate.test.sh
 tests/access/gcloud-credentials/gcloud-credentials.test.sh
 tests/housekeeping/clean/clean.test.sh
-tests/housekeeping/clean/list-age.test.sh
 tests/access/browser/browser.test.sh
 tests/access/browser-hosts-add/browser-hosts-add.test.sh
 tests/access/secret/secret.test.sh
@@ -239,7 +238,6 @@ tests/test/lib/lib.test.sh
 tests/test/lib/check.test.sh
 tests/standard/log-lib/log-lib.test.sh
 tests/deploy/install-lib/install-lib.test.sh
-tests/standard/fs-lib/fleet-list.test.sh
 tests/standard/fs-lib/fs-lib.test.sh
 # harbor#457: the unified deploy.
 tests/deploy/deploy/deploy.test.sh

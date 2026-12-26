@@ -1,8 +1,10 @@
 # `PORT_ROOT` — the workspace root the governed repos live under
 
 **Seam:** shared canonical — L0 Helm, L3 Yard (`yard`), L2 Fleet
-(`fleet`). **Status: harbor#619 — implemented in all three**: Harbor's floor, Yard's walker stop (`prod_guard.py`) and
-Fleet's fleet-root default (`registry.py`).
+(`fleet`). **Status: harbor#619 — Helm's half is implemented and
+fixtured; the other two halves are written as project-init#1030 and
+projects-orchestrator#314, and whether they have landed is those PRs' state, not
+this line's.** Read the last section before citing this file as done.
 
 The repos move from `$HOME/<repo>` to `$PORT_ROOT/<repo>`, side by side. Three
 codebases then need one answer to *where is the workspace*, and they are in
@@ -98,6 +100,9 @@ which is the arm that catches a shipped-vs-source drift.
 
 ## What is NOT implemented
 
+- **yard's and fleet's halves ship only when their PRs
+  merge** — project-init#1030 (the walker stop) and projects-orchestrator#314
+  (the fleet-root default). Until then neither package carries them.
 - **M33–M37 run against both walkers** — `resolver` (the floor) and
   `allowlist` (yard's `_find_config`, since project-init#1030). The
   `descriptor` role walks no markers and does not owe the stop.

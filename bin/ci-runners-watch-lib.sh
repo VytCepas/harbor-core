@@ -235,7 +235,7 @@ autoup() {
   _fa="$(jq -r '.at // empty' "$AUTOUP_F" 2>/dev/null || :)"; _fa="$(nonneg "$_fa" "")"
   if [ -n "$_fa" ] && [ "$NOW" -lt $((_fa + AUTOUP_BACKOFF)) ]; then AUTOUP=failed; return 0; fi
   _wr="$(jq -r '.repos | join(" ")' "$T/wait.json")"
-  if sh "$0" up --apply --known-only > "$T/autoup.out" 2>&1; then
+  if sh "$0" up --apply > "$T/autoup.out" 2>&1; then
     rm -f "$AUTOUP_F"; AUTOUP=ok
     logline "standby: job(s) waited over ${STANDBY_SEC}s on $_wr, so the runners were started (up --apply; auto-up 0 in $CONF turns this off)"
   else

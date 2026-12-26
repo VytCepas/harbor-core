@@ -445,15 +445,5 @@ t_section "no billing call, ever"
 t_eq "gh was never asked about billing, budgets or the spending limit" 0 "$(cat "$FX"/gh.log | grep -c -i -e billing -e budget -e spending || true)"
 t_eq "the script does not contain such a call" 0 "$(grep -v '^#' "$T_ROOT/bin/ci-runners.sh" | grep -c -i -e 'settings/billing' -e 'budgets' -e 'spending_limit' || true)"
 t_eq "no stub call was off script" 0 "$(nlines "$FX/unexpected.log")"
-t_section "harbor#1425: an old project list is never acted on"
-reset; touch -t 202601010000 "$CACHE/fleet-snapshot.json"; OUT="$(run up)"; RC=$?
-t_eq "old list and no Fleet: exit 2" 2 "$RC"
-t_has "...the age is said" "$OUT" "days old"
-t_hasnt "...and no runner is proposed from it" "$OUT" "would create"
-rm -f "$CACHE/fleet-snapshot.json"; OUT="$(run up)"; RC=$?
-t_eq "no list and no Fleet: exit 2" 2 "$RC"
-t_has "...with the reason" "$OUT" "no current project list"
-cp "$FX/snap.json" "$CACHE/fleet-snapshot.json"
-
 t_red check.ci-runners   # the falsifier this suite names for them (harbor#1422)
 t_done
