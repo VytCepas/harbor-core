@@ -249,7 +249,7 @@ bin/library-clipboard.sh	installed	derived: shipped by deploy-runtime-install.sh
 bin/library-fs.sh	installed	derived: shipped by admission-install.sh
 bin/library-gate.sh	installed	derived: shipped by admission-install.sh
 bin/library-git-safe.sh	installed	derived: shipped by deploy-runtime-install.sh
-bin/library-hub.sh	installed	derived: called by bin/gate-push.sh
+bin/library-hub.sh	installed	derived: shipped by admission-install.sh
 bin/library-log.sh	installed	derived: shipped by admission-install.sh
 bin/library-pack-version.sh	ship	derived: called by bin/pack.sh
 bin/library-repo-rules.sh	installed	derived: called by bin/gate-pr-plan.sh

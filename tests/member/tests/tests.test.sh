@@ -66,9 +66,9 @@ t_eq "a git that hangs: nothing printed" "" "$O"
 t_eq "...and the Stop hook gave up inside 12 seconds" ok "$([ $((S1 - S0)) -le 12 ] && echo ok || echo "$((S1 - S0)) s")"
 S0="$(date +%s)"; ( HPATH="$T_TMP/slow:/usr/bin:/bin"; snap ); S1="$(date +%s)"
 t_eq "the prompt snapshot gave up inside 9 seconds" ok "$([ $((S1 - S0)) -le 9 ] && echo ok || echo "$((S1 - S0)) s")"
-# The kill races the jobs: a parent can fork again between its child's kill and its own. Slowed here so the race is won every
-# time, the job that forks past the bound must not hold Stop's stdout (it did on the P2 states_of: 48 s on CI).
-sed 's/kill "$1" 2>\/dev\/null || :; }$/kill "$1" 2>\/dev\/null || :; sleep 0.3; }/' "$H" > "$MB/slowkill.sh"
+# The kill raced the jobs: a parent forked again between its child's kill and its own. It is held now; with every kill slowed,
+# a job of the cut tree must still not hold Stop's stdout (it did on the P2 states_of: 48 s on CI).
+sed 's/^  kill "$1" 2>\/dev\/null || :; kill -CONT/  sleep 0.3; kill "$1" 2>\/dev\/null || :; sleep 0.3; kill -CONT/' "$H" > "$MB/slowkill.sh"
 t_eq "the slowed-kill copy differs from the hook" 1 "$(cmp -s "$H" "$MB/slowkill.sh" && echo 0 || echo 1)"
 fresh; snap; echo 'more' >> "$PORT/proj/app.py"
 S0="$(date +%s)"; O="$(HPATH="$T_TMP/slow:/usr/bin:/bin"; stop false "$MB/slowkill.sh")"; S1="$(date +%s)"

@@ -2,12 +2,13 @@
 # ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), `list`, and the mount lines.
 # Sourced by ci-runners.sh, never run: it sets no shell option and reads the entry point's variables ($T, $CONF, $GH, $DOCKER, ...).
 . "$(dirname -- "$0")/library-log.sh"   # a second source keeps the run's counts (library-log.sh)
+. "$(dirname -- "$0")/library-fs.sh"
+. "$(dirname -- "$0")/library-hub.sh"
 
 # ── the desired set: fleet repos whose workflows read vars.CI_RUNS_ON ──────────────────────────
 load_fleet() {
-  if [ -s "$SNAP" ] && jq -e 'type == "array"' "$SNAP" >/dev/null 2>&1; then cp "$SNAP" "$T/snap.json"
-  elif [ -x "$ORCH" ] && "$ORCH" snapshot --fleet "$FLEET" --json > "$T/snap.json" 2>/dev/null; then :
-  else log_fail "no fleet snapshot: $SNAP is absent and $ORCH did not answer"; log_fix "$ORCH snapshot --fleet $FLEET --json"; exit 2; fi
+  [ -s "$T/snap.json" ] || fleet_list "$SNAP" "$ORCH" "$FLEET" "$T/snap.json" \
+    || { log_fail "$LIST_WHY"; log_fix "$ORCH snapshot --fleet $FLEET --json"; exit 2; }   # asked once a run
   : > "$T/desired.tsv"
   jq -r '.[] | .descriptor | select(.path != null and .name != null) | [.name, .path] | @tsv' "$T/snap.json" > "$T/members.tsv" || exit 2
   while IFS="$TAB" read -r _n _p; do

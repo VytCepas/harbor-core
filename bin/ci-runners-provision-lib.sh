@@ -77,7 +77,9 @@ do_up() {
       continue
     fi
     case "$verdict" in
-      missing) if [ "$APPLY" = 1 ]; then create "$slug" "$c" || FAILED=1
+      missing) if [ "$KNOWNONLY" = 1 ] && new_project "$slug"; then   # harbor#1425: a new project waits for a person
+                 log_skip "$repo: new to the project list"; logline "$slug is new to the project list: an automatic start creates no runner for it; a person runs: harbor runners up --apply"
+               elif [ "$APPLY" = 1 ]; then create "$slug" "$c" || FAILED=1
                elif mounts_ok "$c"; then log_note "would create $c for $slug (image $IMAGE, $NMOUNTS read-only mounts) at cpus $(cpus_for "$c"), memory $(mem_for "$c")"; else FAILED=1; fi ;;
       stopped) [ "$busy" = true ] && continue
                if [ "$APPLY" = 1 ]; then
@@ -94,6 +96,15 @@ do_up() {
   [ "$FAILED" = 0 ]
 }
 
+# new_project <slug> — asked for by the current list alone (no `repo` or `org` config line) and absent from the cached list, read
+# at any age only as "known before". No readable cache: everything counts as known.
+new_project() {
+  case "$1" in */*) ;; *) return 1 ;; esac
+  [ ! -f "$CONF" ] || ! awk -v s="$1" '$1 == "repo" && $2 == s { f = 1 } END { exit !f }' "$CONF" || return 1
+  fleet_list_ok "$SNAP" || return 1
+  _np="$(awk -F'\t' -v s="$1" '$2 == s { print $3; exit }' "$T/desired.tsv")"
+  ! jq -e --arg p "$_np" 'any(.[]; .descriptor.path == $p)' "$SNAP" >/dev/null 2>&1
+}
 # start_box <container> — public_off leaves the restart policy at no; a started runner gets create's policy back
 start_box() {
   [ "$("$DOCKER" inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$1" 2>/dev/null | tr -d ' \r\n')" = unless-stopped ] \

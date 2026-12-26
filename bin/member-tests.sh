@@ -68,15 +68,20 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/member-tests.XXXXXX" 2>/dev/null)" || exit 0
 trap 'rm -rf "$W"' EXIT
 trap 'exit 0' HUP INT TERM
 
-kill_tree() { for _k in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$_k"; done; kill "$1" 2>/dev/null || :; }
+# As hub_kill_tree and hub_bounded (library-hub.sh), which say why the parent is held and the watcher gets a KILL.
+kill_tree() {
+  kill -STOP "$1" 2>/dev/null || return 0
+  for _k in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$_k"; done
+  kill "$1" 2>/dev/null || :; kill -CONT "$1" 2>/dev/null || :
+}
 # bounded <seconds> <function>: runs it in the background, ends it and what it started past the bound; the exit is then 124.
 bounded() {
   "$2" & _bp=$!
   ( sleep "$1"; kill_tree "$_bp" ) >/dev/null 2>&1 </dev/null & _bw=$!
   _brc=0; wait "$_bp" 2>/dev/null || _brc=$?
-  kill "$_bw" 2>/dev/null || :
+  kill -KILL "$_bw" 2>/dev/null || :
   wait "$_bw" 2>/dev/null || :
-  [ "$_brc" -lt 128 ] || return 124
+  [ "$_brc" -lt 128 ] || { kill_tree "$_bp"; return 124; }
   return "$_brc"
 }
 
