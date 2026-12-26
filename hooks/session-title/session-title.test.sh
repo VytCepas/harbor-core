@@ -66,4 +66,24 @@ gp="$(jq -nc --arg p "$CFG/session-titles/s1.txt" '{tool_name:"Write",tool_input
 t_exit "guard-selfedit allows a Write to the title file" 0 sh -c "printf '%s' '$gp' | CLAUDE_CONFIG_DIR='$CFG' sh '$GS' >/dev/null 2>&1"
 gb="$(jq -nc --arg p "$CFG/settings.json" '{tool_name:"Write",tool_input:{file_path:$p,content:"x"}}')"
 t_exit "...and still blocks settings.json (the probe can fail)" 2 sh -c "printf '%s' '$gb' | CLAUDE_CONFIG_DIR='$CFG' sh '$GS' >/dev/null 2>&1"
+t_section "the note that asks for a title: late, attended only, and the limit is the hook's (SPEC item 13)"
+NOTE="$T_ROOT/context-rules/user/session-title-missing.sh"; mkdir -p "$CFG/state/inject"
+ask() { # <session> [extra env...] -> the note, for one call
+  _s="$1"; shift
+  printf '{"session_id":"%s"}' "$_s" | env CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_ENTRYPOINT=cli "$@" sh "$NOTE"
+}
+_o=''; _i=0; while [ "$_i" -lt 19 ]; do _o="$(ask n1)$_o"; _i=$((_i+1)); done
+t_eq "19 calls: silent, the first call never asks" "" "$_o"
+t_has "the 20th call asks" "$(ask n1)" 'no title'
+t_has "the limit it states is the hook's TITLE_MAX ($(sed -n 's/^TITLE_MAX=\([0-9]*\).*/\1/p' "$TOOL"))" "$(ask n1)" "at most $(sed -n 's/^TITLE_MAX=\([0-9]*\).*/\1/p' "$TOOL") characters"
+_i=0; while [ "$_i" -lt 25 ]; do ask n2 HARBOR_CONTEXT_NO_HUMAN=1 >> "$T/nh.out"; _i=$((_i+1)); done
+t_eq "where nobody can answer: silent however late" "" "$(cat "$T/nh.out")"
+_i=0; while [ "$_i" -lt 25 ]; do ask n3 CLAUDE_CODE_ENTRYPOINT=sdk-cli >> "$T/sdk.out"; _i=$((_i+1)); done
+t_eq "a headless entrypoint: silent" "" "$(cat "$T/sdk.out")"
+_i=0; while [ "$_i" -lt 25 ]; do printf '{"session_id":"n4","agent_id":"a1"}' | CLAUDE_CONFIG_DIR="$CFG" sh "$NOTE" >> "$T/ag.out"; _i=$((_i+1)); done
+t_eq "inside a subagent: silent" "" "$(cat "$T/ag.out")"
+title n5 'harbor: has one'; _i=0; while [ "$_i" -lt 25 ]; do ask n5 >> "$T/has.out"; _i=$((_i+1)); done
+t_eq "a session with a title file is never asked" "" "$(cat "$T/has.out")"
+
+t_red check.session-title   # the falsifier controls.tsv names for it (harbor#1809)
 t_done

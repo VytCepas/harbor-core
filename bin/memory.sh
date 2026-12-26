@@ -64,7 +64,7 @@ memory (harbor#6) — on-demand L0 memory retrieval
   --root DIR   read this store instead of the notes store (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<home-key>/memory;
                the old .../MEMORY tree only when that does not exist)
   --json       machine-readable output
-  --limit N    cap the result count
+  --limit N    results shown (default 10, with --json all; 0 = all)
   --depth N    graph traversal depth
 
 Reads markdown only. Writes nothing.
@@ -79,6 +79,7 @@ case "${1:-}" in -h|--help|help) usage; exit 0 ;; esac
 # flag-shaped term stays a term; $FLAGS only holds literals this loop wrote.
 VERB=""
 FLAGS=""
+LIMIT=""          # empty: the caller named none
 _argc=$#
 _num() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 while [ "$_argc" -gt 0 ]; do
@@ -93,10 +94,12 @@ while [ "$_argc" -gt 0 ]; do
     --limit|--depth)
       [ "$#" -ge 2 ] || die 2 "$1 needs a number" "memory --help"
       _num "$2" || die 2 "$1 expects a non-negative integer, got $2" "memory $1 10 <terms>"
-      FLAGS="$FLAGS $1=$2"; shift 2; _argc=$((_argc - 2)) ;;
+      case "$1" in --limit) LIMIT="$2" ;; *) FLAGS="$FLAGS $1=$2" ;; esac
+      shift 2; _argc=$((_argc - 2)) ;;
     --limit=*|--depth=*)
       _num "${1#*=}" || die 2 "${1%%=*} expects a non-negative integer" "memory ${1%%=*}=10 <terms>"
-      FLAGS="$FLAGS $1"; shift; _argc=$((_argc - 1)) ;;
+      case "$1" in --limit=*) LIMIT="${1#*=}" ;; *) FLAGS="$FLAGS $1" ;; esac
+      shift; _argc=$((_argc - 1)) ;;
     --)
       # End of options: everything after `--` is a query term, even if it starts with a dash.
       shift; _argc=$((_argc - 1))
@@ -115,6 +118,9 @@ case "$1" in
   *) VERB="search" ;;
 esac
 
+# --json keeps every hit unless a limit is named, as Fleet's does
+[ -n "$LIMIT" ] || case " $FLAGS " in *" --json "*) LIMIT=0 ;; *) LIMIT=10 ;; esac
+
 # rung 1: the engine
 BUN="${HARBOR_MEMORY_BUN:-}"
 [ -n "$BUN" ] || BUN="$(command -v bun 2>/dev/null || true)"
@@ -132,7 +138,7 @@ if [ -n "$BUN" ] && [ -x "$BUN" ] && [ -f "$ENGINE" ]; then
   # `--` before the query terms: the engine uses strict parseArgs, so a dash-leading term was
   # read as an unknown option and exited 2 while the grep rung handled it fine.
   # shellcheck disable=SC2086 — $FLAGS holds only literals written above.
-  exec "$BUN" "$ENGINE" "$VERB" --root "$STORE" $FLAGS -- "$@"
+  exec "$BUN" "$ENGINE" "$VERB" --root "$STORE" $FLAGS --limit="$LIMIT" -- "$@"
 fi
 
 # rung 2: grep. Not a ranker reimplementation: it answers "which notes mention every word" and says
@@ -178,6 +184,11 @@ if [ -n "$HITS" ]; then
   COUNT="$(printf '%s\n' "$HITS" | "$MEM_GREP" -c . || true)"
 fi
 
+SHOWN=$COUNT; MORE=0
+if [ "$LIMIT" -gt 0 ] && [ "$COUNT" -gt "$LIMIT" ]; then
+  SHOWN=$LIMIT; MORE=$((COUNT - LIMIT)); HITS="$(printf '%s\n' "$HITS" | awk -v n="$LIMIT" 'NR <= n')"
+fi
+
 # Both rungs emit the same shape, so the grep tier carries `query` too. awk, not sed: portable
 # newline escaping across BSD and GNU sed.
 json_escape() {
@@ -189,8 +200,8 @@ for t in "$@"; do
 done
 
 if [ "$JSON" -eq 1 ]; then
-  printf '{"schema_version":1,"tier":"grep","root":"%s","query":"%s","count":%s,"results":[' \
-    "$STORE" "$(json_escape "$QSTR")" "$COUNT"
+  printf '{"schema_version":1,"tier":"grep","root":"%s","query":"%s","count":%s,"more":%s,"results":[' \
+    "$STORE" "$(json_escape "$QSTR")" "$SHOWN" "$MORE"
   _first=1
   OLDIFS="$IFS"
   IFS='
@@ -212,6 +223,6 @@ else
     printf '       %s\n' "${f#"$STORE"/}"
   done
   IFS="$OLDIFS"
-  printf 'memory: %s result(s), tier grep\n' "$COUNT"
+  printf 'memory: %s result(s), tier grep%s\n' "$SHOWN" "$([ "$MORE" = 0 ] || printf '; %s more (--limit 0 = all)' "$MORE")"
 fi
 [ "${_warned:-0}" -eq 0 ] || { log_end || :; }

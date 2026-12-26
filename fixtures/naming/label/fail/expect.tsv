@@ -1,0 +1,9 @@
+# fixtures/naming/label/fail (harbor#1427) — labels that MUST go red. Read by bin/lint-name.sh --self-test; red status comes from LINT_REDLOG.
+# COLUMNS  name <TAB> rule ids
+name	rule
+zorp	name.label
+type:bug	name.label
+area:	name.label
+axis:type	name.label
+status:testing	name.label
+Bug	name.label

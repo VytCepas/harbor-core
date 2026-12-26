@@ -316,6 +316,24 @@ rm -f "$FX/colima.startfail"; AT=$((NOW + 4000)) run up --apply >/dev/null
 t_eq "a hand-run up that works clears the failure record and the alarm" "no no" "$([ -f "$AU" ] && echo yes || echo no) $([ -f "$AL" ] && echo yes || echo no)"
 t_eq "no stub call off script" 0 "$(nlines "$FX/unexpected.log")"
 
+t_section "on demand: an automatic start recreates a known project's runner, never a new project's (harbor#1425)"
+fleet; : > "$FX/containers"; container harbor-linux port-linux-runner:local exited
+rm -f "$STAMP" "$FX/docker.log"; : > "$FX/docker.fail"; queue alpha 830 600 "$SELF" 500
+# the cache is old and knows alpha, not beta; Fleet lists both
+jq 'map(select(.descriptor.name != "beta"))' "$FX/snap.json" > "$CACHE/fleet-snapshot.json"; touch -t 202601010000 "$CACHE/fleet-snapshot.json"
+printf '#!/bin/sh\ncat "%s"\n' "$FX/snap.json" > "$FX/orch"; chmod +x "$FX/orch"; ORCH_BIN="$FX/orch"
+AT=$((NOW + 300)) run tick >/dev/null
+t_eq "the known project with no container gets its runner back" running "$(cstate alpha-linux)"
+t_eq "...the new one gets none" "" "$(cstate beta-linux)"
+t_eq "...and the log names it" 1 "$(grep -c 'VytCepas/beta is new to the project list' "$CACHE/checks.log" || true)"
+fleet; : > "$FX/containers"; _o="$(run up)"
+t_has "a person's up creates the known one" "$_o" "would create alpha-linux"
+t_has "...and the new one" "$_o" "would create beta-linux"
+t_hasnt "the automatic start leaves the new one out" "$(run up --known-only)" "would create beta-linux"
+printf 'repo VytCepas/beta\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
+t_has "...unless the configuration names it" "$(run up --known-only)" "would create beta-linux"
+unset ORCH_BIN; cp "$FX/snap.json" "$CACHE/fleet-snapshot.json"
+
 t_section "the stubs were told every call"
 t_eq "no unexpected gh, docker or colima call" 0 "$(nlines "$FX/unexpected.log")"
 t_red check.ci-runners   # the falsifier this suite names for them (harbor#1422)

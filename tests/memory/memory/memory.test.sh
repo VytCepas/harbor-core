@@ -56,7 +56,7 @@ t_section "the grep rung respects the engine's scope"
 # indexes/derived.md, so that negative could not fail; both fixtures carry `fixture note`.
 t_has "the L3 fixture carries the query" "$(cat "$CORPUS/.agents/memory/hidden-note.md")" 'fixture note'
 t_has "the derived-tier fixture carries the query" "$(cat "$CORPUS/indexes/derived.md")" 'fixture note'
-SCOPE="$(HARBOR_MEMORY_BUN=$NOBUN sh "$MEM" --root "$CORPUS" fixture note 2>/dev/null)"
+SCOPE="$(HARBOR_MEMORY_BUN=$NOBUN sh "$MEM" --root "$CORPUS" --limit 0 fixture note 2>/dev/null)"
 t_has "the in-scope note is found" "$SCOPE" 'TELOS/goals-probe.md'
 t_hasnt "no hit inside an L3 .agents/ store" "$SCOPE" '.agents'
 t_hasnt "no hit inside the derived indexes/ tier" "$SCOPE" 'indexes/'
@@ -171,9 +171,9 @@ t_exit "...and --strict does not fail a store over a missing dash" 0 sh "$LINT" 
 
 t_section "the work-log reconciler backfills a missing record (D1)"
 HV="$T_TMP/harvest"
-mkdir -p "$HV/projects/-Users-someone" "$HV/projects/-private-tmp-scratch" "$HV/.helm-context"
+mkdir -p "$HV/projects/-Users-someone" "$HV/projects/-private-tmp-scratch" "$HV/projects/-private-var-folders-x-T-wk" "$HV/.helm-context"
 repo "$HV/MEMORY"; printf 'ambient\n' > "$HV/.helm-context/probe"
-for _t in -Users-someone/aaaa-1111 -Users-someone/bbbb-2222 -private-tmp-scratch/cccc-3333; do
+for _t in -Users-someone/aaaa-1111 -Users-someone/bbbb-2222 -private-tmp-scratch/cccc-3333 -private-var-folders-x-T-wk/dddd-4444; do
   printf '{"type":"x"}\n' > "$HV/projects/$_t.jsonl"
 done
 harvest() { printf '{"session_id":"probe","cwd":"%s"}' "${1:-/tmp}" | CLAUDE_CONFIG_DIR="$HV" sh "$T_ROOT/hooks/memory-harvest/memory-harvest.sh" 2>/dev/null; }
@@ -208,6 +208,7 @@ rm -f "$HV/projects/-Users-someone/live-9999.jsonl"
 
 t_section "harness scratch sessions are not work"
 t_eq "a /private/tmp scratch transcript is skipped" 0 "$(records '*cccc-3333*')"
+t_eq "...and so is one under the Mac's own temp folder" 0 "$(records '*dddd-4444*')"
 
 t_section "it stands down only where the repo opts out (harbor#954)"
 GOV="$T_TMP/governed"; mkdir -p "$GOV/.agents"; printf 'name: probe\n' > "$GOV/.agents/config.yaml"

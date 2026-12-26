@@ -1,0 +1,5 @@
+# hidden-character-exempt.tsv (harbor#484) — what lint.hidden-character allows, per file and code point.
+# A code point its file no longer holds is a finding, so the list only shrinks. codepoints: space separated.
+path	codepoints	why
+fixtures/naming/overlay/fail/line-end/naming-words.tsv	U+000D	fixture that must fail for its CRLF line end
+tests/status/console/fixtures/data/people.csv	U+000D	CSV fixture with CRLF line ends, as CSV defines them

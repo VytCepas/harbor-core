@@ -4,6 +4,7 @@
 #   echo '<hook json>' | sh hooks/injection-rule/injection-rule.sh        read the event from stdin
 #   sh hooks/injection-rule/injection-rule.sh --list                      what packs exist, and where
 #   sh hooks/injection-rule/injection-rule.sh --explain < payload.json    which rules matched, and why
+#   sh hooks/injection-rule/injection-rule.sh --match <event> <tool>      the box and repo packs whose event: and tool: can select that call
 #
 # One file on purpose (lint G1, docs/explanation/modularity.md): the predicate vocabulary and the pack loader are one contract.
 # Rules are DATA (context-rules/<repo>/<id>.md); the shell is written once. Why inject at the tool call: E6/E8 in docs/reports/evals.md
@@ -35,7 +36,8 @@ case "${1:-}" in
   '')         MODE=hook ;;
   --explain)  MODE=explain ;;
   --list)     MODE=list ;;
-  -h|--help)  sed -n '3,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --match)    MODE=match; EVENT="${2:-}"; TOOL="${3:-}" ;;
+  -h|--help)  sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *)          printf '  FAIL: injection-rule: unknown flag %s\n  fix: sh %s --help\n' "$1" "$0" >&2; exit 2 ;;
 esac
 
@@ -150,6 +152,128 @@ fm_scan() { # <key> <all:0|1> -> FMV, the first value (or every value, one per l
 }
 fm_get() { fm_scan "$1" 0; }
 fm_all() { fm_scan "$1" 1; }
+
+explain() { [ "$MODE" = explain ] && printf '%s\n' "$*" >&2 || true; }
+
+# One awk drops the packs whose `event:` differs or whose `tool:` cannot select the tool (harbor#1508): a fork per pack cost ~1-4 s on every call.
+# Same reading as fm_scan. A tool alternative is a name or a `<name>.*` prefix, decided here exactly as the pinned grep would; any other
+# pattern passes through to that grep in the sweep (harbor#1805: a `mcp__x__.*` pack had kept every tool of its event alive).
+# With PFP set (the sweep, a payload of 8 KB or less) a pack whose `payload-contains` or `writes-file` fails is dropped here too, by the same
+# answers as `pred`: each gated Bash pack cost the shell loop ~5 ms of CPU on every call (harbor#1801).
+# The per-tool gate alone sets GSEEN and OTREE, which also drop a pack that is spent (its `once: session|context` key is in the ledger GSEEN)
+# or that `needs: other-tree` when OTREE is 0: two packs that select every Read had kept the gate from ending any (harbor#1805).
+prefilter() { # [explain|quiet] — stdin: lines whose first tab field is a pack file; stdout: the lines that can match $EVENT $TOOL
+  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="${1:-$MODE}" _PF_PL="${PFP:-}" _PF_WF="${_WF:-}" _PF_SEEN="${GSEEN:-}" _PF_OT="${OTREE:-}" _PF_BOX="$CFG/context-rules/user/" awk -F '\t' '
+    function sel(tl, t,   n, a, i, p) {
+      if (tl == "" || tl == t) return 1
+      n = split(tl, a, "|")
+      for (i = 1; i <= n; i++) {
+        if (a[i] == t) return 1
+        if (a[i] ~ /^[A-Za-z0-9_-]*\.\*$/) { p = substr(a[i], 1, length(a[i]) - 2); if (p == "" || index(t, p) == 1) return 1; continue }
+        if (a[i] !~ /^[A-Za-z0-9_-]+$/) return 1
+      }
+      return 0
+    }
+    BEGIN { s = ENVIRON["_PF_SEEN"]; if (s != "") { while ((getline l < s) > 0) spent[l] = 1; close(s) } }
+    $1 == "" { next }
+    { f = $1; on = ""; nd = ""; ev = ""; tl = ""; hev = 0; htl = 0; ln = 0; no = ""; id = f; sub(/^.*\//, "", id); sub(/\.md$/, "", id); hid = 0
+      while ((getline l < f) > 0) {
+        ln++
+        sub(/\r$/, "", l)
+        if (ln == 1) { if (l !~ /^---[[:space:]]*$/) break; continue }
+        if (l ~ /^---[[:space:]]*$/) break
+        if (l ~ /^event:/ && !hev) { hev = 1; ev = l; sub(/^event:[ \t]*/, "", ev) }
+        if (l ~ /^tool:/ && !htl)  { htl = 1; tl = l; sub(/^tool:[ \t]*/, "", tl) }
+        if (l ~ /^once:/ && on == "")  { on = l; sub(/^once:[ \t]*/, "", on) }
+        if (l ~ /^needs:/ && nd == "") { nd = l; sub(/^needs:[ \t]*/, "", nd) }
+        if (l ~ /^id:/ && !hid)    { hid = 1; v = l; sub(/^id:[ \t]*/, "", v); if (v != "") id = v }
+        if (no == "" && ENVIRON["_PF_PL"] != "" && l ~ /^when:[ \t]*payload-contains /) {
+          v = l; sub(/^when:[ \t]*/, "", v); no = v; sub(/^payload-contains /, "", v); n = split(v, a, "|")
+          for (i = 1; i <= n; i++) if (a[i] != "" && index(ENVIRON["_PF_PL"], a[i])) { no = ""; break }
+        }
+        if (no == "" && ENVIRON["_PF_WF"] == "1" && l ~ /^when:[ \t]*writes-file[ \t]*$/) no = "writes-file"
+      }
+      close(f)
+      key = (on == "context" ? "ctx:" : "") (index(f, ENVIRON["_PF_BOX"]) == 1 && index(substr(f, length(ENVIRON["_PF_BOX"]) + 1), "/") == 0 ? "" : "repo/") id
+      if (ev != ENVIRON["_PF_EV"]) { why = "event " ev " != " ENVIRON["_PF_EV"] }
+      else if ((on == "" || on == "session" || on == "context") && (key in spent)) { why = "already delivered this session (" key ")" }
+      else if (nd == "other-tree" && ENVIRON["_PF_OT"] == "0") { why = "needs: other-tree, and the call stands in and names none" }
+      else if (sel(tl, ENVIRON["_PF_TL"])) { if (no == "") { print; next } why = "predicate failed -> " no }
+      else { why = "tool " tl " does not match " ENVIRON["_PF_TL"] }
+      if (ENVIRON["_PF_X"] == "explain") print "skip " id ": " why > "/dev/stderr" }'
+}
+
+# THE PER-TOOL GATE (harbor#1805): every pack file the sweep could load for a call that is not Bash, a superset of it. The box tier,
+# the governed tree, and every tree above the call's path (the only tree such a call reaches), found by walking up for .git, no git fork.
+# The walk is physical, as _top's is, and pays the fork that resolves it only when a link or a dot segment is on the path. -> _GF, OTREE
+gate_walk() { # <absolute or relative path, or empty> -> _gw, the trees at and above it, one per line
+  _gw=''; _gp="$1"
+  [ -n "$_gp" ] || return 0
+  while [ ! -d "$_gp" ]; do case "$_gp" in /*/*|[!/]*/*) _gp="${_gp%/*}" ;; /*) _gp=/ ;; *) _gp=. ;; esac; done
+  case "$_gp" in /*) case "$_gp/" in */./*|*/../*|*//*) _gl=1 ;; *) _gl=0 ;; esac ;; *) _gl=1 ;; esac
+  _ga="$_gp"
+  while [ "$_gl" = 0 ] && [ -n "$_ga" ]; do [ ! -L "$_ga" ] || _gl=1; _ga="${_ga%/*}"; done
+  [ "$_gl" = 0 ] || _gp="$(_phys "$_gp")"
+  while :; do
+    [ ! -e "$_gp/.git" ] || _gw="$_gw$NL$_gp"
+    case "$_gp" in /|'') break ;; /*/*) _gp="${_gp%/*}" ;; *) _gp=/ ;; esac
+  done
+}
+# Only the nearest tree counts, as git's --show-toplevel answers for repo-tier.sh: a worktree inside its own checkout is not also the checkout.
+other_tree() { # <gate_walk's list> -> 0 when its nearest tree is not the governed one and carries repo rules
+  while IFS= read -r _t; do
+    [ -n "$_t" ] && { [ -f "$_t/.git" ] || [ -e "$_t/.git/HEAD" ]; } || continue
+    [ "$_t" != "$REPO" ] || return 1
+    for _f in "$_t"/context-rules/*/*.md; do
+      case "$_f" in "$_t"/context-rules/user/*) continue ;; esac
+      [ ! -f "$_f" ] || return 0
+    done
+    return 1
+  done <<OT
+$1
+OT
+  return 1
+}
+gate_files() {
+  if [ -n "$MR" ]; then _gd="$(box_dirs)"; else _gd="$CFG/context-rules/user"; fi
+  _gp="$PPATH"
+  case "$_gp" in
+    '')    ;;
+    /*)    ;;
+    '~')   _gp="$HOME" ;;
+    '~/'*) _gp="$HOME/${_gp#\~/}" ;;
+    *)     if [ -n "$CWDP" ]; then _gp="$CWDP/$_gp"; else _gp=''; fi ;;
+  esac
+  gate_walk "$_gp"; _gt="$REPO$_gw"
+  OTREE=0; ! other_tree "$_gw" || OTREE=1
+  if [ "$OTREE" = 0 ]; then gate_walk "$CWDP"; ! other_tree "$_gw" || OTREE=1; fi
+  while IFS= read -r _t; do
+    [ -n "$_t" ] || continue
+    for _d in "$_t"/context-rules/*/; do
+      case "$_d" in */context-rules/user/) continue ;; esac
+      [ ! -d "$_d" ] || _gd="$_gd$NL${_d%/}"
+    done
+  done <<GT
+$_gt
+GT
+  _GF=''
+  while IFS= read -r _d; do
+    [ -n "$_d" ] || continue
+    for _f in "$_d"/*.md; do _GF="$_GF$_f$NL"; done   # no stat each: prefilter reads a missing file as no pack
+  done <<GD
+$_gd
+GD
+  return 0
+}
+
+if [ "$MODE" = match ]; then
+  [ -n "$EVENT" ] && [ -n "$TOOL" ] || { printf '  FAIL: injection-rule: --match needs an event and a tool\n  fix: sh %s --match PreToolUse Read\n' "$0" >&2; exit 2; }
+  PPATH=''; CWDP=''
+  gate_files
+  OTREE=''   # no call to judge: every pack its event: and tool: can select is listed
+  printf '%s' "$_GF" | prefilter quiet | sed "s|^$HOME/|~/|"
+  exit 0
+fi
 
 if [ "$MODE" = list ]; then
   printf 'injection-rule — rule packs visible from %s\n\n' "$REPO"
@@ -269,6 +393,28 @@ case "$_FLD" in
 esac
 [ -n "$EVENT" ] || exit 0
 
+# -- the per-tool gate (harbor#1805) --
+# A tool call ends here when no pack's `event:` and `tool:` select it, or each that does is spent or short of its `needs:` (one awk, gate_files):
+# before the token, the ledger's upkeep, the trees and the sweep.
+# The list it keeps stands in for the sweep's own prefilter below, so a call that goes on pays no second awk.
+# Bash is not gated: its trees come from the command's parse (shell_targets), and a GIT_DIR or GIT_WORK_TREE moves a tree the walk cannot see.
+GATE=''; GSEEN=''; OTREE=''
+if [ -z "$MR" ] && [ -n "$TOOL" ] && [ "$TOOL" != Bash ] && [ -z "${GIT_DIR:-}${GIT_WORK_TREE:-}" ]; then
+  case "$EVENT" in
+    PreToolUse|PostToolUse|PostToolUseFailure)
+      gate_files
+      case "$SID" in *[!A-Za-z0-9._-]*|'') ;; *) [ "$MODE" != hook ] || [ ! -f "$CFG/state/inject/$SID.seen" ] || GSEEN="$CFG/state/inject/$SID.seen" ;; esac
+      # A gate that fails is no gate: the call goes on to the full sweep.
+      if GATE="$(prefilter quiet <<GF
+$_GF
+GF
+)"; then
+        [ -n "$GATE" ] || { explain "skip every pack: no event: and tool: selects $EVENT $TOOL, or what it selects cannot speak"; exit 0; }
+      else GATE=''; fi
+      GSEEN=''; OTREE='' ;;
+  esac
+fi
+
 # -- provenance --
 # Not a label: fetched pages ride the same envelope, so the stamp carries a token derived from a box-local salt (bin/govern-token.sh).
 # An empty token degrades to an unlabelled note rather than turning reminders off.
@@ -375,6 +521,44 @@ SEGS
   return 1
 }
 
+# What payload-contains reads: the payload less its transcript_path, whose `.jsonl` under `projects/` opened every gate that names `.js` or
+# `projects` in a real session (harbor#1801). Past 8 KB the whole payload, as cutting a long string in the shell is slow; a gate may pass more, never less.
+GTEXT=''
+gate_text() { # -> GTEXT
+  [ -z "$GTEXT" ] || return 0
+  GTEXT="$PAYLOAD"
+  [ "${#PAYLOAD}" -le 8192 ] || return 0
+  case "$PAYLOAD" in *'"transcript_path"'*)
+    _gt="${PAYLOAD#*'"transcript_path"'}"; _gt="${_gt#*\"}"; GTEXT="${PAYLOAD%%'"transcript_path"'*}${_gt#*\"}" ;;
+  esac
+}
+
+# Could this call write a file? Any tool but Bash: yes. Bash: a heredoc, tee, an in-place sed, Python's .write or open(, or a `>` that is no `/dev/null` and
+# no `>&1`. Builtins only, answered once a call: a gate, so it says yes to more than writes (bash-writes.awk decides). -> _WF 0 yes, 1 no
+_WF=''
+writes_file() {
+  [ -z "$_WF" ] || return "$_WF"
+  _WF=0
+  [ "$TOOL" = Bash ] || return 0
+  case "$CMD" in *'<<'*|*'tee '*|*"tee$TAB"*|*.write*|*'open('*|*sed*--in-place*) return 0 ;; esac
+  case "$CMD" in *'>'*|*sed*) [ "${#CMD}" -le 8192 ] || return 0 ;; esac
+  # An option cluster of any length with an `i` in it (`-rni`, `-nEi.bak`), as the reader takes it.
+  case "$CMD" in *sed*)
+    _wr="$CMD"
+    while :; do
+      case "$_wr" in *[!A-Za-z0-9_.-]-*) _wr="${_wr#*[!A-Za-z0-9_.-]-}" ;; *) break ;; esac
+      case "${_wr%%[!A-Za-z]*}" in *i*) return 0 ;; esac
+    done ;;
+  esac
+  _wr="$CMD"
+  while :; do
+    case "$_wr" in *'>'*) _wr="${_wr#*>}" ;; *) break ;; esac
+    _wt="${_wr#[>|]}"; _wt="${_wt#"${_wt%%[! ]*}"}"
+    case "$_wt" in '&'[0-9-]*|/dev/null*|'') ;; *) return 0 ;; esac
+  done
+  _WF=1; return 1
+}
+
 pred() { # <predicate line> -> 0 when satisfied
   _p="$1"
   _neg=0
@@ -383,7 +567,7 @@ pred() { # <predicate line> -> 0 when satisfied
   if [ "$_kind" = "$_p" ]; then _arg=''; else _arg="${_p#* }"; fi
   # An unknown predicate is its own answer: returning 1 let `not <typo>` invert into a rule that fired on everything.
   case "$_kind" in
-    always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|repo-has|tool-is|source-is|injected-instruction) ;;
+    always|cmd-prefix|cmd-word|cmd-contains|path-contains|content-contains|payload-contains|writes-file|repo-has|tool-is|source-is|injected-instruction) ;;
     *) explain "unknown predicate '$_kind' — refusing to fire either way"; return 1 ;;
   esac
   _r=1
@@ -395,13 +579,14 @@ pred() { # <predicate line> -> 0 when satisfied
     path-contains)        case "$FPATH" in *"$_arg"*) _r=0 ;; esac ;;
     content-contains)     case "$CONTENT" in *"$_arg"*) _r=0 ;; esac ;;
     # A gate for a `run:` pack, whose script costs a shell and several tools to answer "nothing": any one of the `|`-separated words in the event's
-    # raw JSON text. A superset of what the script can match (it reads decoded fields of that same text), so it only ever skips a script that
+    # raw JSON text, less its transcript_path. A superset of what the script can match (it reads decoded fields of that same text), so it only ever skips a script that
     # would have printed nothing. Plain ASCII words: the harness writes JSON with no \u-escaped ASCII (a word needing `"` or `\` in JSON cannot be one).
-    payload-contains)     _pc_rest="$_arg|"
+    payload-contains)     gate_text; _pc_rest="$_arg|"
                           while [ -n "$_pc_rest" ]; do
                             _pc="${_pc_rest%%|*}"; _pc_rest="${_pc_rest#*|}"
-                            if [ -n "$_pc" ]; then case "$PAYLOAD" in *"$_pc"*) _r=0; break ;; esac; fi
+                            if [ -n "$_pc" ]; then case "$GTEXT" in *"$_pc"*) _r=0; break ;; esac; fi
                           done ;;
+    writes-file)          if writes_file; then _r=0; fi ;;
     repo-has)             if [ -e "${RT:-$REPO}/$_arg" ]; then _r=0; fi ;;
     tool-is)              if [ "$TOOL" = "$_arg" ]; then _r=0; fi ;;
     source-is)            if [ "$SOURCE" = "$_arg" ]; then _r=0; fi ;;
@@ -495,8 +680,23 @@ HITS
 # PROVENANCE (harbor#327). A Read whose output is a slice of a file that is tracked in a
 # KNOWN repo (the session's, or a registered one) and unmodified vs HEAD is the repo's own
 # committed text. Never a path rule: an untracked, edited or foreign-repo file still fires.
-own_committed_file() { # <path> -> 0 iff tracked, clean, in a known repo and operator-reviewed; sets _oc_pd _oc_fn
+# The box's own instruction files, deployed under the config dir (CLAUDE.md, rules, skills, agents, commands): the sandbox denies the agent a write to every
+# one of them, so what a Read returns there is the operator's text, not fetched text. An allow-list, never the whole dir: projects/ holds spilled tool results
+# and fetched pages. A symlink, or a path that resolves outside the list, is not own (SPEC item 18; harbor#327 is the repo half).
+own_config_file() { # <path> -> 0 iff one of those files; sets _oc_pd _oc_fn
+  [ -z "$MR" ] || return 1
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  case "$1" in */*) _oc_pd="$(_phys "${1%/*}")" ;; *) return 1 ;; esac
+  _oc_fn="${1##*/}"; _oc_cfg="$(_phys "$CFG")"
+  case "$_oc_pd/$_oc_fn" in
+    "$_oc_cfg"/skills/synced/*) return 1 ;;   # account-synced skills: no repo reviewed that text
+    "$_oc_cfg/CLAUDE.md"|"$_oc_cfg"/rules/*|"$_oc_cfg"/skills/*|"$_oc_cfg"/agents/*|"$_oc_cfg"/commands/*) return 0 ;;
+  esac
+  return 1
+}
+own_committed_file() { # <path> -> 0 iff tracked, clean, in a known repo and operator-reviewed (or a config-dir instruction file); sets _oc_pd _oc_fn
   [ -z "$MR" ] || return 1   # member mode: the repo's own HEAD vouches for nothing the agent could have committed
+  if own_config_file "$1"; then return 0; fi
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   case "$1" in */*) _oc_pd="$(_phys "${1%/*}")" ;; *) _oc_pd="$(_phys .)" ;; esac; _oc_fn="${1##*/}"
   _oc_top="$(gs_env -C "$_oc_pd" rev-parse --show-toplevel 2>/dev/null || true)"; [ -n "$_oc_top" ] || return 1
@@ -659,10 +859,33 @@ fi
 # A `run:` script that spends the context-scoped key itself (agent-brief: full text once, a short line after) reads and appends to this ledger.
 HARBOR_CONTEXT_LEDGER="$SEEN"; export HARBOR_CONTEXT_LEDGER
 
+# THE NOTE'S CLASS (SPEC item 15): the front matter's `class:` is `route` (names the operator's standing tool: use it or say why not) or
+# `finding` (reports state), the one place a pack says it. The engine prints it beside the id, so no pack types it in its text. Absent or any
+# other value is `finding`, the class that asks nothing of the reader; tests/context/injection-rule/pack-class.test.sh holds every shipped pack to a stated one.
+note_class() { # -> _CLS
+  fm_get class
+  case "$FMV" in route|finding) _CLS="$FMV" ;; *) _CLS=finding ;; esac
+}
+
+# HARBOR_CONTEXT_NO_HUMAN (SPEC item 15): 1 when floor_no_human holds for this call (nobody can answer a prompt), else 0. ONE definition, the floor's own
+# function sourced from its library, never a copy; paid once a call and only when a `run:` script is about to start. Without the library: 0, human present.
+HARBOR_CONTEXT_NO_HUMAN=''
+no_human_load() {
+  [ -z "$HARBOR_CONTEXT_NO_HUMAN" ] || return 0
+  HARBOR_CONTEXT_NO_HUMAN=0
+  if [ -f "$SELF_DIR/library-admission.sh" ]; then
+    # shellcheck disable=SC2034 # DIR, FLOOR_IN, FLOOR_TOOL: read by library-admission.sh
+    if ( DIR="$SELF_DIR"; . "$SELF_DIR/library-admission.sh" >/dev/null 2>&1; FLOOR_TOOL="$TOOL"; FLOOR_IN="$PAYLOAD"; floor_no_human ) >/dev/null 2>&1; then
+      HARBOR_CONTEXT_NO_HUMAN=1
+    fi
+  fi
+  export HARBOR_CONTEXT_NO_HUMAN
+}
+
 NOTES=''
+LAST_ID=''   # the pack whose note ends NOTES, for `joins:` (harbor#1706)
 USERMSG=''
 _GREP=/usr/bin/grep; [ -x "$_GREP" ] || _GREP=grep
-explain() { [ "$MODE" = explain ] && printf '%s\n' "$*" >&2 || true; }
 
 # -- the trees this call touches (harbor#599) --
 # One definition (contracts/injection-rule.md, "The tree a call touches"), computed here for `scope: box` delivery and for repo-tier.sh (HARBOR_CONTEXT_TOUCHED).
@@ -685,8 +908,10 @@ _top() {
 log_rule() { # <advise|deny|shadow> <pack id or row token>
   [ -f "$SELF_DIR/library-admission.sh" ] || return 0
   ( DIR="$SELF_DIR"; . "$SELF_DIR/library-admission.sh" >/dev/null 2>&1
-    # shellcheck disable=SC2034 # FLOOR_TOOL, FLOOR_IN: read by library-admission.sh
-    FLOOR_TOOL="$TOOL"; FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
+    # shellcheck disable=SC2034 # FLOOR_TOOL: read by library-admission.sh
+    FLOOR_TOOL="$TOOL"
+    # shellcheck disable=SC2034 # FLOOR_IN: read by library-admission.sh
+    FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
 }
 # A sentinel the pack got wrong: <pack id>--<defect>, which no row token can equal (a row id never starts with `-`). Once a session,
 # or a bad table row writes a record on every tool call. d=shadow: recorded, not spoken.
@@ -898,32 +1123,27 @@ if [ -n "$MR" ]; then
   MALLOW="$(awk -F'\t' '$1 !~ /^#/ && $1 != "id" && $1 != "" { print $1 }' "$MR/bin/member-context-rules.tsv" 2>/dev/null || true)"
 fi
 
-# One awk drops the packs whose `event:` differs or whose literal `tool:` list lacks the tool (harbor#1508): a fork per pack cost ~1-4 s
-# on every call. Same reading as fm_scan; a `tool:` with regex characters passes through to the pinned grep below.
-prefilter() {
-  _PF_EV="$EVENT" _PF_TL="$TOOL" _PF_X="$MODE" awk -F '\t' '
-    { f = $1; ev = ""; tl = ""; hev = 0; htl = 0; ln = 0; id = f; sub(/^.*\//, "", id); sub(/\.md$/, "", id); hid = 0
-      while ((getline l < f) > 0) {
-        ln++
-        sub(/\r$/, "", l)
-        if (ln == 1) { if (l !~ /^---[[:space:]]*$/) break; continue }
-        if (l ~ /^---[[:space:]]*$/) break
-        if (l ~ /^event:/ && !hev) { hev = 1; ev = l; sub(/^event:[ \t]*/, "", ev) }
-        if (l ~ /^tool:/ && !htl)  { htl = 1; tl = l; sub(/^tool:[ \t]*/, "", tl) }
-        if (l ~ /^id:/ && !hid)    { hid = 1; v = l; sub(/^id:[ \t]*/, "", v); if (v != "") id = v }
-      }
-      close(f)
-      if (ev != ENVIRON["_PF_EV"]) { why = "event " ev " != " ENVIRON["_PF_EV"] }
-      else if (tl == "" || tl == ENVIRON["_PF_TL"] || tl !~ /^[A-Za-z0-9_|-]+$/) { print; next }
-      else { n = split(tl, a, "|"); for (i = 1; i <= n; i++) if (a[i] == ENVIRON["_PF_TL"]) { print; next }
-             why = "tool " tl " does not match " ENVIRON["_PF_TL"] }
-      if (ENVIRON["_PF_X"] == "explain") print "skip " id ": " why > "/dev/stderr" }'
+# The gate's list is the box and governed tiers spelled as the sweep spells them; a reached tree's packs are judged by prefilter itself.
+sweep_select() {
+  if [ -z "$GATE" ] || [ -n "$REACHED" ]; then
+    PFP=''; gate_text; [ "${#PAYLOAD}" -gt 8192 ] || { PFP="$GTEXT"; writes_file || :; }
+    prefilter; return 0
+  fi
+  while IFS= read -r _sl; do
+    _sf="${_sl%%"$TAB"*}"
+    case "$NL$GATE$NL" in
+      *"$NL$_sf$NL"*) printf '%s\n' "$_sl" ;;
+      *) explain "skip ${_sf##*/}: the per-tool gate dropped it (event:, tool: or needs:)" ;;
+    esac
+  done
+  return 0
 }
 
 DECISION=''; DREASON=''
+if [ "$MODE" = explain ]; then exec 9>&2; else exec 9>/dev/null; fi   # what a run: script says on stderr is part of the explanation
 _SUBJ_OK=0; _SUBJ_CK=''
 # The sweep's one held line (harbor#1485): nothing about it is logged, remembered or spoken until the sweep ends with no deny.
-H_ID=''; H_ROW=''; H_LINE=''; H_NOTE=''; H_KEY=''; H_ONCE=''; H_CMODE=''; H_DIR=''; H_SPOKE=''; SPOKEN=''
+H_ID=''; H_ROW=''; H_LINE=''; H_NOTE=''; H_KEY=''; H_ONCE=''; H_CMODE=''; H_DIR=''; H_SPOKE=''; SPOKEN=''; H_CLASS=''
 while IFS="$TAB" read -r _file RT _reach; do
   [ -n "$_file" ] || continue
   _dir="${_file%/*}"
@@ -980,8 +1200,11 @@ WHEN
     # `match` keys the ledger on what matched, so a benign hit on a document ABOUT injection does not spend the session's single note.
     # The known false-positive set is in tests/context/injection-rule/sweep.sh, not here.
     fm_get once; _once="$FMV"; [ -n "$_once" ] || _once=session
-    _key="$_id"
-    [ "$_once" != context ] || _key="ctx:$_id"
+    # A repo tier's keys carry repo/: a repo pack cannot spend a box pack's key, which installed scripts write under the bare id (harbor#1906).
+    _kid="repo/$_id"
+    { [ -z "$MR" ] && [ "$_dir" != "$CFG/context-rules/user" ]; } || _kid="$_id"
+    _key="$_kid"
+    [ "$_once" != context ] || _key="ctx:$_kid"
     # The command is part of the subject (harbor#180): without it every Bash command hashed to one empty subject and `once: match` acted as `once: session`.
     # Keyed on the raw command, not the matched prefix, so two merges of different PR numbers each speak.
     if [ "$_once" = match ]; then
@@ -989,13 +1212,14 @@ WHEN
       if [ "$_SUBJ_OK" = 0 ]; then
         _subject="$FPATH"
         # head -c only past its cap: a shorter string comes back unchanged (both were stripped of trailing newlines already).
-        [ -n "$_subject" ] || { _subject="$CONTENT"; [ "${#_subject}" -le 4096 ] || _subject="$(printf '%s' "$_subject" | head -c 4096)"; }
-        [ -n "$_subject" ] || { _subject="$CMD"; [ "${#_subject}" -le 4096 ] || _subject="$(printf '%s' "$_subject" | head -c 4096)"; }
+        # head closes the pipe early: where SIGPIPE is ignored (a CI runner) dash's printf reports that as an I/O error.
+        [ -n "$_subject" ] || { _subject="$CONTENT"; [ "${#_subject}" -le 4096 ] || _subject="$(printf '%s' "$_subject" 2>/dev/null | head -c 4096)"; }
+        [ -n "$_subject" ] || { _subject="$CMD"; [ "${#_subject}" -le 4096 ] || _subject="$(printf '%s' "$_subject" 2>/dev/null | head -c 4096)"; }
         _SUBJ_CK="$(printf '%s' "$_subject" | cksum)"
         _SUBJ_CK="${_SUBJ_CK% *}${_SUBJ_CK#* }"
         _SUBJ_OK=1
       fi
-      _key="$_id:$_SUBJ_CK"
+      _key="$_kid:$_SUBJ_CK"
     fi
     if [ "$_once" != never ] && already "$_key"; then
       explain "skip $_id: already delivered this session ($_key)"; continue
@@ -1004,12 +1228,19 @@ WHEN
 
     # `run:` - the script gets the payload on stdin and its STDOUT is the note; empty stdout is silence. Invoked as an ARGUMENT to sh (CONSTITUTION 4).
     # Resolved next to its pack, run from the session's repo; `..` and absolute paths are refused.
+    # `joins: <id>` (box tier only): when that pack's note is the last one, the script is told so and can say less (harbor#1706).
+    HARBOR_CONTEXT_JOINED=''
+    if [ -n "$LAST_ID" ] && [ "$_dir" = "$CFG/context-rules/user" ]; then
+      fm_get joins; [ "$FMV" != "$LAST_ID" ] || HARBOR_CONTEXT_JOINED=1
+    fi
+    export HARBOR_CONTEXT_JOINED
     fm_get run; _run="$FMV"
     _row=''; _line=''
     if [ -n "$_run" ]; then
       case "$_run" in /*|*..*) explain "skip $_id: run: must be a plain filename beside the pack"; continue ;; esac
       if [ ! -f "$_dir/$_run" ]; then explain "skip $_id: run: $_run not found in $_dir"; continue; fi
-      _note="$(printf '%s' "$PAYLOAD" | (cd "${RT:-$REPO}" 2>/dev/null && sh "$_dir/$_run") 2>/dev/null || true)"
+      no_human_load; HARBOR_CONTEXT_MODE="$_cmode"; export HARBOR_CONTEXT_MODE
+      _note="$(printf '%s' "$PAYLOAD" | (cd "${RT:-$REPO}" 2>/dev/null && sh "$_dir/$_run") 2>&9 || true)"   # fd 9: /dev/null, stderr under --explain
       # -- a `run:` pack may return a decision (harbor#254) --
       # Prose in additionalContext cannot stop a Bash call; the merge backstop's deny was silently disarmed through `--note`.
       # The sentinel `HARBOR-DECISION deny: <reason>` as first line is opt-in and exact, and only `run:` output is inspected.
@@ -1017,7 +1248,7 @@ WHEN
       case "$_note" in
         'HARBOR-DECISION deny: '*)
           if [ "$EVENT" = PreToolUse ] && [ "$_cmode" != warn ] && [ "$_cmode" != shadow ]; then
-            DECISION=deny
+            DECISION=deny; DID="$_id"
             DREASON="${_note#HARBOR-DECISION deny: }"
             explain "DECIDE $_id: deny"
           else
@@ -1075,6 +1306,7 @@ WHEN
       if [ -n "$H_ID" ]; then explain "skip $_id: $H_ID holds this sweep's line"; continue; fi
       H_ID="$_id"; H_ROW="$_row"; H_LINE="$_line"; H_NOTE="$_note"; H_KEY="$_key"; H_ONCE="$_once"; H_CMODE="$_cmode"; H_DIR="$_dir"
       fm_get spoke; H_SPOKE="$FMV"
+      note_class; H_CLASS="$_CLS"
       continue
     fi
 
@@ -1089,7 +1321,8 @@ WHEN
     log_rule advise "$_id"
     # Each note names the rule that raised it, so an alert reaches its owner and off-switch in one
     # lookup (harbor#957): `<id>` is the front-matter id, which controls.tsv maps in its `emitted` column.
-    NOTES="$NOTES[context:$_id] $_note "
+    note_class
+    NOTES="$NOTES[context:$_id] [$_CLS] $_note "; LAST_ID="$_id"
     if [ "$_once" != never ]; then remember "$_key"; fi
 
     # `mode: notify` also speaks to the HUMAN (systemMessage): a line the operator reads never has to be believed by the model.
@@ -1100,7 +1333,7 @@ WHEN
     fi
   done
 done <<PACKS
-$(sweep_files | prefilter)
+$(sweep_files | sweep_select)
 PACKS
 
 # -- the held line (harbor#1485) --
@@ -1110,7 +1343,7 @@ if [ -n "$H_ID" ] && [ "${DECISION:-}" != deny ]; then
     if [ "$MODE" = hook ]; then log_rule shadow "$H_ID-$H_ROW"; fi
   elif claim_line; then
     if [ "$MODE" = hook ]; then log_rule advise "$H_ID-$H_ROW"; fi
-    NOTES="$NOTES[context:$H_ID] $H_NOTE "
+    NOTES="$NOTES[context:$H_ID] [$H_CLASS] $H_NOTE "
     USERMSG="$USERMSG$H_LINE; "
     SPOKEN=1
   else
@@ -1160,8 +1393,9 @@ if [ "$_ctx" = no ]; then
 fi
 
 # A decision short-circuits the note; its reason travels as `permissionDecisionReason` (contracts/hooks.md).
+# It carries the deciding pack's id as a note does (harbor#1792), so a refusal names the row that disables it.
 if [ "${DECISION:-}" = deny ]; then
-  jq -cn --arg e "$EVENT" --arg r "$STAMP $DREASON" \
+  jq -cn --arg e "$EVENT" --arg r "$STAMP${DID:+ [context:$DID]} $DREASON" \
     '{hookSpecificOutput:{hookEventName:$e,permissionDecision:"deny",permissionDecisionReason:$r}}' \
     2>/dev/null || true
   exit 0
