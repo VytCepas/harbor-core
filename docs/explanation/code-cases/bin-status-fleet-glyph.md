@@ -114,7 +114,7 @@ plausible. jq emits the finished string; the shell never parses a number.
 
 NEVER invokes the orchestrator (REVIEW F6): a tick re-runs sub-second and a
 live snapshot is a full-fleet scan. Fleet state is read from the cache written
-by status-fleet-snapshot-refresh.sh (launchd com.harbor.status.fleet-snapshot, 5 min).
+by the manual `harbor run status.fleet-pass`.
 Absent/stale/invalid cache degrades to "fleet: unknown".
 
 ```

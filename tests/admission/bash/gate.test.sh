@@ -19,7 +19,9 @@ t_section "refusal text: the printed command is runnable (harbor#1420)"
 _reason() { jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' \
   | sh "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" 2>&1 >/dev/null | sed -n 1p; }
 _m="$(_reason 'gh pr merge 12 --repo o/r')"
-t_has "merge-raw: absolute gate-merge.sh with the repo and PR from argv" "$_m" "run exactly: $CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
+t_has "merge-raw: absolute gate-merge.sh with the repo and PR from argv" "$_m" "run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off: $CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
+t_has "merge-raw: the read-only check is named first" "$_m" "HARBOR_SCOPE_REPO=o/r sh $CLAUDE_CONFIG_DIR/bin/gate-merge-check.sh 12;"
+t_eq "merge-raw: the printed merge command is one the guard accepts" 0 "$(jq -cn --arg c "${_m##*sandbox off: }" '{tool_name:"Bash",tool_input:{command:$c}}' | sh "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" >/dev/null 2>&1; echo $?)"
 t_hasnt "merge-raw: no placeholder" "$_m" "<"
 _m="$(_reason 'gh pr merge --squash -R o/r 12')"
 t_has "merge-raw: flags before the number do not hide it" "$_m" "$CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
@@ -30,16 +32,17 @@ t_hasnt "merge-raw: nothing in argv, still no placeholder" "$_m" "<"
 _m="$(_reason 'git push origin main')"
 t_hasnt "merge-raw (push to main): no placeholder" "$_m" "<"
 _m="$(_reason "sh /tmp/gate-merge.sh o/r 12")"
-t_has "gate-noncanonical: the bare command with the argv's arguments" "$_m" "run exactly, alone: $CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
+t_has "gate-noncanonical: the bare command with the argv's arguments" "$_m" "alone (no pipe, redirect, sh prefix or chain): $CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
 t_hasnt "gate-noncanonical: no placeholder" "$_m" "<"
 _m="$(_reason "env A=1 $CLAUDE_CONFIG_DIR/bin/gate-approve.sh merge o/r 12 0123456789abcdef0123456789abcdef01234567")"
 t_has "gate-noncanonical: gate-approve keeps its kind, PR and sha" "$_m" "$CLAUDE_CONFIG_DIR/bin/gate-approve.sh merge o/r 12 0123456789abcdef0123456789abcdef01234567"
 _m="$(_reason 'sh /tmp/gate-merge.sh')"
 t_hasnt "gate-noncanonical: argv without arguments, still no placeholder" "$_m" "<"
 _m="$(_reason "echo x > $CLAUDE_CONFIG_DIR/session-titles/abc.txt")"
-t_has "redirect-into-cfg on session-titles/: names the file-write tool" "$_m" "file-write tool"
+t_has "redirect-into-cfg on session-titles/: names the file-write tool" "$_m" "file-write tool (Write) on its session-titles/ path"
 _m="$(_reason "echo x > $CLAUDE_CONFIG_DIR/notes.txt")"
-t_hasnt "redirect-into-cfg elsewhere: message unchanged" "$_m" "file-write tool"
+t_hasnt "redirect-into-cfg elsewhere: not the session-title tail" "$_m" "on its session-titles/ path"
+t_has "redirect-into-cfg elsewhere: the source route" "$_m" "its source in the Harbor checkout"
 
 t_section "floor-install: the gate's tools installed beside the floor and named by the rules"
 for _g in library-gate.sh gate-classify.sh gate-merge.sh gate-approve.sh gate-queue.sh gate-merge-check.sh deploy-fleet.sh; do
@@ -63,6 +66,8 @@ t_eq "harbor chrome: the read verbs, fill/find/press/type and confirm_click (D-9
 t_eq "harbor chrome: confirm_click is no longer an ask (D-97)" false "$(jq '.permissions.ask | index("mcp__harbor_chrome__confirm_click") != null' "$_s")"
 t_eq "...and confirm_allow_host is one, with no allow (harbor#1768)" "true false" \
   "$(jq -r '[(.permissions.ask | index("mcp__harbor_chrome__confirm_allow_host") != null), (.permissions.allow | index("mcp__harbor_chrome__confirm_allow_host") != null)] | join(" ")' "$_s")"
+t_eq "...and so is confirm_consent (harbor#1910)" "true false" \
+  "$(jq -r '[(.permissions.ask | index("mcp__harbor_chrome__confirm_consent") != null), (.permissions.allow | index("mcp__harbor_chrome__confirm_consent") != null)] | join(" ")' "$_s")"
 jq '.permissions.allow += ["mcp__harbor_chrome__click"]' "$_s" > "$T_TMP/wide"
 t_eq "RED-PROOF: an allowed click is seen" yes "$([ "$(chrome_allow "$T_TMP/wide")" != "$(chrome_allow "$_s")" ] && echo yes || echo no)"
 # D-95: harbor desktop's reads are allowed; its confirm tools are asks; its inputs stay with the classifier.

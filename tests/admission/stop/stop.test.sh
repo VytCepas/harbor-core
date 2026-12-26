@@ -4,6 +4,8 @@
 # the box and a quote in a path cannot turn a fixture into invalid JSON that reads as allow.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 GUARD="$T_ROOT/bin/admission-stop.sh"; WORK="$T_TMP/sg"
+# SG-4 judges any code edit, so it would speak on most fixtures below: off for them, on in its own section.
+HARBOR_ADMISSION_SG4=off; export HARBOR_ADMISSION_SG4
 # Each session's recorded context lives here; floor_log_decision's sink does not, so it stays blind.
 CFG="$WORK/cfg"; mkdir -p "$CFG/.helm-context"
 # SG-1 counts a bin/guard-* edit only in a tree holding tests/admission/baseline/baseline.test.sh, or in the config
@@ -207,6 +209,17 @@ t_eq "the red is refused once" block "$(verdict_at "$_s4" "$T")"
 t_eq "a re-run that only moves the counts is not refused again" allow "$(verdict_at "$_s4" "$T")"
 { tu_bash c3 "sh bin/normalize-test.sh"; tr_res c3 "normalize-test: 5 passed, 1 failed"; } >> "$T"
 t_eq "another suite going red is a new state" block "$(verdict_at "$_s4" "$T")"
+t_eq "...asked once, not held after" allow "$(verdict_at "$_s4" "$T")"
+# harbor#1706: once per red SUITE. A suite already asked about is not asked again because another joins or leaves.
+_r="$(stop_run "$(payload "$T" "$(new_sid)")" | jq -r .reason)"; t_has "(control) a session asked nothing yet hears both" "$_r" "baseline.test: 11"
+{ tu_bash c4 "sh bin/marker-test.sh"; tr_res c4 "marker-test: 1 passed, 1 failed"; } >> "$T"
+_o="$(stop_run "$(payload "$T" "$_s4")" | jq -r '.reason // empty')"
+t_has "a third red suite blocks and is named" "$_o" "marker-test: 1 passed, 1 failed"
+t_hasnt "...without the two already asked about" "$_o" "normalize-test"
+{ tu_bash c5 "sh bin/normalize-test.sh"; tr_res c5 "normalize-test: 6 passed, 0 failed"; } >> "$T"
+t_eq "one going green leaves nothing new" allow "$(verdict_at "$_s4" "$T")"
+{ tu_bash c6 "sh bin/normalize-test.sh"; tr_res c6 "normalize-test: 5 passed, 1 failed"; } >> "$T"
+t_eq "red again after that green is a new verdict" block "$(verdict_at "$_s4" "$T")"
 
 t_section "both rules at once: one block, not two"
 T="$(tx)"; { tu_edit "$GB"; tu_bash c1 "sh bin/normalize-test.sh"; \
@@ -344,6 +357,130 @@ for _f in "$T_ROOT"/bin/*.sh $(sh "$T_ROOT/bin/deploy-hooks.sh" --engines --root
   awk '/^[ \t]*#/ { next } /\/dev\/tty|\[y\/N\]/ { f = 1; exit } END { exit !f }' "$_f" || continue
   t_has "$(basename "$_f") prompts, so SG3_TTY names it" "$_tty" "$(basename "$_f")"
 done
+
+t_section "SG-4 code changed this turn, and no test, check or script ran after it (stop:check-before-done)"
+iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z; }  # <epoch>
+NOW="$(date +%s)"; PAST="$(iso $((NOW - 30)))"; LATER="$(iso $((NOW + 30)))"; OLD="$(iso $((NOW - 7200)))"
+at() { jq -c --arg t "$1" '. + {timestamp:$t}'; }  # <iso>: stamp the record on stdin
+prompt() { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:"do the thing"},timestamp:$t}'; }
+C="$WORK/code"; git init -q "$C" 2>/dev/null; printf 'check:\n\tpytest\n' > "$C/justfile"; printf 'x = 1\n' > "$C/app.py"
+git -C "$C" add -A >/dev/null 2>&1; git -C "$C" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
+touch -t 202001010000 "$C/app.py" "$C/justfile"
+sg4_out() { # <tx> [mode] [sid] [cwd] → the hook's raw stdout
+  jq -cn --arg tx "$1" --arg s "${3:-$(new_sid)}" --arg c "${4:-$C}" '{session_id:$s,transcript_path:$tx,stop_hook_active:false,cwd:$c}' \
+    | HARBOR_ADMISSION_SG4="${2:-warn}" CLAUDE_CONFIG_DIR="$CFG" sh "$GUARD" 2>/dev/null
+}
+dec() { _d="$(cat)"; [ -n "$_d" ] || { echo allow; return 0; }; printf '%s' "$_d" | jq -r '.decision // "allow"' 2>/dev/null || echo PARSE_ERR; }
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; } >> "$T"
+_o="$(sg4_out "$T")"
+t_has "warn: an edit with nothing run after it is told, with the control id" "$(printf '%s' "$_o" | jq -r '.systemMessage // ""')" "[stop:check-before-done]"
+t_has "...naming the repo's own check" "$(printf '%s' "$_o" | jq -r '.systemMessage // ""')" "just check"
+t_eq "...and warn holds nothing" allow "$(printf '%s' "$_o" | dec)"
+t_eq "block: sent back" block "$(sg4_out "$T" block | dec)"
+t_has "...the reason names the command" "$(sg4_out "$T" block | jq -r '.reason // ""')" "Run \`just check\`"
+t_eq "off is silent" "" "$(sg4_out "$T" off)"
+t_eq "stop_hook_active: nothing, whatever the mode" "" "$(jq -cn --arg tx "$T" --arg s "$(new_sid)" '{session_id:$s,transcript_path:$tx,stop_hook_active:true,cwd:"x"}' | HARBOR_ADMISSION_SG4=block CLAUDE_CONFIG_DIR="$CFG" sh "$GUARD" 2>/dev/null)"
+_s4="$(new_sid)"; sg4_out "$T" block "$_s4" >/dev/null
+t_eq "once per state: the same unverified change is not sent back twice" allow "$(sg4_out "$T" block "$_s4" | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash k1 "cd $C && just check" | at "$LATER"; } >> "$T"
+t_eq "the check after the edit clears it" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash k1 "python3 -m pytest -q" | at "$PAST"; tu_edit "$C/app.py" | at "$PAST"; } >> "$T"
+t_eq "a check BEFORE the edit is not evidence" block "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/README.md" | at "$PAST"; } >> "$T"
+t_eq "prose is not code" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$OLD"; tu_edit "$C/app.py" | at "$OLD"; prompt "$PAST"; tu_bash l1 "ls" | at "$PAST"; } >> "$T"
+t_eq "an edit in an earlier turn is that turn's business" allow "$(sg4_out "$T" block | dec)"
+# Bash writes: the bench's Sonnet wrote every file through Bash, which no tool record names. The tree's mtimes do.
+printf 'y = 2\n' > "$C/new.py"
+T="$(tx)"; { prompt "$PAST"; tu_bash w1 "cat > new.py <<EOF y = 2 EOF" | at "$PAST"; } >> "$T"
+_o="$(sg4_out "$T" block)"
+t_eq "a code file written through Bash, nothing run after: sent back" block "$(printf '%s' "$_o" | dec)"
+t_has "...naming the file" "$(printf '%s' "$_o" | jq -r '.reason // ""')" "new.py"
+T="$(tx)"; { prompt "$PAST"; tu_bash w1 "cat > new.py <<EOF y = 2 EOF" | at "$PAST"; tu_bash r1 "python3 new.py" | at "$LATER"; } >> "$T"
+t_eq "...and running it afterwards clears it" allow "$(sg4_out "$T" block | dec)"
+# Only what THIS session wrote (harbor#1860): a file another writer changed, or `git stash pop` restored, is not the turn's.
+printf 'x = 9\n' > "$C/app.py"
+T="$(tx)"; { prompt "$PAST"; tu_bash g1 "git status" | at "$PAST"; } >> "$T"
+t_eq "a read-only turn while another writer changes a file: quiet" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash g1 "git stash pop" | at "$PAST"; } >> "$T"
+t_eq "git stash pop restores a change the session did not write: quiet" allow "$(sg4_out "$T" block | dec)"
+touch -t 202001010000 "$C/app.py"
+printf 'echo hi\n' > "$C/run.sh"
+T="$(tx)"; { prompt "$PAST"; tu_bash s1 "sed -i '' 's/echo/echo hi/' run.sh && sh run.sh" | at "$PAST"; } >> "$T"
+t_eq "a write checked later in the same command: quiet" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash s1 "sh run.sh; sed -i '' 's/echo/echo hi/' run.sh" | at "$PAST"; } >> "$T"
+t_eq "a check before the write in the same command is not after it" block "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash h1 "$(printf 'cat > run.sh <<EOF\nsh tests/x.test.sh\nEOF')" | at "$PAST"; } >> "$T"
+t_eq "a runner named inside a heredoc body is text, not a run" block "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash h1 "cd $C && tee new.py < /dev/null" | at "$PAST"; } >> "$T"; printf 'z = 1\n' > "$C/new.py"
+t_has "tee names a write target" "$(sg4_out "$T" block | jq -r '.reason // ""')" "new.py"
+t_eq "unset, SG-4 blocks (the operator's default since 2026-12-22)" block \
+  "$(jq -cn --arg tx "$T" --arg s "$(new_sid)" --arg c "$C" '{session_id:$s,transcript_path:$tx,stop_hook_active:false,cwd:$c}' | env -u HARBOR_ADMISSION_SG4 CLAUDE_CONFIG_DIR="$CFG" sh "$GUARD" 2>/dev/null | dec)"
+# One state, one send-back (harbor#1862 review): SG-4 judges a turn, so it never re-arms SG-1's once-per-state key.
+FR="$WORK/floor-r"; mkdir -p "$FR/bin" "$FR/tests/admission/baseline"; : > "$FR/tests/admission/baseline/baseline.test.sh"
+git init -q "$FR" 2>/dev/null; printf 'echo\n' > "$FR/bin/guard-x.sh"
+T="$(tx)"; { prompt "$OLD"; tu_edit "$FR/bin/guard-x.sh" | at "$OLD"; } >> "$T"
+_sf="$(new_sid)"
+t_eq "turn 1: a floor edit with nothing run is sent back" block "$(sg4_out "$T" block "$_sf" "$FR" | dec)"
+prompt "$PAST" >> "$T"
+t_eq "turn 2, nothing new: quiet, as SG-1 is alone" allow "$(sg4_out "$T" block "$_sf" "$FR" | dec)"
+touch -t 202001010000 "$C/new.py"
+T="$(tx)"; { prompt "$PAST"; tu_bash w1 "ls" | at "$PAST"; } >> "$T"
+t_eq "a file changed before this turn began is not this turn's change" allow "$(sg4_out "$T" block | dec)"
+P2="$WORK/pyrepo"; git init -q "$P2" 2>/dev/null; : > "$P2/pyproject.toml"; : > "$P2/uv.lock"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$P2/m.py" | at "$PAST"; } >> "$T"
+t_has "a Python project with uv: the check named is uv run pytest" "$(sg4_out "$T" block "" "$P2" | jq -r '.reason // ""')" "uv run pytest"
+HB="$WORK/harb"; mkdir -p "$HB/bin" "$HB/contracts" "$HB/tests/x" "$HB/tests/y"; git init -q "$HB" 2>/dev/null
+: > "$HB/bin/test-suite-run.sh"; printf 'tests/x/x.test.sh bin/x*.sh\ntests/y/y.test.sh bin/*\n' > "$HB/contracts/suite-paths.txt"
+printf 'sh bin/x.sh\n' > "$HB/tests/x/x.test.sh"; printf 'sh bin/other.sh\n' > "$HB/tests/y/y.test.sh"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$HB/bin/x.sh" | at "$PAST"; } >> "$T"
+t_has "a Harbor checkout: the suite whose row matches the path and whose text names the file" \
+  "$(sg4_out "$T" block "" "$HB" | jq -r '.reason // ""')" "Run \`sh bin/test-suite-run.sh --select tests/x/x.test.sh\`"
+# A check is any command after the last write unless every segment of it is plainly not one (harbor#1862 review, r2):
+# a list of checkers always misses one, so the list is of what is NOT a check. Wrappers look through to their command.
+for _c in "timeout 300 pytest -q" "docker compose run --rm app pytest" "env -i PATH=/usr/bin sh run.sh" "bundle exec rspec" \
+          "poetry run pytest" "task test" "pre-commit run -a" "dotnet test" "nice make test" "cd sub && pytest -q"; do
+  T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash c1 "$_c" | at "$LATER"; } >> "$T"
+  t_eq "edit, then \`$_c\`: a check ran" allow "$(sg4_out "$T" block | dec)"
+done
+for _c in "git status" "ls -la" "echo done" "cat app.py | head -3" "timeout 5 cat app.py" "git add -A && git commit -qm x" "grep -n x app.py"; do
+  T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash c1 "$_c" | at "$LATER"; } >> "$T"
+  t_eq "edit, then \`$_c\`: no check" block "$(sg4_out "$T" block | dec)"
+done
+# r3: a subagent call counts as the check (it ran the tests), a write outside the repo is not the repo's code, and tools that
+# only fetch, install or inspect are not checks; `python3 -c` still is.
+tu_agent() { jq -cn --arg n "$1" '{type:"assistant",message:{content:[{type:"tool_use",id:"ag1",name:$n,input:{prompt:"run the suite"}}]}}'; }
+for _n in Agent Task; do
+  T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_agent "$_n" | at "$LATER"; } >> "$T"
+  t_eq "edit, then a $_n call: the subagent is the check" allow "$(sg4_out "$T" block | dec)"
+done
+T="$(tx)"; { prompt "$PAST"; tu_edit "/opt/elsewhere/bin/x.sh" | at "$PAST"; } >> "$T"
+t_eq "an edit outside the session's repo is not its code" allow "$(sg4_out "$T" block | dec)"
+for _c in "gh pr view 1" "npm install" "uv sync" "diff app.py app.py.orig" "awk '{print}' app.py" "curl -s https://example.invalid" "pip install x"; do
+  T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash c1 "$_c" | at "$LATER"; } >> "$T"
+  t_eq "edit, then \`$_c\`: no check" block "$(sg4_out "$T" block | dec)"
+done
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash c1 "python3 -c 'import app'" | at "$LATER"; } >> "$T"
+t_eq "edit, then python3 -c: a check" allow "$(sg4_out "$T" block | dec)"
+# The write reader: a temp file outside the tree is not the project's code; <<< is a here-string; a quoted > is no redirect.
+printf 'x\n' > "$WORK/run-main.sh"; touch "$C/run.sh"
+T="$(tx)"; { prompt "$PAST"; tu_bash g1 "git show HEAD:run.sh > $WORK/run-main.sh && diff $WORK/run-main.sh run.sh" | at "$PAST"; } >> "$T"
+t_eq "git show into a temp file outside the tree, then diff: quiet" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; tu_bash h1 "$(printf 'v=$(tr a b <<< abc)\nsh run.sh')" | at "$LATER"; } >> "$T"
+t_eq "a here-string does not swallow the line after it" allow "$(sg4_out "$T" block | dec)"
+touch "$C/app.py"
+T="$(tx)"; { prompt "$PAST"; tu_bash q1 "grep -c 'x > app.py' notes.txt" | at "$PAST"; } >> "$T"
+t_eq "a > inside quotes is no redirect" allow "$(sg4_out "$T" block | dec)"
+T="$(tx)"; { prompt "$PAST"; tu_bash q2 "git commit -qam 'tidy: echo > run.sh'" | at "$PAST"; } >> "$T"
+t_eq "...nor in a commit message" allow "$(sg4_out "$T" block | dec)"
+touch -t 202001010000 "$C/app.py" "$C/run.sh"
+# Without the shared reader SG-4 fails open: silent, with one note on stderr, as the header says.
+NL="$WORK/nolib"; mkdir -p "$NL"; cp "$GUARD" "$T_ROOT/bin/library-admission.sh" "$NL/"
+T="$(tx)"; { prompt "$PAST"; tu_edit "$C/app.py" | at "$PAST"; } >> "$T"
+_p="$(jq -cn --arg tx "$T" --arg s "$(new_sid)" --arg c "$C" '{session_id:$s,transcript_path:$tx,stop_hook_active:false,cwd:$c}')"
+t_eq "no library-git-safe.sh: SG-4 silent" allow "$(printf '%s' "$_p" | HARBOR_ADMISSION_SG4=block CLAUDE_CONFIG_DIR="$CFG" sh "$NL/admission-stop.sh" 2>/dev/null | dec)"
+t_has "...with a note on stderr" "$(printf '%s' "$_p" | HARBOR_ADMISSION_SG4=block CLAUDE_CONFIG_DIR="$CFG" sh "$NL/admission-stop.sh" 2>&1 >/dev/null)" "SG-4"
+t_red admission.check-before-done
 
 t_section "D3: the hook never exits non-zero"
 t_eq "invocations that exited non-zero" 0 "$(wc -l < "$RCF" | tr -d ' ')"

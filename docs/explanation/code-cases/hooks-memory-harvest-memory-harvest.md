@@ -110,3 +110,8 @@ NO SILENT CAPS. If the backlog is bigger than one run may write, say so — the
 next session start takes the next batch, and the operator can see it happening instead
 of wondering why the log is still short.
 ```
+
+## hooks/memory-harvest/memory-harvest.sh, the one-pass filter (harbor#559)
+
+Until 2026-12-26 the loop forked `basename`, `dirname` and a `printf | grep` for every transcript of the week. With 660
+transcripts, all recorded already, and 3,300 records the hook took 6 s of wall time; one `awk` pass takes 0.1 s.
