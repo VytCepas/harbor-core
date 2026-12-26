@@ -34,7 +34,7 @@ trap 'kill $DPID 2>/dev/null; chmod -R u+w "$T_TMP" 2>/dev/null; rm -rf "$T_TMP"
 _i=0; while [ ! -e "$CTL/ready" ] && [ "$_i" -lt 100 ]; do sleep 0.1; _i=$((_i + 1)); done
 [ -e "$CTL/ready" ] || { t_fail "the fake daemon did not start"; t_done; exit 1; }
 CALLS="$CTL/calls"; : > "$CALLS"
-clean() { rm -f "$CTL"/fail_script "$CTL"/script_result "$CTL"/download "$CTL"/blank "$CTL"/hidden "$CTL"/eval_fail "$CTL"/tablist_fail "$CTL"/fail "$CTL"/upload_denied "$CTL"/late_blank* "$CTL"/xerr "$CTL"/page_url "$CTL"/delay_ms "$CTL"/token_url "$CTL"/front_refuses "$CTL"/submit_label "$CTL"/submit_fail; }
+clean() { rm -f "$CTL"/fail_script "$CTL"/script_result "$CTL"/download "$CTL"/blank "$CTL"/hidden "$CTL"/eval_fail "$CTL"/tablist_fail "$CTL"/url_fail "$CTL"/page_title "$CTL"/fail "$CTL"/upload_denied "$CTL"/late_blank* "$CTL"/xerr "$CTL"/page_url "$CTL"/delay_ms "$CTL"/token_url "$CTL"/front_refuses "$CTL"/submit_label "$CTL"/submit_fail; }
 
 # mcp <tool> <arg>... -> "exit 0|1"; the result text is left in $T_TMP/out. The environment is the launcher's: nothing else reaches it.
 envs() { env -i HOME="$HOME" TMPDIR="$T_TMP" PATH="$PATH" CLAUDE_CODE_SESSION_ID=abc-123-def-456-789 "$@"; }

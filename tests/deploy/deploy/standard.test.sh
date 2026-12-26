@@ -256,6 +256,53 @@ t_has "...with no --only left to offer, so its fix is to make it reachable" "$(g
 unset STUB_PI; run '' --only floor --live
 t_eq "the control: a box with neither repo, deploying only what it can reach" 0 "$RC"
 t_hasnt "...names neither repo" "$(out)" "yard"
+t_section "--only refuses, before any write, a stale file no selected component installs (harbor#1909)"
+# verify judges every installed bin/ file, so such a run wrote its files, failed on the others and was restored.
+STUB_STALE=1; export STUB_STALE
+fixture onlystale; mkdir -p "$C/bin"; printf 'aaaa 100755 bin/guard-x.sh runtime-install bbbb\n' > "$C/.harbor-manifest"
+run '' --only floor --live
+t_eq "a stale runtime file, floor alone: the plan fails" 1 "$RC"
+t_has "...naming the file and its component" "$(out)" "guard-x.sh (runtime)"
+t_eq "...its fix adds that component" "  fix: sh '$REPO/bin/deploy.sh' --only floor,runtime --live" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)"
+run '' --only floor,runtime --live
+t_eq "that fix passes" 0 "$RC"
+t_hasnt "...with no such failure" "$(out)" "--only leaves out"
+run '' --live; t_hasnt "no --only: the check stands down" "$(out)" "--only leaves out"
+run '' --only skills --live; t_hasnt "a run whose verify reads no bin/ file: the same" "$(out)" "--only leaves out"
+# Two components can write one file: the manifest keeps the last writer, the selected one's dry run names it.
+printf 'aaaa 100755 bin/guard-x.sh floor-install bbbb\n' > "$C/.harbor-manifest"
+STUB_NAMES=guard-x.sh; export STUB_NAMES
+run '' --only runtime --live; t_hasnt "a file the selected component installs too is no reason" "$(out)" "--only leaves out"
+STUB_NAMES=my-guard-x.sh; run '' --only runtime --live
+t_has "a longer name that holds the file's name does not cover it" "$(out)" "guard-x.sh (floor)"
+STUB_NAMES=guard-x.sh.bak; run '' --only runtime --live
+t_has "...nor one that starts with it" "$(out)" "guard-x.sh (floor)"
+unset STUB_NAMES; : > "$C/.harbor-manifest"; run '' --only floor --live
+t_has "no owner on record: refused all the same" "$(out)" "guard-x.sh (no owner on record)"
+t_has "...and its fix is the run without --only, since no list is known to cover it" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)" "run it without --only"
+# Several files: a hand-edited one counts, each owner is added once, and the catalog's file belongs to skills.
+printf 'a 1 bin/guard-x.sh runtime-install b\na 1 bin/guard-y.sh runtime-install b\na 1 bin/hook-z.sh inject-install b\na 1 bin/book.sh skill-catalog b\n' > "$C/.harbor-manifest"
+STUB_DRIFT='modified=guard-y.sh stale=hook-z.sh stale=book.sh'; export STUB_DRIFT
+run '' --only floor,skills --live
+t_has "a hand-edited file counts" "$(out)" "guard-y.sh (runtime)"
+t_hasnt "a file of the skill catalog is the skills component's" "$(out)" "book.sh (skills)"
+t_eq "...three left out, each owner named once in the fix" "  fix: sh '$REPO/bin/deploy.sh' --only floor,skills,runtime,inject --live" "$(grep -A1 '^  FAIL: --only leaves out 3 ' "$T/out.txt" | sed -n 2p)"
+unset STUB_DRIFT; : > "$LOGF"
+run 'y\n' --apply --only floor --live
+t_eq "the apply is refused too" 1 "$RC"
+t_has "...before any write" "$(out)" "PREFLIGHT FAILED"
+t_eq "...with no installer's apply run" 0 "$(grep -c -- '--apply' "$LOGF")"
+STUB_NAMES='x (as '"$C"'/bin/guard-x.sh'; export STUB_NAMES; : > "$C/.harbor-manifest"; run '' --only runtime --live
+t_hasnt "a file named by its full path is covered" "$(out)" "--only leaves out"; unset STUB_NAMES
+# prod-guard's source is another checkout: without it, adding the component would only be refused in turn.
+printf 'aaaa 100755 bin/guard-x.sh prod-guard-install bbbb\n' > "$C/.harbor-manifest"
+printf '#!/bin/sh\necho "  FAIL: no prod_guard.py at /x"; echo "  fix: none automatic"; exit 1\n' > "$REPO/bin/prod-guard-install.sh"; commit_push pg
+run '' --only floor --live
+t_has "an owner that cannot be installed here is no fix" "$(grep -A1 '^  FAIL: --only leaves out' "$T/out.txt" | sed -n 2p)" "none automatic — see prod-guard cannot be installed here (no prod_guard.py at /x)"
+STUB_STALE=0; fixture onlyfresh; mkdir -p "$C/bin"; run '' --only floor --live
+t_eq "nothing stale: floor alone passes" 0 "$RC"
+unset STUB_STALE
+
 fixture xrcheck; xrepo "$STUB_PI" install; echo 1 > "$STUB_PI/.rc.check"
 run 'y\nn\n' --apply --live
 t_eq "an installed build that differs from its tree fails verify" 1 "$RC"
@@ -296,6 +343,57 @@ refuse "a clone ahead of its origin" "yard: $STUB_PI is not in sync with origin/
 fixture xrnotgit; STUB_PI="$T/pi"; export STUB_PI; xrepo "$STUB_PI" install
 run '' --live
 t_has "a clone that is not a git checkout is said so, not passed silently" "$(out)" "  note: yard: $STUB_PI is not a git checkout, so its sync with origin/main was not checked"
+
+t_section "--apply fast-forwards a checkout that is only behind main; every other out-of-sync state is still refused"
+hadvance() { rm -rf "$T/other"; git clone -q "$T/origin.git" "$T/other" && printf 'merged %s\n' "$1" > "$T/other/m-$1.txt"
+  git -C "$T/other" add -A && git -C "$T/other" -c user.name=t -c user.email=t@t commit -qm "m-$1" && git -C "$T/other" push -q origin main; }
+fixture ffbehind; hadvance 1; hadvance 2; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run 'y\nn\n' --apply --live
+NEW="$(git -C "$REPO" rev-parse HEAD)"
+t_has "...and says so with the old and new sha" "$(out)" "fast-forwarded $REPO from $(printf %.9s "$OLD") to $(git -C "$REPO" rev-parse --short=9 HEAD) (was behind origin/main by 2)"
+t_hasnt "...with no preflight failure" "$(out)" "PREFLIGHT FAILED"
+t_eq "...and the checkout is at origin/main" "$(git -C "$T/origin.git" rev-parse main)" "$NEW"
+fixture ffreexec; hadvance 1
+git -C "$T/other" pull -q origin main && sed -i.bak "s/log_ok 'running from the main checkout'/log_ok 'running from the main checkout [v2]'/" "$T/other/bin/deploy.sh" && rm -f "$T/other/bin/deploy.sh.bak"
+git -C "$T/other" -c user.name=t -c user.email=t@t commit -qam v2 && git -C "$T/other" push -q origin main
+run 'y\nn\n' --apply --live
+t_has "the pulled commit changes deploy.sh: the re-exec runs the NEW text" "$(out)" "running from the main checkout [v2]"
+t_eq "...and fast-forwards exactly once (the marker stops a second try)" 1 "$(grep -c 'ok: fast-forwarded' "$T/out.txt")"
+t_hasnt "...with no preflight failure" "$(out)" "PREFLIGHT FAILED"
+fixture ffmarker; hadvance 1; OLD="$(git -C "$REPO" rev-parse HEAD)"
+HARBOR_DEPLOY_FF_REEXEC=1; export HARBOR_DEPLOY_FF_REEXEC; run '' --apply --live; unset HARBOR_DEPLOY_FF_REEXEC
+t_eq "with the marker already set, a behind checkout is refused, not pulled again" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 0, behind 1)"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffdry; hadvance 1; OLD="$(git -C "$REPO" rev-parse HEAD)"; run '' --live
+t_eq "a dry run does not move the checkout, and still says behind" 1 "$RC"
+t_has "...naming it" "$(out)" "not in sync with origin/main (ahead 0, behind 1)"
+t_eq "...and the checkout is where it was" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffdirty; hadvance 1; printf 'x\n' >> "$REPO/bin/deploy.sh"; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "behind with a dirty tree: refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 0, behind 1)"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffdiv; printf 'l\n' > "$REPO/l.txt"; git -C "$REPO" add -A; git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm l; hadvance 1
+OLD="$(git -C "$REPO" rev-parse HEAD)"; run '' --apply --live
+t_eq "ahead 1 and behind 1 (diverged): refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 1, behind 1)"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+fixture ffahead; printf 'l\n' > "$REPO/l.txt"; git -C "$REPO" add -A; git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm l
+run '' --apply --live
+t_eq "ahead only: refused" 1 "$RC"
+t_has "...as not in sync" "$(out)" "not in sync with origin/main (ahead 1, behind 0)"
+fixture ffbranch; hadvance 1; git -C "$REPO" switch -q -c feat/x; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "behind but not on main: refused" 1 "$RC"
+t_has "...naming the branch" "$(out)" "on 'feat/x', not main"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
+t_hasnt "...and no fast-forward" "$(out)" "fast-forwarded"
+fixture fffetch; hadvance 1; git -C "$REPO" remote set-url origin "$T/unreachable.git"; OLD="$(git -C "$REPO" rev-parse HEAD)"
+run '' --apply --live
+t_eq "a failed fetch: refused" 1 "$RC"
+t_has "...as cannot fetch" "$(out)" "cannot fetch origin/main"
+t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
 
 t_section "a child's apply-time refusal becomes deploy's own FAIL and fix lines (harbor#736)"
 xrfail2() { fixture "$1"; STUB_PI="$T/pi"; STUB_PO="$T/po"; export STUB_PI STUB_PO; xrepo "$STUB_PI" install; xrepo "$STUB_PO" install; echo 1 > "$STUB_PO/.rc.apply"; }

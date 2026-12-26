@@ -111,6 +111,11 @@ t_has 'P9-12 its kind is reported as declared' "$O" 'kind=posix-shell'
 t_has 'P9-13 its canary, a script and not an empty file, is killed' "$O" '  CANARY     KILLED'
 t_has 'P9-14 its control is green' "$O" '  CONTROLS   1/1 green'
 t_eq 'P9-15 and its shell mutators were applied and killed' yes "$(re '^  GENERATED  2/2 killed')"
+# harbor#1852: the site a report prints is the site it mutates. A quoted string with no alternation is not one.
+{ sed -n 1,3p "$T/shell/seed.sh"; printf "_a='.plain'; _b='(x|y|z)'; _c='.last'\n"; sed -n '4,$p' "$T/shell/seed.sh"; } > "$T/shell/altseed.sh"
+_shtgt shalt control-real.sh | sed -e 's/seed.sh/altseed.sh/' -e 's/^mutate  CMP .*/mutate  ALT   alternation-drop/' > "$T/shell/shalt.target"
+PT="$T/shell" _prove --explain shalt
+t_eq 'P9-16 alternation-drop names the string it cuts' yes "$(re "ALT-1 +alternation-drop +line 4 '\\(x\\|y\\|z\\)'$")"
 
 t_section "P10 · a planted violation wherever the engine can print a zero"
 _prove clean
