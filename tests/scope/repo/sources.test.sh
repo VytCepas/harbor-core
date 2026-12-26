@@ -15,7 +15,7 @@ cat > "$T/fleet" <<'STUB'
 [ "$1" = projects ] || exit 0
 [ -z "$fleet_stub_log" ] || echo called >> "$fleet_stub_log"
 [ -z "$fleet_stub_down" ] || exit 1
-shift; while [ $# -gt 0 ]; do [ "$1" = --root ] && root="$2"; shift; done
+shift; root="$PORT_ROOT"; while [ $# -gt 0 ]; do [ "$1" = --root ] && root="$2"; shift; done
 for d in "$root"/*/; do [ -f "${d}.agents/config.yaml" ] && printf '%s  (none, %s)\n' "$(basename "$d")" "${d%/}"; done
 exit 0
 STUB
@@ -76,6 +76,18 @@ printf 'alpha\t~/port/alpha\twhat alpha answers\nbeta\t~/port/beta\twhat beta an
 t_eq "a projects.tsv name the registry lacks" "ghost${TAB}present: projects.tsv${TAB}missing: registry" "$(run)"
 printf 'alpha\t~/port/alpha\twhat alpha answers\nbeta\t~/port/beta\twhat beta answers\n' > "$RULES/projects.tsv"
 t_eq "restored, it is green again" "exit 0" "$(code)"
+
+t_section "a repo fleet.yaml excludes with a reason is not reported; a bare exclusion still is (harbor#1425)"
+rm "$PORT_ROOT/beta/.agents/config.yaml"; : > "$PORT_ROOT/beta/.agents/project-init.md"
+export HARBOR_SCOPE_FLEET_FILE="$T/fleet.yaml"
+printf 'exclude:\n  # beta paused until revived\n  - beta\n  - Library\n' > "$T/fleet.yaml"
+t_eq "a comment above the entry is its reason" "" "$(run)"
+printf 'exclude:\n  - "be*"  # paused\n' > "$T/fleet.yaml"
+t_eq "...and so is one after it, on a glob" "" "$(run)"
+printf 'exclude:\n  # something else\n  - Library\n  - beta\nroots:\n  - x\n' > "$T/fleet.yaml"
+t_eq "no reason of its own: still a finding" "beta${TAB}present: registry,projects.tsv,marker${TAB}missing: fleet" "$(run)"
+unset HARBOR_SCOPE_FLEET_FILE
+rm "$PORT_ROOT/beta/.agents/project-init.md"; : > "$PORT_ROOT/beta/.agents/config.yaml"
 
 t_section "an unreachable fleet CLI leaves that column unchecked and the others compared"
 t_eq "exit 0 with the fleet down and the rest agreeing" "exit 0" "$(fleet_stub_down=1 code)"

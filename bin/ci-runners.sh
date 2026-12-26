@@ -10,7 +10,8 @@
 # manual: harbor run ci.runners; status-fleet-snapshot-refresh.sh runs it only as the standby, while cache/ci-runners-off.stamp exists) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
 # tidy [--apply] [--if-due] (check ci.runner-tidy: per runner container drop update staging, old versions, old _diag logs, an over-cap json log,
 # an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00; manual: harbor run ci.runner-tidy).
-# THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
+# `up --known-only` (the automatic start) makes no runner for a project new since the cached list: it names it, and a person's `up` creates it (harbor#1425).
+# THE FLEET is the fleet snapshot, under 1 h old or else asked of Fleet (library-fs.sh fleet_list): a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
 # org ORG [cap] [runners N], personal 0 (ci-runner-switch.sh: never hosted), limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
 # harden NAME on|off (NAME a container, a group or `all`; default off: no-new-privileges and --cap-drop ALL, which ends sudo in a job, harbor#1895),
@@ -40,7 +41,7 @@ case "${1:-}" in
              exit 0 ;;
 esac
 CMD="${1:-}"; [ "$#" -gt 0 ] && shift
-APPLY=0; JSON=0; INCGOV=0; IFDUE=0; FORCE=0; TARGET=""
+APPLY=0; JSON=0; INCGOV=0; IFDUE=0; FORCE=0; KNOWNONLY=0; TARGET=""
 for _a in "$@"; do
   # shellcheck disable=SC2034 # APPLY: read by the ci-runners-*-lib.sh this sources
   case "$_a" in
@@ -48,6 +49,7 @@ for _a in "$@"; do
     --json) JSON=1 ;;
     --include-governance) INCGOV=1 ;;
     --force) FORCE=1 ;;
+    --known-only) KNOWNONLY=1 ;;
     --if-due) IFDUE=1 ;;
     -*) log_fail "unknown option $_a"; log_fix "sh $0 --help"; exit 2 ;;
     *) TARGET="$_a" ;;

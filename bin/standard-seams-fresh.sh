@@ -29,6 +29,8 @@ case "$0" in */*) _SRC="${0%/*}" ;; *) _SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$_SRC/.." && pwd)}"
 LOG_FD=2
 . "$ROOT/bin/library-log.sh"
+. "$ROOT/bin/library-hub.sh"
+GITRC='"$@"; r=$?; [ "$r" != 128 ] || r=1; exit "$r"'   # git's own fatal is 128, which hub_bounded would read as its timeout
 log_init standard-seams-fresh
 ID="standard.seam-fresh"
 REG=""; FLEET=""; REF=""; CHECKER=""; CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; TODAY=""; ROOTS=""
@@ -92,17 +94,32 @@ while IFS="$TAB" read -r _xid _xcons _xlag; do
   _xd=""; for _r in $ROOTS; do [ "${_r%%=*}" = "$_xcons" ] && _xd="${_r#*=}"; done
   [ -n "$_xd" ] || _xd="$(_get "$_xcons")"
   [ -n "$_xd" ] || _xd="$(env -u HARBOR_SCOPE_ROOT sh "$ROOT/bin/scope-roots.sh" --repo "$_xcons" 2>/dev/null || :)"
+  # not added to $ROOTS, so the comparison never scans the mirror for unregistered copies
+  [ -n "$_xd" ] || [ ! -e "${PORT_ROOT:-$HOME/port}/$_xcons/.git" ] || _xd="${PORT_ROOT:-$HOME/port}/$_xcons"
   if [ -z "$_xd" ] || ! git -C "$_xd" rev-parse --git-dir >/dev/null 2>&1; then
     printf '%s\tunchecked\tno checkout of %s\n' "$_xid" "$_xcons" >> "$T/found.export"; continue; fi
-  _xpin="$(git -C "$_xd" log -1 --format=%B 2>/dev/null | sed -n 's/^Source commit: *\([0-9a-f]\{7,40\}\).*/\1/p' | head -n 1)"
-  _xdate="$(git -C "$_xd" log -1 --format=%cs 2>/dev/null)"
+  # which copy is behind: the remote's main is asked; when the checkout is older, its one commit is read into a temp repo
+  _xref=HEAD; _xfrom="the local checkout; its remote main could not be read"
+  _xrc=0; hub_bounded 60 sh -c "$GITRC" sh git -C "$_xd" ls-remote origin refs/heads/main > "$T/remote" 2>/dev/null || _xrc=$?
+  _xr="$(cut -f1 "$T/remote")"
+  if [ -n "$_xr" ] && [ "$_xr" = "$(git -C "$_xd" rev-parse HEAD 2>/dev/null)" ]; then _xfrom="the remote main; the local checkout matches it"
+  elif [ -n "$_xr" ]; then _xfrom="the local checkout, which differs from the remote main that could not be fetched"
+    if git init -q --bare "$T/$_xid.git" && git -C "$T/$_xid.git" remote add origin "$(git -C "$_xd" remote get-url origin)"; then
+      # the commit alone, no files
+      hub_bounded 60 sh -c "$GITRC" sh git -C "$T/$_xid.git" fetch -q --depth 1 --filter=tree:0 origin "$_xr" >/dev/null 2>&1 || _xrc=$?
+      [ "$_xrc" != 0 ] || { _xd="$T/$_xid.git"; _xref=FETCH_HEAD; _xfrom="the remote main; the local checkout differs, so pull it"; }
+    fi
+  fi
+  [ "$_xrc" != 124 ] || { printf '%s\tunchecked\tthe remote main of %s did not answer: timeout after 60 s\n' "$_xid" "$_xcons" >> "$T/found.export"; continue; }
+  _xpin="$(git -C "$_xd" log -1 --format=%B "$_xref" 2>/dev/null | sed -n 's/^Source commit: *\([0-9a-f]\{7,40\}\).*/\1/p' | head -n 1)"
+  _xdate="$(git -C "$_xd" log -1 --format=%cs "$_xref" 2>/dev/null)"
   if [ -z "$_xpin" ] || ! git -C "$ROOT" cat-file -e "$_xpin^{commit}" 2>/dev/null; then
     printf '%s\tunchecked\tthe pin %s of the last export is not a harbor commit\n' "$_xid" "${_xpin:-<none>}" >> "$T/found.export"; continue; fi
   set --; while IFS="$TAB" read -r _xp _xl _xn; do case "$_xp" in ''|'#'*|path) continue ;; esac; [ "$_xl" = core ] && set -- "$@" "$_xp"; done < "$ROOT/contracts/layers.tsv"
   _xn="$(git -C "$ROOT" rev-list --count "$_xpin..HEAD" -- "$@" 2>/dev/null || echo 0)"
   _xage="$(_days "${_xdate:-$TODAY}" "$TODAY")"
   printf '%s\t%s\t%s\t%s\t%s\n' "$_xid" "$_xage" "$_xn" "$_xlag" "$(printf '%s' "$_xpin" | cut -c1-7)" >> "$T/export.age"
-  [ "$_xn" -le "$_xlag" ] || printf '%s\tstale\tthe %s export is pinned at %s, %s day(s) old and %s core commit(s) behind (allowed %s)\n' "$_xid" "$_xcons" "$(printf '%s' "$_xpin" | cut -c1-7)" "$_xage" "$_xn" "$_xlag" >> "$T/found.export"
+  [ "$_xn" -le "$_xlag" ] || printf '%s\tstale\tthe %s export is pinned at %s, %s day(s) old and %s core commit(s) behind (allowed %s), read from %s\n' "$_xid" "$_xcons" "$(printf '%s' "$_xpin" | cut -c1-7)" "$_xage" "$_xn" "$_xlag" "$_xfrom" >> "$T/found.export"
 done < "$T/export.rows"
 # a crash after the first finding leaves rows and a traceback; a row with no detail is torn output
 if [ "$_rc" -ge 2 ] || { [ "$_rc" -eq 1 ] && [ ! -s "$T/found" ]; } || grep -q '^Traceback ' "$T/err" \
