@@ -122,6 +122,7 @@ echo "$id"
 EOF
   cat > "$T_BIN/sleep" <<'EOF'
 #!/bin/sh
+[ "$1" != 60 ] || exec /bin/sleep 60   # the time limit on Fleet's answer (fleet_list): cut to nothing, it ended a Fleet that was answering
 echo "sleep $*" >> "$SF/sleep.log"
 EOF
   cat > "$T_BIN/gh" <<'EOF'

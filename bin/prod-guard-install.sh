@@ -71,48 +71,30 @@ if [ "$IL_APPLY" -eq 0 ]; then
   log_note "guard: would copy $PLUGIN to $G_DST"
   log_note "shim: would copy $SRC/prod-guard-ambient.sh to $S_DST"
 fi
-# Name the mirror's staleness: it is what made the refusal above necessary. A plugin update or a scaffold from the mirror gets the guard it holds.
+# Name the mirror's staleness: it is what made the refusal above necessary. Anything SCAFFOLDED from the mirror is still exposed.
 if [ -f "$PI_SRC" ] && [ -f "$PLUGIN_MIRROR" ] && ! cmp -s "$PI_SRC" "$PLUGIN_MIRROR"; then
-  log_warn "the marketplace mirror differs from the source repo, so a plugin update or a scaffold from it gets another guard than this box runs"
-  log_fix "claude plugin marketplace update $PI_MKT"
+  log_warn "the marketplace mirror differs from the source repo, so a plugin update would install a stale guard — anything SCAFFOLDED from it is still vulnerable"
+  log_nofix "yard#904: update the yard marketplace plugin"
 fi
 # The mirror is what an update WOULD install; the loaded copy is the installed one, and a current mirror over a stale install read green (harbor#925).
 INSTALLED="$DIR/plugins/installed_plugins.json"
 if [ -f "$PI_SRC" ] && [ -f "$INSTALLED" ]; then
-  # A project-scope record whose folder is gone is loaded by no session (harbor#709): named, never compared (harbor#1923).
-  _gone=''; _nl='
-'
-  while IFS= read -r _gp; do
-    if [ -z "$_gp" ] || [ -d "$_gp" ]; then continue; fi
-    _gone="$_gone$_gp$_nl"
-    log_note "an install record of $PI_WF names a folder that is gone, so no session loads it: $(printf '%s' "$_gp" | LC_ALL=C tr '[:cntrl:]' '?') (harbor#709)"
-  done <<EOF
-$(jq -r --arg id "$PI_WF@$PI_MKT" '[.plugins[$id][]? | select((.installPath // "") != "") | .projectPath // empty] | unique[]' "$INSTALLED" 2>/dev/null)
-EOF
   # Fields split on \037, never a tab: IFS merges empty tab fields and @tsv escapes a tab in a path (review #932).
-  _ins="$(jq -r --arg id "$PI_WF@$PI_MKT" --arg gone "$_gone" 'def f: if . == null or . == "" then "?" else tostring | gsub("[[:cntrl:]]"; "?") end;
-      # One command per record, or none: a scope outside the four is no shell text, and a project record with no folder, or one no terminal can take, names no place to run it.
-      def up: (.scope // "") as $s | (.projectPath // "") as $p
-        | if (["", "user", "project", "local", "managed"] | index($s) | not) or ($p == "" and ($s == "project" or $s == "local")) or ($p | test("[[:cntrl:]]")) then empty
-          else ("claude plugin update " + $id + (if $s == "" then "" else " --scope " + $s end)) as $c
-            | if $p == "" then $c else "(cd \($p | @sh) && \($c))" end end;
-      ($gone | split("\n") | map(select(. != ""))) as $g
-      | [.plugins[$id][]? | select((.installPath // "") != "") | select((.projectPath // "") as $p | $g | index($p) | not)]
+  _ins="$(jq -r --arg id "$PI_WF@$PI_MKT" 'def f: if . == null or . == "" then "?" else tostring end;
+      [.plugins[$id][]? | select((.installPath // "") != "")]
       | group_by(.installPath)[]
-      | [(.[0].installPath | tostring), (.[0].version | f), ([.[] | "\(.scope | f):\(if (.projectPath // "") == "" then "-" else .projectPath | f end)"] | join(", ")),
-         ([.[] | up] | unique | join("; "))]
+      | [(.[0].installPath | tostring), (.[0].version | f), ([.[] | "\(.scope | f):\(.projectPath // "-")"] | join(", "))]
       | join("\u001f")' "$INSTALLED" 2>/dev/null)" \
     || { _ins=""; log_warn "could not read $INSTALLED, so the installed plugin was not compared with the source repo"; }
   _us="$(printf '\037')"
-  while IFS="$_us" read -r _ip _iv _iw _iu; do
+  while IFS="$_us" read -r _ip _iv _iw; do
     [ -n "$_ip" ] || continue
     if [ -f "$_ip/hooks/prod_guard.py" ] && cmp -s "$PI_SRC" "$_ip/hooks/prod_guard.py"; then
       log_ok "installed $PI_WF $_iv matches the source repo ($_iw)"; continue
     fi
     if [ -f "$_ip/hooks/prod_guard.py" ]; then _how="differs from the source repo"; else _how="has no hooks/prod_guard.py at $_ip"; fi
     log_warn "the INSTALLED $PI_WF $_iv $_how, and it is the copy Claude Code loads ($_iw)"
-    if [ -n "$_iu" ]; then log_fix "$_iu"
-    else log_nofix "its record in $INSTALLED, which names no project folder or no known scope to aim an update at (harbor#709)"; fi
+    log_fix "claude plugin update $PI_WF@$PI_MKT --scope <scope>, run in each project named; a project path that no longer exists is harbor#709"
   done <<EOF
 $_ins
 EOF

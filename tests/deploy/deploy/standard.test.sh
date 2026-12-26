@@ -219,6 +219,12 @@ t_eq "...runs them after Harbor's installers, yard first" "context-injection-ins
   "$(grep -e '--apply' "$LOGF" | grep -e '^context-injection-install' -e '^just ' | sed 's/ --live --apply$//' | awk '{ if ($1 == "just") print; else print $1 }' | tr '\n' ',')"
 t_eq "...and its verify runs each one's --check" "just $STUB_PI install --check,just $STUB_PO install --check," "$(grep -- '--check' "$LOGF" | tr '\n' ',')"
 t_has "...reporting the match" "$(out)" "  ok: yard: the installed build matches its tree (just install --check)"
+fixture xrfail; STUB_PI="$T/pi"; STUB_PO="$T/po"; export STUB_PI STUB_PO; xrepo "$STUB_PI" install; xrepo "$STUB_PO" install
+echo 3 > "$STUB_PI/.rc.apply"; run 'y\nn\n' --apply --live
+t_eq "a sub-installer exiting 3 fails the deploy" 1 "$RC"
+t_has "...naming it and its exit code" "$(out)" "stopped at: yard: just install --apply (rc=3)"
+t_eq "...and the rest of the chain does not run" 0 "$(grep -c "^just $STUB_PO install --apply" "$LOGF")"
+t_has "...the snapshot is offered back" "$(out)" "Restore the snapshot now?"
 fixture xrdry; STUB_PI="$T/pi"; STUB_PO="$T/po"; export STUB_PI STUB_PO; xrepo "$STUB_PI" install; xrepo "$STUB_PO" install
 echo 1 > "$STUB_PO/.rc.dry"; refuse "fleet's dry run refusing" "fleet: its own dry run (just install, in $STUB_PO) refuses (rc=1)"
 fixture xrunreach; unset STUB_PO; xrepo "$STUB_PI" 'lint test'; run '' --live
@@ -389,10 +395,31 @@ t_eq "a failed fetch: refused" 1 "$RC"
 t_has "...as cannot fetch" "$(out)" "cannot fetch origin/main"
 t_eq "...and not moved" "$OLD" "$(git -C "$REPO" rev-parse HEAD)"
 
-t_section "a Harbor installer that failed DID print FAIL and fix lines, so deploy points at them"
+t_section "a child's apply-time refusal becomes deploy's own FAIL and fix lines (harbor#736)"
+xrfail2() { fixture "$1"; STUB_PI="$T/pi"; STUB_PO="$T/po"; export STUB_PI STUB_PO; xrepo "$STUB_PI" install; xrepo "$STUB_PO" install; echo 1 > "$STUB_PO/.rc.apply"; }
 fixture xrctl; STUB_FAIL=admission-install.sh:apply; export STUB_FAIL; run 'y\nn\n' --apply --live; unset STUB_FAIL
-t_has "...the installer's own line is in the output" "$(out)" "  FAIL: admission-install.sh: stub failure (apply)"
-t_has "...deploy's reason names it" "$(out)" "stopped at: admission-install.sh"
-t_has "...and points there" "$(out)" "see its FAIL and fix lines above"
+t_has "the control: a Harbor installer that failed DID print FAIL and fix lines, so deploy still points at them" "$(out)" "see its FAIL and fix lines above"
+xrfail2 xrline
+printf '  FAIL: not in sync with origin/main (ahead 0, behind 5)\n  fix: git -C /x/po pull --ff-only origin main\n' > "$STUB_PO/.out.apply"
+run 'y\nn\n' --apply --live
+t_eq "a child refusing at apply fails the deploy" 1 "$RC"
+t_eq "...deploy's FAIL carries the child's reason" "  FAIL: stopped at: fleet: just install --apply (rc=1) — not in sync with origin/main (ahead 0, behind 5) (later steps did not run)" \
+  "$(grep '^  FAIL: stopped at' "$T/out.txt")"
+t_eq "...and its fix is the child's" "  fix: git -C /x/po pull --ff-only origin main" "$(grep -A1 '^  FAIL: stopped at' "$T/out.txt" | sed -n 2p)"
+t_hasnt "...no pointer to lines that are not there" "$(out)" "see its FAIL and fix lines above"
+t_has "...and the same two lines are in deploy's log file" "$(dlog)" "FAIL: stopped at: fleet: just install --apply (rc=1) — not in sync with origin/main (ahead 0, behind 5)"
+t_exit "...every FAIL followed by its fix line" 0 fixfollows
+xrfail2 xrlegacy
+printf 'refusing --apply:\n    - not in sync with origin/main (ahead 0, behind 5)\n    - on '"'"'feat/x'"'"', not main\n' > "$STUB_PO/.out.apply"
+run 'y\nn\n' --apply --live
+t_has "an older child's report: its first reason, in deploy's FAIL" "$(out)" "  FAIL: stopped at: fleet: just install --apply (rc=1) — not in sync with origin/main (ahead 0, behind 5) (later steps did not run)"
+t_has "...its second as a FAIL of its own" "$(out)" "  FAIL: fleet: on 'feat/x', not main"
+t_has "...a fix that says the child gave none, and where its dry run is" "$(out)" "  fix: none automatic — see the output above, where fleet gave no fix; \`just install\` in $STUB_PO is its dry run"
+t_exit "...every FAIL followed by its fix line" 0 fixfollows
+xrfail2 xrsilent
+run 'y\nn\n' --apply --live
+t_has "a child that printed neither says so, not 'see its lines above'" "$(out)" "  FAIL: stopped at: fleet: just install --apply (rc=1) — later steps did not run, and it printed no FAIL or fix line"
+t_hasnt "...and does not point at lines that are not there" "$(out)" "see its FAIL and fix lines above"
+t_exit "...every FAIL followed by its fix line" 0 fixfollows
 unset STUB_PI STUB_PO
 t_done

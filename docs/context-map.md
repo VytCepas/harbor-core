@@ -36,7 +36,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 514 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 94 |
-| test | tests/ | component | source | living | 800 |
+| test | tests/ | component | source | living | 799 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 800 | 30 | 1 |
+| `tests/` | 799 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -93,7 +93,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | check | observability | 5 | 6 | 0 | 1 | 86 | 0 |
 | ci | coordination | 20 | 57 | 2 | 23 | 1 | 7 |
 | context | control-plane | 6 | 33 | 1 | 4 | 1 | 76 |
-| deploy | control-plane | 16 | 36 | 1 | 4 | 0 | 7 |
+| deploy | control-plane | 16 | 35 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
 | drift | control-plane | 8 | 10 | 0 | 12 | 4 | 14 |
 | eval | control-plane | 15 | 12 | 0 | 4 | 0 | 0 |

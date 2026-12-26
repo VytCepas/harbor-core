@@ -156,7 +156,6 @@ case "${1:-}" in
   install) shift; m=dry; case " $* " in *" --apply "*) m=apply ;; *" --check "*) m=check ;; esac
     printf 'just %s install%s\n' "$wd" "${*:+ $*}" >> "$STUB_LOG"
     rc="$(cat "$wd/.rc.$m" 2>/dev/null || echo 0)"
-    [ ! -f "$wd.during.$m" ] || sh "$wd.during.$m" >/dev/null 2>&1  # what happens elsewhere meanwhile (harbor#1923)
     echo "just install ($m) in $wd: rc $rc"
     # The child's own words on that mode (a refusal's FAIL and fix lines), when a case wrote them.
     [ ! -f "$wd/.out.$m" ] || cat "$wd/.out.$m"

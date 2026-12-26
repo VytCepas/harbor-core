@@ -273,7 +273,6 @@ tests/deploy/bootstrap/bootstrap.test.sh bin/deploy-bootstrap.sh bin/deploy.sh b
 tests/deploy/deploy/standard.test.sh bin/* contracts/* policy/constitution.md skills/* vendor/* commands/* context-rules/* tests/deploy/restore/recover.test.sh tests/deploy/deploy/standard.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/deploy/prune.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh bin/drift-install.sh tests/deploy/deploy/prune.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/deploy/uninstall.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/uninstall.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
-tests/deploy/deploy/cross-repo.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/cross-repo.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/install-lib/install-lib.test.sh  bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fleet-list.test.sh bin/library-fs.sh bin/library-hub.sh tests/standard/fs-lib/fleet-list.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*
@@ -440,7 +439,7 @@ tests/doc/visual-check/output-contract.test.sh bin/doc-visual-check.sh bin/doc-v
 hooks/failure-observe/output-contract.test.sh hooks/failure-observe/failure-observe.sh bin/library-admission.sh bin/library-log.sh hooks/failure-observe/output-contract.test.sh tests/lib/core.sh
 tests/memory/isa-index/output-contract.test.sh bin/doc-isa-index.sh bin/library-log.sh tests/memory/isa-index/output-contract.test.sh tests/lib/core.sh
 tests/memory/memory-lint/output-contract.test.sh bin/memory-lint.sh bin/library-log.sh tests/memory/memory-lint/output-contract.test.sh tests/lib/core.sh
-tests/memory/memory/output-contract.test.sh bin/memory.sh bin/library-log.sh tests/memory/memory/output-contract.test.sh tests/lib/core.sh
+tests/memory/memory/output-contract.test.sh bin/harbor bin/library-fs.sh bin/library-hub.sh bin/library-log.sh bin/memory.sh bin/scope-roots.sh tools/memory/* tests/memory/memory/output-contract.test.sh tests/lib/core.sh
 tests/proposal/proposal/output-contract.test.sh bin/proposal.sh bin/library-log.sh tests/proposal/proposal/output-contract.test.sh tests/lib/core.sh
 tests/scope/pack/skill-packs.test.sh bin/pack.sh bin/scope-roots.sh bin/deploy-install-lib.sh bin/library-log.sh bin/lint-leaks.sh contracts/leak-patterns.tsv contracts/pack.md contracts/pack-frontmatter-keys.txt contracts/skill-pack-frontmatter-keys.txt tests/scope/pack/skill-packs.test.sh tests/scope/pack/fixture.sh tests/lib/core.sh
 tests/access/environment/visibility.test.sh bin/access-environment.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv standards/naming/controls.tsv tests/access/environment/visibility.test.sh tests/lib/core.sh
