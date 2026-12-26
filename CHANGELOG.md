@@ -13,6 +13,12 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- A guard's allow counts only when the whole call reached it; a call that was cut on the way is judged again, at most twice, and
+  then refused (`wrapper-cut-payload`, harbor#1911).
+- When the shell cannot write a heredoc's temp file (a full disk), a shell guard refuses instead of allowing
+  (`wrapper-no-heredoc`, harbor#1927). Free the space from a terminal of your own.
+- `memory-lint` also reports a dead path that a note writes as `<repo>/…` (`memory.cited-path`, harbor#643).
+- A note stamped with `TZ=Area/City date` no longer reads as hiding a gate tool (harbor#1850).
 - The note that names the shared test route says to give it a Bash call of its own, because the floor refuses it beside other
   python or node code (`context:route-test-run`, harbor#1850).
 - After a restart the limit of six live agents no longer counts the agents that died with the old process (`context:agent-cap`, harbor#1685).
