@@ -273,6 +273,7 @@ tests/deploy/bootstrap/bootstrap.test.sh bin/deploy-bootstrap.sh bin/deploy.sh b
 tests/deploy/deploy/standard.test.sh bin/* contracts/* policy/constitution.md skills/* vendor/* commands/* context-rules/* tests/deploy/restore/recover.test.sh tests/deploy/deploy/standard.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/deploy/prune.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh bin/drift-install.sh tests/deploy/deploy/prune.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/deploy/uninstall.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/uninstall.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
+tests/deploy/deploy/cross-repo.test.sh bin/deploy.sh bin/deploy-restore.sh bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/deploy/cross-repo.test.sh tests/install/deploy-fixture.sh tests/lib/core.sh
 tests/deploy/install-lib/install-lib.test.sh  bin/deploy-install-lib.sh bin/library-log.sh tests/deploy/install-lib/install-lib.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fleet-list.test.sh bin/library-fs.sh bin/library-hub.sh tests/standard/fs-lib/fleet-list.test.sh tests/lib/core.sh
 tests/standard/fs-lib/fs-lib.test.sh bin/library-fs.sh bin/status-fleet-glyph.sh tests/standard/fs-lib/fs-lib.test.sh tests/lib/linux-sim.sh tests/lib/core.sh bin/*
