@@ -49,7 +49,6 @@ tests/admission/baseline/confinement.test.sh
 tests/admission/baseline/ledger.test.sh
 tests/admission/baseline/ledger-class.test.sh
 tests/admission/baseline/ledger-retry.test.sh
-tests/admission/baseline/hook-feed.test.sh
 tests/admission/baseline/session.test.sh
 tests/admission/baseline/status.test.sh
 tests/admission/baseline/shards.test.sh

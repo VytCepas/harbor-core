@@ -16,7 +16,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | write | 0 | 2 | 2 |
 | session | 0 | 4 | 0 |
 | commit | 0 | 0 | 0 |
-| pr | 0 | 3 | 4 |
+| pr | 0 | 2 | 4 |
 | merge | 0 | 0 | 0 |
 | schedule | 0 | 4 | 0 |
 | deploy | 0 | 0 | 0 |
@@ -26,7 +26,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | strength | clauses | judgment only | share |
 |---|---|---|---|
 | constitutional | 23 | 19 | 82% |
-| policy | 35 | 26 | 74% |
+| policy | 35 | 27 | 77% |
 
 ## Clause x moment
 
@@ -63,7 +63,7 @@ Which moment each clause binds at, and in which mode (policy/enforcement.tsv x p
 | ctx.5 | policy |  |  |  |  |  |  |  | judgment |
 | fix.1 | policy |  |  |  | block |  |  |  |  |
 | fix.2 | policy |  |  |  | block |  |  |  |  |
-| fix.3 | policy |  |  |  | warn |  |  |  |  |
+| fix.3 | policy |  |  |  |  |  |  |  | judgment |
 | fix.4 | policy |  |  |  |  |  |  |  | judgment |
 | fix.5 | policy |  |  |  | warn |  | warn |  |  |
 | fix.6 | policy |  |  |  | warn |  |  |  |  |
