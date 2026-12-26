@@ -247,6 +247,7 @@ tests/deploy/deploy/deploy.test.sh
 tests/deploy/deploy/standard.test.sh
 tests/deploy/deploy/prune.test.sh
 tests/deploy/deploy/uninstall.test.sh
+tests/deploy/deploy/cross-repo.test.sh
 # harbor#829: a fresh machine to a passing deploy dry run.
 tests/deploy/bootstrap/bootstrap.test.sh
 # The floor guards' tables, one suite per bash part so the manifest shards share the load.

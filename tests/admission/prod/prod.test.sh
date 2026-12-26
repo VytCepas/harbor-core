@@ -174,17 +174,22 @@ mkgd "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" 1 SOURCE_COPY
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_has "the installer prefers the source repo over the marketplace mirror" "$out" "upstream source repo"
 t_has "the installer names the mirror as stale when it differs from the source" "$out" "mirror differs from the source repo"
+t_has "...with the command that refreshes it as its fix" "$out" "  fix: claude plugin marketplace update project-init"
 # harbor#925: a CURRENT mirror over a STALE install read green; the installed copy is the one loaded.
 cp "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" "$IT/cfg/plugins/marketplaces/project-init/plugins/project-init-workflow/hooks/prod_guard.py"
 PC="$IT/cfg/plugins/cache/project-init/project-init-workflow"
 mkgd "$PC/0.9.20/hooks/prod_guard.py" 1 OLD_INSTALL
 mkdir -p "$PC/0.9.33/hooks"; cp "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" "$PC/0.9.33/hooks/prod_guard.py"
-printf '{"version":2,"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"/p/a","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"/p/b","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"user","installPath":"%s/0.9.33","version":"0.9.33"}]}}\n' "$PC" "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+printf '{"version":2,"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"%s/p/a","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"%s/p b","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"%s/gone","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"user","installPath":"%s/0.9.33","version":"0.9.33"}]}}\n' "$IT" "$PC" "$IT" "$PC" "$IT" "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+mkdir -p "$IT/p/a" "$IT/p b"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_hasnt "a current mirror is not called stale" "$out" "mirror differs from the source repo"
 t_has "a stale INSTALL under a current mirror WARNS, naming its projects" "$out" \
-  "WARN: the INSTALLED project-init-workflow 0.9.20 differs from the source repo, and it is the copy Claude Code loads (project:/p/a, project:/p/b)"
-t_has "and names the update" "$out" "claude plugin update project-init-workflow@project-init --scope"
+  "WARN: the INSTALLED project-init-workflow 0.9.20 differs from the source repo, and it is the copy Claude Code loads (project:$IT/p/a, project:$IT/p b)"
+t_has "and its fix is the update, run in each project" "$out" \
+  "fix: (cd '$IT/p b' && claude plugin update project-init-workflow@project-init --scope project); (cd '$IT/p/a' && claude plugin update project-init-workflow@project-init --scope project)"
+t_has "a record whose folder is gone is named as that (harbor#1923)" "$out" "note: an install record of project-init-workflow names a folder that is gone, so no session loads it: $IT/gone (harbor#709)"
+t_hasnt "...and never as a loaded copy" "$out" "project:$IT/gone"
 t_has "positive control: the current install is named as matching" "$out" "installed project-init-workflow 0.9.33 matches the source repo (user:-)"
 rm -f "$PC/0.9.33/hooks/prod_guard.py"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
@@ -197,8 +202,26 @@ mkdir -p "$PC/v	tab/hooks"; cp "$IT/pi/templates/base/dot_agents/hooks/prod_guar
 printf '{"plugins":{"project-init-workflow@project-init":[{"scope":"user","version":""},{"scope":"","installPath":"%s/0.9.20","version":""},{"scope":"user","installPath":"%s/v\\ttab","version":"9"}]}}\n' "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_has "empty version and scope stay in their columns" "$out" "WARN: the INSTALLED project-init-workflow ? differs from the source repo, and it is the copy Claude Code loads (?:-)"
+t_has "...and its fix is an update" "$out" "fix: claude plugin update"
+t_eq "...with no scope, as the record has none" "  fix: claude plugin update project-init-workflow@project-init" "$(printf '%s\n' "$out" | grep '^  fix: claude plugin update')"
 t_has "a tab inside an install path is read as the path, not escaped" "$out" "installed project-init-workflow 9 matches the source repo (user:-)"
 t_eq "an entry with no installPath compares nothing: one WARN for the one stale path" 1 "$(printf '%s\n' "$out" | grep -c 'WARN: the INSTALLED')"
+# A path's control characters never reach the terminal, gone or loaded (harbor#1923).
+_esc="$(printf '\033')"; mkdir -p "$IT/p/e${_esc}[2J"
+printf '{"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"%s/p/e\\u001b[2J","installPath":"%s/0.9.20","version":"1"},{"scope":"project","projectPath":"%s/gone\\u001b[2J","installPath":"%s/0.9.20","version":"1"}]}}\n' "$IT" "$PC" "$IT" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
+t_has "the control: the record holds the escape character" "$(jq -r '.plugins[][].projectPath' "$IT/cfg/plugins/installed_plugins.json")" "$_esc"
+t_hasnt "no escape character is printed" "$out" "$_esc"
+t_has "...the loaded record is still named" "$out" "(project:$IT/p/e?[2J)"
+t_has "...and the gone one" "$out" "no session loads it: $IT/gone?[2J (harbor#709)"
+t_hasnt "...with no command built from such a path" "$out" "fix: (cd"
+# No command is printed for a record it cannot be aimed at: a project scope with no folder, a scope that is shell text (harbor#1923).
+for _r in '"scope":"project"' '"scope":"project","projectPath":""' '"scope":"user; echo PLANTED"'; do
+  printf '{"plugins":{"project-init-workflow@project-init":[{%s,"installPath":"%s/0.9.20","version":"1"}]}}\n' "$_r" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+  out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
+  t_has "{$_r}: still a stale install" "$out" "WARN: the INSTALLED project-init-workflow 1 differs"
+  t_hasnt "...with no command printed" "$out" "fix: claude plugin update"
+done
 rm -rf "$IT/cfg/plugins/cache" "$IT/cfg/plugins/installed_plugins.json"
 mkgd "$IT/cfg/plugins/marketplaces/project-init/plugins/project-init-workflow/hooks/prod_guard.py" 0 MIRROR_COPY
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC=/nonexistent sh "$INST" --dir "$IT/cfg" 2>&1)"

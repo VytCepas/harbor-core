@@ -640,6 +640,25 @@ _xr_sync() { # <name> <dir>
   else _fx="none: unpushed commits in $2 (git -C '$2' log origin/$XR_BASE..HEAD); push them through a PR, then pull"; fi
   _bad "$1: $2 is not in sync with origin/$XR_BASE (ahead $_xa, behind $_xb), so its --apply would refuse after Harbor's installers had written" "$_fx"
 }
+# Right before a repo's apply (harbor#1923): a PR merged to it while this run waited at its prompt left the clone behind, and
+# its installer refuses that. Only a clean clone on the base that is only behind moves; any other state is its installer's to refuse.
+_xr_refresh() { # <name> <dir> — 1 only when the guard copied from yard could not be installed again
+  git -C "$2" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  GIT_TERMINAL_PROMPT=0 git -C "$2" fetch --quiet origin "$XR_BASE" >/dev/null 2>&1 </dev/null || return 0
+  _xab="$(git -C "$2" rev-list --left-right --count "HEAD...origin/$XR_BASE" 2>/dev/null || printf '? ?')"
+  _xa="${_xab%%[[:space:]]*}"; _xb="${_xab##*[[:space:]]}"
+  { [ "$_xa" = 0 ] && [ "$_xb" != 0 ]; } || return 0
+  [ "$(git -C "$2" symbolic-ref --short -q HEAD 2>/dev/null || :)" = "$XR_BASE" ] || return 0
+  _xst="$(git -C "$2" --no-optional-locks status --porcelain 2>/dev/null)" || return 0
+  [ -z "$_xst" ] || return 0
+  _xo="$(git -C "$2" rev-parse --short=9 HEAD)"
+  git -C "$2" merge --ff-only --quiet "origin/$XR_BASE" >/dev/null 2>&1 </dev/null || return 0
+  log_ok "$1: fast-forwarded $2 from $_xo to $(git -C "$2" rev-parse --short=9 HEAD) ($_xb commit(s) merged since the checks above)"
+  # prod_guard.py was copied from yard's tree before it moved.
+  { [ "$1" = yard ] && _want prod-guard && [ "$PROD_GUARD" -eq 1 ]; } || return 0
+  log_note 'running: prod-guard-install.sh --live --apply (its source, yard, moved)'
+  _run sh "$ROOT/bin/prod-guard-install.sh" --live --apply || { _INSTALL_FAILED='prod-guard-install.sh --live --apply (after yard moved)'; return 1; }
+}
 _xr_plan() { # <name>
   _xd="$(_xr_dir "$1" || :)"
   if [ -z "$_xd" ] || [ ! -f "$_xd/justfile" ]; then _xr_set "$1" skip; _unreach "$1" "no justfile at ${_xd:-<unresolved>}, so there is no \`just install\` to run (harbor#736)"; return 0; fi
@@ -666,6 +685,9 @@ _xr_plan() { # <name>
 # (harbor#736). Its reasons are read back from its output and become deploy's own FAIL and fix lines:
 # the child's `  FAIL:` / `  fix:` pairs (the log shape), else the `    - <reason>` rows of the older
 # `refusing --apply:` report, else a plain statement that it printed neither.
+# It ends that repo's install, not the run (harbor#1923): Harbor's own is done by then, and the snapshot holds neither repo's
+# tool, so a restore would undo Harbor and mend nothing. XR_FAILS counts these FAILs apart from Harbor's.
+XR_FAILED=''; XR_FAILS=0
 _xr_reasons() { # <file> → one "<reason><TAB><fix>" per reason, fix empty when the child gave none
   awk 'BEGIN { t = sprintf("\t") }
     /^  FAIL: / { if (r != "") print r t; r = substr($0, 9); next }
@@ -673,23 +695,24 @@ _xr_reasons() { # <file> → one "<reason><TAB><fix>" per reason, fix empty when
     /^    - /   { if (r != "") { print r t; r = "" } print substr($0, 7) t }
     END { if (r != "") print r t }' "$1"
 }
-_xr_report() { # the failed child's output is $WORK/xr.out; its name and dir are _XR_NAME and _XR_DIR
-  _xr_reasons "$WORK/xr.out" >"$WORK/xr.pairs"
+_xr_report() { # <name> <dir> <rc> — the failed child's output is $WORK/out
+  _xf0="$FAILS"; XR_FAILED="$XR_FAILED${XR_FAILED:+,}$1"
+  _xr_reasons "$WORK/out" >"$WORK/xr.pairs"
   if [ ! -s "$WORK/xr.pairs" ]; then
-    _bad "stopped at: $_INSTALL_FAILED — later steps did not run, and it printed no FAIL or fix line" \
-      "none: its whole output above; \`just install\` in $_XR_DIR is its dry run"
-    return 0
+    _bad "not installed: $1: just install --apply (rc=$3) — it printed no FAIL or fix line" \
+      "none: its whole output above; \`just install\` in $2 is its dry run"
   fi
   _xrfirst=1; _xrtab="$(printf '\t')"
   while IFS="$_xrtab" read -r _xrr _xrf; do
     case "$_xrf" in
-      '') _xrf="none: the output above, where $_XR_NAME gave no fix; \`just install\` in $_XR_DIR is its dry run" ;;
+      '') _xrf="none: the output above, where $1 gave no fix; \`just install\` in $2 is its dry run" ;;
       'none automatic — '*) _xrf="none: ${_xrf#none automatic — }" ;;
     esac
-    if [ "$_xrfirst" -eq 1 ]; then _bad "stopped at: $_INSTALL_FAILED — $_xrr (later steps did not run)" "$_xrf"
-    else _bad "$_XR_NAME: $_xrr" "$_xrf"; fi
+    if [ "$_xrfirst" -eq 1 ]; then _bad "not installed: $1: just install --apply (rc=$3) — $_xrr" "$_xrf"
+    else _bad "$1: $_xrr" "$_xrf"; fi
     _xrfirst=0
   done <"$WORK/xr.pairs"
+  XR_FAILS=$((XR_FAILS + FAILS - _xf0))
 }
 
 # ── THE PLAN: every installer's own dry run. A dry run that fails predicts an apply that fails. ──
@@ -883,9 +906,10 @@ _install() {
     if [ "$_p" = XREPO ]; then
       _xd="$(_xr_get "$_c")"
       case "$_xd" in ''|skip) continue ;; esac
+      _xr_refresh "$_c" "$_xd" || return 1
       log_note "running: just install --apply, in $_xd"
       _xrc=0; _run _just "$_xd" install --apply || _xrc=$?
-      [ "$_xrc" -eq 0 ] || { _INSTALL_FAILED="$_c: just install --apply (rc=$_xrc)"; cp "$WORK/out" "$WORK/xr.out"; _XR_NAME="$_c"; _XR_DIR="$_xd"; return 1; }
+      [ "$_xrc" -eq 0 ] || _xr_report "$_c" "$_xd" "$_xrc"
       continue
     fi
     case "$_p" in
@@ -1099,12 +1123,14 @@ _verify() {
   # The other repos' installed builds against their trees (harbor#736): their --check exits non-zero on drift.
   for _x in yard fleet; do
     _want "$_x" || continue
+    case ",$XR_FAILED," in *",$_x,"*) continue ;; esac  # its FAIL is already said
     _xd="$(_xr_get "$_x")"
     case "$_xd" in ''|skip) continue ;; esac
     _xrc=0; _just "$_xd" install --check >"$WORK/xcheck" 2>&1 </dev/null || _xrc=$?
     [ -z "$LOG_PATH" ] || _relay "$WORK/xcheck" >/dev/null
     if [ "$_xrc" -eq 0 ]; then log_ok "$_x: the installed build matches its tree (just install --check)"
     else _bad "$_x: the installed build differs from its tree (just install --check, rc=$_xrc)" "sh '$ROOT/bin/deploy.sh' --apply --only $_x --live"
+         XR_FAILED="$XR_FAILED${XR_FAILED:+,}$_x"; XR_FAILS=$((XR_FAILS + 1))  # that repo's, as a failed apply is
          tail -5 "$WORK/xcheck" | _notes; fi
   done
 
@@ -1515,8 +1541,7 @@ _INSTALL_FAILED=''
 _launchd_snap
 if ! _install; then
   log_head 'install failed'
-  if [ -s "$WORK/xr.out" ]; then _xr_report
-  else _bad "stopped at: $_INSTALL_FAILED — later steps did not run" 'none: its FAIL and fix lines above'; fi
+  _bad "stopped at: $_INSTALL_FAILED — later steps did not run" 'none: its FAIL and fix lines above'
   _v="$(_b6_verdict)"
   case "$_v" in
     BLOCKED:*) _bad "the next session would be BLOCKED: ${_v#BLOCKED:}" 'none: the B6 reason above, which names its own recovery' ;;
@@ -1529,9 +1554,9 @@ fi
 
 _launchd_apply
 _verify
-# Never ask to bless the surfaces of an install that already failed verification. B8 is read by floor-verify, which a member box doesn't run.
+# Never ask to bless the surfaces of an install that already failed verification; yard and fleet write none of them (harbor#1923). B8 is read by floor-verify, which a member box doesn't run.
 if [ "$MEMBER" -eq 1 ]; then REPIN_DECLINED=1
-elif [ "$FAILS" -eq 0 ]; then _repin
+elif [ "$FAILS" -eq "$XR_FAILS" ]; then _repin
 else REPIN_DECLINED=1; log_head 'B8 re-pin'; log_note 'not offered: verification failed above'; fi
 _floor_verify
 _member_verify
@@ -1539,9 +1564,18 @@ _b6_state
 
 log_head 'result'
 log_note "snapshot: $SNAP/config.tgz"
-if [ "$FAILS" -gt 0 ]; then
-  log_note "installed, but $FAILS verification(s) failed — read the FAIL lines above"
+if [ -n "$XR_FAILED" ]; then
+  log_note "NOT in place: $XR_FAILED. After the fix above, from a terminal window:"
+  il_next "sh '$ROOT/bin/deploy.sh' --apply --only $XR_FAILED --live"
+fi
+if [ "$FAILS" -gt "$XR_FAILS" ]; then
+  log_note "installed, but $((FAILS - XR_FAILS)) verification(s) failed — read the FAIL lines above"
   _restore_offer
+  log_end || :
+  exit 1
+fi
+if [ -n "$XR_FAILED" ]; then
+  log_note 'Everything else this run selected is installed and verified, so no restore is offered. Restart Claude Code sessions to load it'
   log_end || :
   exit 1
 fi
