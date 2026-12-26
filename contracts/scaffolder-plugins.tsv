@@ -5,7 +5,7 @@
 # use site, so yard's rename is one edit in this file (or none, while yard keeps the old names).
 #
 # READERS. bin/prod-guard-install.sh (the marketplace mirror of prod_guard.py and the installed
-# plugin it compares) and lint drift.prod-policy-copy in bin/lint-conventions.sh. The floor does not
+# plugin it compares; each repo that enables workflow or lifecycle with no install record, harbor#709) and lint drift.prod-policy-copy in bin/lint-conventions.sh. The floor does not
 # read it: bin/guard-bash.sh keeps its own copy of `lifecycle` for floor_repo_wires (hash-pinned, no I/O
 # it does not control), the same split contracts/roots.tsv makes with ROOT1.
 #

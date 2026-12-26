@@ -51,6 +51,11 @@ case " \$* " in *" eval "*)
     [ -z "\${STUB_SUBMIT_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
     printf '"%s"\n' "\${STUB_SUBMIT_LABEL:-}"; exit 0 ;;
   esac
+  # The space-focus probe (harbor#1913): STUB_OWN_LABEL is the focused control's own label.
+  case "\$*" in *space-target*)
+    [ -z "\${STUB_SUBMIT_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
+    printf '"%s"\n' "\${STUB_OWN_LABEL:-}"; exit 0 ;;
+  esac
   [ -z "\${STUB_EVAL_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
   # The frames probe (browser-script.tsv, row frames): none while the page reads hidden; STUB_FRAMES answers instead.
   case "\$*" in *harbor-frames*)

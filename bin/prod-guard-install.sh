@@ -27,9 +27,9 @@ PI_SRC="${PROJECT_INIT_SRC:-$(sh "$SRC/scope-roots.sh" --get HARBOR_SCOPE_SCAFFO
 # The mirror is the TARGET's own marketplace clone, never one CLAUDE_CONFIG_DIR points at.
 # yard's marketplace and plugin names are its interface, read from contracts/scaffolder-plugins.tsv (harbor#999).
 _spl() { awk -F'\t' -v k="$1" '$1 == k { print $2; exit }' "$SRC/../contracts/scaffolder-plugins.tsv" 2>/dev/null; }
-PI_MKT="$(_spl marketplace)"; PI_WF="$(_spl workflow)"
-[ -n "$PI_MKT" ] && [ -n "$PI_WF" ] || { log_fail "no yard plugin names at $SRC/../contracts/scaffolder-plugins.tsv"
-  log_nofix "harbor#999: the marketplace and workflow rows name yard's plugin"; log_end; exit 1; }
+PI_MKT="$(_spl marketplace)"; PI_WF="$(_spl workflow)"; PI_LC="$(_spl lifecycle)"
+[ -n "$PI_MKT" ] && [ -n "$PI_WF" ] && [ -n "$PI_LC" ] || { log_fail "no yard plugin names at $SRC/../contracts/scaffolder-plugins.tsv"
+  log_nofix "harbor#999: the marketplace, workflow and lifecycle rows name yard's plugins"; log_end; exit 1; }
 PLUGIN_MIRROR="$DIR/plugins/marketplaces/$PI_MKT/plugins/$PI_WF/hooks/prod_guard.py"
 if [ -f "$PI_SRC" ]; then PLUGIN="$PI_SRC"; SRC_KIND="upstream source repo"
 else PLUGIN="$PLUGIN_MIRROR"; SRC_KIND="marketplace mirror (source repo absent)"; fi
@@ -115,6 +115,31 @@ EOF
     else log_nofix "its record in $INSTALLED, which names no project folder or no known scope to aim an update at (harbor#709)"; fi
   done <<EOF
 $_ins
+EOF
+fi
+# Enabled is not installed: with no record for its folder, a repo that names the plugin loads nothing and says nothing (a move or a
+# rename leaves the record behind). harbor#709: fleet, zarija and client-dashboards were found so. A user-scope record serves every folder.
+_recs="$(if [ -f "$INSTALLED" ]; then jq -c '.plugins | objects' "$INSTALLED" 2>/dev/null; else echo '{}'; fi || :)"   # no file yet: no record
+_repos="$(sh "$SRC/scope-roots.sh" --repos 2>/dev/null || :)"
+if [ -z "$_recs" ] || [ -z "$_repos" ]; then
+  if [ -z "$_recs" ]; then _how="could not read $INSTALLED"; else _how="scope-roots.sh --repos named no repo"; fi
+  log_warn "$_how, so no repo was checked for a plugin it enables without an install record (harbor#709)"
+else
+  _tab="$(printf '\t')"
+  while IFS="$_tab" read -r _rn _rp; do
+    [ -d "$_rp/.claude" ] || continue
+    _rs="$_rp/.claude/settings.json"; [ -f "$_rs" ] || _rs=/dev/null
+    _rl="$_rp/.claude/settings.local.json"; [ -f "$_rl" ] || _rl=/dev/null   # the local file wins: its false turns the plugin off here
+    _rr="$(CDPATH='' cd -- "$_rp" && pwd -P)"
+    for _pl in "$PI_WF" "$PI_LC"; do
+      jq -es --arg id "$_pl@$PI_MKT" 'map(.enabledPlugins // {}) | add | .[$id] == true' "$_rs" "$_rl" >/dev/null 2>&1 || continue
+      printf '%s' "$_recs" | jq -e --arg id "$_pl@$PI_MKT" --arg p "$_rp" --arg r "$_rr" 'any(.[$id][]?; (.installPath // "") != "" and ((.projectPath // "") as $q | $q == "" or $q == $p or $q == $r))' >/dev/null 2>&1 && continue
+      log_warn "$_rn enables $_pl, but no install record names its folder, so no session there loads it (harbor#709)"
+      _sc=local; if jq -e --arg id "$_pl@$PI_MKT" '.enabledPlugins[$id] == true' "$_rs" >/dev/null 2>&1; then _sc=project; fi
+      log_fix "(cd $(jq -rn --arg p "$_rp" '$p | @sh') && claude plugin install $_pl@$PI_MKT --scope $_sc)"
+    done
+  done <<EOF
+$_repos
 EOF
 fi
 if [ "$(jq -r --arg c "$CMD" '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command] | index($c) != null' "$S")" = true ]; then

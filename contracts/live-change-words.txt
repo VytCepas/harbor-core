@@ -4,7 +4,7 @@
 # BOTH paths, the API and the browser — revised by harbor/D-97 (2026-12-07): live client-system writes no longer ask.
 # The browser cannot tell an edit from a delete except by the label of what it presses, so this list is that judgement,
 # in one place. `harbor chrome` refuses click, dblclick, select, check and uncheck on a target whose label carries one of
-# these, and press Enter/Space and fill/type --submit when the focused control or its form's submit button does;
+# these, and Enter, Space, a typed line break or space, and fill/type --submit when what they would commit does;
 # `confirm_click` is the way through, an allow rule since harbor/D-97, so the refusal makes each live click a deliberate,
 # recorded call rather than an approval.
 #

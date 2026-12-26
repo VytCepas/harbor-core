@@ -7,7 +7,7 @@
 // Every request is logged to <ctl>/calls as `verb args --opt=v`. Behaviour is switched by files in <ctl>, read per request, so a
 // suite changes it with `: > $CTL/blank`: blank, hidden, eval_fail, tablist_fail, fail, upload_denied, late_blank, xerr (holds a log path),
 // page_url (holds a URL), delay_ms (holds a number), download,
-// fail_script, script_result (holds a first line), submit_label (holds a label), submit_fail, wait_result (holds JSON), webmcp_list (holds a listing). The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
+// fail_script, script_result (holds a first line), submit_label and own_label (hold a label), submit_fail, wait_result (holds JSON), webmcp_list (holds a listing). The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
@@ -49,6 +49,12 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     fs.appendFileSync(path.join(ctl, 'calls'), `probe submit${pos[1] ? ` ${pos[1]}` : ''}${raw ? ' [raw]' : ''}\n`);
     if (flag('submit_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
     return { isError: false, text: JSON.stringify(val('submit_label')) };
+  }
+  // The space-focus probe (harbor#1913): own_label holds the focused control's own label; submit_fail fails it too.
+  if (verb === 'eval' && (pos[0] ?? '').includes('space-target')) {
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe space${raw ? ' [raw]' : ''}\n`);
+    if (flag('submit_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    return { isError: false, text: JSON.stringify(val('own_label')) };
   }
   // The shown-secret probe (contracts/browser-script.tsv, contracts/secret-intake.md): `shown` holds what the page shows.
   if (verb === 'eval' && (pos[0] ?? '').includes('e.type !== "password"')) {

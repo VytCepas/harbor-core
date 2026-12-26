@@ -450,13 +450,18 @@ const grants = (label: string) => new RegExp(`${/^button\b/.test(unquoted(label)
 const declines = (name: string) => ['cancel', 'deny', 'decline', 'reject', 'back', 'go back', 'no', 'no thanks', 'not now', 'atšaukti', 'atmesti', 'atgal', 'ne'].includes(words(name).trim());
 const consentWay = (ref: string, name: string, host: string) => !/^[a-z0-9.-]+(:[0-9]+)?$/.test(host) ? 'operator: this page has no host to name, so click it yourself in the agent Chrome' : `only for an app the operator named in this turn: ${CONFIRM_CONSENT} ${JSON.stringify({ args: [ref, name, '<the app>', host] })}; ` +
   'in auto mode ask the operator Yes or No with AskUserQuestion first, quoting that whole call. A password or an account choice stays theirs';
-async function consentPage(c: Conn, S: string, wd: string, verb: string): Promise<{ host: string; path: string; page: boolean }> {
-  const fn = SCRIPTS['page-url'];   // asked of the page, not read off the tab list, where the page's title stands beside it
-  if (!fn) return refuse(`no page-url row in contracts/browser-script.tsv, so ${verb} cannot be checked for a consent`, 'git checkout -- contracts/browser-script.tsv');
+// The page's own address, '' when it gives none: asked of the page, not read off the tab list, where its title stands beside it.
+async function pageAddress(c: Conn, S: string, wd: string, unchecked: string): Promise<string> {
+  const fn = SCRIPTS['page-url'];
+  if (!fn) return refuse(`no page-url row in contracts/browser-script.tsv, so ${unchecked}`, 'git checkout -- contracts/browser-script.tsv');
   let r: { isError: boolean; text: string }, url = '';
   try { r = await c.run({ _: ['eval', fn] }, wd, true); } catch (e) { if (!c.dead) throw e; return goneRefusal(S); }
   if (r.isError) goneCheck(S, r.text);
-  else try { const j = JSON.parse(r.text); if (typeof j === 'string') url = j; } catch { /* no address: refused below */ }
+  else try { const j = JSON.parse(r.text); if (typeof j === 'string') url = j; } catch { /* no address: the caller refuses */ }
+  return url;
+}
+async function consentPage(c: Conn, S: string, wd: string, verb: string): Promise<{ host: string; path: string; page: boolean }> {
+  const url = await pageAddress(c, S, wd, `${verb} cannot be checked for a consent`);
   if (!url) return refuse(`${verb} refused: the page's address could not be read, so a consent page cannot be told from another`, 'harbor chrome tab-list');
   return { host: urlHost(url), path: asciiLower(bareUrl(url)), page: consentUrl(url) };
 }
@@ -578,30 +583,39 @@ async function withChange(c: Conn, wd: string, verb: string, t: Target, r: Res):
   } catch { return { text: `${r.text}\n${UNREAD}`, isError: false }; }
 }
 
-// Enter, Space and --submit commit what the focus sits on (harbor#1541): press, keydown and type --submit ask the focused
+// Enter, Space and --submit commit what the focus sits on (harbor#1541): press, keydown, keyup and type ask the focused
 // element, fill --submit its ref, through the fixed submit-focus/submit-of probes, and a live-change label is refused the
 // way a click on it is. The way through is confirm_click on that button. A probe that cannot answer refuses too.
-const SUBMIT_KEY = /^(?:[A-Za-z]+\+)*(Enter|NumpadEnter|Space| )$/;
+// Playwright takes a raw line break for Enter, presses every part of a chord (Enter+a), and types by pressing each character's
+// key (harbor#1913). A typed space goes by space-focus, the focused control alone: in a field it is text, whatever the form's button.
+const SUBMIT_KEY = /(?:^|\+)(?:Enter|NumpadEnter|Space|[ \r\n])(?:\+|$)/;
 async function submitGuard(c: Conn, S: string, wd: string, verb: string, args: string[]): Promise<void> {
-  const pos = args.filter((a) => !a.startsWith('--'));
-  let ref = '';
-  if (verb === 'press' || verb === 'keydown') { if (!SUBMIT_KEY.test(pos[0] ?? '')) return; }
-  else if (verb === 'type') { if (!args.includes('--submit')) return; }
-  else if (verb === 'fill') { if (!args.includes('--submit')) return; ref = pos[0] ?? ''; if (!/^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(ref)) refuse(`fill --submit takes a snapshot ref, not '${ref}': a selector carries no label for the live-change check`, 'harbor chrome snapshot'); }
+  const pos = args.filter((a) => !a.startsWith('--')), text = pos.join('');
+  let ref = '', row = 'submit-focus', by = '--submit';
+  if (['press', 'keydown', 'keyup'].includes(verb)) { if (!SUBMIT_KEY.test(pos[0] ?? '')) return; by = /[\r\n]/.test(text) ? 'a line break' : `'${pos[0]}'`; }
+  else if (verb === 'type') {
+    if (!args.includes('--submit')) {
+      if (/[\r\n]/.test(text)) by = 'a typed line break';
+      else if (text.includes(' ')) { by = 'a typed space'; row = 'space-focus'; }
+      else return;
+    }
+  }
+  else if (verb === 'fill') { if (!args.includes('--submit')) return; ref = pos[0] ?? ''; row = 'submit-of'; if (!/^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(ref)) refuse(`fill --submit takes a snapshot ref, not '${ref}': a selector carries no label for the live-change check`, 'harbor chrome snapshot'); }
   else return;
   guardLive();
-  const fn = SCRIPTS[ref ? 'submit-of' : 'submit-focus'];
-  if (!fn) refuse(`no ${ref ? 'submit-of' : 'submit-focus'} row in contracts/browser-script.tsv, so ${verb} cannot be checked`, 'git checkout -- contracts/browser-script.tsv');
+  const fn = SCRIPTS[row];
+  if (!fn) refuse(`no ${row} row in contracts/browser-script.tsv, so ${verb} cannot be checked`, 'git checkout -- contracts/browser-script.tsv');
   let r: { isError: boolean; text: string };
   try { r = await c.run({ _: ['eval', fn, ...(ref ? [ref] : [])] }, wd, true); } catch (e) { if (!c.dead) throw e; return goneRefusal(S); }
   if (r.isError) { goneCheck(S, r.text); refuse(`no answer from the submit probe, so ${verb} cannot be checked for a live change`, 'harbor chrome snapshot'); }
   let lab = r.text ?? '';
   try { const j = JSON.parse(lab); if (typeof j === 'string') lab = j; } catch { /* already plain */ }
-  if ((verb === 'press' || verb === 'keydown') && noWindow(wd) && copyClick(lab)) refuse(`copy key refused: '${pos[0]}' on the focused '${lab.slice(0, 200)}' would copy into the headless Chrome's own clipboard, never the macOS one`,
+  lab = lab.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');   // the page's text, printed below: no control character reaches a terminal
+  if (verb !== 'fill' && noWindow(wd) && copyClick(lab)) refuse(`copy key refused: ${by} on the focused '${lab.slice(0, 200)}' would copy into the headless Chrome's own clipboard, never the macOS one`,
     'harbor chrome snapshot, then mcp__harbor_chrome__intake with args ["<ref of that Copy>", "rotate", "<id>"]');
   const hit = destructive(lab);
-  if (hit) handoff(`destructive ${verb} refused: ${verb === 'fill' || verb === 'type' ? '--submit' : `'${pos[0]}'`} would commit '${lab.slice(0, 200)}', which matches '${hit}' — a live change you were asked for takes one deliberate click, not a new question (D-97)`,
-    'harbor chrome snapshot, then mcp__harbor_chrome__confirm_click with args ["<ref of that button>"] (allowed since D-97)');
+  if (hit) handoff(`destructive ${verb} refused: ${by} would commit '${lab.slice(0, 200)}', which matches '${hit}' — a live change you were asked for takes one deliberate click, not a new question (D-97)`,
+    `harbor chrome snapshot, then ${by.startsWith('a typed') ? 'fill <ref> <text> for text meant for a field (it presses no key), or ' : ''}mcp__harbor_chrome__confirm_click with args ["<ref of that button>"] (allowed since D-97)`);
 }
 
 // ── click by name (harbor#1507) ─────────────────────────────────────────────
@@ -1008,7 +1022,7 @@ function webmcpTool(listing: string, name: string): WebmcpTool {
 const ownHosts = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-own-hosts.txt') : '');
 async function networkVerb(c: Conn, S: string, wd: string, args: string[], tm: Timing, t0: number): Promise<Res> {
   if (args.length > 1 || /^-/.test(args[0] ?? '')) refuse('network takes [] or [part of a path]', 'harbor chrome network /api/');
-  const url = (await currentUrl(c, wd)) ?? '';
+  const url = await pageAddress(c, S, wd, 'network cannot tell whose page this is');   // a title in the tab list can name one of ours (harbor#1913)
   const ours = (h: string) => hostIn(asciiLower(h), [ownHosts()]);
   if (privHosts() && !loopbackOk(url) && !bareLines(ownHosts()).length) refuse(`network refused: ${ownHosts()} is missing or empty, so no site is known to be ours`, 'git -C <the private layer> pull --ff-only');
   const own = loopbackOk(url) ? headlessLane(S, wd) : ours(httpsHost(url));

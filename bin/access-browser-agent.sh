@@ -693,36 +693,48 @@ _no_window() { { [ -e "$WORKDIR/.agent" ] || [ -e "$WORKDIR/.headless" ]; } && [
 _live_check() { # the list itself: without it no label can be judged, so nothing that commits runs
   [ -n "$DESTRUCTIVE" ] || _refuse 'no live-change words: contracts/live-change-words.txt is missing or empty, so no label can be checked' 'git checkout -- contracts/live-change-words.txt'
 }
-# press/keydown Enter or Space, and fill/type --submit, commit what the focus sits on (harbor#1541): the fixed
-# submit-focus/submit-of probe of contracts/browser-script.tsv reads the label of that control and of its form's
-# submit buttons, and a live-change label is refused as a click on it is. A probe that cannot answer refuses too.
+# press/keydown/keyup of Enter or Space, a typed line break or space, and fill/type --submit commit what the focus sits on
+# (harbor#1541, harbor#1913; access-chrome-mcp.ts submitGuard says why): the fixed submit-focus/submit-of/space-focus probe
+# of contracts/browser-script.tsv reads the label of that control and, but for a typed space, of its form's submit buttons,
+# and a live-change label is refused as a click on it is. A probe that cannot answer refuses too.
+_has_break() { case "$1" in *"$(printf '\r')"*|*'
+'*) return 0 ;; esac; return 1; }
+_submit_key() { # <key or chord>: does a part of it press Enter or Space
+  if _has_break "$1"; then return 0; fi
+  case "+$1+" in *+Enter+*|*+NumpadEnter+*|*+Space+*|*'+ +'*) return 0 ;; esac
+  return 1
+}
 _submit_guard() { # <arg>... of $VERB
-  _sk=''; _sr=''; _ss=''
-  for _a in "$@"; do case "$_a" in --submit) _ss=1 ;; -*) ;; *) [ -n "$_sk" ] || _sk="$_a" ;; esac; done
+  _sk=''; _sr=''; _ss=''; _st=''; _sn=submit-focus; _sw='--submit'; _sh=''
+  for _a in "$@"; do case "$_a" in --submit) _ss=1 ;; -*) ;; *) [ -n "$_sk" ] || _sk="$_a"; _st="$_st$_a" ;; esac; done
   case "$VERB" in
-    press|keydown) printf '%s' "$_sk" | grep -Eq '^([A-Za-z]+\+)*(Enter|NumpadEnter|Space| )$' || return 0 ;;
-    type) [ -n "$_ss" ] || return 0; _sk='' ;;
-    fill) [ -n "$_ss" ] || return 0; _sr="$_sk"
+    press|keydown|keyup) _submit_key "$_sk" || return 0
+      _sw="'$_sk'"; if _has_break "$_sk"; then _sw='a line break'; fi ;;
+    type)
+      if [ -z "$_ss" ]; then
+        if _has_break "$_st"; then _sw='a typed line break'
+        else case "$_st" in *' '*) _sw='a typed space'; _sn=space-focus ;; *) return 0 ;; esac; fi
+        _sh='fill <ref> <text> for text meant for a field (it presses no key), or '
+      fi ;;
+    fill) [ -n "$_ss" ] || return 0; _sr="$_sk"; _sn=submit-of
       case "$_sr" in e[0-9]*|f[0-9]*e[0-9]*) case "$_sr" in *[!abcdefghijklmnopqrstuvwxyz0-9]*) _sr='' ;; esac ;; *) _sr='' ;; esac
       [ -n "$_sr" ] || _refuse "fill --submit takes a snapshot ref, not '$_sk': a selector carries no label for the live-change check" 'harbor chrome snapshot' ;;
     *) return 0 ;;
   esac
   _live_check
-  _sn=submit-focus; [ -z "$_sr" ] || _sn=submit-of
   _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
   [ -n "$_fn" ] || _refuse "no $_sn row in contracts/browser-script.tsv, so $VERB cannot be checked" 'git checkout -- contracts/browser-script.tsv'
   _o="$WORKDIR/.submit-probe"; mkdir -p "$WORKDIR"
   _cli_run "-s=$S" --raw eval "$_fn" ${_sr:+"$_sr"} > "$_o" 2>/dev/null \
     || { _gone_check "$_o"; _refuse "no answer from the submit probe, so $VERB cannot be checked for a live change" 'harbor chrome snapshot'; }
-  _sl="$({ jq -r 'if type == "string" then . else tostring end' "$_o" 2>/dev/null || cat "$_o"; } | tr -s ' \t\n' '   ' | sed 's/^ //; s/ $//' | cut -c1-200)"
-  case "$VERB" in press|keydown)
+  _sl="$({ jq -r 'if type == "string" then . else tostring end' "$_o" 2>/dev/null || cat "$_o"; } | LC_ALL=C tr '[:cntrl:]' ' ' | tr -s ' ' | sed 's/^ //; s/ $//' | cut -c1-200)"   # the page's text, printed below: no control character
+  case "$VERB" in press|keydown|keyup|type)
     if _no_window && _copy_click "$_sl"; then
-      _refuse "copy key refused: '$_sk' on the focused '$_sl' would copy into the headless Chrome's own clipboard, never the macOS one" 'harbor chrome snapshot, then harbor chrome intake <ref of that Copy> rotate <id>'
+      _refuse "copy key refused: $_sw on the focused '$_sl' would copy into the headless Chrome's own clipboard, never the macOS one" 'harbor chrome snapshot, then harbor chrome intake <ref of that Copy> rotate <id>'
     fi ;;
   esac
   if _hit="$(_destructive "$_sl")"; then
-    case "$VERB" in fill|type) _sw='--submit' ;; *) _sw="'$_sk'" ;; esac
-    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — a live change you were asked for takes one deliberate click, not a new question (D-97)" 'harbor chrome snapshot, then HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button'
+    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — a live change you were asked for takes one deliberate click, not a new question (D-97)" "harbor chrome snapshot, then ${_sh}HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button"
   fi
 }
 
@@ -1572,7 +1584,7 @@ EOF
       esac
     done
     _consent_keys "$@"
-    case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac
+    case "$VERB" in press|keydown|keyup|type|fill) _submit_guard "$@" ;; esac
     # An image cannot be redacted: a screenshot or pdf of a page that SHOWS a credential is refused, by the shown-secret
     # probe of contracts/browser-script.tsv the MCP route runs too (contracts/secret-intake.md). Fail closed.
     case "$VERB" in screenshot|pdf)
