@@ -439,7 +439,7 @@ tests/doc/visual-check/output-contract.test.sh bin/doc-visual-check.sh bin/doc-v
 hooks/failure-observe/output-contract.test.sh hooks/failure-observe/failure-observe.sh bin/library-admission.sh bin/library-log.sh hooks/failure-observe/output-contract.test.sh tests/lib/core.sh
 tests/memory/isa-index/output-contract.test.sh bin/doc-isa-index.sh bin/library-log.sh tests/memory/isa-index/output-contract.test.sh tests/lib/core.sh
 tests/memory/memory-lint/output-contract.test.sh bin/memory-lint.sh bin/library-log.sh tests/memory/memory-lint/output-contract.test.sh tests/lib/core.sh
-tests/memory/memory/output-contract.test.sh bin/memory.sh bin/library-log.sh tests/memory/memory/output-contract.test.sh tests/lib/core.sh
+tests/memory/memory/output-contract.test.sh bin/harbor bin/library-fs.sh bin/library-hub.sh bin/library-log.sh bin/memory.sh bin/scope-roots.sh tools/memory/* tests/memory/memory/output-contract.test.sh tests/lib/core.sh
 tests/proposal/proposal/output-contract.test.sh bin/proposal.sh bin/library-log.sh tests/proposal/proposal/output-contract.test.sh tests/lib/core.sh
 tests/scope/pack/skill-packs.test.sh bin/pack.sh bin/scope-roots.sh bin/deploy-install-lib.sh bin/library-log.sh bin/lint-leaks.sh contracts/leak-patterns.tsv contracts/pack.md contracts/pack-frontmatter-keys.txt contracts/skill-pack-frontmatter-keys.txt tests/scope/pack/skill-packs.test.sh tests/scope/pack/fixture.sh tests/lib/core.sh
 tests/access/environment/visibility.test.sh bin/access-environment.sh bin/library-log.sh bin/scope-roots.sh contracts/roots.tsv standards/naming/controls.tsv tests/access/environment/visibility.test.sh tests/lib/core.sh
