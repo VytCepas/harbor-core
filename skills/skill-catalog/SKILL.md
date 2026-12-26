@@ -71,7 +71,7 @@ not.
 |---|---|---|---|
 | `verify-test-strength` | `test-strength` | Yard's: it mutates one module and strengthens its tests until mutants die | Harbor's: it mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
 | `review` | `audit-review-fanout` | Yard's, one reviewer, for the repo's own flow; a push through `gate-push` still needs the Harbor review record | Harbor's: a lens fan-out with a verifier per finding |
-| `save-memory` | `harbor memory <words>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store and every repo's notes | Harbor's |
+| `save-memory` | `memory <terms>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store | Harbor's |
 | `status` | `harbor status`, `status-suggest-scan` | Both, not twins: Yard's reports the repo's git state and tasks; Harbor's report the box's counts, and what a person keeps doing by hand | Harbor's |
 
 ## Slice it — do not read it end to end
@@ -146,7 +146,6 @@ checkout (`~/port/harbor`) or your worktree of it.
 | Verb | Use when | Run |
 |---|---|---|
 | `harbor status` | see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) | `harbor status [--json]; harbor status obligations --json` |
-| `harbor memory` | start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start | `harbor memory <words>` |
 | `harbor find` | work in a repo you do not know yet: you need the scripts, tests, checks and docs a family or system owns; Harbor checkout only (it reads Harbor's registry) | `harbor find <term>` |
 | `harbor browser probe` | fetch a client site or a live page: you need what a page really serves, headers and body, before you claim anything about it | `harbor browser probe <url>` |
 | `harbor refs` | rename or delete a path or an id: you are about to rename or delete a path or an id and need every place that cites it; Harbor checkout only | `harbor refs <path-or-id>` |
@@ -190,6 +189,7 @@ checkout (`~/port/harbor`) or your worktree of it.
 
 | Tool | Use when | Run |
 |---|---|---|
+| `memory.sh` | start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start | `memory <terms>` |
 | `test-suite-run.sh` | run the tests of any repo: you run tests: in a Harbor checkout it carries the idle and hard timeouts and the CPU governor and selects by changeset; in any other repo it runs that repo's own runner (justfile, package.json, Makefile, Cargo, go, pytest) or says it cannot and names none, and it never reports green for running nothing | `test-suite-run --select [<suite-or-path>...]` |
 | `test-suite-fast.sh` | check an edit quickly in the Harbor checkout: you changed a few files and want the few suites that are about them in seconds, through the suite runner; before a push the full selection still runs | `sh bin/test-suite-fast.sh [--plan] [<path>...]` |
 | `ci-wait.sh` | wait for a PR's CI: you wait on a PR's CI verdict (never poll gh pr checks, gh run watch or gh pr view in a loop); run it in the background: exit 0 green, 1 red, 3 still running | `ci-wait <owner/repo>#<n> --timeout 1800` |
@@ -255,7 +255,7 @@ does not carry the path sends you back to the top.
 - `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building — numbered decisions, options, recommendation first
 - `/skill-catalog` — `~/.claude/commands/skill-catalog.md` — Everything installed, which tier it is in, and whether the box has drifted from the repo
 - `harbor status` — see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
-- `harbor memory` — start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start — `harbor memory <words>`
+- `memory.sh` — start a task, or wonder whether it was done before: you need what the notes store already knows about a subject before you start — `memory <terms>`
 - `harbor find` — work in a repo you do not know yet: you need the scripts, tests, checks and docs a family or system owns; Harbor checkout only (it reads Harbor's registry) — `harbor find <term>`
 - `test-suite-run.sh` — run the tests of any repo: you run tests: in a Harbor checkout it carries the idle and hard timeouts and the CPU governor and selects by changeset; in any other repo it runs that repo's own runner (justfile, package.json, Makefile, Cargo, go, pytest) or says it cannot and names none, and it never reports green for running nothing — `test-suite-run --select [<suite-or-path>...]`
 - `test-suite-fast.sh` — check an edit quickly in the Harbor checkout: you changed a few files and want the few suites that are about them in seconds, through the suite runner; before a push the full selection still runs — `sh bin/test-suite-fast.sh [--plan] [<path>...]`

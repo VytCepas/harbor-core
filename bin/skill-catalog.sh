@@ -421,7 +421,7 @@ not.
 |---|---|---|---|
 | `verify-test-strength` | `test-strength` | Yard's: it mutates one module and strengthens its tests until mutants die | Harbor's: it mutates the guarded artefact (`skills/test-strength/bin/prove.sh`) and adds the right-reason and unusual-input checks |
 | `review` | `audit-review-fanout` | Yard's, one reviewer, for the repo's own flow; a push through `gate-push` still needs the Harbor review record | Harbor's: a lens fan-out with a verifier per finding |
-| `save-memory` | `harbor memory <words>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store and every repo's notes | Harbor's |
+| `save-memory` | `memory <terms>` (a command) | Both, not twins: Yard's writes the repo's own `.agents/memory/`, Harbor's searches the box store | Harbor's |
 | `status` | `harbor status`, `status-suggest-scan` | Both, not twins: Yard's reports the repo's git state and tasks; Harbor's report the box's counts, and what a person keeps doing by hand | Harbor's |
 
 ## Slice it — do not read it end to end

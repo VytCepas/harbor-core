@@ -43,46 +43,9 @@ M="$T_TMP/many"; mkdir -p "$M"; for i in 01 02 03 04 05 06 07 08 09 10 11 12 13;
 for _rung in grep bm25; do
   _bun=/nonexistent/bun; [ "$_rung" = grep ] || _bun="$(command -v bun || :)"
   [ -n "$_bun" ] || { echo "  SKIP: no bun on this machine, so the bm25 tier is not judged"; continue; }
-  _o="$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/harbor" memory --root "$M" consent mode 2>&1)"
+  _o="$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" consent mode 2>&1)"
   t_eq "$_rung: the last line says how many more" "memory: 10 result(s), tier $_rung; 3 more (--limit 0 = all)" "$(printf '%s\n' "$_o" | tail -1)"
-  t_eq "$_rung: --limit 0 is all" "memory: 13 result(s), tier $_rung" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/harbor" memory --root "$M" --limit 0 consent mode 2>&1 | tail -1)"
-  t_eq "$_rung: --json keeps every hit" "13 0" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/harbor" memory --root "$M" --json consent mode 2>/dev/null | jq -r '"\(.count) \(.more)"')"
+  t_eq "$_rung: --limit 0 is all" "memory: 13 result(s), tier $_rung" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" --limit 0 consent mode 2>&1 | tail -1)"
+  t_eq "$_rung: --json keeps every hit" "13 0" "$(HARBOR_MEMORY_BUN="$_bun" sh "$T_ROOT/bin/memory.sh" --root "$M" --json consent mode 2>/dev/null | jq -r '"\(.count) \(.more)"')"
 done
-t_section "harbor memory asks Fleet where Fleet reads this store, and says so where it cannot (harbor#1425)"
-FB="$T_TMP/fleet-cli"; FY="$T_TMP/f.yaml"; H1="$T_TMP/h1"; S="$H1/cfg/MEMORY"
-mkdir -p "$S"; printf 'consent here\n' > "$S/own.md"; ln -s "$S" "$T_TMP/alias"
-fleet_is() { printf '#!/bin/sh\n%s\n' "$1" > "$FB"; chmod +x "$FB"; }
-echoes() { fleet_is 'case " $* " in *" --json "*) echo "[{\"file\":{\"project\":\"p\",\"path\":\"/x/a.md\",\"name\":\"a\",\"description\":null,\"body\":\"long\"},\"line_number\":2,\"line\":\"hit\",\"score\":1.5,\"matched\":1,\"total_notes\":4}]" ;; *) echo "fleet: $*" ;; esac'; }
-lists() { printf 'fleet: []\nmemory_sources:\n%s\nroot: /x\n' "$1" > "$FY"; }
-via() { env HOME="$H1" CLAUDE_CONFIG_DIR="$H1/cfg" HARBOR_MEMORY_BUN=/nonexistent/bun HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$FB" HARBOR_SCOPE_FLEET_FILE="$FY" sh "$T_ROOT/bin/harbor" memory "$@" 2>&1; }
-plain() { env HOME="$H1" CLAUDE_CONFIG_DIR="$H1/cfg" HARBOR_MEMORY_BUN=/nonexistent/bun HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$FB" HARBOR_SCOPE_FLEET_FILE="$FY" sh "$T_ROOT/bin/memory.sh" "$@" 2>&1; }
-OWN="memory: 1 result(s), tier grep"; echoes; lists "  - $S"
-t_eq "the words are Fleet's to answer, ten notes" "fleet: memory --fleet $FY --limit 10 -- consent mode" "$(via consent mode)"
-t_eq "...a limit is passed on" "fleet: memory --fleet $FY --limit 3 -- consent" "$(via --limit=3 consent)"
-t_eq "...every word is a word, a subcommand's name too" "fleet: memory --fleet $FY --limit 10 -- graph theory" "$(via graph theory)"
-t_eq "...a word like a flag goes after --" "fleet: memory --fleet $FY --limit 10 -- --nope" "$(via -- --nope)"
-t_eq "--json is this tool's one shape, and no note's body" '["fleet","consent",1,3,"/x/a.md","p",false]' \
-  "$(via --json consent | jq -c '[.tier, .query, .count, .more, .results[0].path, .results[0].project, (.results[0] | has("body"))]')"
-lists "  - \"$T_TMP/alias\"  # by another path"
-t_has "the store named through a link counts" "$(via consent)" "fleet: memory"
-for _l in "  - $T_TMP/elsewhere" "  []"; do lists "$_l"; _o="$(via consent)"
-  t_has "a Fleet that does not list this store is not asked: [${_l#"${_l%%[![:space:]]*}"}]" "$_o" "$OWN"; t_has "...and it is said" "$_o" "does not list"; done
-lists "  - $S"; fleet_is 'echo half; exit 3'; _o="$(via consent)"
-t_has "a Fleet that fails is said" "$_o" "Fleet failed (exit 3): only this store is searched"
-t_has "...this store answers" "$_o" "$OWN"; t_hasnt "...and its half answer is not shown" "$_o" "half"
-fleet_is 'echo nonsense'; t_has "unreadable JSON is said" "$(via --json consent)" "Fleet's JSON could not be read"
-mkdir -p "$T_TMP/slp"; RS="$(command -v sleep)"; printf '#!/bin/sh\n[ "$1" != 30 ] || set -- 1\nexec "%s" "$@"\n' "$RS" > "$T_TMP/slp/sleep"; chmod +x "$T_TMP/slp/sleep"
-fleet_is 'sleep 5; echo late'; _p="$PATH"; PATH="$T_TMP/slp:$PATH"; _o="$(via consent)"; PATH="$_p"
-t_has "a Fleet that hangs is cut at 30 s" "$_o" "did not answer in 30 s"; t_has "...and this store answers" "$_o" "$OWN"
-echoes; rm -f "$FB"; _o="$(via consent)"; t_has "no Fleet: this store answers" "$_o" "$OWN"; t_hasnt "...without a word about Fleet" "$_o" "Fleet"
-echoes; lists "  - $M"   # Fleet reads it too: only the caller's naming it keeps the search here
-t_has "a named store stays this tool's" "$(via --root "$M" consent)" "3 more"
-t_has "...in the = form" "$(via --root="$M" consent)" "3 more"
-t_has "...and from the environment" "$(HARBOR_MEMORY_ROOT="$M" via consent)" "3 more"
-lists "  - $S"
-t_has "the plain command never asks Fleet" "$(plain consent)" "$OWN"
-t_exit "an unknown flag is a usage error" 2 via --nope consent
-t_exit "no words is a usage error" 2 via
-t_has "--help is help" "$(via --help)" "on-demand L0 memory retrieval"
-
 t_done

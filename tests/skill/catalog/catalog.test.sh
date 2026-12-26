@@ -443,6 +443,6 @@ book "$T_TMP/neutral" >/dev/null
 twin() { awk -F' *[|] *' -v y="\`$1\`" '$2 == y && NF == 6 && $4 != "" && $5 != "" { print $3 }' "$TRACKED"; }  # <yard skill> -> Harbor's side, only when both "where" cells are filled
 t_eq "verify-test-strength: its Harbor side, and where each applies" '`test-strength`' "$(twin verify-test-strength)"
 t_eq "review" '`audit-review-fanout`' "$(twin review)"
-t_eq "save-memory" '`harbor memory <words>` (a command)' "$(twin save-memory)"
+t_eq "save-memory" '`memory <terms>` (a command)' "$(twin save-memory)"
 t_eq "status" '`harbor status`, `status-suggest-scan`' "$(twin status)"
 t_done

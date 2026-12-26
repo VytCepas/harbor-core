@@ -51,7 +51,6 @@ constitution	deploy.sh --only constitution	no	policy/constitution.md to the box 
 browser	access-browser.sh	yes	which browser backend, and drive it (route/doctor/probe/hosts/cdp)
 chrome	access-browser-agent.sh	yes	the operator's Chrome through the Playwright Extension, attended and guarded (router row 4)
 refs	doc-graph-generate.sh --refs	no	every edge touching a path or id: references, deploys, generators, stamps (--sites: git grep's shape); Harbor checkout only
-memory	memory.sh --fleet-first	yes	search what the box already knows: Fleet's memory search, else this store (--limit 0 = all)
 find	standard-catalog.sh --find	no	the scripts, tests, checks, docs and controls of a family, subsystem, domain or system; Harbor checkout only
 tree	standard-catalog.sh --tree	no	the seven D-57 levels from the registry, down to the families' components and elements (--files lists paths)
 event	event-bus.sh	no	the local event bus: emit, wait (0 match, 3 deadline), since, tail, prune; dispatch, on, pull, subscribe (E2)
