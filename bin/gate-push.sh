@@ -25,7 +25,13 @@
 # whose output is part of it (`just --show fast-ci`). In-tree inputs are pinned by the sha: verify refuses a tree
 # with uncommitted tracked changes.
 #
-# THE REVIEW COMES FIRST (D-99, check push.review). A push no gate-review record covers is refused before any check
+# NO SECRET LEAVES (harbor#1895, check gate.push-secrets). On every push path, before the pushing connection, gitleaks
+# reads each commit the push target does not advertise (git ls-remote). The allow-list files the branch carries are not
+# read: .gitleaks.toml and .gitleaksignore come from the target's default branch. A `gitleaks:allow` comment on a pushed
+# line IS honoured, so a branch can allow its own line. It cannot scan = it found something.
+# Mode: its controls.tsv row (block when run from the pushed tree), or HARBOR_GATE_PUSH_SECRETS.
+#
+# THE REVIEW COMES FIRST (D-99, check gate.push-review). A push no gate-review record covers is refused before any check
 # runs, and a pushed head gets the `agent-review` commit status. Off: touch ~/.local/state/harbor/push-review.off.
 #
 # WHY A HAND-WRITTEN RECORD DOES NOT SKIP. The tag is sha256(key, message) under a key at
@@ -52,7 +58,7 @@ while [ -L "$_self" ]; do
   _sl="$(readlink "$_self")"
   case "$_sl" in /*) _self="$_sl" ;; *) _self="$(dirname "$_self")/$_sl" ;; esac
 done
-HERE="$(dirname "$_self")"
+HERE="$(CDPATH= cd -- "$(dirname "$_self")" && pwd)"  # absolute: the scan runs from another directory
 . "$HERE/library-log.sh"
 log_init gate-push
 # die <what failed> <fix> [exit] — every refusal of the run names its fix (contracts/logging.md)
@@ -234,10 +240,155 @@ passed() {
 # The head carries its review where gate-merge.sh reads it; a failed post costs only a re-run of the post.
 gate_post_review() { # <sha> <remote>
   [ -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ] || sh "$HERE/gate-review.sh" post "$1" "$2" \
-    || log_note "[check:push.review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+    || log_note "[check:gate.push-review] agent-review not set on $(printf '%s' "$1" | cut -c1-12): gate-review post $1 $2"
+}
+
+# login_left <remote> -> the minutes left on the login git will use for it, found as git-credential.sh finds it; empty = not
+# known. Line 1 of the cached file is the expiry; the token under it is never read.
+login_left() {
+  _lc="${HARBOR_ACCESS_CONFINEMENT_CACHE:-$HOME/.cache/harbor/confinement}"
+  _lo="$(git config --get "remote.$1.url" 2>/dev/null)" || _lo=
+  case "$_lo" in *github.com[:/]*) _lo="${_lo#*github.com[:/]}"; _lo="${_lo%%/*}" ;; *) return 0 ;; esac
+  _la="$(awk -F'\t' -v o="$_lo" 'tolower($1) == tolower(o) { print $2; exit }' "$_lc/orgs.tsv" 2>/dev/null)" || _la=
+  _lx=; { read -r _lx < "$_lc/gh-${_la:-VytCepas}"; } 2>/dev/null || :
+  case "$_lx" in ''|*[!0-9]*) ;; *) echo $(( (_lx - $(date +%s)) / 60 )) ;; esac
+}
+
+# ── no secret leaves ──────────────────────────────────────────────────────────────────────────────────────────
+# secrets_mode: sets _smode and _sby, what decided it.
+secrets_mode() {
+  _sby=HARBOR_GATE_PUSH_SECRETS; _smode="${HARBOR_GATE_PUSH_SECRETS:-}"
+  case "$_smode" in warn|block|off) return ;; esac
+  # Run from the tree being pushed, that branch's own register row must not lower the mode.
+  _stool="$(CDPATH= cd -P -- "$HERE/.." 2>/dev/null && pwd -P)"
+  _stree="$(CDPATH= cd -P -- "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P)"
+  [ "$_stool" != "$_stree" ] || { _smode=block; return; }
+  _sby='controls.tsv row check.gate-push-secrets'
+  _smode="$(awk -F'\t' '$1 == "check.gate-push-secrets" { print $2 }' "$HERE/../standards/naming/controls.tsv" 2>/dev/null)"
+  case "$_smode" in warn|off) ;; *) _smode=block ;; esac  # an unreadable register blocks
+}
+secrets_stop() { # <what> <fix>: block refuses the push, warn says it and lets it go
+  [ "$_smode" = block ] && die "[check:gate.push-secrets] $1: nothing pushed" "$2"
+  log_warn "[check:gate.push-secrets] $1 (warn mode: the push goes on)"; log_fix "$2"
+}
+secrets_gate() { # <sha> <remote>
+  secrets_mode
+  [ "$_smode" != off ] || { log_skip "[check:gate.push-secrets] off ($_sby): the commits were not scanned"; return 0; }
+  command -v gitleaks >/dev/null 2>&1 || { secrets_stop "gitleaks is not on PATH, so nothing was scanned" "$(pkg_hint gitleaks)"; return 0; }
+  _std="$(mktemp -d "${TMPDIR:-/tmp}/gate-push-secrets.XXXXXX")" || { secrets_stop "no scratch directory, so nothing was scanned" "check TMPDIR"; return 0; }
+  trap 'rm -rf "$_std"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM  # the report holds commit messages
+  _sfix="git fsck names a broken object; git fetch $2 refreshes its refs; then gate-push again"; _smiss=0
+  secrets_scan "$1" "$2"
+  rm -rf "$_std"; trap - EXIT HUP INT TERM
+  [ "$_smiss" = 0 ] || log_note "[check:gate.push-secrets] commits that $_smiss branch(es) or tag(s) on $2 point at are not in this checkout, so more history may be read than the push adds: git fetch $2"
+  case "$_sres" in
+    clean) log_ok "[check:gate.push-secrets] no secret in the $_sn commit(s) $2 lacks" ;;
+    none) log_ok "[check:gate.push-secrets] $2 already has every commit: nothing to scan" ;;
+    found) secrets_stop "gitleaks found $(printf '%s\n' "$_shits" | grep -c .) secret(s) in the commits this push would publish" \
+      "rotate each one, then rewrite the unpushed commit that holds it (a later commit that deletes the line still publishes it). A false positive is the operator's to let through: an allow-list in the default branch's .gitleaks.toml, merged by its own PR (this branch's copy is not read), or gitleaks:allow on the line" ;;
+    *) secrets_stop "could not scan: $_sres" "$_sfix" ;;
+  esac
+}
+# secrets_range <sha> <remote>: what the push target advertises now, asked of the address the push goes to; a tracking
+# ref can remember a commit the remote has since dropped. Sets _sx (the exclusions), _sn (commits left to read),
+# _shead and _shref (the target's HEAD); on failure sets _sres and returns 1.
+secrets_range() {
+  _surls="$(git remote get-url --push --all "$2" 2>/dev/null)" \
+    || _surls="$(git -c "remote.gate-push-url.url=$2" remote get-url --push gate-push-url 2>/dev/null)" || _surls="$2"
+  printf '%s\n' "$_surls" > "$_std/urls"; _nurl=0; _shead=''; _shref=''
+  _lsmax="${HARBOR_GATE_PUSH_LS_SECONDS:-60}"; case "$_lsmax" in ''|*[!0-9]*) _lsmax=60 ;; esac
+  while IFS= read -r _url; do
+    # No prompt and a bound: an address that asks or stalls must end the scan, not hang the push.
+    # hub_bounded stands in for timeout(1); the subshell keeps what library-hub does when sourced to itself.
+    ( . "$HERE/library-hub.sh" && hub_bounded "$_lsmax" env GIT_TERMINAL_PROMPT=0 git ls-remote --symref "$_url" ) < /dev/null > "$_std/ls" 2>/dev/null \
+      || { _sres="git ls-remote could not list $2"; _sfix="check its address and your login (git ls-remote $2), then gate-push again"; return 1; }
+    [ "$_nurl" != 0 ] || {
+      _shead="$(awk -F'\t' '$2 == "HEAD" && $1 !~ /^ref: / { print $1 }' "$_std/ls")"
+      _shref="$(awk -F'\t' '$2 == "HEAD" && $1 ~ /^ref: / { sub(/^ref: (refs\/heads\/)?/, "", $1); print $1 }' "$_std/ls")"
+    }
+    _nurl=$(( _nurl + 1 ))
+    awk -F'\t' '$1 !~ /^ref: / { print $1 }' "$_std/ls" | sort -u >> "$_std/adv"
+    cat "$_std/ls" >> "$_std/ls.all"
+  done < "$_std/urls"
+  # Excluded: only what every push address advertises and this checkout holds.
+  sort "$_std/adv" | uniq -c | awk -v n="$_nurl" '$1 == n { print $2 "^{commit}" }' \
+    | GIT_NO_REPLACE_OBJECTS=1 git cat-file --batch-check='%(objectname) %(objecttype)' > "$_std/have" \
+    || { _sres="the advertised commits could not be read"; return 1; }
+  # Only a branch or tag is worth a fetch: GitHub's refs/pull/* are never fetched, so they would raise the hint on every push.
+  _smiss="$(awk 'NR == FNR { if ($NF == "missing") { sub(/\^.*/, "", $1); m[$1] = 1 }; next }
+                 $2 ~ /^refs\/(heads|tags)\// && ($1 in m) { sub(/\^\{\}$/, "", $2); r[$2] = 1 } END { for (i in r) n++; print n + 0 }' "$_std/have" FS='\t' "$_std/ls.all")"
+  awk '$2 == "commit" { print "^" $1 }' "$_std/have" > "$_std/excl"
+  # A remote can advertise more refs than an argument list holds; the boundary of the range excludes the same commits.
+  GIT_NO_REPLACE_OBJECTS=1 git rev-list --boundary "$1" --stdin < "$_std/excl" > "$_std/range" 2>/dev/null \
+    || { _sres="the range of $1 is unreadable"; return 1; }
+  _sn="$(grep -vc '^-' "$_std/range" || :)"
+  _sx="$(sed -n 's/^-/^/p' "$_std/range" | tr '\n' ' ')"; _sx="${_sx% }"
+}
+# secrets_scan <sha> <remote>: sets _sres to clean, none, found (and notes each) or why it could not scan.
+secrets_scan() {
+  secrets_range "$1" "$2" || return 0
+  [ "$_sn" != 0 ] || { _sres=none; return; }
+  # Every setting that could hide a diff from the scanner is pinned: attributes, textconv, colour, prefixes, merges, root.
+  # The branch's .gitattributes can hide a diff (`-diff`): git reads attributes from the empty tree instead. A git too old
+  # for that (before 2.41) reads every file as text, which is complete but slow: 108 MB against 10 on a repo with images.
+  _sa="$(git hash-object -t tree /dev/null)"; _stx=''
+  git --attr-source="$_sa" rev-parse --git-dir >/dev/null 2>&1 || { _sa=''; _stx=' --text'; }
+  # A merge's own changes: what differs from the automatic merge (git 2.36), else against each parent, which reads more.
+  for _sdm in --diff-merges=remerge --diff-merges=separate -m; do git log -n 0 "$_sdm" "$1" >/dev/null 2>&1 && break; done
+  _so="--no-color --no-decorate --no-show-signature --pretty=medium --date=default --root$_stx --no-textconv --no-ext-diff --submodule=short --src-prefix=a/ --dst-prefix=b/ $_sdm $1${_sx:+ $_sx}"  # no empty word: gitleaks hands it to git
+  env GIT_NO_REPLACE_OBJECTS=1 ${_sa:+GIT_ATTR_SOURCE="$_sa"} git log -p -U0 $_so > /dev/null 2>&1 || { _sres="git cannot read every commit in the range"; return; }
+  _sg="$(git rev-parse --git-common-dir 2>/dev/null)" && _sg="$(CDPATH= cd -- "$_sg" && pwd -P)" || { _sres="no git directory"; return; }
+  # The allow-list is the one on the target's default branch: the pushed branch's copy would let it switch the scan off.
+  printf '[extend]\nuseDefault = true\n' > "$_std/config.toml"
+  if [ -n "$_shead" ]; then
+    if git cat-file -e "$_shead^{commit}" 2>/dev/null; then
+      _sl="$(git ls-tree --name-only "$_shead" -- .gitleaks.toml .gitleaksignore 2>/dev/null)" || { _sres="the default branch $_shref is unreadable"; return; }
+      for _sf in $_sl; do
+        _sd="$_std/$_sf"; [ "$_sf" != .gitleaks.toml ] || _sd="$_std/config.toml"
+        git cat-file blob "$_shead:$_sf" > "$_sd" 2>/dev/null || { _sres="$_sf on $_shref is unreadable"; return; }
+      done
+    else log_note "[check:gate.push-secrets] $2's default branch $_shref is not in this checkout, so the default rules are used: git fetch $2"; fi
+  fi
+  # The source is the git directory and the cwd is empty, so gitleaks finds no file of the branch's to obey.
+  _sr=0
+  ( cd "$_std" && export GIT_NO_REPLACE_OBJECTS=1 && { [ -z "$_sa" ] || export GIT_ATTR_SOURCE="$_sa"; } && sh "$HERE/gate-secrets.sh" history "$_sg" "$_std/config.toml" "$_std/report.json" \
+      --no-color --gitleaks-ignore-path "$_std" --log-opts="$_so" ) > "$_std/out" 2>&1 || _sr=$?
+  _shits="$(sh "$HERE/gate-secrets.sh" hits "$_std/report.json" | LC_ALL=C tr -d '\001-\010\013-\037\177')"
+  if [ -n "$_shits" ]; then
+    printf '%s\n' "$_shits" | while IFS= read -r _h; do log_note "secret (commit:file:rule:line): $_h"; done
+    _sres=found
+  elif [ "$_sr" != 0 ] || grep -Eq ' (ERR|FTL) ' "$_std/out"; then  # gitleaks exits 0 when its git call fails
+    _se="$(sed -n '/ \(ERR\|FTL\) /{p;q;}' "$_std/out")"; [ -n "$_se" ] || _se="$(sh "$HERE/gate-secrets.sh" says "$_std/out")"
+    _sres="gitleaks failed (exit $_sr): $_se"
+  else _sres=clean; fi
+}
+# The push sends the branch by name, so it goes only while the name still is the commit that was judged.
+same_branch() {
+  [ "$(git rev-parse -q --verify "refs/heads/$_br" 2>/dev/null)" = "$_sha" ] \
+    || die "$_br moved from $_s8 while this push was judged: nothing was pushed" "gate-push again: the new commit is judged then"
+}
+
+# The open PR's body against the pushed diff (harbor#1847), after the push so a slow gh can never hold it. Advisory, and
+# silent when gh, an OPEN PR, a Touches line (another repo's PR may not use the labels) or lint-pr is missing.
+gate_lint_pr() { # <branch>
+  [ -f "$HERE/lint-pr.sh" ] || return 0
+  _pb="$(gh pr view "$1" --json body,state --jq 'select(.state=="OPEN").body' 2>/dev/null)" || return 0
+  printf '%s\n' "$_pb" | grep -q '^\*\*Touches:\*\*' || return 0
+  _pf="$(mktemp "${TMPDIR:-/tmp}/gate-push-pr.XXXXXX")"
+  git diff --name-only 'origin/main...HEAD' > "$_pf" 2>/dev/null  # a failed diff leaves the list empty, which lint-pr does not judge
+  printf '%s\n' "$_pb" | sh "$HERE/lint-pr.sh" --body-file - --files "$_pf" || :
+  rm -f "$_pf"
 }
 
 run() {
+  # --queued <epoch> <sha>:<branch>: this script's own second start, in the CPU slot it queued for at <epoch>. Every check
+  # runs again, and only on the commit and branch that queued.
+  _q=''; _qh=''
+  if [ "${1:-}" = --queued ]; then
+    _q="${2:-}"; _qh="${3:-}"
+    case "$_q" in ''|*[!0-9]*) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+    case "$_qh" in *:?*) shift 3 ;; *) die "--queued is gate-push's own flag" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
+  fi
   _u=''; [ "${1:-}" = -u ] && { _u=-u; shift; }
   case "${1:-}" in -*) die "unknown option: $1" "sh bin/gate-push.sh [-u] [<remote>]" 2 ;; esac
   _top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree" "cd <repo> && sh bin/gate-push.sh" 2
@@ -247,26 +398,58 @@ run() {
   _ref="refs/heads/$_br:refs/heads/$_br"
   _sha="$(git rev-parse HEAD)"
   _s8="$(printf '%s' "$_sha" | cut -c1-12)"
+  [ -z "$_q" ] || [ "$_qh" = "$_sha:$_br" ] \
+    || die "this checkout moved to $_br at $_s8 while ${_qh#*:} was queued: nothing was pushed" "git switch ${_qh#*:}, then gate-push again"
   git diff --quiet HEAD -- 2>/dev/null \
     || die "uncommitted tracked changes: the checks would judge them, not $_s8" "commit them, or plain git push (its hook runs the full checks)"
-  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check push.review; off: the file.
+  # The review fan-out runs before the push, so CI runs once on reviewed code (D-99). Check gate.push-review; off: the file.
   if [ ! -e "${HARBOR_STATUS_DIR:-$HOME/.local/state/harbor}/push-review.off" ]; then
     _rvw="$(sh "$HERE/gate-review.sh" check "$_sha")" \
-      || die "[check:push.review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, gate-review record 0 '<summary>', then gate-push again"
-    log_ok "[check:push.review] $_rvw"
+      || die "[check:gate.push-review] no review covers $_s8, so nothing was checked or pushed" "spawn audit-review-fanout's lenses in the background now and keep working; fix what its verifiers confirm, commit, $(sh "$HERE/gate-review.sh" route 2>/dev/null || printf 'gate-review record (gate-review route prints its form)'), then gate-push again"
+    log_ok "[check:gate.push-review] $_rvw"
   fi
+  # A test the branch deleted, skipped or thinned, decided from the diff (check gate.test-edits): a WARN, never a refusal.
+  if [ -f "$HERE/check-test-edits.sh" ]; then sh "$HERE/check-test-edits.sh" || :  # it prints its own WARN or skip line
+  else log_skip "[check:gate.test-edits] $HERE/check-test-edits.sh is missing: the branch's tests were not judged"; fi
   # No hook, no checks to verify, but the head still needs its review status: a plain git push left it unset and
   # gate-merge refused the PR.
   if [ -z "$(hook_path)" ]; then
+    secrets_gate "$_sha" "$_remote"
     log_note "no pre-push hook here: no checks to verify, pushing $_s8"
+    same_branch
     git push $_u "$_remote" "$_ref" || die "the push of $_s8 failed" "sh bin/gate-push.sh $_u $_remote"
     log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
     log_end; return
   fi
-  make_key && read_key >/dev/null \
-    || die "unchecked — the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ cannot be made or read here, so nothing was judged" \
-           "run this outside the session sandbox: that boundary is what makes a recorded pass unforgeable" 3
+  # INSIDE THE SANDBOX (harbor/D-100): the key is out of reach, so no pass is recorded and nothing skips. The push runs
+  # the pre-push hook's own checks (its default set, or HARBOR_GATE_PREPUSH_FULL=1's), the same the dry run would. A repo's .git/config is write-denied there,
+  # so the push sets no upstream; a later `git branch --set-upstream-to` outside the wall can. A hook that queues each
+  # check through ci-governor could wait once per check, all on the one token git read when it connected: one slot around the
+  # push makes that a single wait (harbor#1865). A hook that never queues gets no slot, and
+  # without HARBOR_GATE_PREPUSH_FULL=1 none does. The token has 55+ minutes left when the
+  # command starts (hooks/access-confinement) and cannot be renewed inside it. The checks took 27 and 38 minutes on 2026-12-21,
+  # so a queue that left under 30 stops before them. Checks that alone outlive the login still end in an HTTP 401.
+  if ! { make_key && read_key >/dev/null; }; then
+    log_note "the pass key under ${XDG_CACHE_HOME:-~/.cache}/harbor/secrets/ is out of reach here (the sandbox): pushing $_s8 with the pre-push hook running its checks"
+    if [ -z "$_q" ] && [ "${HARBOR_GATE_PREPUSH_FULL:-0}" = 1 ] && [ -f "$HERE/ci-governor.sh" ] && grep -q 'ci-governor\.sh' "$(hook_path)" 2>/dev/null; then
+      log_note "taking one CPU slot before git connects"
+      exec sh "$HERE/ci-governor.sh" run --first -- sh "$HERE/gate-push.sh" --queued "$(date +%s)" "$_sha:$_br" $_u "$_remote"
+    fi
+    if [ -n "$_q" ] && [ $(( $(date +%s) - _q )) -ge 300 ]; then
+      _ll="$(login_left "$_remote")"
+      [ "${_ll:-30}" -ge 30 ] || die "the CPU queue used up the login ($_ll min left), so git was not started and nothing was pushed" "run gate-push again now, as is: a new command gets a new login"
+    fi
+    secrets_gate "$_sha" "$_remote"  # after the queue hand-over above, so each path scans once
+    same_branch
+    git push "$_remote" "$_ref" || die "the push of $_s8 failed: the pre-push checks above refused it, or the push itself did" "fix the red above, commit, run gate-push again; no check red and HTTP 401 above: the login expired, run gate-push again as is"
+    log_ok "pushed $_s8 to $_remote (checked by the hook during the push)"
+    [ -z "$_u" ] || git branch --set-upstream-to="$_remote/$_br" >/dev/null 2>&1 \
+      || log_note "no upstream set for $_br: this checkout's .git/config is not writable here"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
+    log_end; return
+  fi
+  secrets_gate "$_sha" "$_remote"
   _fp1="$(fingerprint)"
   _cap="$(mktemp "${TMPDIR:-/tmp}/gate-push.XXXXXX")" || exit 2
   trap 'rm -f "$_cap"' EXIT
@@ -293,8 +476,9 @@ run() {
   # Records past the TTL can never skip anything; keep the store to the live ones.
   find "$_st" -type f -mmin +$(( TTL / 60 + 1 )) -exec rm -f {} + 2>/dev/null || :
   log_ok "pass recorded for $_s8; pushing (the hook skips what just ran)"
+  same_branch
   if git push $_u "$_remote" "$_ref"; then log_ok "pushed $_s8 to $_remote"
-    gate_post_review "$_sha" "$_remote"
+    gate_post_review "$_sha" "$_remote"; gate_lint_pr "$_br"
   else log_fail "the push of $_s8 failed after a recorded pass"; log_fix "sh bin/gate-push.sh $_u $_remote (the pass still covers this push for ${TTL}s)"; fi
   log_end
 }

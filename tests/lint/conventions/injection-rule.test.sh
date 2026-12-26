@@ -28,6 +28,15 @@ t_has "a private pack on an event the engine never sees is refused, named as pri
 t_has "a private pack one level off is a pack nothing reads" "$(_ij1p demo/sub/demo.md PreToolUse)" \
   'nothing installs or reads it'
 
+t_section "IJ1: needs: is a frozen enum (harbor#1805)"
+_ij1n() { # <needs value> → IJ1's output for a pack with that needs:
+  rm -rf "$TMP/ij1n"; mkdir -p "$TMP/ij1n/bin" "$TMP/ij1n/context-rules/demo"
+  printf -- '---\ndescription: a demo\nevent: PreToolUse\nwhen: always\nneeds: %s\n---\nbody\n' "$1" > "$TMP/ij1n/context-rules/demo/demo.md"
+  lint1 IJ1 "$TMP/ij1n" || true
+}
+t_hasnt "needs: other-tree is valid" "$(_ij1n other-tree)" 'VIOLATION [context.pack-shape]'
+t_has "an unknown needs: is refused" "$(_ij1n other-trees)" 'pack declares needs: other-trees'
+
 t_section "IJ1: spoke: is judged as the engine judges it (harbor#1485)"
 _ij1k() { # <spoke value> → IJ1's output for a pack with a run: script, a spoke script beside it and one a level up
   rm -rf "$TMP/ij1k"; mkdir -p "$TMP/ij1k/bin" "$TMP/ij1k/context-rules/demo"
@@ -73,6 +82,10 @@ order: soon
 ')" 'order: is not a whole number (soon)'
 mkdir -p "$TMP/ij1d/inject.d/box"; printf -- '---\ndescription: d\nevent: PreToolUse\nwhen: always\n---\nb\n' > "$TMP/ij1d/inject.d/box/old.md"
 t_has "a tracked rule in the retired inject.d/ is refused" "$(lint1 IJ1 "$TMP/ij1d" || true)" 'retired inject.d/ layout'
+
+t_has "an id: with a slash is refused: repo/<id> is the repo tier's ledger key (harbor#1906)" "$(_ij1d 'description: d
+id: repo/demo
+')" 'has a slash'
 
 t_section "IJ2: the registry's second direction (harbor#177)"
 IJR="$TMP/ij-root"; IJP="$TMP/ij-priv"; IJH="$TMP/ij-home"

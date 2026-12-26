@@ -15,6 +15,8 @@
 case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
 HERE="$(CDPATH= cd -- "$HERE" && pwd)"
 . "$HERE/library-log.sh"
+. "$HERE/library-fs.sh"
+. "$HERE/library-hub.sh"
 set -eu
 log_init deploy-fleet
 umask 077
@@ -162,9 +164,7 @@ sput() { # <slug> <jq program> [jq args…] — rewrite the state through jq, th
 # ── the fleet: the snapshot's repos (as ci-runners.sh reads them), one main checkout each; opt-in is origin's ──
 fleet() { # → $RUN/fleet.tsv: slug TAB checkout, one main checkout per origin repo (opt-in is read later, from origin)
   : > "$RUN/fleet.tsv"
-  if [ -s "$SNAP" ] && jq -e 'type == "array"' "$SNAP" >/dev/null 2>&1; then cp "$SNAP" "$RUN/snap.json"
-  elif [ -x "$ORCH" ] && "$ORCH" snapshot --fleet "$FLEET" --json > "$RUN/snap.json" 2>/dev/null; then :
-  else problem "no fleet snapshot: $SNAP is absent and $ORCH did not answer" "$ORCH snapshot --fleet $FLEET --json" fleet; return 0; fi
+  fleet_list "$SNAP" "$ORCH" "$FLEET" "$RUN/snap.json" || { problem "$LIST_WHY" "$ORCH snapshot --fleet $FLEET --json" fleet; return 0; }
   jq -r '.[] | .descriptor | select(.path != null and .name != null) | .path' "$RUN/snap.json" > "$RUN/paths" || :
   : > "$RUN/cands"
   while IFS= read -r _p <&3; do

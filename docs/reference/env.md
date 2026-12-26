@@ -61,6 +61,11 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_ADMISSION_SEG_TAB_N` | handoff | none | Internal count of tab-segment lines computed by library-admission.sh for the segment table it builds once per floor-segment set | admission |  | tests only |
 | `HARBOR_ADMISSION_SEG_TAB_RC` | handoff | `1` | Internal cache of whether library-admission.sh built its per-segment table (0 built, 1 not); never set by an operator | admission |  | tests only |
 | `HARBOR_ADMISSION_SG3` | kill-switch | `warn` | Mode of the SG-3 stop check read from the session env: off disables it, warn (default) only tells the operator, block refuses once | admission | admission.handover-shell | tests only |
+| `HARBOR_ADMISSION_SG4` | kill-switch | `block` | Mode of the SG-4 stop check (code this session wrote this turn, nothing ran after it) read from the session env: off disables it, warn only tells the operator, block (default, operator 2026-12-22) sends the turn back once | admission | admission.check-before-done | tests only |
+| `HARBOR_SESSION_DONE_GATE` | kill-switch | `warn` | Mode of the Stop done gate read from the session env: off disables it, warn (default) tells the operator, block sends Claude back once (harbor#1833) | check | check.done-gate | tests only |
+| `HARBOR_SESSION_SUBAGENT_DONE_GATE` | kill-switch | `warn` | Mode of the SubagentStop done gate read from the session env: off disables it, warn (default) tells the operator, block keeps the subagent working (harbor#1833) | check | check.subagent-done-gate | tests only |
+| `HARBOR_GATE_REVIEW_EVIDENCE` | kill-switch | `block` | What gate-review record does with no --evidence file: off records silently, warn records with a WARN, block (default, operator 2026-12-22) refuses (harbor#1833) | check | check.gate-review-evidence | tests only |
+| `HARBOR_GATE_REVIEW_PLAN` | kill-switch | `block` | What gate-review record does when a change that touches code names no task plan (--plan or --no-plan) or a row was not run: off records silently, warn records with a WARN, block (default, operator 2026-12-22) refuses | check | check.gate-review-plan | tests only |
 | `HARBOR_ADMISSION_SHADOW` | kill-switch | `0` | set to 1 to put admission rules in shadow mode, recording would-blocks instead of refusing them | admission | admission.kill-switch-first,admission.killswitch-assign,admission.killswitch-persist,admission.switch-in-settings | tests only |
 | `HARBOR_AGENT_IDLE_SECS` | tuning | `3600` | Seconds a running subagent may write nothing before agent-idle-check.sh reports it idle (default 3600) | agent |  | tests only |
 | `HARBOR_ALERT_NOTIFY_BODY` | handoff | none | Notification body text passed from library-alert to the Windows PowerShell balloon via WSLENV | alert |  | tests only |
@@ -149,12 +154,14 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CONTEXT_AGENT` | handoff | none | Set by the injection engine for a run: script to the payload's agent_id (empty outside a subagent); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_BASELINE` | path | none | Overrides the context baseline TSV file that context-budget compares against, instead of the state or registries copy | context |  | tests only |
 | `HARBOR_CONTEXT_BUDGET_NO_PROBE` | switch | `0` | Set to 1 to skip running the SessionStart injector when measuring context cost; that row reports NOT PROBED | context |  | tests only |
-| `HARBOR_CONTEXT_CEILING` | tuning | `40000` | Token ceiling the always-loaded session context is measured against by context-budget.sh; default 40000 | context |  | tests only |
+| `HARBOR_CONTEXT_CEILING` | tuning | `52000` | Byte ceiling the always-loaded session context is measured against by context-budget.sh, for its percentage, headroom and OVER lines only; nothing refuses on it (the regrowth gate is registries/context-baseline.tsv); default 52000 | context |  | tests only |
 | `HARBOR_CONTEXT_COMMAND` | handoff | none | Set by the injection engine for a run: script to the payload's command (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_CONTROLS` | path | none | controls.tsv the injection engine reads each pack mode from; unset means the one beside the engine, a suite points it at a fixture | context |  | tests only |
 | `HARBOR_CONTEXT_CWD` | handoff | none | Set by the injection engine for a run: script to the payload's cwd (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_FIELDS` | handoff | none | Set to 1 by the injection engine for a run: script when HARBOR_CONTEXT_AGENT, _CWD, _SID, _TOOL and _CMD hold the engine's one reading of the payload; unset means the script reads its own stdin (run by hand, a payload past 8 KB, or one the engine could not split exactly) | context |  | tests only |
 | `HARBOR_CONTEXT_LEDGER` | path | none | Set by the injection engine for a run: script to the session's once-ledger file (empty without a session id); agent-brief.sh reads and appends its ctx: key there | context |  | tests only |
+| `HARBOR_CONTEXT_MODE` | handoff | none | Set by the injection engine for a run: script to its pack's controls.tsv mode (shadow, warn or block; empty when no row names it) | context |  | tests only |
+| `HARBOR_CONTEXT_NO_HUMAN` | handoff | none | Set by the injection engine for a run: script: 1 when the floor's floor_no_human holds for this call (nobody can answer a prompt), else 0; unset means the script tests the payload itself | context |  | tests only |
 | `HARBOR_CONTEXT_PEERS_DIR` | path | `$CFG/.helm-peers` | Directory of per-session peer files that context-peers.sh reads (default $CFG/.helm-peers) | context |  | tests only |
 | `HARBOR_CONTEXT_PEER_EXCLUDE` | handoff | none | Session id context-resolve passes to context-peers so the starting session is left out of its own peer-session report | context |  | tests only |
 | `HARBOR_CONTEXT_RATCHET_BASELINE` | path | `$ROOT/registries/context-ratchet.tsv` | TSV file holding the context-size ratchet baseline that context-budget compares against (default registries/context-ratchet.tsv) | context |  | tests only |
@@ -166,6 +173,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_DEPLOY_ACTIVE` | handoff | `0` | set to 1 by deploy.sh for its children so installers skip next steps that deploy itself performs | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_OS` | test-only | `computed` | Overrides the detected OS in deploy-confinement for a dry run; refused when running as root | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_PRIVATE` | path | none | private-layer directory whose confinement-hosts and confinement-paths files extend the confinement lists; refused under root | deploy |  | tests only |
+| `HARBOR_DEPLOY_FF_REEXEC` | handoff | none | set to 1 by deploy.sh when it re-runs itself once after fast-forwarding its checkout; a run that sees it never fast-forwards again | deploy |  | tests only |
 | `HARBOR_DEPLOY_FLEET_NOW` | test-only | `computed` | Pins the epoch-seconds clock used by deploy-fleet, default is the current time | deploy |  | tests only |
 | `HARBOR_DEPLOY_FLEET_REPORT_DIR` | path | `$HOME/Deliverables/$(lday "$NOW" %Y-%m-%d)-ship` | Directory the fleet deploy report is written under (default ~/Deliverables/<today>-ship) | deploy |  | tests only |
 | `HARBOR_DEPLOY_LIVE_DIR` | path | `${CLAUDE_CONFIG_DIR:-$HOME/.claude` | Live config directory that deploy checks and status read the installed bin from; defaults to CLAUDE_CONFIG_DIR or ~/.claude | deploy |  | tests only |
@@ -191,6 +199,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_DRIFT_WALL_RUNNER` | path | none | Executable drift-wall.sh runs to probe the retried-Bash row; unset means the row is unprobed, never a pass | drift |  | tests only |
 | `HARBOR_DRIFT_WALL_USER_SETTINGS` | path | `$HOME/.claude/settings.json` | User settings.json drift-wall.sh judges (default settings.json in the config dir) | drift |  | tests only |
 | `HARBOR_EVAL_NODE` | value | `node` | Name or path of the node binary the red-team corpus eval runs (default node) | eval |  | tests only |
+| `HARBOR_EVAL_PROPS_TABLES` | path | `$ROOT/tests` | Directory of guard tables the red-team property corpus (--props) rewrites (default tests/ in the checkout); its suite hands in a synthetic tree | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_BASELINE` | path | `$ROOT/contracts/redteam-baseline.tsv` | Baseline TSV the red-team eval corpus compares against (default contracts/redteam-baseline.tsv); deploy-push unsets it | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SELF` | handoff | `sh $0` | Command text the red-team corpus names in its fix lines, set by the scheduled runner because its temp clone is gone by then | eval |  | tests only |
 | `HARBOR_EVAL_REDTEAM_SOURCES` | path | `$ROOT/contracts/redteam-sources.tsv` | Table file listing the red-team corpus sources (default contracts/redteam-sources.tsv in the checkout) | eval |  | tests only |
@@ -211,8 +220,10 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_GATE_BRANCH` | value | `main` | Protected branch the merge gate checks against; defaults to main, set by the stack gate to the repo's default branch | gate |  | tests only |
 | `HARBOR_GATE_ENFORCE_ANCESTRY` | switch | none | When 1 the gate runs its ancestry proof even for a config dir that is not the account's live ~/.claude (sandbox install) | gate |  | tests only |
 | `HARBOR_GATE_OPERATOR_GH` | path | `computed` | Path of the operator's real gh binary that gate-pr-plan uses; defaults to the REAL path the gh shim execs | gate |  | tests only |
-| `HARBOR_GATE_PREPUSH_FULL` | switch | `0` | set to 1 to make the pre-push hook run the full selected suite set instead of only the pushed range | gate |  | tests only |
+| `HARBOR_GATE_PREPUSH_FULL` | switch | `0` | set to 1 to make the pre-push hook run the whole linter and the full selected suite set, not only its short checks | gate |  | tests only |
 | `HARBOR_GATE_PUSH_CAPTURE` | handoff | none | File gate-push sets during its dry-run push so the pre-push hook writes the remote and ref lines there and exits | gate |  | tests only |
+| `HARBOR_GATE_PUSH_LS_SECONDS` | tuning | `60` | Seconds gate-push.sh waits for git ls-remote on the push address before the secret scan counts as not run | gate |  | tests only |
+| `HARBOR_GATE_PUSH_SECRETS` | kill-switch | none | Mode of check gate.push-secrets for this run: block, warn or off; unset means the mode of its controls.tsv row | gate | check.gate-push-secrets | tests only |
 | `HARBOR_GATE_PUSH_TTL` | tuning | `3600` | Seconds a recorded green gate result stays valid for gate-push.sh before the full checks rerun (default 3600) | gate |  | tests only |
 | `HARBOR_GATE_REHEARSE_DIR` | path | `$HOME/.cache/merge-stack` | Directory for the merge-stack rehearsal's scratch clone; defaults to ~/.cache/merge-stack | gate |  | tests only |
 | `HARBOR_GATE_REPO_DRIFT_STATE` | path | `${XDG_STATE_HOME:-$HOME/.local/state` | TSV file where gate-repo-drift remembers drift it already reported (default ~/.local/state/harbor/repo-drift/seen.tsv) | gate |  | tests only |
@@ -251,6 +262,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_LINT_UPSTREAM_MIRROR` | path | `$HOME/.harbor-upstream` | Directory of the local upstream mirror the lint reads to check rows against (default ~/.harbor-upstream) | lint |  | tests only |
 | `HARBOR_MEMORY_BUN` | path | none | Path of the bun binary memory.sh runs its engine with; unset falls back to the first bun on PATH | memory |  | tests only |
 | `HARBOR_MEMORY_FIXTURES` | test-only | none | directory of fixtures the memory engine test reads (default fixtures/memory) | memory |  | tests only |
+| `HARBOR_MEMORY_CITED_PATHS` | tuning | `1` | 0 switches off memory-lint check memory.cited-path, the report of cited absolute and ~ paths that are not there | memory |  | tests only |
 | `HARBOR_MEMORY_FULL_SCAN_MIN` | tuning | `1440` | Minutes a clean whole-history scan by the work-log pre-push stays fresh; within it a push scans only its range; 0 scans the whole history on every push | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_CAP` | tuning | `25` | Maximum number of items the memory-harvest hook processes per run, default 25 | memory |  | tests only |
 | `HARBOR_MEMORY_HARVEST_DAYS` | tuning | `7` | How many days back the memory-harvest hook looks when collecting material (default 7) | memory |  | tests only |
@@ -337,13 +349,18 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_STATUS_TASKS_ROOT` | path | `$HOME/Deliverables` | Root status-tasks.sh reads task plans (<root>/<day>-<slug>/PLAN.md) from and creates them under | status |  | tests only |
 | `HARBOR_STATUS_DUE_REGISTRY` | path | `contracts/manual-jobs.tsv` | Manual-jobs registry that status-due.sh and the statusline DUE token read (id, cadence, command, why); default is ../contracts/manual-jobs.tsv beside the script, then manual-jobs.tsv beside the script (the installed copy); a missing or unreadable file is exit 3 and `registry unreadable` in harbor due, and no token on the statusline. When it is set, no private manual-jobs.tsv is read (harbor#1630) | status |  | tests only |
 | `HARBOR_TEST_CHANGED` | value | none | Newline-separated list of changed file paths that test-suite-select uses instead of the git diff; pre-push sets it | test |  | tests only |
+| `HARBOR_TEST_CHANGED_MUTANTS` | switch | `computed` | Overrides the test.changed-mutants mode cell in controls.tsv for one prove-changed.sh run: block, warn, or off (off and shadow run nothing) | test |  | tests only |
 | `HARBOR_TEST_CPU_MAX` | path | `/sys/fs/cgroup/cpu.max` | Path of the cgroup cpu.max file test-suite-run reads to size its job pool (default /sys/fs/cgroup/cpu.max) | test |  | tests only |
 | `HARBOR_TEST_CURL` | test-only | `curl` | curl command used in place of curl by ci-verified and access-browser-hosts-add; tests swap in a fake (default curl) | test |  | tests only |
+| `HARBOR_TEST_EDITS` | switch | none | Set to off to silence check gate.test-edits (bin/check-test-edits.sh) in gate-push; unset means the check runs | gate | check.gate-test-edits | tests only |
 | `HARBOR_TEST_GH` | test-only | `gh` | gh binary the CI scripts call, default gh; tests swap in a fake | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_ACCEPTED` | path | `$ROOT/skills/test-strength/targets/accepted-survivors.tsv` | Table of accepted mutation survivors guard-proof.sh does not count as findings (its suite hands in a fixture) | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_GLOBS` | test-only | `bin/admission-*.sh bin/library-admission.sh go/admission-bash/*` | Case patterns naming the guard files guard-proof.sh proves (its suite points them at a demo target) | test |  | tests only |
+| `HARBOR_TEST_GUARD_PROOF_MODE` | switch | `computed` | Overrides the test.guard-proof mode cell in controls.tsv for one run: block, warn or shadow (shadow runs nothing) | test |  | tests only |
 | `HARBOR_TEST_IN_SUITE` | handoff | none | Set to 1 by status-generate.sh for the suite it runs so a nested status run skips re-running suites (harbor#288) | test |  | tests only |
 | `HARBOR_TEST_NOW` | test-only | `computed` | Fixed epoch seconds used instead of the real clock so time-dependent CI and admission scripts are deterministic in tests | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_BUN` | test-only | none | Set to 1 in the Linux governance job so a suite that needs bun fails instead of skipping when it is missing | test |  | tests only |
-| `HARBOR_TEST_REQUIRE_GITLEAKS` | test-only | none | Set to 1 in the Linux governance job so the suites that need gitleaks fail instead of skipping when it is missing | test |  | tests only |
+| `HARBOR_TEST_REQUIRE_GITLEAKS` | test-only | none | Set to 1 in the Linux runner image so the suites that need gitleaks fail instead of skipping when it is missing | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_NODE` | test-only | none | Set to 1 in the Linux runner image so the browser test fails instead of skipping when node is missing | test |  | tests only |
 | `HARBOR_TEST_REQUIRE_VALE` | test-only | none | Set to 1 in the Linux governance job so the Vale suites fail instead of skipping when Vale is missing | test |  | tests only |
 | `HARBOR_TEST_SANDBOX_DIR` | path | `$HOME/.claude-sandbox` | Sandbox config directory lint-conventions checks for the guards and floor files (default ~/.claude-sandbox) | test |  | tests only |
@@ -353,6 +370,17 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_TEST_SUITE_CACHE_SALT` | value | none | Arbitrary text hashed into every test-suite cache key; changing it forces a cold cache | test |  | tests only |
 | `HARBOR_TEST_SUITE_HARD_TIMEOUT` | tuning | `computed` | Total seconds a test suite may run however much it prints (default 4 x the idle timeout; 0 means no limit) | test |  | tests only |
 | `HARBOR_TEST_SUITE_JOBS` | tuning | none | Number of suites test-suite-run runs at once; unset means 3 per CPU, 3 on macOS | test |  | tests only |
+| `HARBOR_TEST_SUITE_RERUN` | switch | `1` | 0 turns off the one rerun of each red suite in test-suite-run, which labels it REAL (same failing assertions twice; none named: the same exit) or FLAKY (green, different assertions, or none named and a different exit) | test |  | tests only |
+| `HARBOR_CI_FLAKE_LEDGER` | path | `~/.local/state/harbor/ci-governor/flake-ledger.tsv` | the flake ledger test-suite-run appends a row to for each FLAKY label; `off` writes nothing (bin/ci-cost.sh flakes reads it) | ci |  | tests only |
+| `HARBOR_CI_VERDICT_EVENTS` | switch | `1` | 0 stops ci-wait putting an agent session's settled CI verdicts on the event bus as ci.verdict, the retry cap's ledger (context.retry-cap) | ci | context.retry-cap | tests only |
+| `HARBOR_TEST_SUITE_VERDICT_EVENTS` | switch | `1` | 0 stops test-suite-run putting an agent session's suite verdicts on the event bus as suite.verdict, the retry cap's ledger (context.retry-cap) | test | context.retry-cap | tests only |
+| `HARBOR_TEST_SUITE_FAST_CAP` | tuning | `20` | the most suites test-suite-fast runs for one changed file; a file over it is left to CI and named (--cap overrides) | test |  | tests only |
+| `HARBOR_CI_SUITE_DURATIONS` | test-only | `tests/suite-durations.tsv` | the suite durations table bin/ci-cost.sh slow and plan read, for a test to point elsewhere | ci |  | tests only |
+| `HARBOR_STATUS_GATE_EPOCH` | tuning | `1796774400` | epoch from which a merged PR is judged for an agent-review status (2026-12-09, harbor/D-99); status-outcome-metrics.sh | status |  | tests only |
+| `HARBOR_STATUS_SURVIVAL_MIN` | tuning | `75` | survival percent under which the status.outcome-metrics receipt is red (the research baseline for agent changes) | status |  | tests only |
+| `HARBOR_STATUS_UNREVIEWED_MAX` | tuning | `0` | unreviewed-merge percent over which the status.outcome-metrics receipt is red | status |  | tests only |
+| `HARBOR_STATUS_REVERT_MAX` | tuning | `10` | revert percent over which the status.outcome-metrics receipt is red | status |  | tests only |
+| `HARBOR_STATUS_NOTES_MAX` | tuning | `15` | injected notes per session (p50) over which the status.outcome-metrics receipt is red | status |  | tests only |
 | `HARBOR_TEST_SUITE_SHARDS` | value | none | Repo variable holding a JSON list of shard numbers the CI suite matrix runs; unset means [1,2,3] | test |  | tests only |
 | `HARBOR_TEST_SUITE_TAIL` | tuning | `40` | number of log lines shown from the end of each failed suite's log (default 40) | test |  | tests only |
 | `HARBOR_TEST_SUITE_TIMEOUT` | tuning | `900` | Seconds a suite may print nothing before test-suite-run cuts it off, default 900, 0 means no limit | test |  | tests only |
@@ -392,6 +420,8 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_HUB_DIR` | path | none | The hub repository checkout hub-pin-upgrade.sh edits, when --hub is not given (harbor#1278) | hub |  | tests only |
 | `HARBOR_HUB_CORE_DIR` | path | none | The harbor-core checkout hub-pin-upgrade.sh and member-setup-generate.sh read the pin from, when --core is not given (harbor#1278) | hub |  | tests only |
 | `HARBOR_HUB_CORE_SHA` | value | none | A variable of the hub repository on GitHub, not of a laptop: the harbor-core commit the hub gates check out and run; raised by hand, never from a pull request (harbor#1278) | hub |  | tests only |
+| `HARBOR_STATUS_OUTCOME_REVIEW_FEED` | test-only | none | A file of `pr TAB agent yes\|no TAB human yes\|no` rows status-outcome-metrics reads instead of asking GitHub, so its suite runs offline | status |  | tests only |
+| `HARBOR_CONTEXT_JOINED` | handoff | none | Set by the injection engine for a run: script: 1 when the note of the pack its `joins:` names is the last one in this call; empty otherwise | context |  | tests only |
 
 ## Root variables
 

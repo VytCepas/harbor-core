@@ -63,6 +63,10 @@ VZ="$TMP/viz"; mkdir -p "$VZ/stub"
 printf '#!/bin/sh\nexit 1\n' > "$VZ/stub/gh"; chmod +x "$VZ/stub/gh"
 _viz="$(PATH="$VZ/stub:$PATH" sh "$SRC/status-dashboard-generate.sh" --stdout 2>/dev/null || true)"
 t_has "VIZ-1 dashboard-gen produced a page" "$_viz" '<title>Harbor'
+mkdir -p "$VZ/cache"; printf '[]\n' > "$VZ/cache/fleet-snapshot.json"; touch -t 202601010000 "$VZ/cache/fleet-snapshot.json"
+t_has "the fleet tile says how old its list is (harbor#1425)" "$(PATH="$VZ/stub:$PATH" HARBOR_SCOPE_CACHE_DIR="$VZ/cache" sh "$SRC/status-dashboard-generate.sh" --stdout 2>/dev/null || true)" 'min ago.</p>'
+touch -t 203501010000 "$VZ/cache/fleet-snapshot.json"
+t_hasnt "...and never a negative age" "$(PATH="$VZ/stub:$PATH" HARBOR_SCOPE_CACHE_DIR="$VZ/cache" sh "$SRC/status-dashboard-generate.sh" --stdout 2>/dev/null || true)" 'Written -'
 _vzn="$(sh "$SRC/status-generate.sh" --json-fast 2>/dev/null | jq -r '.assertions."floor-test"' 2>/dev/null || echo x)"
 t_has "VIZ-1 the page carries status-gen's current floor-test total ($_vzn)" "$_viz" ">$_vzn<"
 t_has "VIZ-1 with gh failing the ticket panel says unavailable" "$_viz" 'unavailable'

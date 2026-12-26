@@ -4,28 +4,29 @@
 HARBOR_SCOPE_PRIVATE="$T_TMP/no-private"; export HARBOR_SCOPE_PRIVATE
 R="$T_TMP/r"; mkdir -p "$R/standards"; cp -R "$T_ROOT/standards/naming" "$R/standards/naming"
 gen() { sh "$T_ROOT/bin/lint-name.sh" --root "$R" --gen issue-taxonomy >/dev/null 2>&1; }
-t_section "the generated taxonomy and map"
+t_section "the generated taxonomy"
 t_exit "--gen issue-taxonomy exits 0" 0 sh "$T_ROOT/bin/lint-name.sh" --root "$R" --gen issue-taxonomy
-TX="$R/build/naming/issue-taxonomy.tsv"; MP="$R/build/naming/label-map.tsv"
-t_has "a type label is rendered as type:<value>" "$(cat "$TX")" "$(printf 'type\ttype:bug\t-')"
-t_has "P0-critical maps to priority:p0" "$(cat "$MP")" "$(printf 'P0-critical\tpriority:p0\tok')"
+TX="$R/build/naming/issue-taxonomy.tsv"; AX="$R/standards/naming/label-axes.tsv"
+rows() { awk -F'\t' '!/^#/ && NF >= 4' "$1"; }
+t_has "a type label keeps the name in use" "$(cat "$TX")" "$(printf 'type\tbug\t-')"
+t_has "P0-critical keeps its name on the priority axis" "$(cat "$TX")" "$(printf 'priority\tP0-critical\t-')"
 t_has "an axis row becomes a #AXIS cardinality line" "$(cat "$TX")" "$(printf '#AXIS\ttype\t1\t1')"
-for l in bug feature task chore spike documentation tech-debt P0-critical finding; do
-  t_eq "bare label $l is mapped" 1 "$(cut -f1 "$MP" | grep -cx -- "$l")"
-done
-t_section "no second list: every connector label is the legacy of a registry row"
-for l in $(awk -F'\t' '!/^#/ && NF >= 2 { print $2 }' "$T_ROOT/contracts/issue-taxonomy.tsv"); do
-  t_eq "contracts/issue-taxonomy.tsv label $l is covered" 1 "$(cut -f1 "$MP" | grep -cx -- "$l")"
-done
-t_section "every family: row names a registered family"
-for f in $(awk -F'\t' '$1 ~ /^family:/ { sub(/^family:/, "", $1); print $1 }' "$R/standards/naming/label-axes.tsv"); do
-  t_has "family:$f is a terms.tsv family" "$(awk -F'\t' '$1 == "'"$f"'" { print $2 }' "$R/standards/naming/terms.tsv")" "family"
-done
+t_has "the theme axis takes at least one" "$(cat "$TX")" "$(printf '#AXIS\ttheme\t1\t99')"
+t_eq "a label only some repos carry (status local) is not the connector's" "" "$(rows "$TX" | cut -f2 | grep -x -e P1-high -e 'area:\*')"
+t_eq "no second name for a label: the legacy map is gone" "no" "$([ -e "$R/build/naming/label-map.tsv" ] && echo yes || echo no)"
+# The connector counts an epic:* label as the issue's type and calls the blocked axis `status`; the finding axis is not its to apply.
+kinds() { awk -F'\t' -v OFS='\t' '$1 == "finding" { next } { if ($1 == "epic") $1 = "type"; if ($1 == "blocked") $1 = "status"; print }'; }
+t_section "no second list: every row of contracts/issue-taxonomy.tsv is the register's, with the connector's two kind names"
+t_eq "kind, label, globs and meaning are equal both ways" "$(rows "$TX" | kinds | LC_ALL=C sort)" "$(rows "$T_ROOT/contracts/issue-taxonomy.tsv" | LC_ALL=C sort)"
+t_section "the register is whole: every label has an axis row and a known status"
+t_eq "every label's axis has an axis row" "" "$(awk -F'\t' '/^#/ || $1 == "id" { next } $3 == "-" { A[$2] = 1; next } { L[$1] = $2 } END { for (l in L) if (!(L[l] in A)) print l }' "$AX")"
+t_eq "a status is ok or local" "" "$(awk -F'\t' '/^#/ || $1 == "id" { next } $7 != "ok" && $7 != "local" { print $1 }' "$AX")"
+t_eq "a prefix row is local: it cannot be created" "" "$(awk -F'\t' '/^#/ { next } $1 ~ /\*$/ && $7 != "local" { print $1 }' "$AX")"
 t_section "a registry edit changes the output with no other edit"
-awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "type:bug" { $1 = "type:defect" } { print }' "$T_ROOT/standards/naming/label-axes.tsv" > "$R/standards/naming/label-axes.tsv"
+awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "bug" { $1 = "defect" } { print }' "$T_ROOT/standards/naming/label-axes.tsv" > "$AX"
 gen
-t_has "renaming the id in the registry renames the generated label" "$(cat "$TX")" "type:defect"
-t_hasnt "…and the old id is gone" "$(cat "$TX")" "type:bug"
+t_has "renaming the id in the registry renames the generated label" "$(cat "$TX")" "$(printf 'type\tdefect\t')"
+t_hasnt "…and the old id is gone" "$(cat "$TX")" "$(printf 'type\tbug\t')"
 t_section "--gen vendors: a dialect checker's vendor list is the registry's (harbor#985)"
 VR="$T_TMP/v"; mkdir -p "$VR/standards"; cp -R "$T_ROOT/standards/naming" "$VR/standards/naming"
 # The real fb row retired with its window (2026-11-15); the generator is unchanged, so a synthetic legacy dialect token stands in.

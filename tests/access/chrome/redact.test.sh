@@ -38,6 +38,62 @@ t_has "the code is masked, state kept" "$(cat "$T_TMP/oc")" '/callback?code=[RED
 t_has "postcode is not a code" "$(cat "$T_TMP/oc")" '?postcode=LT01'
 t_has "auth_code is masked too" "$(cat "$T_TMP/oc")" '/cb?auth_code=[REDACTED]&s=1'
 
+t_section "a Meta App Token, <app id>|<secret>, is masked (harbor#1902); a pipe in a table or in prose is not"
+APPID=1234567890"123456"; APPSEC="abcDEF_123-xyz""ABCdef4567"; APPTOK="$APPID|$APPSEC"
+printf '%s\n' "$APPTOK" > "$T_TMP/in"
+t_eq "the token alone passes the filter" "exit 0" "$(red)"
+t_eq "and reads [REDACTED], nothing else" "[REDACTED]" "$(o)"
+t_eq "--check on it is 1" "exit 1" "$(red --check)"
+printf 'App Token\t%s\tDebug\n' "$APPTOK" > "$T_TMP/in"; red >/dev/null
+t_eq "in a line only the token goes" "$(printf 'App Token\t[REDACTED]\tDebug')" "$(o)"
+for _d in 15 17; do
+  printf '%s|%s\n' "$(printf '12345678901234567' | cut -c1-$_d)" "$(printf 'aB3-_%.0s' 1 2 3 4 5 6 7 8)" > "$T_TMP/in"; red >/dev/null
+  t_eq "a $_d-digit id with a 40-character secret is masked whole" "[REDACTED]" "$(o)"
+done
+printf '%s|%s\n' "$APPID" "$(printf 'aB3-_%.0s' 1 2 3 4 5 6 7 8 9 10)" > "$T_TMP/in"; red >/dev/null
+t_eq "a longer secret leaves no end showing" "[REDACTED]" "$(o)"
+{
+  printf 'foo|bar\n'
+  printf 'orderrecordabc12|%s\n' "$APPSEC"
+  printf '1234567890|abcDEF_123\n'
+  printf '%s|short-tail\n' "$APPID"
+  printf '%s | %s\n' "$APPID" "$APPSEC"
+  printf '| campaign | spend |\n|---|---|\n| %s | 12.50 |\n' "$APPID"
+} > "$T_TMP/in"
+t_eq "ordinary pipes pass the filter" "exit 0" "$(red)"
+t_eq "byte for byte" "same" "$(cmp -s "$T_TMP/in" "$T_TMP/out" && echo same)"
+t_eq "--check on them is 0" "exit 0" "$(red --check)"
+
+t_section "a form field's value in an element dump (a Playwright call log) is masked (harbor#1916)"
+HEXV="0a1b2c3d""4e5f6071""8293a4b5""c6d7e8f9"
+{
+  printf '  - locator resolved to <input disabled id="js_ho" type="text" aria-labelledby="js_hp" value="%s" class="x1"/>\n' "$HEXV"
+  printf "  - locator resolved to <input type='password' value='%s'>\n" "$TOK"
+  printf '  - <input type=text value=%s class=x>\n' "$TOK"
+  printf '  - <INPUT VALUE="%s">\n' "$TOK"
+  printf '  - <input value="%s" data-x="1" value="%s"><input value="%s">\n' "$TOK" "$TOK" "$TOK"
+  printf '  - <input title="a>b" value="%s">\n' "$TOK"
+  printf '  - <textarea name="n">%s</textarea>\n' "$TOK"
+  printf '  - locator resolved to <input\n      type="password" value="%s">\n' "$TOK"
+} > "$T_TMP/in"
+t_eq "the filter passes" "exit 0" "$(red)"
+t_eq "no field value is left" 0 "$(o | grep -cE "$HEXV|$TOK")"
+t_has "the element keeps its other attributes" "$(o)" 'aria-labelledby="js_hp" value="[REDACTED]" class="x1"/>'
+t_has "a single-quoted value is masked, quotes kept" "$(o)" "<input type='password' value='[REDACTED]'>"
+t_has "an unquoted value is masked" "$(o)" '<input type=text value=[REDACTED] class=x>'
+t_has "an uppercase tag and attribute are masked" "$(o)" '<INPUT VALUE="[REDACTED]">'
+t_has "a textarea's text is masked" "$(o)" '<textarea name="n">[REDACTED]</textarea>'
+t_eq "--check on it is 1" "exit 1" "$(red --check)"
+{
+  printf '  <option value="LT">Lietuva</option> and value="kept" in prose\n'
+  printf '  - <input data-value="keep" aria-valuenow="5">\n'
+  printf '  - <input type="checkbox" value="">\n'
+  printf '  - <input type="text">\n  next line value="kept" after the tag closed\n'
+} > "$T_TMP/in"
+t_eq "an option, prose, data-value, an empty value and a closed tag pass" "exit 0" "$(red)"
+t_eq "byte for byte" "same" "$(cmp -s "$T_TMP/in" "$T_TMP/out" && echo same)"
+t_eq "--check on them is 0" "exit 0" "$(red --check)"
+
 t_section "what is not a secret passes byte for byte"
 {
   printf '      - textbox "Login" [active] [ref=e26]: someone@example.com\n'
@@ -141,6 +197,12 @@ t_eq "with the filter missing the reply is withheld, as an error" "exit 1" "$(mc
 t_has "saying so" "$(txt)" "output withheld, the credential redactor failed"
 t_eq "and none of the page" 0 "$(txt | grep -c business.facebook.com)"
 mv "$X/bin/access-redact.keep" "$X/bin/access-redact.sh"; rm -f "$CTL/page_url"
+
+t_section "the MCP route: an App Token in the page's text is masked (harbor#1902)"
+clean; printf 'App Token %s end' "$APPTOK" > "$CTL/page_text"
+t_eq "text passes" "exit 0" "$(mcp text)"
+t_eq "with the token masked in place" "App Token [REDACTED] end" "$(txt)"
+rm -f "$CTL/page_text"
 
 t_section "the MCP route: a screenshot or pdf of a page that shows a credential is refused"
 clean; : > "$CALLS"
