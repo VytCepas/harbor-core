@@ -123,6 +123,7 @@ set -eu
 # The report's header, notes and summary are log-lib lines (contracts/logging.md); its rows are data.
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-fs.sh"
+. "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-hub.sh"
 log_init harbor-clean
 
 HOME_DIR="${HARBOR_HOUSEKEEPING_CLEAN_HOME:-$HOME}"
@@ -175,10 +176,9 @@ done
 # LIVE_DIR, not a bare path, and lint D1 draws exactly this line: naming the live
 # dir in order to COMPARE it is the sanctioned idiom; reading or writing state
 # through a hardcoded path is not. Nothing here operates on LIVE_DIR.
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 LIVE_DIR="$HOME/.claude"
 CFG_IS_LIVE=0
-[ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ] && CFG_IS_LIVE=1
+[ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ] && CFG_IS_LIVE=1
 if [ "$APPLY" -eq 1 ] && [ "$CFG_IS_LIVE" -eq 1 ] && [ "$LIVE" -eq 0 ]; then
   LOG_FD=2
   log_fail "refusing to act on the live config dir without an explicit --live ($CFG)"
@@ -449,9 +449,17 @@ repos() {
       for _d in "$HOME_DIR"/*/ "${PORT_ROOT:-$HOME_DIR/port}"/*/; do
         [ -e "$_d/.git" ] && printf '%s\n' "${_d%/}"
       done
-      _fs="${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/fleet-snapshot.json"
-      if [ -f "$_fs" ] && command -v jq >/dev/null 2>&1; then
-        jq -r '.[]? | .descriptor.path? // empty' "$_fs" 2>/dev/null || true
+      # harbor#1425: the list only ADDS repos to the walk above, and an old one adds none
+      if command -v jq >/dev/null 2>&1; then
+        _sr="$(dirname -- "$0")/scope-roots.sh"; _frc=0
+        fleet_list "${HARBOR_SCOPE_CACHE_DIR:-$CFG/cache}/fleet-snapshot.json" \
+          "${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$_sr" --get HARBOR_SCOPE_FLEET_CONTROLLER_BIN 2>/dev/null || :)}" \
+          "${HARBOR_SCOPE_FLEET_FILE:-$(sh "$_sr" --get HARBOR_SCOPE_FLEET_FILE 2>/dev/null || :)}" "$TMPD/snap.json" || _frc=$?
+        case "$_frc" in
+          0) jq -r '.[]? | .descriptor.path? // empty' "$TMPD/snap.json" 2>/dev/null || true ;;
+          1) log_warn "$LIST_WHY: only the repos found on disk are swept" >&2 ;;
+          2) log_note "no project list and no Fleet on this machine: swept only the repos found on disk" >&2 ;;
+        esac
       fi
     } | awk -v n="$REPO_HINT" 'n == "" { print; next } { b = $0; sub(/\/+$/, "", b); sub(/.*\//, "", b); if (tolower(b) == n) print }' \
       | while IFS= read -r _d; do
@@ -633,12 +641,12 @@ live_sid() { live_sessions; awk -F'\t' -v s="$1" '$1 == s {f = 1} END {exit !f}'
 link_phys() {
   __p="$1"; __i=0
   while [ -L "$__p" ] && [ "$__i" -lt 16 ]; do
-    __p="$(_phys "${__p%/*}")/${__p##*/}"
+    __p="$(path_phys "${__p%/*}")/${__p##*/}"
     __t="$(readlink "$__p" 2>/dev/null)" || return 1
     case "$__t" in /*) __p="$__t" ;; *) __p="${__p%/*}/$__t" ;; esac
     __i=$((__i + 1))
   done
-  if [ -d "$__p" ]; then _phys "$__p"; else printf '%s/%s' "$(_phys "${__p%/*}")" "${__p##*/}"; fi
+  if [ -d "$__p" ]; then path_phys "$__p"; else printf '%s/%s' "$(path_phys "${__p%/*}")" "${__p##*/}"; fi
 }
 
 # The install root is roots.tsv's HARBOR_SCOPE_LOCAL_BIN (ROOT1 checks this default), based at the scanned home.
@@ -651,7 +659,7 @@ install_links() {
   done > "$TMPD/installs"
   return 0
 }
-install_link() { install_links; awk -F'\t' -v w="$(_phys "$1")" '$1 == w || index($1, w "/") == 1 {print $2; f = 1; exit} END {exit !f}' "$TMPD/installs"; }
+install_link() { install_links; awk -F'\t' -v w="$(path_phys "$1")" '$1 == w || index($1, w "/") == 1 {print $2; f = 1; exit} END {exit !f}' "$TMPD/installs"; }
 
 days() {
   case "${1:-}" in ''|*[!0-9]*) printf '0'; return 0 ;; esac
@@ -1211,5 +1219,6 @@ if [ "$JSON" -eq 0 ]; then
   log_end; exit $?
 fi
 # --json is data on stdout: the FAIL goes to stderr and the exit code carries it.
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 if [ -s "$TMPD/apply-failed" ]; then LOG_FD=2; report_apply_failed; log_end; exit 1; fi
 exit 0

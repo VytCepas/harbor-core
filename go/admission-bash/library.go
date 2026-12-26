@@ -49,6 +49,7 @@ type guard struct {
 	surfaceState
 	lastDecideID string
 	liveDir      string
+	sessionDir   string // _fir_start: where the session stands, physical
 }
 
 type exitCode int

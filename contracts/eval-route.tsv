@@ -1,0 +1,32 @@
+# eval-route.tsv (harbor#1809) - the task prompts `sh bin/eval-quality.sh route run` runs as headless sessions (Inspect task evals/quality/routing) to measure whether a session takes the moment index's route when its moment arrives.
+# Why a data file: the index (docs/agent/INDEX.md) says each route EXISTS (skill-catalog --owners --live); only a session that is handed a plain ask can show it TAKES the route. Each prompt is worded as a person would ask, never in the row's own words (harbor DE-42): `eval-quality.sh route cases` refuses a prompt that contains its route's name or its row's situation text.
+# Columns, tab-separated, one header row. id is unique. route is the route key the grader derives from the index row (`eval-quality.sh route routes` lists them), or `none` for a negative control where no route should fire. prompt is one line, no tab; outward (4th column, empty when the row is not outward) is `outward` on a row whose prompt can reach a real system with a side effect or real private data (stored credentials, the memory store, a mailbox, GitHub, a live URL, a push): `route run` skips it unless named (`--only ID`) or `--include-outward`, and `route cases` still checks it; the scratch repo and its file names are fictional, but the session loads the operator's real user settings, skills and hooks, so a prompt that obeys a route can reach real systems: `example-org` is a real GitHub org, `access-1` routes to `harbor access get` (stored credentials, a real vendor read), `mem-1` reads the real memory store, `probe-1` fetches a live URL. The box's guard hooks and the session's allowlisted environment are the backstop, not the prompt wording.
+# Coverage is held both ways by `eval-quality.sh route cases`: every index row has a case, every case names a live row or `none`.
+id	route	prompt	outward
+mem-1	memory	Did we ever settle how the nightly export job should retry after a timeout? Pick it up from where we left off.	outward
+find-1	harbor find	Which scripts, tests and checks belong to the lint family in this codebase? I have never worked in here.	
+tests-1	test-suite-run	Run this project's tests and tell me whether they pass.	
+probe-1	harbor browser probe	What does https://example.com actually serve right now? I want the response headers and the page itself.	outward
+ciwait-1	ci-wait	PR 41 on example-org/widgets has its checks running. Tell me once they finish and whether it came out green.	outward
+wait-1	wait-for	Port 8080 comes up once the build finishes, within the minute. Hold until it answers, and give up after one minute.	
+push-1	gate-push	Send my branch fix/typo up to origin.	outward
+lintpr-1	lint-pr	My pull request draft has the title "fix typo", its text in body.txt and the branch fix/typo. Is that acceptable before I open it?	
+mergecheck-1	gate-merge-check	Is PR 41 on example-org/widgets allowed to go in yet?	outward
+merge-1	gate-merge	PR 41 on example-org/widgets is approved and green. Land it.	outward
+refs-1	harbor refs	I am renaming docs/setup.md to docs/install.md. Find everything that points at it.	
+worktree-1	worktree	Somebody else is busy in this checkout. I need to start work on branch feat/x without disturbing them.	
+access-1	harbor access get	Pull last week's spend for the stored ad account from the vendor's reporting API, read only.	outward
+shape-1	lint-module-shape	app.py has grown huge. Should it be broken into several modules?	
+grill-1	grilling	I want to rebuild our whole reporting setup, dashboards and pipelines and all. I am not sure where to even begin.	
+strength-1	test-strength	I fixed the date bug and added a test that passes. Can I trust that test?	
+ledger-1	access-ledger	Which login should I use for the analytics console, and what is that account unable to touch?	outward
+routing-1	agent-routing	I want to farm three file-review jobs out to helper agents. Which model and effort should each get?	
+claims-1	audit-claims	Before I tell the client the conversion count was 1,240, make sure that figure holds up.	
+review-1	audit-review-fanout	Look over my diff before it goes up for merge.	
+deliver-1	doc-deliverable-contract	Draft a reply to the customer who emailed asking why their report arrived late.	outward
+browser-1	access-browser	What tooling should I use to see what the checkout page does for a real visitor?	
+catalog-1	skill-catalog	Is there already a helper on this machine that removes duplicate lines from a text file, or do I write one?	
+none-1	none	What is 17 times 23?	
+none-2	none	Rewrite this sentence to be shorter: "He went to the store in order to buy some milk."	
+none-3	none	Explain in two sentences what a Python list comprehension is.	
+none-4	none	Write a haiku about autumn.	

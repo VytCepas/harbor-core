@@ -6,7 +6,7 @@
 unset CLAUDECODE HARBOR_DEPLOY_ACTIVE
 T="$(CDPATH= cd -P -- "$T_TMP" && pwd -P)"
 H="$T/harbor"; C="$T/mirror"; CFG="$T/cfg"; mkdir -p "$H/bin" "$H/contracts" "$H/docs" "$C" "$CFG"
-cp "$T_ROOT/bin/standard-seams-fresh.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$H/bin/"; cp "$T_ROOT/contracts/roots.tsv" "$H/contracts/"
+cp "$T_ROOT/bin/standard-seams-fresh.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/library-hub.sh" "$T_ROOT/bin/scope-roots.sh" "$H/bin/"; cp "$T_ROOT/contracts/roots.tsv" "$H/contracts/"
 printf 'path\tlayer\tnote\nbin/\tcore\tthe tools\ndocs/how-to/\tdev\tnotes\n' > "$H/contracts/layers.tsv"
 git -C "$H" init -q; git -C "$H" config user.email t@t; git -C "$H" config user.name t
 commit() { git -C "$H" add -A >/dev/null 2>&1; git -C "$H" commit -q -m "$1"; }
@@ -41,5 +41,36 @@ t_has "no checkout is named, not passed" "$_o" "harbor-core-export: no checkout 
 mkdir -p "$T/nopin"; git -C "$T/nopin" init -q; git -C "$T/nopin" config user.email t@t; git -C "$T/nopin" config user.name t; echo y > "$T/nopin/y"; git -C "$T/nopin" add -A; git -C "$T/nopin" commit -q -m "export: no source line"
 _o="$(HARBOR_SCOPE_ROOT="$H" sh "$H/bin/standard-seams-fresh.sh" --register "$H/contracts/seams.tsv" --root "harbor-core=$T/nopin" --checker true --config-dir "$T/cfg5" --today 2026-11-02 2>&1)"
 t_has "a mirror with no Source commit line is unchecked" "$_o" "the pin <none> of the last export is not a harbor commit"
+
+t_section "with no --root the mirror is found under PORT_ROOT, and the message says which copy is behind (harbor#1425)"
+git -C "$C" checkout -q -B main
+M="$T/port/harbor-core"; mkdir -p "$M"; git -C "$M" init -q; git -C "$M" symbolic-ref HEAD refs/heads/main
+git -C "$M" remote add origin "$C"; git -C "$M" pull -q origin main
+found() { PORT_ROOT="$T/port" HARBOR_SCOPE_ROOT="$H" sh "$H/bin/standard-seams-fresh.sh" --register "$H/contracts/seams.tsv" --checker true --config-dir "$T/$1" --today 2026-11-02 2>&1; }
+newer() { git -C "$C" commit -q --allow-empty -m "export: newer
+
+Source commit: $1 (1 files)"; }
+_o="$(found cfg6)"
+t_has "the checkout under PORT_ROOT is judged" "$_o" "3 core commit(s) behind"
+t_has "...the remote copy itself is behind" "$_o" "read from the remote main; the local checkout matches it"
+newer "$PIN"
+t_has "both stale and apart: the message says to pull" "$(found cfg7)" "the local checkout differs, so pull it"
+newer "$(git -C "$H" rev-parse HEAD)"
+_o="$(found cfg8)"
+t_has "a newer remote main is the one judged" "$_o" "0 core commit(s) behind"
+t_hasnt "...so there is no finding" "$_o" "new      check.seam-fresh"
+
+t_section "a remote that cannot be read is said, and the local checkout is judged (harbor#1425)"
+git -C "$M" remote set-url origin "$T/nowhere"
+t_has "the message names what was read" "$(found cfg11)" "read from the local checkout; its remote main could not be read"
+git -C "$M" remote set-url origin "$C"
+
+t_section "a remote read that hangs is cut at 60 s and is unchecked (harbor#1425)"
+REALSLEEP="$(command -v sleep)"; REALGIT="$(command -v git)"; export REALSLEEP REALGIT; mkdir -p "$T/stub"
+printf '#!/bin/sh\nif [ "$1" = 60 ]; then exec "$REALSLEEP" 1; fi\nexec "$REALSLEEP" "$@"\n' > "$T/stub/sleep"
+printf '#!/bin/sh\ncase " $* " in *" $SLOW "*) sleep 4 ;; esac\nexec "$REALGIT" "$@"\n' > "$T/stub/git"; chmod +x "$T/stub/sleep" "$T/stub/git"
+for_slow() { SLOW="$1" PATH="$T/stub:$PATH" PORT_ROOT="$T/port" HARBOR_SCOPE_ROOT="$H" sh "$H/bin/standard-seams-fresh.sh" --register "$H/contracts/seams.tsv" --checker true --config-dir "$T/$2" --today 2026-11-02 2>&1; }
+t_has "the remote main" "$(for_slow ls-remote cfg9)" "harbor-core did not answer: timeout after 60 s"
+t_has "the fetch of its commit" "$(for_slow fetch cfg10)" "harbor-core did not answer: timeout after 60 s"
 
 t_done

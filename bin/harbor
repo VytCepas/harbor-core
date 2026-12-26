@@ -20,6 +20,9 @@
 set -eu
 
 CONTRACT_VERSION=1
+# The release: one `## [<version>]` heading in CHANGELOG.md, held equal by tests/deploy/cli/cli.test.sh. It says what
+# is installed; CONTRACT_VERSION alone decides whether a pack fits, so a release never refuses a pack.
+RELEASE_VERSION=1.1.0
 
 # verb<TAB>script [fixed args]<TAB>json<TAB>summary — the single in-script source for dispatch
 # AND for --help, so the two cannot disagree with each other. A script may carry fixed arguments
@@ -47,8 +50,9 @@ inject	deploy.sh --only inject	no	the just-in-time injector, through deploy: --l
 constitution	deploy.sh --only constitution	no	policy/constitution.md to the box CLAUDE.md, through deploy: --live plans, --apply --live installs
 browser	access-browser.sh	yes	which browser backend, and drive it (route/doctor/probe/hosts/cdp)
 chrome	access-browser-agent.sh	yes	the operator's Chrome through the Playwright Extension, attended and guarded (router row 4)
-refs	doc-graph-generate.sh --refs	no	every edge touching a path or id: references, deploys, generators, stamps (--sites: git grep's shape)
-find	standard-catalog.sh --find	no	the scripts, tests, checks, docs and controls of a family, subsystem, domain or system
+refs	doc-graph-generate.sh --refs	no	every edge touching a path or id: references, deploys, generators, stamps (--sites: git grep's shape); Harbor checkout only
+memory	memory.sh --fleet-first	yes	search what the box already knows: Fleet's memory search, else this store (--limit 0 = all)
+find	standard-catalog.sh --find	no	the scripts, tests, checks, docs and controls of a family, subsystem, domain or system; Harbor checkout only
 tree	standard-catalog.sh --tree	no	the seven D-57 levels from the registry, down to the families' components and elements (--files lists paths)
 event	event-bus.sh	no	the local event bus: emit, wait (0 match, 3 deadline), since, tail, prune; dispatch, on, pull, subscribe (E2)
 ui	status-console.sh	no	a localhost console of the live state as read-only panels: 127.0.0.1, one-use link, stops when idle; ui data FILE|SOURCE [TABLE] opens a CSV, TSV, .xlsx or SQLite file
@@ -86,6 +90,7 @@ for _c in "$_self_dir" "${HARBOR_SCOPE_BIN:-}" "${PORT_ROOT:-$HOME/port}/harbor/
 done
 if [ -n "$_lld" ]; then
   . "$_lld/library-log.sh"
+  # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
   LOG_FD=2; log_init harbor
 fi
 _fail127() { # <what failed, and where> <the command that fixes it>
@@ -129,7 +134,7 @@ _systems() {
 
 usage() {
   cat <<EOF
-harbor — the Helm (L0) management command.   contract v$CONTRACT_VERSION
+harbor — the Helm (L0) management command.   $RELEASE_VERSION, contract v$CONTRACT_VERSION
 
   usage: harbor <verb> [args...]
 
@@ -144,7 +149,7 @@ EOF
   cat <<EOF
 
   help | --help        this table
-  version             the contract version
+  version             the release and the contract version
 
 Verbs marked --json accept it and pass it through. Exit codes: 0 success,
 1 the verb reported a problem, 2 usage error, 127 the verb's script is missing.
@@ -155,7 +160,7 @@ EOF
 VERB="${1:-}"
 case "$VERB" in
   ''|help|-h|--help) usage; exit 0 ;;
-  version|--version) printf 'harbor contract v%s\n' "$CONTRACT_VERSION"; exit 0 ;;
+  version|--version) printf 'harbor %s (contract v%s)\n' "$RELEASE_VERSION" "$CONTRACT_VERSION"; exit 0 ;;
 esac
 shift
 
@@ -206,6 +211,17 @@ if [ -z "${BIN:-}" ] || [ ! -f "$BIN/$SCRIPT" ]; then
   fi
   _fail127 "$SCRIPT is not installed next to the dispatcher (looked in: ${BIN:-$_self_dir, $_hb})" "$_fix"
 fi
+
+# `find` and `refs` read the checkout the script sits in. Asked inside another repo they would answer about Harbor ("no such family", no edges),
+# which reads as "nothing here cites it", so they refuse and name what works there.
+case "$VERB" in find|refs)
+  _top="$(git rev-parse --show-toplevel 2>/dev/null || :)"
+  if [ -n "$_top" ] && [ ! -f "$_top/bin/harbor" ]; then
+    printf 'harbor: %s reads the Harbor checkout only, and this is %s: nothing was searched here\n' "$VERB" "$_top" >&2
+    printf 'harbor: here use git grep -n -- <term>, or run it from the Harbor checkout\n' >&2
+    exit 1
+  fi ;;
+esac
 
 # The verb's fixed arguments, then the caller's, each word intact. Fixed words carry no glob or space.
 if [ "$_run" != "$SCRIPT" ]; then

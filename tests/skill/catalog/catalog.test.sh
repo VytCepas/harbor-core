@@ -7,7 +7,7 @@ R="$T_TMP/root"; mkdir -p "$R/bin" "$R/skills/skill-catalog" "$R/skills/alpha" "
 cp "$T_ROOT/bin/skill-catalog.sh" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/deploy-install-lib.sh" "$R/bin/"
 cp "$T_ROOT/bin/skill-install.sh" "$T_ROOT/bin/skill-collision-verify.sh" "$T_ROOT/bin/library-fs.sh" "$R/bin/"
 cp "$T_ROOT/contracts/roots.tsv" "$T_ROOT/contracts/catalog-non-tools.tsv" "$R/contracts/"
-printf 'skill\tsituation\nalpha\tAlpha work\nbeta\tBeta work\nmissing\tA skill nobody ships\n' > "$R/contracts/skill-book-router.tsv"
+printf 'skill\tsituation\tfallback\nalpha\tAlpha work\tdo alpha by hand\nbeta\tBeta work\t-\nmissing\tA skill nobody ships\t-\nskill-catalog\tThe catalog\t-\n' > "$R/contracts/skill-book-router.tsv"
 printf -- '---\nname: alpha\ndescription: "Alpha. USE WHEN alpha work."\ndisable-model-invocation: true\n---\n' > "$R/skills/alpha/SKILL.md"
 printf -- '---\nname: beta\ndescription: "Beta from skills. USE WHEN beta work."\n---\n' > "$R/skills/beta/SKILL.md"
 printf -- '---\nname: vend\ndescription: "Vendored. USE WHEN vend work."\n---\n' > "$R/vendor/skills/vend/SKILL.md"
@@ -63,9 +63,12 @@ t_has "the stale FAIL names its fix" "$(book "$R" --check)" "fix: sh bin/skill-c
 book "$R" >/dev/null
 t_exit "regenerated, it is current again" 0 book "$R" --check
 mkdir -p "$R/skills/delta"; printf -- '---\nname: delta\ndescription: "Delta. USE WHEN delta work."\n---\n' > "$R/skills/delta/SKILL.md"
+t_exit "a core skill with no router row is a defect, never a stale book (--check exits 3)" 3 book "$R" --check
+t_has "...and it says which skill needs the row" "$(book "$R" --check)" 'the skill `delta` has no situation row in contracts/skill-book-router.tsv'
+cp "$R/contracts/skill-book-router.tsv" "$T_TMP/router.delta"; printf 'delta\tDelta work\t-\n' >> "$R/contracts/skill-book-router.tsv"
 t_exit "a skill the repo gained since the last write makes --check red" 1 book "$R" --check
 book "$R" >/dev/null; t_has "...and the write adds its row" "$(cat "$TRACKED")" '| `delta` |'
-rm -rf "$R/skills/delta"; book "$R" >/dev/null
+rm -rf "$R/skills/delta"; cp "$T_TMP/router.delta" "$R/contracts/skill-book-router.tsv"; book "$R" >/dev/null
 t_eq "...and dropping it takes the row out again" "$T1" "$(cat "$TRACKED")"
 SUM0="$(cksum < "$TRACKED")"
 t_exit "a mistyped flag is a usage error (exit 2)" 2 book "$R" --chekc
@@ -107,6 +110,12 @@ t_hasnt "a directory gets no CLI row" "$B1" '__pycache__'
 t_eq "the tracked book was not touched by the install" "$SUMT" "$(cksum < "$TRACKED")"
 t_exit "--check agrees" 0 inst --check --live
 t_has "a second --apply finds it current" "$(inst --apply --live)" "installed book: current"
+LIVEIDX="${SK%/skills}/INDEX.md"
+t_has "the install also puts INDEX.md in the config dir" "$(cat "$LIVEIDX" 2>/dev/null)" '# Moment index'
+t_exit "...and --check is current for both files" 0 inst --check --live
+cp "$LIVEIDX" "$T_TMP/liveidx.keep"; printf 'edit\n' >> "$LIVEIDX"
+t_exit "RED: a drifted installed INDEX.md makes --check stale" 1 inst --check --live
+inst --apply --live >/dev/null; t_eq "...and an --apply writes it back" "$(cat "$T_TMP/liveidx.keep")" "$(cat "$LIVEIDX")"
 mkdir -p "$SK/laterskill"; printf -- '---\nname: laterskill\ndescription: "Later. USE WHEN later work."\ndisable-model-invocation: true\n---\n' > "$SK/laterskill/SKILL.md"
 t_exit "a skill installed since makes --check red" 1 inst --check --live
 t_has "...and the fix is the install" "$(inst --check --live)" "install --apply --live"
@@ -205,7 +214,7 @@ t_exit "...while a book that is merely stale stays exit 1, so the two answers di
 inst --apply --live >/dev/null
 cp "$R/contracts/skill-book-router.tsv" "$T_TMP/router.keep"; printf 'exampletool\n' >> "$R/contracts/skill-book-router.tsv"
 t_exit "the tracked --check over an unreadable core row exits 3 as well" 3 book "$R" --check
-t_has "...naming the line" "$(book "$R" --check)" "skill-book-router.tsv line 5: expected 2 columns, got 1"
+t_has "...naming the line" "$(book "$R" --check)" "skill-book-router.tsv line 6: expected 2 columns, got 1"
 t_exit "...the write mode keeps the standard's exit 1" 1 book "$R"
 t_eq "...and the tracked book was not touched" "$T1" "$(cat "$TRACKED")"
 cp "$T_TMP/router.keep" "$R/contracts/skill-book-router.tsv"
@@ -332,20 +341,20 @@ printf '#!/bin/sh\nVERBS="\nalpha\talpha.sh\tno\tthe alpha thing\nbeta\tbeta.sh\
 printf '#!/bin/sh\n' > "$R2/bin/waiter.sh"; printf '#!/bin/sh\n' > "$R2/bin/quiet.sh"; printf '#!/bin/sh\n' > "$R2/bin/late.sh"
 CLI0='| Script | Why |\n|---|---|\n| `waiter.sh` | **Agent-facing.** waits |\n| `quiet.sh` | internal, nobody calls it |\n'
 LATE_MARK='| `late.sh` | **Agent-facing.** registered |\n'
-LATE_ROW='tool\tlate.sh\tyou are late\tsh bin/late.sh\n'
+LATE_ROW='tool\tlate.sh\tbe late\tyou are late\tsh bin/late.sh\t-\n'
 # mk <extra rows>: the agent-tools.tsv with full coverage of the fixture (alpha, beta, beta sub, waiter.sh) plus the extra rows.
-mk() { printf 'kind\tname\tuse_when\tinvocation\nverb\talpha\tyou need alpha\tharbor alpha --now\nverb\tbeta\tyou need beta\tharbor beta\nverb\tbeta sub\tyou need beta sub\tharbor beta sub X\ntool\twaiter.sh\tyou wait on a thing\tsh bin/waiter.sh <id> --timeout N\n' > "$R2/contracts/agent-tools.tsv"; printf "$1" >> "$R2/contracts/agent-tools.tsv"; }
+mk() { printf 'kind\tname\tsituation\tuse_when\tinvocation\tfallback\nverb\talpha\tdo alpha\tyou need alpha\tharbor alpha --now\t-\nverb\tbeta\tdo beta\tyou need beta\tharbor beta\t-\nverb\tbeta sub\tdo beta sub\tyou need beta sub\tharbor beta sub X\t-\ntool\twaiter.sh\twait on a thing\tyou wait on a thing\tsh bin/waiter.sh <id> --timeout N\twait by hand\n' > "$R2/contracts/agent-tools.tsv"; printf "$1" >> "$R2/contracts/agent-tools.tsv"; }
 cli() { printf "$CLI0$1" > "$R2/contracts/cli.md"; }
 cov() { (cd "$R2" && HARBOR_SCOPE_PRIVATE="$NOPRIV" sh "$R2/bin/skill-catalog.sh" --coverage 2>&1); }
 bk() { (cd "$R2" && HARBOR_SCOPE_PRIVATE="$NOPRIV" sh "$R2/bin/skill-catalog.sh" "$@" 2>&1); }
 mk ''; cli ''
 t_exit "complete coverage is green" 0 cov
 bk >/dev/null; C2="$(cat "$R2/skills/skill-catalog/SKILL.md")"
-t_has "a verb is a row with its use-when and exact invocation" "$C2" '| `harbor alpha` | you need alpha | `harbor alpha --now` |'
-t_has "a sub-verb row is listed under its verb" "$C2" '| `harbor beta sub` | you need beta sub | `harbor beta sub X` |'
-t_has "an Agent-facing tool is a row" "$C2" '| `waiter.sh` | you wait on a thing | `sh bin/waiter.sh <id> --timeout N` |'
+t_has "a verb is a row with its use-when and exact invocation" "$C2" '| `harbor alpha` | do alpha: you need alpha | `harbor alpha --now` |'
+t_has "a sub-verb row is listed under its verb" "$C2" '| `harbor beta sub` | do beta sub: you need beta sub | `harbor beta sub X` |'
+t_has "an Agent-facing tool is a row" "$C2" '| `waiter.sh` | wait on a thing: you wait on a thing | `sh bin/waiter.sh <id> --timeout N` |'
 t_hasnt "a script cli.md does not mark is not a row" "$C2" 'quiet.sh'
-t_has "the trigger index carries the invocation on the verb's own line" "$C2" '- `harbor alpha` — you need alpha — `harbor alpha --now`'
+t_has "the trigger index carries the invocation on the verb's own line" "$C2" '- `harbor alpha` — do alpha: you need alpha — `harbor alpha --now`'
 # RED: a tool registered Agent-facing in cli.md with no row.
 cli "$LATE_MARK"
 t_exit "a script marked Agent-facing with no row is red" 1 cov
@@ -359,17 +368,81 @@ printf '#!/bin/sh\nVERBS="\nalpha\talpha.sh\tno\tthe alpha thing\nbeta\tbeta.sh\
 t_has "a verb of bin/harbor with no row is red" "$(cov)" 'the harbor verb `gamma` has no row'
 cp "$T_TMP/harbor.keep" "$R2/bin/harbor"
 # RED: a row whose script or verb does not exist, or that lies about itself.
-mk "$LATE_ROW"'tool\tgone.sh\tit is gone\tsh bin/gone.sh\n'
+mk "$LATE_ROW"'tool\tgone.sh\tbe gone\tit is gone\tsh bin/gone.sh\t-\n'
 t_has "a row naming a script that does not exist is red" "$(cov)" 'bin/gone.sh does not exist'
-mk "$LATE_ROW"'verb\tnosuch\tyou want nothing\tharbor nosuch\n'
+mk "$LATE_ROW"'verb\tnosuch\twant nothing\tyou want nothing\tharbor nosuch\t-\n'
 t_has "a row naming a verb bin/harbor lacks is red" "$(cov)" 'nosuch is not a verb of bin/harbor'
-mk "$LATE_ROW"'tool\tquiet.sh\tnot marked\tsh bin/quiet.sh\n'
+mk "$LATE_ROW"'tool\tquiet.sh\tbe quiet\tnot marked\tsh bin/quiet.sh\t-\n'
 t_has "a row for a script cli.md does not mark Agent-facing is red" "$(cov)" 'contracts/cli.md does not mark it Agent-facing'
-mk 'tool\tlate.sh\tyou are late\tsh bin/other.sh\n'
+mk 'tool\tlate.sh\tbe late\tyou are late\tsh bin/other.sh\t-\n'
 t_has "an invocation that does not run its own tool is red" "$(cov)" 'its invocation does not run late'
-mk "$LATE_ROW"'verb\talpha\tdup\tharbor alpha\n'
+mk "$LATE_ROW"'verb\talpha\tdup\tdup\tharbor alpha\t-\n'
 t_has "a repeated row is red" "$(cov)" 'verb alpha repeats line'
 rm -f "$R2/contracts/agent-tools.tsv"
 t_exit "with no agent-tools.tsv there is nothing to judge (exit 3)" 3 cov
 bk >/dev/null; t_hasnt "...and the tracked book carries no commands section" "$(cat "$R2/skills/skill-catalog/SKILL.md")" '## Commands and tools —'
+
+t_section "the moment index: one row per moment, generated, and red when stale (harbor 1.1)"
+mk ''; cli ''; bk >/dev/null
+IDX="$R2/docs/agent/INDEX.md"
+t_has "the write makes docs/agent/INDEX.md" "$(cat "$IDX")" '# Moment index'
+t_has "a tool row with a fallback is a moment: situation, one owner, one fallback" "$(cat "$IDX")" '| wait on a thing | `sh bin/waiter.sh <id> --timeout N` | wait by hand |'
+t_has "a router row with a fallback is a moment too" "$(cat "$IDX")" '| alpha work | `alpha` skill (read `~/.claude/skills/alpha/SKILL.md`) | do alpha by hand |'
+t_hasnt "a row whose fallback is - is catalog-only" "$(cat "$IDX")" 'do beta'
+t_exit "current index: --check is green" 0 bk --check
+cp "$IDX" "$T_TMP/idx.keep"; printf 'a hand edit\n' >> "$IDX"
+t_exit "a hand-edited index is stale (--check exits 1)" 1 bk --check
+t_has "...and says which file" "$(bk --check)" 'docs/agent/INDEX.md'
+cp "$T_TMP/idx.keep" "$IDX"; t_exit "...restored, green again" 0 bk --check
+rm -f "$IDX"; t_exit "an absent index is stale too" 1 bk --check
+bk >/dev/null
+printf 'tool\tsecond.sh\twait on a thing\tyou wait too\tsh bin/second.sh\tby hand\n' > "$T_TMP/dup.row"
+printf '#!/bin/sh\n' > "$R2/bin/second.sh"; cli '| `second.sh` | **Agent-facing.** second |\n'; mk "$(cat "$T_TMP/dup.row")\n"
+t_has "two index rows for one moment are a defect" "$(cov)" 'one row per moment'
+rm -f "$R2/bin/second.sh"; cli ''; mk ''
+printf 'kind\tname\tuse_when\tinvocation\nverb\talpha\tyou need alpha\tharbor alpha\n' > "$R2/contracts/agent-tools.tsv"
+t_has "the old four-column agent-tools.tsv is refused by header" "$(cov)" 'the header is not kind, name, situation, use_when, invocation, fallback'
+mk ''
+
+t_section "commands are in the catalog and covered both ways; a PATH tool is invoked by its PATH name (harbor 1.1)"
+mkdir -p "$R2/commands"; printf -- '---\ndescription: Do the gamma thing\n---\nbody\n' > "$R2/commands/gamma.md"
+t_has "a command with no router row is red" "$(cov)" 'the command `/gamma` has no situation row'
+cp "$R2/contracts/skill-book-router.tsv" "$T_TMP/router2.keep"
+printf '/gamma\tDo the gamma thing\tuse it by hand\n' >> "$R2/contracts/skill-book-router.tsv"
+t_exit "with its row, coverage is green" 0 cov
+bk >/dev/null; C3="$(cat "$R2/skills/skill-catalog/SKILL.md")"
+t_has "the book lists the command with its file" "$C3" '| `/gamma` | core | Do the gamma thing | `~/.claude/commands/gamma.md` |'
+t_has "the start-here table routes the situation to /gamma" "$C3" '| Do the gamma thing | `/gamma` |'
+t_has "the index carries it" "$(cat "$R2/docs/agent/INDEX.md")" '| do the gamma thing | `/gamma` (`~/.claude/commands/gamma.md`) | use it by hand |'
+printf '/nosuch\tA command that is gone\t-\n' >> "$R2/contracts/skill-book-router.tsv"
+t_has "a router row for a /command commands/ lacks is dangling" "$(cov)" 'commands/nosuch.md does not exist'
+cp "$T_TMP/router2.keep" "$R2/contracts/skill-book-router.tsv"; rm -rf "$R2/commands"
+printf 'waiter\tHARBOR_SCOPE_REPO\tbin/waiter.sh\n' > "$R2/contracts/shims.tsv"
+t_has "a tool on PATH invoked as sh bin/<it>.sh is red" "$(cov)" 'it is on PATH as `waiter`'
+mk ''; printf 'tool\twaiter.sh\twait on a thing\tyou wait on a thing\twaiter <id> --timeout N\twait by hand\n' > "$T_TMP/w.row"
+{ sed -n 1p "$R2/contracts/agent-tools.tsv"; sed -n '2,4p' "$R2/contracts/agent-tools.tsv"; cat "$T_TMP/w.row"; } > "$T_TMP/at.new"; cat "$T_TMP/at.new" > "$R2/contracts/agent-tools.tsv"
+t_exit "...and by its PATH name it is green" 0 cov
+
+t_section "drift.index-owners: every index owner resolves, one OK or NO line per row (harbor 1.1)"
+own() { (cd "$R2" && HARBOR_SCOPE_PRIVATE="$NOPRIV" sh "$R2/bin/skill-catalog.sh" --owners "$@" 2>&1); }
+printf '#!/bin/sh\n' > "$R2/bin/waiter.sh"
+t_exit "every owner resolves in the checkout" 0 own
+t_has "...one OK line per row" "$(own)" 'OK	waiter is on PATH through contracts/shims.tsv	wait on a thing'
+printf '' > "$R2/contracts/shims.tsv"
+t_exit "RED: a PATH name no shim declares" 1 own
+t_has "...names the moment" "$(own)" 'NO	waiter is on PATH through contracts/shims.tsv	wait on a thing'
+printf 'waiter\tHARBOR_SCOPE_REPO\tbin/waiter.sh\n' > "$R2/contracts/shims.tsv"
+t_exit "restored, green again" 0 own
+t_exit "--live also asks the box: a PATH name not installed is red" 1 own --live
+rm -f "$R2/bin/waiter.sh"
+t_exit "RED: a shim whose script is gone" 1 own
+t_section "the shipped rows: a fix starts at test-strength, and each Yard twin says where it applies (harbor#1811)"
+SIT="$(awk -F'\t' '$1 == "test-strength" { print $2 }' "$T_ROOT/contracts/skill-book-router.tsv")"
+t_eq "the test-strength row opens with the START of a fix or new behaviour" "Start a bug fix or new behaviour" "$(printf '%s' "$SIT" | cut -c1-32)"
+book "$T_TMP/neutral" >/dev/null
+twin() { awk -F' *[|] *' -v y="\`$1\`" '$2 == y && NF == 6 && $4 != "" && $5 != "" { print $3 }' "$TRACKED"; }  # <yard skill> -> Harbor's side, only when both "where" cells are filled
+t_eq "verify-test-strength: its Harbor side, and where each applies" '`test-strength`' "$(twin verify-test-strength)"
+t_eq "review" '`audit-review-fanout`' "$(twin review)"
+t_eq "save-memory" '`harbor memory <words>` (a command)' "$(twin save-memory)"
+t_eq "status" '`harbor status`, `status-suggest-scan`' "$(twin status)"
 t_done

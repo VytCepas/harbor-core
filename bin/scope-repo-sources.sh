@@ -10,7 +10,8 @@
 #                                       fleet.yaml names is not in it; the private layer is never a registry row (contracts/pack.md), so never in it.
 #
 # THE FOUR: the private layer's repos.tsv (the registry, the one source), the box tier's projects.tsv (generated from it by
-# scope-repos-generate.sh), yard markers (the scaffolder's legacy marker file under <repo>/.claude/, named once by the floor library) and fleet discovery (the fleet CLI's `projects`).
+# scope-repos-generate.sh), yard markers (what floor_in_repo finds at the repo, contracts/marker.md; the scaffolder's legacy
+# marker file under <repo>/.claude/, named once by the floor library, still counts) and fleet discovery (the fleet CLI's `projects`).
 # A governed registry row is expected in all four (projects.tsv only when it carries `covers`); an ungoverned row, and anything the
 # registry lacks, is expected in the registry alone. Exit 3, never a green, when there is no registry or no governed row.
 # The fleet CLI is HARBOR_SCOPE_FLEET_CONTROLLER_BIN; absent or failing, the fleet column is unchecked and says so.
@@ -53,7 +54,15 @@ PROJ_OK=0; [ -n "${_pf:-}" ] && [ -f "${_pf:-/nonexistent}" ] && PROJ_OK=1
 _mk="$(sed -n 's/^FLOOR_SCAFFOLDER_MARKER_LEGACY="\(.*\)"$/\1/p' "$SRC/library-admission.sh" 2>/dev/null | head -1)"
 { awk -F'\t' '{ print $2 }' "$W/rows"
   for _d in "$PR"/*/; do [ -d "$_d" ] && { _b="${_d%/}"; printf '%s\n' "${_b##*/}"; }; done
-} | sort -u | while IFS= read -r _p; do [ -f "$PR/$_p/.claude/$_mk" ] && printf '%s\n' "$_p"; done > "$W/marker"
+} | sort -u | while IFS= read -r _p; do
+  # The marker is what floor_in_repo finds AT the repo (contracts/marker.md, rule M1), ambient included; the legacy file
+  # under .claude/ still counts. Only the legacy file was read, so yard and flow, marked by .agents/config.yaml, read "missing".
+  # shellcheck disable=SC2034 # CLAUDE_PROJECT_DIR: read by floor_in_repo in library-admission.sh
+  _at="$( CLAUDE_PROJECT_DIR="$PR/$_p"; . "$SRC/library-admission.sh" 2>/dev/null || exit 0
+          floor_in_repo >/dev/null 2>&1; printf '%s' "${HARBOR_ADMISSION_MARKER_DIR:-}" )"
+  _rp="$(CDPATH= cd -P -- "$PR/$_p" 2>/dev/null && pwd -P)" || _rp=""
+  { [ -n "$_at" ] && [ "$_at" = "$_rp" ]; } || [ -f "$PR/$_p/.claude/$_mk" ] && printf '%s\n' "$_p"
+done > "$W/marker"
 
 # the disk: every git checkout at depth 1 of the workspace root (--not-adopted only, where it stands in for fleet's root scan)
 : > "$W/disk"
@@ -76,13 +85,27 @@ if [ "$MODE" != not-adopted ] && [ -n "$_fb" ] && [ -x "$_fb" ]; then
     done | sort -u > "$W/fleet"
   fi
 fi
+# a repo fleet.yaml excludes with a reason (a comment above the entry, or after it) is not missing from fleet; a bare entry is
+: > "$W/excluded"
+if [ "$fleet_ok" -eq 1 ] && [ -n "$_ff" ] && [ -f "$_ff" ]; then
+  awk '/^[^ #-]/ { in_x = /^exclude:/; why = 0; next } !in_x { next }
+    /^[ \t]*#/ { why = 1; next }
+    /^[ \t]*-[ \t]/ { l = $0; sub(/^[ \t]*-[ \t]+/, "", l); r = why || l ~ /[ \t]#/; sub(/[ \t]+#.*$/, "", l); gsub(/["\047]|[ \t]+$/, "", l); if (r) print l }
+    { why = 0 }' "$_ff" > "$W/reasoned"
+  awk -F'\t' '{ print $2 }' "$W/rows" | while IFS= read -r _p; do
+    while IFS= read -r _g; do
+      # shellcheck disable=SC2254 # the entry is a glob, as fleet matches it
+      case "${_p##*/}" in $_g) printf '%s\n' "$_p" >> "$W/excluded"; break ;; esac
+    done < "$W/reasoned"
+  done
+fi
 [ "$fleet_ok" -eq 1 ] || [ "$MODE" = not-adopted ] || log_note "fleet discovery is unchecked: ${_fb:+$_fb failed}${_fb:-no fleet CLI (HARBOR_SCOPE_FLEET_CONTROLLER_BIN)}"
 [ "$PROJ_OK" -eq 1 ] || log_note "projects.tsv is unchecked: the box tier has none"
 
 awk -F'\t' -v projok="$PROJ_OK" -v fleetok="$fleet_ok" -v mode="$MODE" -v dir="$W" -v priv="$PRIV" '
   function load(f, set,   l) { while ((getline l < f) > 0) set[l] = 1; close(f) }
   function add(s, w) { return s == "" ? w : s "," w }
-  BEGIN { load(dir "/proj", P); load(dir "/marker", M); load(dir "/fleet", F); load(dir "/disk", D) }
+  BEGIN { load(dir "/proj", P); load(dir "/marker", M); load(dir "/fleet", F); load(dir "/disk", D); load(dir "/excluded", XC) }
   { id = $1; path = $2; kind = $3; gov = $9; cov = $11
     R[path] = 1; ID[path] = id; byid[id] = path; KIND[path] = kind; GOV[path] = gov; COV[path] = cov; order[++n] = path }
   END {
@@ -105,7 +128,7 @@ awk -F'\t' -v projok="$PROJ_OK" -v fleetok="$fleet_ok" -v mode="$MODE" -v dir="$
       if (inreg && gov == "yes") {
         if (projok && COV[p] != "-" && COV[p] != "" && !(p in PP)) miss = add(miss, "projects.tsv")
         if (!(p in M)) miss = add(miss, "marker")
-        if (fleetok && !(p in F)) miss = add(miss, "fleet")
+        if (fleetok && !(p in F) && !(p in XC)) miss = add(miss, "fleet")
       }
       if (miss != "") printf "%s\tpresent: %s\tmissing: %s\n", p, (pres == "" ? "-" : pres), miss
     } }' "$W/rows" > "$W/out"

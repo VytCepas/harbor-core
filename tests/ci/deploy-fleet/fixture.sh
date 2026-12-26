@@ -6,7 +6,7 @@
 fx_inst() { # <dir> — the runner and merge-stack side by side, with a stub gate-merge-check.sh
   mkdir -p "$1/bin" "$1/contracts"
   cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/event-bus.sh" "$T_ROOT/bin/gate-merge-stack.sh" "$T_ROOT/bin/gate-merge-stack-resolve.py" \
-    "$T_ROOT/bin/deploy-fleet.sh" "$T_ROOT/bin/scope-roots.sh" "$1/bin/"
+    "$T_ROOT/bin/deploy-fleet.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/library-fs.sh" "$T_ROOT/bin/library-hub.sh" "$1/bin/"
   cp "$T_ROOT/contracts/roots.tsv" "$1/bin/roots.tsv"   # the installed runner finds the fleet file through scope-roots.sh (harbor#966)
   cp "$T_ROOT/contracts/merge-stack-union.txt" "$1/contracts/"
   : > "$1/contracts/required-checks.tsv"   # harbor's own rows, which name no acme repo (merge-stack reads them since #1126 r4)
@@ -122,6 +122,7 @@ echo "$id"
 EOF
   cat > "$T_BIN/sleep" <<'EOF'
 #!/bin/sh
+[ "$1" != 60 ] || exec /bin/sleep 60   # the time limit on Fleet's answer (fleet_list): cut to nothing, it ended a Fleet that was answering
 echo "sleep $*" >> "$SF/sleep.log"
 EOF
   cat > "$T_BIN/gh" <<'EOF'

@@ -10,9 +10,11 @@
 # manual: harbor run ci.runners; status-fleet-snapshot-refresh.sh runs it only as the standby, while cache/ci-runners-off.stamp exists) | unwedge <container> [--apply] (TERM then KILL on the step processes of a runner the alarm confirmed wedged) |
 # tidy [--apply] [--if-due] (check ci.runner-tidy: per runner container drop update staging, old versions, old _diag logs, an over-cap json log,
 # an idle runner's caches unless the network is metered; then fstrim the VM and report MB freed. --if-due: Sundays from 04:00; manual: harbor run ci.runner-tidy).
-# THE FLEET is the fleet snapshot: a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
+# `up --known-only` (the automatic start) makes no runner for a project new since the cached list: it names it, and a person's `up` creates it (harbor#1425).
+# THE FLEET is the fleet snapshot, under 1 h old or else asked of Fleet (library-fs.sh fleet_list): a repo wants a runner when its workflows read vars.CI_RUNS_ON, unless `ci_runner: hosted` or it has no GitHub origin; other owners are `foreign`.
 # CONFIG $CLAUDE_CONFIG_DIR/.harbor-ci-runners: image, cpus, memory, hold REPO why, governance N, gate N (harbor#1286), repo OWNER/NAME,
-# org ORG [cap] [runners N], limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
+# org ORG [cap] [runners N], personal 0 (ci-runner-switch.sh: never hosted), limits NAME [memory SIZE] [cpus N], mount REPO HOST-PATH CONTAINER-PATH (always read-only), lost-rerun off,
+# harden NAME on|off (NAME a container, a group or `all`; default off: no-new-privileges and --cap-drop ALL, which ends sudo in a job, harbor#1895),
 # logsize SIZE and logfiles N (the json-file log cap a container is CREATED with, default 20m x 2; HARBOR_CI_LOG_SIZE / HARBOR_CI_LOG_FILES win),
 # idle-down MINUTES (default 30, 0 off; read by ci-governor.sh only, which switches idle runners off when runners_auto_down=1, its default, and `up --apply` wakes
 # it so its idle clock starts; `tick` neither stops runners nor suggests it).
@@ -20,8 +22,11 @@
 # standby tick runs it once when a self-hosted job has waited over HARBOR_CI_STANDBY_SEC (120 s). The standby is `tick` while `down`'s stamp stands or docker
 # does not answer: one light read of queued jobs -> cache/ci-runners-suggest.json and the glyph's CI NO RUNNER, no docker-down alarm. A failed start is not retried
 # for HARBOR_CI_AUTOUP_BACKOFF s (1800) and raises the docker-down alarm. `auto-up 0` in CONF turns the start off. Why and the login-job step: docs/design/ci-tests-on-this-host.md.
-# A container that exists is ADOPTED (up never recreates, stops or removes one); CPUS are set at creation, the governor moves them live. Per owner: personal repos follow cache/runner-switch.json, an org cache/runner-switch.<ORG>.json. No billing is read or written here.
+# A container that exists is ADOPTED (up never recreates or removes one, and stops only a public repo's, once idle); CPUS are set at creation, the governor moves them live. Per owner: personal repos follow cache/runner-switch.json, an org cache/runner-switch.<ORG>.json. No billing is read or written here.
 # Removed notes: docs/explanation/code-cases/bin-ci-runners.md
+# A public repo gets no runner and no CI_RUNS_ON, and `up --apply` and `tick` stop one it has once idle; a repo whose visibility GitHub will not say
+# gets nothing new and keeps the CI_RUNS_ON and container it has (harbor#1895). Each container has its own events
+# folder (<events>.d/<name>, at /gov-events) and reads the job hook read-only (<events>/../hook, at /gov-hook); what is in either events folder is a job's to write.
 # THE TOKEN goes GitHub -> 0600 file -> docker --env-file -> deleted: never an argv, a URL, a log line or the screen.
 # Findings: one `[check:ci.runners]` line in cache/checks.log per change, plus cache/ci-runners.json. Needs POSIX sh, jq, gh, docker (HARBOR_TEST_GH and HARBOR_CI_DOCKER swap in fakes).
 # SPLIT (harbor#1060): this file is the entry point, flags and config; each verb group is a sourced lib (ci-runners-{fleet,provision,github,watch}-lib.sh).
@@ -36,7 +41,7 @@ case "${1:-}" in
              exit 0 ;;
 esac
 CMD="${1:-}"; [ "$#" -gt 0 ] && shift
-APPLY=0; JSON=0; INCGOV=0; IFDUE=0; FORCE=0; TARGET=""
+APPLY=0; JSON=0; INCGOV=0; IFDUE=0; FORCE=0; KNOWNONLY=0; TARGET=""
 for _a in "$@"; do
   # shellcheck disable=SC2034 # APPLY: read by the ci-runners-*-lib.sh this sources
   case "$_a" in
@@ -44,6 +49,7 @@ for _a in "$@"; do
     --json) JSON=1 ;;
     --include-governance) INCGOV=1 ;;
     --force) FORCE=1 ;;
+    --known-only) KNOWNONLY=1 ;;
     --if-due) IFDUE=1 ;;
     -*) log_fail "unknown option $_a"; log_fix "sh $0 --help"; exit 2 ;;
     *) TARGET="$_a" ;;
@@ -79,6 +85,9 @@ FLEET="${HARBOR_SCOPE_FLEET_FILE:-$(sh "$(dirname -- "$0")/scope-roots.sh" --get
 ORCH="${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$(dirname -- "$0")/scope-roots.sh" --get HARBOR_SCOPE_FLEET_CONTROLLER_BIN 2>/dev/null || :)}"
 # shellcheck disable=SC2034 # EVENTS: read by the ci-runners-*-lib.sh this sources
 EVENTS="${HARBOR_CI_EVENTS_DIR:-$HOME/runners/harbor-linux/events}"
+# one events folder a container, and the job hook in a folder no container writes (harbor#1895)
+# shellcheck disable=SC2034 # RUNNER_EVENTS, HOOKS: read by the ci-runners-*-lib.sh this sources
+RUNNER_EVENTS="$EVENTS.d"; HOOKS="${EVENTS%/*}/hook"
 # shellcheck disable=SC2034 # LABELS: read by the ci-runners-*-lib.sh this sources
 LABELS="${HARBOR_CI_LABELS:-self-hosted,Linux,ARM64}"
 NOW="${HARBOR_TEST_NOW:-$(date +%s)}"
@@ -127,7 +136,13 @@ _here="$(dirname -- "$0")"
 # gov_wake — after `up --apply`, one line on the events dir's trigger, the file the governor's `listen` follows by default (any platform;
 # HARBOR_CI_GOVERNOR_TRIGGER, a test override, can point it elsewhere), so its tick sees the runners
 # and starts the idle clock (runners_auto_down). The line has no job fields, so it publishes no ci.job event.
-gov_wake() { [ "$APPLY" != 1 ] || [ ! -d "$EVENTS" ] || printf '%s up\n' "$(date +%s)" >> "$EVENTS/trigger" 2>/dev/null || :; }
+# A job in an old container may have planted a link or a pipe there: only a plain file is appended to.
+gov_wake() {
+  [ "$APPLY" = 1 ] && [ -d "$EVENTS" ] || return 0
+  [ ! -L "$EVENTS/trigger" ] || rm -f "$EVENTS/trigger"
+  [ ! -e "$EVENTS/trigger" ] || [ -f "$EVENTS/trigger" ] || return 0
+  printf '%s up\n' "$(date +%s)" >> "$EVENTS/trigger" 2>/dev/null || :
+}
 # autoup_clear — after `up --apply` worked, an automatic-start failure and its alarm are history
 autoup_clear() {
   [ "$APPLY" != 1 ] || { rm -f "$AUTOUP_F"; jq -e '(.sig // "") | startswith("the runners are off and the automatic")' "$CACHE_DIR/ci-runner-alarm.json" >/dev/null 2>&1 && rm -f "$CACHE_DIR/ci-runner-alarm.json"; } || :
@@ -142,7 +157,7 @@ case "$CMD" in
      [ "$CMD" != up ] || power_on || RC=$?
      if [ "$RC" = 0 ] && [ "$POWER_SKIP" = 0 ]; then
        collect
-       case "$CMD" in list) do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) do_up && restart_stamped && gov_wake && autoup_clear ;; refresh) do_refresh ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
+       case "$CMD" in list) harden_warn; do_list; [ "$JSON" = 1 ] || { do_mounts; do_memory; autostart_warn; } ;; up) _rr=0; { do_up && restart_stamped; } || _rr=1; gov_wake; [ "$_rr" = 0 ] && autoup_clear ;; refresh) _rr=0; do_refresh || _rr=1; gov_wake; [ "$_rr" = 0 ] ;; switch) do_switch ;; rerun-refused) do_rerun ;; rerun-lost) do_rerun_lost ;; esac
      fi ;;
 esac || RC=$?
 [ "$JSON" = 1 ] || log_end || RC=1

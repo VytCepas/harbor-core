@@ -37,7 +37,9 @@ _kill_tree() { # <root pid>
   done
   kill -9 $_kt_all 2>/dev/null
 }
-set -m 2>/dev/null  # own process group, so a timeout also kills the guard's children
+# Own process group, so a timeout also kills the guard's children. Bash only: dash in the background of a real terminal
+# answers `set -m` by stopping its whole group (SIGTTIN), before the timeout below exists; it takes the tree instead.
+[ -z "${BASH_VERSION:-}" ] || set -m 2>/dev/null
 # Under a twin, SIGPIPE at its default for both sides: ignored (git hooks, hosted runners), the sh guard's `printf | grep -q`
 # adds "Broken pipe" or "I/O error" the binary never prints (harbor#1677). sh cannot reset a signal ignored on entry, and
 # BSD env has no --default-signal, so perl does it there. Without a twin, plain `env`, as before.

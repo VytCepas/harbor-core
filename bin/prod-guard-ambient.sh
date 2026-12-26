@@ -1,9 +1,10 @@
 #!/usr/bin/env sh
 set -eu
 # B10 (harbor#56) — the ambient shim for yard's `prod_guard.py`.
-# Shim, not a fork: prod_guard.py is yard's file and owns the cloud/data destruction corpus (bin/admission-bash.sh deliberately omits that class). The installed copy stays byte-identical (asserted by prod-guard-test.sh); the deferral lives here (contracts/marker.md).
+# Shim, not a fork: prod_guard.py is yard's file and owns the cloud/data destruction corpus (bin/admission-bash.sh deliberately omits that class). The installed copy is a byte copy of yard's SOURCE file (bin/prod-guard-install.sh), not of the plugin's: a plugin release lags that source, so the two differ until the next one. The deferral lives here (contracts/marker.md).
 # Why it defers (harbor#56): two PreToolUse hooks returning `ask` give ONE prompt whose reason is from whichever hook COMPLETED LAST, so two guards on one command is a nondeterministic message. Exactly one guard owns the message per command. Not `permissionDecision: defer`: measured, it produced no tool_result next to a project `ask`. Standing down at exit 0 with no output is the floor's own idiom (floor_engine_stand_down).
 # The predicate is wiring, not marker presence (every governed repo has a marker and none wires prod_guard), asked of the RENDERED settings file the harness reads, never of the template.
+# It does not stand down for a plugin that carries prod_guard, even the same bytes: the plugin's hook has no onFailure block, so a timeout or crash there lets the call through (harbor#1919).
 # Removed notes: docs/explanation/code-cases/bin-prod-guard-ambient.md
 
 usage() { printf '  FAIL: usage: prod-guard-ambient.sh <installed-prod_guard.py>\n  fix: none automatic — see bin/prod-guard-install.sh, which wires it\n' >&2; exit 2; }

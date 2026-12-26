@@ -29,7 +29,8 @@
 #   gcloud auth login ...                  refused, exit 77, prints the gcx forms
 #   gcx <role> gcloud auth login <acct>    allowed when <acct> is the dir's account
 #   gcloud <anything else>                 exec of the real gcloud, argv untouched
-#   gcloud <anything>, confined shell      refused, exit 69, names gcx <role> and the sandbox-off route
+#   gcloud auth application-default print-access-token, confined   the role's hook-minted token (harbor#1895)
+#   gcloud <anything else>, confined shell refused, exit 69, names gcx <role> and the sandbox-off route
 #   GCLOUD_WRAPPER_ROOT                    identity root override, for the suite
 set -u
 
@@ -182,6 +183,27 @@ EOF
 $FORMS
 EOF
     log_end || :; exit 77
+  fi
+fi
+
+# Confined, a script that asks for a role's application-default token gets the one the access-confinement hook minted
+# outside the confinement. The role comes from the identity dir the caller set, or from the token file gcx set. No fresh
+# token is a refusal, never the role's other login: the two can belong to different accounts.
+if [ "$*" = "auth application-default print-access-token" ]; then
+  _role=; _cache="${HARBOR_ACCESS_CONFINEMENT_CACHE:-${HOME:-}/.cache/harbor/confinement}"
+  case "${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" in "$_cache"/gcloud-?*) _role="${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE#"$_cache"/gcloud-}" ;; esac
+  _cd="${CLOUDSDK_CONFIG:-}"; _cd="${_cd%/}"
+  case "$_cd" in "$ROOT"/?*) _role="${_cd#"$ROOT"/}" ;; esac
+  case "$_role" in *[!A-Za-z0-9_-]*) _role= ;; esac
+  # Confined is the OS's word: the role's dir is there and cannot be listed. Anywhere else the real gcloud answers.
+  if [ -n "$_role" ] && [ -d "$ROOT/$_role" ] && ! ls "$ROOT/$_role" >/dev/null 2>&1; then
+    _exp=; { read -r _exp < "$_cache/adc-$_role.exp"; } 2>/dev/null || :
+    case "$_exp" in ''|*[!0-9]*) _exp=0 ;; esac
+    if [ -s "$_cache/adc-$_role" ] && [ "$_exp" -gt "$(date +%s)" ]; then cat "$_cache/adc-$_role" 2>/dev/null && exit 0; fi
+    _open "confined"
+    log_fail "role=$_role: confined, and no fresh application-default token in $_cache"
+    log_fix "gcx $_role true   # its own Bash call: the access-confinement hook mints the token before it runs, and tries a failed one again after 5 minutes; if it still fails, the operator runs: gcx login $_role (seen within 5 minutes)"
+    log_end || :; exit 69
   fi
 fi
 

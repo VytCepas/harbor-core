@@ -56,6 +56,7 @@ usage() {
   cat <<'USAGE'
 memory (harbor#6) — on-demand L0 memory retrieval
 
+  harbor memory <words...>     the one search: this store and every project's notes, through Fleet; this store alone, and it says so, when Fleet cannot
   memory <terms...>            search the store, BM25-ranked
   memory search <terms...>     the same, said explicitly
   memory graph <slug>          notes linked to <slug> (needs bun)
@@ -64,7 +65,7 @@ memory (harbor#6) — on-demand L0 memory retrieval
   --root DIR   read this store instead of the notes store (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<home-key>/memory;
                the old .../MEMORY tree only when that does not exist)
   --json       machine-readable output
-  --limit N    cap the result count
+  --limit N    results shown (default 10, with --json all; 0 = all)
   --depth N    graph traversal depth
 
 Reads markdown only. Writes nothing.
@@ -72,37 +73,52 @@ USAGE
 }
 
 [ "$#" -eq 0 ] && { usage; exit 2; }
-case "${1:-}" in -h|--help|help) usage; exit 0 ;; esac
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  --fleet-first) case "${2:-}" in '') usage; exit 2 ;; -h|--help) usage; exit 0 ;; esac ;;
+esac
 
 # Rotate the arguments (`set -- "$@" "$1"; shift`) so every byte of every term survives, with no IFS
 # splitting. Flags are validated here and reach the engine BEFORE `--`, terms after it, so a
 # flag-shaped term stays a term; $FLAGS only holds literals this loop wrote.
 VERB=""
 FLAGS=""
+LIMIT=""          # empty: the caller named none
+ASK_FLEET=0     # `harbor memory` (contracts/verbs.tsv)
+OWN_STORE=0       # a named store or a graph depth is this tool's question, never Fleet's
+[ -z "${HARBOR_MEMORY_ROOT:-}" ] || OWN_STORE=1
 _argc=$#
 _num() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 while [ "$_argc" -gt 0 ]; do
   case "$1" in
+    --fleet-first)
+      ASK_FLEET=1; shift; _argc=$((_argc - 1)) ;;
     --root)
       [ "$#" -ge 2 ] || die 2 "--root needs a directory" "memory --help"
-      STORE="$2"; shift 2; _argc=$((_argc - 2)) ;;
+      STORE="$2"; OWN_STORE=1; shift 2; _argc=$((_argc - 2)) ;;
     --root=*)
-      STORE="${1#--root=}"; shift; _argc=$((_argc - 1)) ;;
+      STORE="${1#--root=}"; OWN_STORE=1; shift; _argc=$((_argc - 1)) ;;
     --json)
       FLAGS="$FLAGS --json"; shift; _argc=$((_argc - 1)) ;;
     --limit|--depth)
       [ "$#" -ge 2 ] || die 2 "$1 needs a number" "memory --help"
       _num "$2" || die 2 "$1 expects a non-negative integer, got $2" "memory $1 10 <terms>"
-      FLAGS="$FLAGS $1=$2"; shift 2; _argc=$((_argc - 2)) ;;
+      case "$1" in --limit) LIMIT="$2" ;; *) FLAGS="$FLAGS $1=$2"; OWN_STORE=1 ;; esac
+      shift 2; _argc=$((_argc - 2)) ;;
     --limit=*|--depth=*)
       _num "${1#*=}" || die 2 "${1%%=*} expects a non-negative integer" "memory ${1%%=*}=10 <terms>"
-      FLAGS="$FLAGS $1"; shift; _argc=$((_argc - 1)) ;;
+      case "$1" in --limit=*) LIMIT="${1#*=}" ;; *) FLAGS="$FLAGS $1"; OWN_STORE=1 ;; esac
+      shift; _argc=$((_argc - 1)) ;;
     --)
       # End of options: everything after `--` is a query term, even if it starts with a dash.
       shift; _argc=$((_argc - 1))
       while [ "$_argc" -gt 0 ]; do
         set -- "$@" "$1"; shift; _argc=$((_argc - 1))
       done ;;
+    -?*)
+      # the verb refuses what it does not know (contracts/cli.md, exit codes); the plain command keeps it as a word
+      [ "$ASK_FLEET" = 0 ] || die 2 "unknown flag $1" "harbor memory -- $1   # to search for it as a word"
+      set -- "$@" "$1"; shift; _argc=$((_argc - 1)) ;;
     *)
       set -- "$@" "$1"; shift; _argc=$((_argc - 1)) ;;
   esac
@@ -110,10 +126,52 @@ done
 
 [ "$#" -eq 0 ] && { usage; exit 2; }
 
-case "$1" in
-  search|graph|stats) VERB="$1"; shift ;;
-  *) VERB="search" ;;
-esac
+VERB=search   # under the verb every word is a word: `harbor memory graph theory` searches for both
+[ "$ASK_FLEET" = 1 ] || case "$1" in search|graph|stats) VERB="$1"; shift ;; esac
+
+# `harbor memory`: Fleet answers when its file lists this store under `memory_sources`, so its answer covers this store and every
+# project's notes. A Fleet that does not list it, or fails, is said on stderr and the rungs below answer from this store alone.
+fleet_reads_store() { # <fleet-file>: a `- <dir>` line under memory_sources is $STORE, compared physically
+  _fs_me="$(CDPATH= cd -P -- "$STORE" 2>/dev/null && pwd -P)" || return 1
+  _fs_l="$(awk '/^memory_sources:/ { on = 1; next } on && /^[^ \t#-]/ { on = 0 } on && /^[ \t]*-[ \t]/ { sub(/^[ \t]*-[ \t]+/, ""); sub(/[ \t]+#.*$/, ""); gsub(/^["\047]|["\047]$/, ""); print }' "$1")"
+  while [ -n "$_fs_l" ]; do
+    _fs_d="$(printf '%s\n' "$_fs_l" | head -n 1)"; _fs_l="$(printf '%s\n' "$_fs_l" | tail -n +2)"
+    case "$_fs_d" in '~/'*) _fs_d="$HOME/${_fs_d#??}" ;; esac
+    [ "$(CDPATH= cd -P -- "$_fs_d" 2>/dev/null && pwd -P)" != "$_fs_me" ] || return 0
+  done
+  return 1
+}
+fleet_answer() { # <fleet> <fleet-file> <json 0|1> <words...>: its answer on stdout, or 1 with _fa_why and nothing printed
+  _fa_b="$1"; _fa_f="$2"; _fa_j="$3"; shift 3
+  _fa_o="$(mktemp "${TMPDIR:-/tmp}/memory.XXXXXX")" || { _fa_why="no temporary file could be made"; return 1; }
+  _fa_l="${LIMIT:-$([ "$_fa_j" = 1 ] && echo 0 || echo 10)}"; _fa_r=0
+  # shellcheck disable=SC2046 # one literal flag or nothing
+  ( . "$DIR/library-hub.sh" && hub_bounded 30 "$_fa_b" memory --fleet "$_fa_f" $([ "$_fa_j" = 0 ] || echo --json) --limit "$_fa_l" -- "$@" ) > "$_fa_o" || _fa_r=$?
+  if [ "$_fa_r" = 0 ] && [ "$_fa_j" = 1 ]; then   # one JSON shape for the verb, whoever answers
+    _fa_t="$(jq -c --arg q "$*" --arg root "$STORE" '{schema_version: 1, tier: "fleet", root: $root, query: $q, count: length, more: ((.[0].total_notes // 0) - length),
+      results: map({slug: .file.name, path: .file.path, title: (.file.description // .file.name), score, excerpt: .line, project: .file.project})}' "$_fa_o" 2>/dev/null)" \
+      && [ -n "$_fa_t" ] && printf '%s\n' "$_fa_t" > "$_fa_o" || _fa_r=json
+  fi
+  case "$_fa_r" in
+    0) cat "$_fa_o" ;;
+    124) _fa_why="Fleet did not answer in 30 s" ;;
+    json) _fa_why="Fleet's JSON could not be read" ;;
+    *) _fa_why="Fleet failed (exit $_fa_r)" ;;
+  esac
+  rm -f "$_fa_o"; [ "$_fa_r" = 0 ]
+}
+if [ "$ASK_FLEET" = 1 ] && [ "$OWN_STORE" = 0 ]; then
+  _fb="${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$DIR/scope-roots.sh" --get HARBOR_SCOPE_FLEET_CONTROLLER_BIN 2>/dev/null || :)}"
+  _ff="${HARBOR_SCOPE_FLEET_FILE:-$(sh "$DIR/scope-roots.sh" --get HARBOR_SCOPE_FLEET_FILE 2>/dev/null || :)}"
+  if [ -x "$_fb" ] && [ -r "$_ff" ]; then
+    _fj=0; case " $FLAGS " in *" --json "*) _fj=1 ;; esac
+    if ! fleet_reads_store "$_ff"; then _fa_why="$_ff does not list $STORE under memory_sources"
+    elif fleet_answer "$_fb" "$_ff" "$_fj" "$@"; then exit 0; fi
+    log_warn "$_fa_why: only this store is searched, not the projects' notes"
+  fi
+fi
+# --json keeps every hit unless a limit is named, as Fleet's does
+[ -n "$LIMIT" ] || case " $FLAGS " in *" --json "*) LIMIT=0 ;; *) LIMIT=10 ;; esac
 
 # rung 1: the engine
 BUN="${HARBOR_MEMORY_BUN:-}"
@@ -132,7 +190,7 @@ if [ -n "$BUN" ] && [ -x "$BUN" ] && [ -f "$ENGINE" ]; then
   # `--` before the query terms: the engine uses strict parseArgs, so a dash-leading term was
   # read as an unknown option and exited 2 while the grep rung handled it fine.
   # shellcheck disable=SC2086 — $FLAGS holds only literals written above.
-  exec "$BUN" "$ENGINE" "$VERB" --root "$STORE" $FLAGS -- "$@"
+  exec "$BUN" "$ENGINE" "$VERB" --root "$STORE" $FLAGS --limit="$LIMIT" -- "$@"
 fi
 
 # rung 2: grep. Not a ranker reimplementation: it answers "which notes mention every word" and says
@@ -178,6 +236,11 @@ if [ -n "$HITS" ]; then
   COUNT="$(printf '%s\n' "$HITS" | "$MEM_GREP" -c . || true)"
 fi
 
+SHOWN=$COUNT; MORE=0
+if [ "$LIMIT" -gt 0 ] && [ "$COUNT" -gt "$LIMIT" ]; then
+  SHOWN=$LIMIT; MORE=$((COUNT - LIMIT)); HITS="$(printf '%s\n' "$HITS" | awk -v n="$LIMIT" 'NR <= n')"
+fi
+
 # Both rungs emit the same shape, so the grep tier carries `query` too. awk, not sed: portable
 # newline escaping across BSD and GNU sed.
 json_escape() {
@@ -189,8 +252,8 @@ for t in "$@"; do
 done
 
 if [ "$JSON" -eq 1 ]; then
-  printf '{"schema_version":1,"tier":"grep","root":"%s","query":"%s","count":%s,"results":[' \
-    "$STORE" "$(json_escape "$QSTR")" "$COUNT"
+  printf '{"schema_version":1,"tier":"grep","root":"%s","query":"%s","count":%s,"more":%s,"results":[' \
+    "$STORE" "$(json_escape "$QSTR")" "$SHOWN" "$MORE"
   _first=1
   OLDIFS="$IFS"
   IFS='
@@ -212,6 +275,6 @@ else
     printf '       %s\n' "${f#"$STORE"/}"
   done
   IFS="$OLDIFS"
-  printf 'memory: %s result(s), tier grep\n' "$COUNT"
+  printf 'memory: %s result(s), tier grep%s\n' "$SHOWN" "$([ "$MORE" = 0 ] || printf '; %s more (--limit 0 = all)' "$MORE")"
 fi
 [ "${_warned:-0}" -eq 0 ] || { log_end || :; }

@@ -44,9 +44,9 @@ PT="$BREDD" engmut 'P3-7 the baseline-green precondition' 's/RED/GREEN/g' 4 5 --
 mutate 'P3-8 the canary assignment' 's/CANARY=SURVIVED/CANARY=KILLED/'
 _run_engine "$T/prove-mut.sh" --self-test
 rc 1 'P3-8 a mutated engine own --self-test must FAIL'
-# The run counter holds by construction, so only a skipped phase can show it; cmd controls count their own.
+# The run counter holds by construction, so only a skipped phase can show it; every run, a cmd control's too, is counted in _run_checker.
 PT="$CMDOK" engmut_fires 'P3-9 the run-counter tripwire' \
-  's|^        RUNS=$((RUNS + 1))$|        :|' 'run counter mismatch' 4 --all
+  's|^  RUNS=$((RUNS + 1))$|  :|' 'run counter mismatch' 4 --all
 
 t_section "P4 · read-only: a mutation engine that edits the repo is a live defect"
 # Built with find, never grep: ugrep skips gitignored and binary files, so its silence proves nothing.

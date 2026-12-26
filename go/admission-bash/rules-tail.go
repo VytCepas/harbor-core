@@ -872,6 +872,7 @@ func (g *guard) inRepo() (bool, string) {
 			pr = r
 		}
 	}
+	g.sessionDir = d
 	seen := map[string]bool{}
 	for d != "" && d != "/" {
 		if seen[d] {
@@ -929,14 +930,15 @@ func dirnameSh(p string) string {
 	return p
 }
 
-// floor_repo_wires "<hook> [<hook>...]" <plugin> — any of the guard's names (yard#1146)
+// floor_repo_wires "<hook> [<hook>...]" <plugin> — any of the guard's names (yard#1146). Which install record counts
+// (harbor#1919) is said beside the sh function.
 func (g *guard) repoWires(hook, plugin string) bool {
 	hooks := strings.Fields(hook)
 	if g.memberMode() {
 		return false
 	}
 	in, md := g.inRepo()
-	if !in {
+	if !in || g.sessionDir != md {
 		return false
 	}
 	rw := md + "/.claude"
@@ -1034,7 +1036,12 @@ func (g *guard) repoWires(hook, plugin string) bool {
 	var order []string
 	for _, d := range docs {
 		m, _ := d.(map[string]any)
-		if e, ok := m["enabledPlugins"].(map[string]any); ok {
+		v := m["enabledPlugins"]
+		e, ok := v.(map[string]any)
+		if !ok && v != nil && v != false {
+			return false // jq cannot add it to an object and exits non-zero
+		}
+		if ok {
 			for k, v := range e {
 				if _, had := ep[k]; !had {
 					order = append(order, k)
@@ -1065,9 +1072,25 @@ func (g *guard) repoWires(hook, plugin string) bool {
 		return false
 	}
 	for _, k := range keys {
-		if a, ok := pl[k].([]any); ok && len(a) > 0 {
-			return true
+		a, _ := pl[k].([]any)
+		for _, e := range a {
+			if r, ok := e.(map[string]any); ok && g.installedHere(r) {
+				return true
+			}
 		}
+	}
+	return false
+}
+
+// installedHere: one record of installed_plugins.json counts for the folder the session stands in.
+func (g *guard) installedHere(r map[string]any) bool {
+	switch r["scope"] {
+	case "user", "managed":
+		return true
+	case "project", "local":
+		p, ok := r["projectPath"].(string)
+		control := strings.ContainsFunc(p, func(c rune) bool { return c < 32 })
+		return ok && !control && strings.HasPrefix(p, "/") && (p == g.sessionDir || physDir(p) == g.sessionDir)
 	}
 	return false
 }
@@ -1141,7 +1164,7 @@ func (g *guard) rulesTail() {
 		}
 	}
 	if g.segDegraded() && g.hit(cmdpos+`([a-zA-Z0-9_./-]*/)?(rm|rmdir|unlink|shred|truncate|chmod|chown|chgrp|chflags|xattr|cp|mv|install|ditto|rsync|ln|dd|find)([[:space:]]|$)`) {
-		g.block("the argv tokenizer could not parse this call (over the "+g.maxNormS()+"-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it. Re-run it under the cap, or the operator runs it as a `!` command", "argv-blind-filesystem.flat")
+		g.block("the argv tokenizer could not parse this call (over the "+g.maxNormS()+"-byte normalizer cap, or nested past what it expands) and it runs a filesystem verb, so the argv rules could not judge it: split it into calls under the cap", "argv-blind-filesystem.flat")
 	}
 }
 

@@ -35,7 +35,7 @@ silent "the old explicit flags" "$(cd "$W" && sh vendor/naming/lint-name.sh --ro
 
 t_section "harbor's own tree still judges its registry (the filter is the workload's, not a switch-off)"
 H="$T_TMP/harbor"; mkdir -p "$H/standards/naming" "$H/bin"
-cp "$T_ROOT"/standards/naming/*.tsv "$H/standards/naming/"
+cp "$T_ROOT"/standards/naming/*.tsv "$H/standards/naming/"; cp "$T_ROOT"/standards/*.md "$H/standards/"
 _h="$(sh "$T_ROOT/bin/lint-name.sh" --root "$H" --registry "$H/standards/naming" --format findings 2>&1)"
 t_has "a root that holds standards/naming/ is still judged on its controls" "$_h" "name.control-shape${TAB}control:"
 t_done
