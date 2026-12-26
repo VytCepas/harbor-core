@@ -16,7 +16,7 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 
 | When you are about to… | Run | If it does not resolve |
 |---|---|---|
-| start a task, or wonder whether it was done before | `memory <terms>` | `grep -ril '<term>'` over the directory that holds MEMORY.md |
+| start a task, or wonder whether it was done before | `harbor memory <words>` | `grep -ril '<term>'` over the directory that holds MEMORY.md |
 | work in a repo you do not know yet | `harbor find <term>` (Harbor checkout only) | read the repo's AGENTS.md, CLAUDE.md, README and justfile, Makefile or package.json before the code |
 | run the tests of any repo | `test-suite-run --select [<suite-or-path>...]` | the repo's own test command, with a timeout; say what you ran |
 | fetch a client site or a live page | `harbor browser probe <url>` | `curl`, and say the claim saw the server's HTML only |
