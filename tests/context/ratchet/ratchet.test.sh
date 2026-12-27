@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # context-budget.sh --ratchet and its deploy.sh preflight wiring: the always-on core surface may only go down.
-# Fixture trees only: the ratchet reads policy/constitution.md and tracked skills, never ~/.claude.
+# Fixture trees only: the ratchet reads policy/constitution.md, tracked skills and commands and the repo CLAUDE.md, never ~/.claude.
 # RT_TOOL: run this suite against another build of the script (red proof).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="${RT_TOOL:-$T_ROOT/bin/context-budget.sh}"
@@ -47,6 +47,44 @@ t_eq "a 9 KB memory index on the box does not move it" 0 "$RC"
 fill "$F/policy/constitution.md" 1001; rt; RC=$?
 t_eq "one byte of policy/constitution.md does" 1 "$RC"
 fill "$F/policy/constitution.md" 1000
+
+t_section "3b · the repo's own CLAUDE.md, its @imports and the command descriptions are counted, so a cut to them cannot regrow"
+base "$want"; mkdir -p "$F/commands"
+printf -- '---\ndescription: a slash command every session lists\n---\nbody not counted\n' > "$F/commands/cmd.md"; rt; RC=$?
+t_eq "a command description: exit" 1 "$RC"
+t_has "...priced as its description line, named" "$(cat "$T_TMP/out")" "(+$(printf 'description: a slash command every session lists' | wc -c | tr -d ' ') B)"
+rm -rf "$F/commands"
+printf '# r\n\n@AGENTS.md\n' > "$F/CLAUDE.md"; fill "$F/AGENTS.md" 300; rt; RC=$?
+t_eq "a CLAUDE.md with an @import: exit" 1 "$RC"
+t_has "...both files are charged" "$(cat "$T_TMP/out")" "(+$(( $(wc -c < "$F/CLAUDE.md") + 300 )) B)"
+t_has "...and the import is named as a contributor" "$(cat "$T_TMP/out")" "AGENTS.md (@import of CLAUDE.md)"
+rm -f "$F/CLAUDE.md" "$F/AGENTS.md"
+
+t_section "3c · the repo-not-adopted SessionStart note is priced on its fixture, so its growth goes red"
+G="$T_TMP/gtree"; mkdir -p "$G/bin" "$G/registries" "$G/context-rules/user" "$G/contracts" "$G/standards/naming" "$G/policy"
+cp "$T_ROOT"/bin/*.sh "$G/bin/"
+cp "$TOOL" "$G/bin/context-budget.sh"; cp "$T_ROOT/contracts/roots.tsv" "$G/contracts/"; cp "$T_ROOT"/standards/naming/*.tsv "$G/standards/naming/"
+cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$T_ROOT/context-rules/user/route-lib.sh" "$G/context-rules/user/"; fill "$G/policy/constitution.md" 1000
+grt() { ( cd "$G" && HARBOR_CONTEXT_RATCHET_BASELINE="$G/registries/context-ratchet.tsv" sh bin/context-budget.sh --ratchet ) > "$T_TMP/gout" 2>&1; }
+printf '# h\n1000\t2026-12-22\twhy\n' > "$G/registries/context-ratchet.tsv"; grt; RC=$?
+t_eq "its row in shadow, the model is not sent it, so it is not priced: exit (harbor#1706)" 0 "$RC"
+awk -F'\t' -v OFS='\t' '$1 == "context.repo-not-adopted" { $2 = "warn" } { print }' "$T_ROOT/standards/naming/controls.tsv" > "$G/standards/naming/controls.tsv"
+grt
+NOTEB="$(sed -n 's/.*core always-on surface is \([0-9]*\) B.*/\1/p' "$T_TMP/gout")"
+t_eq "the note is priced, not 0" yes "$([ "${NOTEB:-1000}" -gt 1100 ] && echo yes || echo "no, ${NOTEB:-none}")"
+printf '# h\n%s\t2026-12-22\twhy\n' "$NOTEB" > "$G/registries/context-ratchet.tsv"; grt; RC=$?
+t_eq "at its own number: exit" 0 "$RC"
+sed 's/leave the run to them/leave the run to them, and say it twice so the note grows/' "$T_ROOT/context-rules/user/repo-not-adopted.sh" > "$G/context-rules/user/repo-not-adopted.sh"
+t_eq "the mutant differs (the sed hit)" yes "$(cmp -s "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$G/context-rules/user/repo-not-adopted.sh" && echo no || echo yes)"
+grt; RC=$?
+t_eq "a longer note: exit" 1 "$RC"
+t_has "...by the bytes it grew" "$(cat "$T_TMP/gout")" "(+$(printf ', and say it twice so the note grows' | wc -c | tr -d ' ') B)"
+CLAUDE_CODE_ENTRYPOINT=sdk-cli; export CLAUDE_CODE_ENTRYPOINT; cp "$T_ROOT/context-rules/user/repo-not-adopted.sh" "$G/context-rules/user/"; grt; RC=$?
+t_eq "a headless run prices it the same: exit" 0 "$RC"; unset CLAUDE_CODE_ENTRYPOINT
+t_has "...at the same number" "$(cat "$T_TMP/gout")" "at the $NOTEB B recorded"
+printf '#!/bin/sh\nexit 0\n' > "$G/context-rules/user/repo-not-adopted.sh"; grt; RC=$?
+t_eq "a note that prints nothing is not priced at 0, it is refused: exit" 1 "$RC"
+t_has "...and says why" "$(cat "$T_TMP/gout")" "priced at 0 B"
 
 t_section "4 · a missing or unreadable baseline refuses rather than passing"
 rm -f "$F/registries/context-ratchet.tsv"; rt; RC=$?
