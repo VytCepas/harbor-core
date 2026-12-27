@@ -17,7 +17,11 @@
 # daily `lint.findings` reconcile files as the issue `check/standard.seam-fresh` on harbor and closes as fixed when a fresh receipt is
 # green. Upstream moving is a reason to re-vendor on purpose, not to block a consumer's PR.
 #
-# Exit 0 nothing new · 1 at least one new finding · 2 usage · 3 unchecked: nothing could be judged, so no receipt claims green.
+# A RUN THAT CRASHED IS NOT A CLEAN RUN. The comparison exits 1 both for findings and for a Python traceback; one that prints no
+# finding is a crash, exit 3. In November the weekly job ran it under a Python too old for it and filed three weeks of green, which closed the ticket.
+#
+# Exit 0 no finding · 1 at least one finding, new or standing (so `harbor due` keeps naming it) · 2 usage · 3 unchecked: nothing
+# could be judged, or no receipt says it was. A run that left a seam unjudged writes a stood-down receipt, never a green one: green closes the ticket.
 set -u
 LC_ALL=C; export LC_ALL
 
@@ -25,6 +29,8 @@ case "$0" in */*) _SRC="${0%/*}" ;; *) _SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$_SRC/.." && pwd)}"
 LOG_FD=2
 . "$ROOT/bin/library-log.sh"
+. "$ROOT/bin/library-hub.sh"
+GITRC='"$@"; r=$?; [ "$r" != 128 ] || r=1; exit "$r"'   # git's own fatal is 128, which hub_bounded would read as its timeout
 log_init standard-seams-fresh
 ID="standard.seam-fresh"
 REG=""; FLEET=""; REF=""; CHECKER=""; CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; TODAY=""; ROOTS=""
@@ -67,7 +73,9 @@ if [ -n "$CHECKER" ]; then
 else
   [ -n "$FLEET" ] && [ -f "$FLEET/src/projects_orchestrator/seams.py" ] || {
     log_fail "[check:$ID] no fleet checkout with projects_orchestrator/seams.py: the comparison cannot run, so no result is claimed"
-    log_fix "sh bin/standard-seams-fresh.sh --fleet <a fleet-controller checkout>"; log_end || :; exit 3; }
+    log_fix "sh bin/standard-seams-fresh.sh --fleet <a fleet-controller checkout>"
+    log_receipt "$(receipt_dir "$CFG")" "$ID" stood-down >/dev/null 2>&1 || :   # an earlier green must not stand in for this run
+    log_end || :; exit 3; }
   set -- --no-scan harbor; for _r in $ROOTS; do set -- "$@" --root "$_r"; done
   [ -z "$REF" ] || set -- "$@" --ref "$REF"
   PYTHONPATH="$FLEET/src" python3 -m projects_orchestrator.seams --register "$REG" "$@" > "$T/found" 2> "$T/err" < /dev/null; _rc=$?
@@ -86,20 +94,37 @@ while IFS="$TAB" read -r _xid _xcons _xlag; do
   _xd=""; for _r in $ROOTS; do [ "${_r%%=*}" = "$_xcons" ] && _xd="${_r#*=}"; done
   [ -n "$_xd" ] || _xd="$(_get "$_xcons")"
   [ -n "$_xd" ] || _xd="$(env -u HARBOR_SCOPE_ROOT sh "$ROOT/bin/scope-roots.sh" --repo "$_xcons" 2>/dev/null || :)"
+  # not added to $ROOTS, so the comparison never scans the mirror for unregistered copies
+  [ -n "$_xd" ] || [ ! -e "${PORT_ROOT:-$HOME/port}/$_xcons/.git" ] || _xd="${PORT_ROOT:-$HOME/port}/$_xcons"
   if [ -z "$_xd" ] || ! git -C "$_xd" rev-parse --git-dir >/dev/null 2>&1; then
     printf '%s\tunchecked\tno checkout of %s\n' "$_xid" "$_xcons" >> "$T/found.export"; continue; fi
-  _xpin="$(git -C "$_xd" log -1 --format=%B 2>/dev/null | sed -n 's/^Source commit: *\([0-9a-f]\{7,40\}\).*/\1/p' | head -n 1)"
-  _xdate="$(git -C "$_xd" log -1 --format=%cs 2>/dev/null)"
+  # which copy is behind: the remote's main is asked; when the checkout is older, its one commit is read into a temp repo
+  _xref=HEAD; _xfrom="the local checkout; its remote main could not be read"
+  _xrc=0; hub_bounded 60 sh -c "$GITRC" sh git -C "$_xd" ls-remote origin refs/heads/main > "$T/remote" 2>/dev/null || _xrc=$?
+  _xr="$(cut -f1 "$T/remote")"
+  if [ -n "$_xr" ] && [ "$_xr" = "$(git -C "$_xd" rev-parse HEAD 2>/dev/null)" ]; then _xfrom="the remote main; the local checkout matches it"
+  elif [ -n "$_xr" ]; then _xfrom="the local checkout, which differs from the remote main that could not be fetched"
+    if git init -q --bare "$T/$_xid.git" && git -C "$T/$_xid.git" remote add origin "$(git -C "$_xd" remote get-url origin)"; then
+      # the commit alone, no files
+      hub_bounded 60 sh -c "$GITRC" sh git -C "$T/$_xid.git" fetch -q --depth 1 --filter=tree:0 origin "$_xr" >/dev/null 2>&1 || _xrc=$?
+      [ "$_xrc" != 0 ] || { _xd="$T/$_xid.git"; _xref=FETCH_HEAD; _xfrom="the remote main; the local checkout differs, so pull it"; }
+    fi
+  fi
+  [ "$_xrc" != 124 ] || { printf '%s\tunchecked\tthe remote main of %s did not answer: timeout after 60 s\n' "$_xid" "$_xcons" >> "$T/found.export"; continue; }
+  _xpin="$(git -C "$_xd" log -1 --format=%B "$_xref" 2>/dev/null | sed -n 's/^Source commit: *\([0-9a-f]\{7,40\}\).*/\1/p' | head -n 1)"
+  _xdate="$(git -C "$_xd" log -1 --format=%cs "$_xref" 2>/dev/null)"
   if [ -z "$_xpin" ] || ! git -C "$ROOT" cat-file -e "$_xpin^{commit}" 2>/dev/null; then
     printf '%s\tunchecked\tthe pin %s of the last export is not a harbor commit\n' "$_xid" "${_xpin:-<none>}" >> "$T/found.export"; continue; fi
   set --; while IFS="$TAB" read -r _xp _xl _xn; do case "$_xp" in ''|'#'*|path) continue ;; esac; [ "$_xl" = core ] && set -- "$@" "$_xp"; done < "$ROOT/contracts/layers.tsv"
   _xn="$(git -C "$ROOT" rev-list --count "$_xpin..HEAD" -- "$@" 2>/dev/null || echo 0)"
   _xage="$(_days "${_xdate:-$TODAY}" "$TODAY")"
   printf '%s\t%s\t%s\t%s\t%s\n' "$_xid" "$_xage" "$_xn" "$_xlag" "$(printf '%s' "$_xpin" | cut -c1-7)" >> "$T/export.age"
-  [ "$_xn" -le "$_xlag" ] || printf '%s\tstale\tthe %s export is pinned at %s, %s day(s) old and %s core commit(s) behind (allowed %s)\n' "$_xid" "$_xcons" "$(printf '%s' "$_xpin" | cut -c1-7)" "$_xage" "$_xn" "$_xlag" >> "$T/found.export"
+  [ "$_xn" -le "$_xlag" ] || printf '%s\tstale\tthe %s export is pinned at %s, %s day(s) old and %s core commit(s) behind (allowed %s), read from %s\n' "$_xid" "$_xcons" "$(printf '%s' "$_xpin" | cut -c1-7)" "$_xage" "$_xn" "$_xlag" "$_xfrom" >> "$T/found.export"
 done < "$T/export.rows"
-if [ "$_rc" -ge 2 ]; then
-  log_fail "[check:$ID] the comparison exited $_rc, so nothing is judged: $(head -n 1 "$T/err")"; log_fix "run it by hand: PYTHONPATH=<fleet>/src python3 -m projects_orchestrator.seams --register $REG --root harbor=$ROOT ..."
+# a crash after the first finding leaves rows and a traceback; a row with no detail is torn output
+if [ "$_rc" -ge 2 ] || { [ "$_rc" -eq 1 ] && [ ! -s "$T/found" ]; } || grep -q '^Traceback ' "$T/err" \
+  || awk -F'\t' 'NF && NF < 3 { t = 1 } END { exit !t }' "$T/found"; then
+  log_fail "[check:$ID] the comparison exited $_rc, so nothing is judged: $(tail -n 1 "$T/err")"; log_fix "run it by hand: PYTHONPATH=<fleet>/src python3 -m projects_orchestrator.seams --register $REG --root harbor=$ROOT ..."
   log_receipt "$(receipt_dir "$CFG")" "$ID" stood-down >/dev/null 2>&1 || :
   log_end || :; exit 3
 fi
@@ -134,10 +159,11 @@ _tmp="$(mktemp "$CACHE/.standard-seams-fresh.XXXXXX" 2>/dev/null)" || _tmp=""
 if [ -n "$_tmp" ] && cp "$T/next" "$_tmp" && mv -f "$_tmp" "$STATE"; then :; else
   [ -z "$_tmp" ] || rm -f "$_tmp"; log_warn "the state could not be written at $STATE, so the next run will report this one's findings as new again"
 fi
-if [ "$NCUR" -eq 0 ]; then _st=green; else _st=red; fi
+if [ "$NCUR" -gt 0 ]; then _st=red; elif [ -s "$T/unjudged" ]; then _st=stood-down; else _st=green; fi
 set --; while IFS="$TAB" read -r _fs _u _s; do set -- "$@" "$_s"; done < "$T/next"
+_unseen=""
 LOG_RECEIPT_FRESH_DAYS=9 log_receipt "$(receipt_dir "$CFG")" "$ID" "$_st" "$@" \
-  || log_warn "no receipt could be written under $(receipt_dir "$CFG"), so the findings channel does not see this run"
+  || { _unseen=1; log_warn "no receipt could be written under $(receipt_dir "$CFG"), so the findings channel does not see this run"; }
 
 # ── the report: delta and ages ───────────────────────────────────────────────
 printf '[check:%s] %s: %s seam(s) with a freshness check, %s finding(s): %s new, %s fixed, %s standing\n' \
@@ -165,5 +191,6 @@ if [ "$NNEW" -gt 0 ] || [ "$NFIX" -gt 0 ]; then
   fi
 fi
 log_end || :
-[ "$NNEW" -eq 0 ] || exit 1
+[ "$NCUR" -eq 0 ] || exit 1
+[ -z "$_unseen" ] || exit 3
 exit 0

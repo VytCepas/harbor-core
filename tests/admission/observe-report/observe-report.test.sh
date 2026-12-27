@@ -210,8 +210,8 @@ crec "$FC1" 5  "2026-10-21T11:00:00Z" unconfined egress   # a second guard's rec
 rec "$FC1" bash allow bash-clean "2026-10-18T09:00:00Z"     # written before the field existed
 seal "$FC1"
 OUTC="$(CLAUDE_CONFIG_DIR="$FC1" sh "$OR" --confinement 2>&1)"
-t_has "a day's rate" "$OUTC" "2026-10-20        98           2   2.0%"
-t_has "each day on its own row" "$OUTC" "2026-10-21         9           1  10.0%"
+t_has "a day's rate" "$OUTC" "2026-10-20        98         0           2   2.0%"
+t_has "each day on its own row" "$OUTC" "2026-10-21         9         0           1  10.0%"
 t_hasnt "a day with no confinement has no row" "$OUTC" "2026-10-19"
 t_has "the total, against the stop line" "$OUTC" "all days: 3 of 110 (2.7%) against the 2% stop line: OVER, so P3 does not ship"
 t_has "calls with no confinement sit out, counted" "$OUTC" "4 Bash call(s) ran with no confinement installed"
@@ -224,6 +224,15 @@ t_hasnt "and none is claimed where there are none" "$(CLAUDE_CONFIG_DIR="$FC2" s
 FC2="$(mkfixture conf-under)"; unseal "$FC2"; census "$FC2" 2
 crec "$FC2" 99 "2026-10-20T09:00:00Z" confined; crec "$FC2" 1 "2026-10-20T10:00:00Z" unconfined; seal "$FC2"
 t_has "1 in 100 is under the line" "$(CLAUDE_CONFIG_DIR="$FC2" sh "$OR" --confinement 2>&1)" "all days: 1 of 100 (1.0%) against the 2% stop line: under"
+# harbor/D-100: a call an excludedCommands row took outside is a route, counted in the calls and never in the escapes.
+FC4="$(mkfixture conf-excluded)"; unseal "$FC4"; census "$FC4" 2
+crec "$FC4" 96 "2026-10-20T09:00:00Z" confined; crec "$FC4" 3 "2026-10-20T10:00:00Z" excluded; crec "$FC4" 1 "2026-10-20T11:00:00Z" unconfined; seal "$FC4"
+OUTCX="$(CLAUDE_CONFIG_DIR="$FC4" sh "$OR" --confinement 2>&1)"
+t_has "excluded calls are counted in the calls, not the escapes" "$OUTCX" "all days: 1 of 100 (1.0%) against the 2% stop line: under"
+t_has "...and named as routes" "$OUTCX" "3 of them ran outside by an excludedCommands row"
+t_has "...in their own column" "$OUTCX" "2026-10-20        96         3           1   1.0%"
+FC5="$(mkfixture conf-only-excluded)"; unseal "$FC5"; census "$FC5" 2; crec "$FC5" 4 "2026-10-20T09:00:00Z" excluded; seal "$FC5"
+t_has "a window of excluded calls alone still reads as installed, with its rate" "$(CLAUDE_CONFIG_DIR="$FC5" sh "$OR" --confinement 2>&1)" "all days: 0 of 4 (0.0%)"
 FC3="$(mkfixture conf-off)"; unseal "$FC3"; census "$FC3" 2; crec "$FC3" 3 "2026-10-20T09:00:00Z" off; seal "$FC3"
 t_has "a box that never installed it says so, with no rate" "$(CLAUDE_CONFIG_DIR="$FC3" sh "$OR" --confinement 2>&1)" "(3 Bash call(s), none with the confinement installed)"
 t_hasnt "and prints no rate" "$(CLAUDE_CONFIG_DIR="$FC3" sh "$OR" --confinement 2>&1)" "stop line"

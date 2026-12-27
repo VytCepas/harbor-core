@@ -75,31 +75,52 @@ esac
 
 # stdin is consumed once: read it here and hand it to the guard (harbor#810: an unread payload is a deny).
 _cat=/bin/cat; [ -x "$_cat" ] || _cat=cat
-IN="$("$_cat" 2>/dev/null)" || pass_or_deny "the hook payload could not be read" wrapper-no-input.meta
+# harbor#1249: exec, or bash 3.2 forks a second time for cat, and that fork failing was the wrong deny. 126/127 with nothing
+# read means cat never started and stdin is whole: retry. Any other failure may have eaten part of the payload: deny.
+_try=0
+while :; do
+  IN="$(exec "$_cat" 2>/dev/null)"
+  case "$?:$_try:$IN" in
+    0:*) break ;;
+    126:[01]:|127:[01]:) _try=$((_try + 1)) ;;
+    *) pass_or_deny "the hook payload could not be read" wrapper-no-input.meta ;;
+  esac
+done
 # Pass 14 E-3: a payload jq rejects made every guard read empty and allow; nothing readable is nothing vetted.
 _pj="$_fjq"; [ -n "$_pj" ] || { [ -x /usr/bin/jq ] && _pj=/usr/bin/jq; } || _pj=jq
 printf '%s' "$IN" | "$_pj" -e 'type == "object"' >/dev/null 2>&1 \
   || { set_rule wrapper-bad-json; pass_or_deny "the hook payload is not JSON jq can parse, so no guard could read it" "$RULE"; }
 
 # The guard's stderr goes to a mktemp file (harbor#555: only $TMPDIR is writable in the confinement; /tmp is the fallback).
-# /usr/bin first: a stripped PATH must not deny (B9).
-_ef="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null || mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null \
+# /usr/bin first: a stripped PATH must not deny (B9). The exec saves a fork that can fail, as for cat above.
+_ef="$(exec /usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null)" \
+  || _ef="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null || mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null \
   || /usr/bin/mktemp /tmp/floor-hook.XXXXXX 2>/dev/null || mktemp /tmp/floor-hook.XXXXXX 2>/dev/null)" \
   || pass_or_deny "no temp file for the guard's stderr could be made" wrapper-no-tmp.meta
-if [ "$_bin" = 1 ]; then OUT="$(printf '%s' "$IN" | "$GUARD" 2>"$_ef")"
-else OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"; fi
-RC=$?
-ERR="$("$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
-# A builtin printf (bash 3.2 as sh) interrupted by a signal exits 1 with this text and no verdict. The guard is pure, so
-# retry at most twice, only for that text on a code other than 0/2; the retry's verdict is the verdict.
-_try=0
-while [ "$_try" -lt 2 ] && [ "$_bin" = 0 ]; do   # a sh-only failure: a binary writes no builtin printf
-  case "$RC" in 0|2) break ;; esac
-  case "$ERR" in *"Interrupted system call"*) ;; *) break ;; esac
-  _try=$((_try + 1))
-  OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"
+run_guard() { # sets OUT, RC and ERR
+  if [ "$_bin" = 1 ]; then OUT="$(printf '%s' "$IN" | "$GUARD" 2>"$_ef")"
+  else OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"; fi
   RC=$?
-  ERR="$("$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
+  ERR="$(exec "$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
+}
+run_guard
+# A blocking guard only judges (its one write is a ledger line) and $IN is whole, so a run that a signal, a fork or a descriptor
+# failure spoiled is run again, at most twice, and the retry's verdict is the verdict. 128 is bash's own fork failure. A 2 is
+# always a verdict: never retried. An advisory hook is not pure: annotate-web prints its label, then marks the context as
+# labelled, and a second run prints nothing. So what a spoiled advisory run printed is delivered, and it is not repeated.
+_try=0
+while :; do
+  case "$RC:$ERR" in
+    2:*) break ;;
+    128:*|*"fork: "*|*"Cannot fork"*|*"Resource temporarily unavailable"*|*"Too many open files"*|*"Cannot allocate memory"*) ;;
+    0:*) break ;;
+    *"Interrupted system call"*) [ "$_bin" = 0 ] || break ;;   # a sh-only failure: a binary writes no builtin printf
+    *) break ;;
+  esac
+  if [ "$ADVISORY" = 1 ] && [ -n "$OUT" ]; then printf '%s\n' "$OUT"; break; fi   # recorded below, exit 0
+  [ "$_try" -lt 2 ] || break
+  _try=$((_try + 1))
+  run_guard
 done
 rm -f "$_ef"
 

@@ -57,9 +57,8 @@ CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 # Every case is a real `claude -p` and lands a transcript in $CFG/projects, so a sweep writes the live store even
 # though ~/.claude/skills is untouched; D2 keys on the write. Paths are compared RESOLVED: a trailing slash bypasses
 # the string form (context-injection-install.sh).
-_phys() { CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 LIVE_DIR="$HOME/.claude"
-_is_live() { [ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ]; }
+_is_live() { [ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ]; }
 
 if [ "$MODE" = run ] && _is_live && [ "$LIVE_OK" -eq 0 ]; then
   die "refusing the live config dir without an explicit --live" "sh $0 --cases $CASES --skills $SKILLS --apply --live" 1

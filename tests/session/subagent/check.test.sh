@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 # session-subagent-check.sh, the advisory SubagentStop hook: a final report whose hash equals this agent's
 # previous stop draws the duplicate note; a background task still running that this agent started draws
-# the orphan note; everything else is silent; every path exits 0 and never blocks (harbor#445 item E).
+# the orphan note; everything else is silent; every path exits 0 and the notes never block (harbor#445 item E). The done gate
+# (harbor#1833, D-104): a code edit with nothing run after it and a report with no evidence draws its note in warn mode and one
+# decision:block in block mode. Red proof 2026-12-20: the block arm forced to warn (2 red), the predicate call dropped (3 red).
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="$T_ROOT/hooks/session-subagent-check/session-subagent-check.sh"
 T="$(CDPATH= cd -P -- "$T_TMP" && pwd -P)"; CFG="$T/cfg"; ST="$T/state"
@@ -64,6 +66,31 @@ t_exit "garbage payload" 0 env CLAUDE_CONFIG_DIR="$CFG" HARBOR_SESSION_STATE_DIR
 printf '{"agent_id":"../../etc","last_assistant_message":"x"}' > "$T/p4.json"
 t_exit "unsafe agent_id" 0 env CLAUDE_CONFIG_DIR="$CFG" HARBOR_SESSION_STATE_DIR="$ST" sh "$TOOL" < "$T/p4.json"
 t_eq "unsafe agent_id writes nothing outside the state dir" "" "$(find "$T" -name 'etc*' 2>/dev/null)"
+
+t_section "the subagent done gate (harbor#1833)"
+PR='{"type":"user","message":{"role":"user","content":"fix it"}}'
+RS='{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"x","content":"ok"}]}}'
+ED='{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"x","name":"Edit","input":{"file_path":"/w/bin/x.sh"}}]}}'
+BA='{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"y","name":"Bash","input":{"command":"sh tests/x.test.sh"}}]}}'
+SAY='{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done: fixed x in the parser."}]}}'
+printf '%s\n' "$PR" "$ED" "$RS" "$SAY" > "$T/dg-bare.jsonl"
+printf '%s\n' "$PR" "$ED" "$RS" "$BA" "$RS" "$SAY" > "$T/dg-ran.jsonl"
+dgrun() { # <agent> <transcript> <mode>
+  jq -nc --arg id "$1" --arg tp "$T/$2.jsonl" '{session_id:"s",hook_event_name:"SubagentStop",stop_hook_active:false,agent_id:$id,
+    agent_transcript_path:$tp,last_assistant_message:"Done: fixed x in the parser.",background_tasks:[]}' > "$T/p.json"
+  env HARBOR_SESSION_SUBAGENT_DONE_GATE="$3" CLAUDE_CONFIG_DIR="$CFG" HARBOR_SESSION_STATE_DIR="$ST" sh "$TOOL" > "$T/out" 2> "$T/err" < "$T/p.json"; RC=$?; }
+dgrun dg1 dg-bare warn; t_has "warn: an unchecked edit and a bare report draw the note" "$(msg)" '[check:session.subagent-done-gate]'
+t_eq "...holding nothing" "" "$(jq -r '.decision // empty' "$T/out")"
+dgrun dg2 dg-bare block; t_eq "block: the agent is kept working" block "$(jq -r '.decision // empty' "$T/out")"
+t_has "...told which check to run" "$(jq -r '.reason // empty' "$T/out")" 'Run the check that proves it'
+t_eq "...exit 0" 0 "$RC"
+dgrun dg3 dg-ran block; t_eq "a check after the edit: silent" "" "$(msg)"
+dgrun dg4 dg-bare off; t_eq "HARBOR_SESSION_SUBAGENT_DONE_GATE=off: silent" "" "$(msg)"
+mkdir -p "$T/cfg-dg"; : > "$T/cfg-dg/subagent-done-gate.off"
+jq -nc --arg tp "$T/dg-bare.jsonl" '{session_id:"s",agent_id:"dg5",agent_transcript_path:$tp,last_assistant_message:"x"}' > "$T/p.json"
+env HARBOR_SESSION_SUBAGENT_DONE_GATE=block CLAUDE_CONFIG_DIR="$T/cfg-dg" HARBOR_SESSION_STATE_DIR="$ST" sh "$TOOL" > "$T/out" < "$T/p.json"
+t_eq "the sentinel beats block mode" "" "$(msg)"
+t_red check.subagent-done-gate
 
 t_section "off switches"
 run ag9 'D' "$NONE"; run ag9 'D' "$NONE"

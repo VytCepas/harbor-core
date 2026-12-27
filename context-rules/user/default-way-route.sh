@@ -98,6 +98,10 @@ HIT="$(TOOL="$TOOL" TARGET="$TARGET" CMD="$CMD" BODY="$BODYF" VERDICT="$VERDICT"
     if (rec ~ /^path:/) { if (p ~ substr(rec, 6)) { SHOWN = p; NAMEOF = p; sub(/\/[^\/]*$/, "", NAMEOF); sub(/^.*\//, "", NAMEOF); ISPATH = 1; return 1 } }
     if (rec ~ /^home:/) { g = substr(rec, 6); r = under(p, ENVIRON["H"], g);    if (r == "" && ENVIRON["HP"] != ENVIRON["H"]) r = under(p, ENVIRON["HP"], g);    if (r != "") { SHOWN = p; NAMEOF = r; return 1 } }
     return 0 }
+  # A command is shown by its leading plain words (`git clone`), never its options or operands: one of those can be a credential.
+  function verb(s,   w, n, i, o) { gsub(/^[ \t(]+/, "", s); n = split(s, w, /[ \t]+/); o = ""
+    for (i = 1; i <= n && i <= 4; i++) { if (w[i] !~ /^[A-Za-z][A-Za-z-]*$/) break; o = o (o == "" ? "" : " ") w[i] }
+    return o == "" ? "this command" : o }
   # A shell word as an absolute path: quotes dropped, ~ $HOME ${HOME} $CLAUDE_CONFIG_DIR spelled out.
   function expand(w) { gsub(/["\047]/, "", w)
     if (w ~ /^~\//) w = ENVIRON["H"] substr(w, 2)
@@ -148,7 +152,7 @@ HIT="$(TOOL="$TOOL" TARGET="$TARGET" CMD="$CMD" BODY="$BODYF" VERDICT="$VERDICT"
     if ($4 != "-" && ENVIRON["BODY"] !~ $4) next
     hit = 0; SHOWN = ""; NAMEOF = ""; ISPATH = 0; BASHMODE = (ENVIRON["TOOL"] == "Bash")
     if ($3 ~ /^cmd:/) { if (BASHMODE) { c = mask(ENVIRON["CMD"]); gsub(/&&|\|\||;|\|/, "\n", c); n = split(c, cs, "\n")
-        for (k = 1; k <= n && !hit; k++) if (cs[k] ~ substr($3, 5)) { hit = 1; SHOWN = cs[k]; gsub(/^[ \t(]+|[ \t)]+$/, "", SHOWN) } } }
+        for (k = 1; k <= n && !hit; k++) if (cs[k] ~ substr($3, 5)) { hit = 1; SHOWN = verb(cs[k]) } } }
     else if (!BASHMODE) hit = judge(ENVIRON["TARGET"], $3)
     else { if (!DONE) { targets(ENVIRON["CMD"]); DONE = 1 }; for (k = 1; k <= NT && !hit; k++) hit = judge(TG[k], $3) }
     if (!hit) next

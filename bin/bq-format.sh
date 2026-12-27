@@ -236,7 +236,7 @@ src_values() {
   obs FLOOR_OBS_SHAPES shape
   obs FLOOR_OBS_TOOLS tool; lit tool "logging-design 4.2: tools the floor does not name" Read Grep Glob Skill
   obs HARBOR_ADMISSION_CLASSES verb_class; lit verb_class "member activity: a call that is not a shell command" na
-  lit confinement "floor_log_decision c (- is na)" na off confined unconfined
+  lit confinement "floor_log_decision c (- is na)" na off confined unconfined excluded
   grep -oE '_e=[a-z-]+' "$ROOT/hooks/failure-observe/failure-observe.sh" | sed 's/^_e=//' | awk 'NF { print "error_class\t" $1 "\thooks/failure-observe/failure-observe.sh" }'
   awk -F'\t' '!/^#/ && $1 != "kind" && $1 !~ /</ && NF { print "bus_kind\t" $1 "\tcontracts/event-kinds.tsv" }' "$ROOT/contracts/event-kinds.tsv"
   lit model "usage.jsonl values, read 2026-11-09; synthetic is <synthetic>" claude-fable-5 claude-fable-5-1 claude-haiku-4-5-20251001 \

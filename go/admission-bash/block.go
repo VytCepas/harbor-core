@@ -65,6 +65,9 @@ func (g *guard) block(msg, rs string) {
 		g.shadowed = true
 		return
 	}
+	if rt := bashRoute(rule); rt != "" {
+		msg += ": " + rt
+	}
 	if fbv == "warn" {
 		fmt.Fprintf(&g.stderr, "HELM FLOOR [%s:%s]: WARN — %s\n", guardName, rule, msg)
 		if stamp != "" {
@@ -79,12 +82,7 @@ func (g *guard) block(msg, rs string) {
 	} else {
 		fmt.Fprintf(&g.stderr, "HELM FLOOR [%s]: BLOCKED — %s\n", guardName, msg)
 	}
-	switch g.tool {
-	case "Write", "Edit", "MultiEdit", "NotebookEdit":
-		g.stderr.WriteString("(if this refusal is wrong: the operator can make this one edit themselves, in their own editor or terminal, which is not a tool call, so no guard sees it; the rule id above is what to report)\n")
-	default:
-		g.stderr.WriteString("(if this refusal is wrong: the operator can run this one command as \"! <command>\" at the prompt, which is not a tool call, so no guard sees it; the rule id above is what to report)\n")
-	}
+	g.stderr.WriteString(g.footnote())
 	if stamp != "" {
 		g.stderr.WriteString(stamp + "\n")
 	}
@@ -591,19 +589,31 @@ func (g *guard) logDecision(guardName, verdict, rs string) {
 	oc := "-"
 	if ot == "Bash" {
 		oc = "off"
+		omk := ""
 		if om := g.getenv("HARBOR_SCOPE_MANAGED_SETTINGS"); om != "" {
 			dir := om
 			if k := strings.LastIndexByte(om, '/'); k >= 0 {
 				dir = om[:k]
 			}
 			if isRegular(dir + "/harbor-confinement") {
-				oc = "confined"
+				omk = dir + "/harbor-confinement"
 			}
-		} else if isRegular("/Library/Application Support/ClaudeCode/harbor-confinement") || isRegular("/etc/claude-code/harbor-confinement") || isRegular("/mnt/c/Program Files/ClaudeCode/harbor-confinement") {
+		} else {
+			for _, c := range []string{"/Library/Application Support/ClaudeCode/harbor-confinement", "/etc/claude-code/harbor-confinement", "/mnt/c/Program Files/ClaudeCode/harbor-confinement"} {
+				if isRegular(c) {
+					omk = c
+					break
+				}
+			}
+		}
+		if omk != "" {
 			oc = "confined"
 		}
 		if oc == "confined" && (strings.Contains(g.in, `"dangerouslyDisableSandbox":true`) || strings.Contains(g.in, `"dangerouslyDisableSandbox": true`)) {
 			oc = "unconfined"
+		}
+		if oc == "confined" && obsExcluded(omk, g.subject) {
+			oc = "excluded"
 		}
 	}
 	ox := "-"
@@ -618,6 +628,32 @@ func (g *guard) logDecision(guardName, verdict, rs string) {
 	}
 	f.WriteString(rec)
 	f.Close()
+}
+
+// obsExcluded: the sh twin's excluded test (harbor/D-100). An `exclude=<pattern>` line of the marker covers the subject
+// when the subject is one plain command: `<p> *` matches <p> alone or <p> and arguments, a row with no wildcard exactly.
+func obsExcluded(marker, subject string) bool {
+	if subject == "" || strings.ContainsAny(subject, ";&|<>`$()\n") {
+		return false
+	}
+	b, err := os.ReadFile(marker)
+	if err != nil {
+		return false
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		p, ok := strings.CutPrefix(l, "exclude=")
+		if !ok {
+			continue
+		}
+		if base, wild := strings.CutSuffix(p, " *"); wild {
+			if subject == base || strings.HasPrefix(subject, base+" ") {
+				return true
+			}
+		} else if subject == p {
+			return true
+		}
+	}
+	return false
 }
 
 // floor_obs_digest: 16 hex of sha256(salt ":" subject[0:512]), or "-".
