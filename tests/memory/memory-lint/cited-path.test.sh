@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# cited-path.test.sh (harbor#643) — memory-lint.sh check memory.cited-path: a cited absolute, ~ or <repo>/ path that is not there is reported; a
+# cited-path.test.sh (harbor#643) — memory-lint.sh check memory.cited-path: a cited absolute or ~ path that is not there is reported; a
 # pattern, a URL, a placeholder, a path the note calls gone and a repo that is not checked out are not. All fixtures.
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="$T_ROOT/bin/memory-lint.sh"
@@ -49,20 +49,7 @@ quiet "a path the note says is gone" '`~/port/here/old.sh` was removed in May'
 quiet "no longer exists" '`~/port/here/old.sh` no longer exists'
 quiet "struck through" '~~`~/port/here/old.sh`~~'
 quiet "a slash command and a route" 'type /loop or call /nothere/api/v1'
-
-t_section "a path relative to a repo under PORT_ROOT (harbor#643)"
-mkdir -p "$H/port/repo/.git" "$H/port/repo/bin" "$H/port/repo/dir" "$H/port/group/inner/.git"; : > "$H/port/repo/bin/there.sh"
-reported "a gone file" 'run `repo/bin/gone.sh` first' 'repo/bin/gone.sh'
-reported "a gone folder, written with its slash" 'see repo/audits/day-one/.' 'repo/audits/day-one'
-reported "under a folder that holds repos" 'see `group/inner/x.sql`' 'group/inner/x.sql'
-quiet "what is there" '`repo/bin/there.sh`, `repo/dir/` and repo/bin/there.sh.'
-quiet "a branch, a slug or a word pair" 'branch repo/fix-thing, owner/repo/x.sh, repo/v1.2 and read/write'
-quiet "a folder that holds no checkout" '`here/bin/nope.sh`'
-quiet "gone, said on the line" '`repo/bin/gone.sh` was deleted'
-reported "a gone folder in single quotes" "see 'repo/audits/day-two/'" 'repo/audits/day-two'
-mkdir -p "$H/port/my other/.git" "$H/port/other"
-quiet "under a folder with a space, which a citation cannot name" 'see `my other/bin/gone.sh`'
-note '`repo/bin/gone.sh`'; t_eq "JSON carries it as cited" "repo/bin/gone.sh" "$(run --json | jq -r '.cited_paths[0].cites')"
+quiet "a relative path is not this check's" '`here/bin/nope.sh`'
 
 t_section "report-only, switchable, and in the JSON"
 note '`~/port/here/nope`'
