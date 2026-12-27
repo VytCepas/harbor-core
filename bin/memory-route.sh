@@ -73,6 +73,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A relative config dir would be written into each link as its target, and lead nowhere from there. An empty one stays empty: no store, no write.
+case "$CFG" in /*|'') ;; *) CFG="$PWD/$CFG" ;; esac
 
 # --status prints the reconcile records and nothing else on stdout.
 [ "$STATUS" = 0 ] || QUIET=1
@@ -166,6 +168,11 @@ say "[check:memory.route] $CFG"
 say "  store: $HOME_STORE ($HOME_N notes)"
 
 BAD=0; OK=0; MADE=0; EXAMINED=0
+
+# Another run or a starting session can put something at <folder>/memory at any moment (harbor#1950). So the folder is named, never the link:
+# `ln` then fails on what is there instead of putting a link inside it, and what counts is where the path leads, not who linked it.
+_physv "$HOME_STORE"; STORE_PHYS=$_PV
+link_store() { ln -s "$HOME_STORE" "$1/" 2>/dev/null; _physv "$1/memory"; [ "$_PV" = "$STORE_PHYS" ]; }  # <project folder>
 
 # ── every place a session can actually START ────────────────────────────────
 # A registry row is a TREE, not a directory: the first version routed the registry paths and eight more directories a session can open were still blind. Two shapes: worktrees (`worktree.sh` makes one per branch, each with its own cwd key) and sub-repos (a pipeline ROOT holds separate checkouts one level down; a session runs in those, never the root). Discovered, never listed: a hardcoded set is stale the next time anyone branches.
@@ -265,7 +272,7 @@ while IFS="$(printf '\t')" read -r name target; do
       continue
     fi
     # An empty one is a directory, not a store, and leaving it is a permanent red the operator cannot fix: the harness creates it on the first session there. `rmdir`, never rm -rf: rmdir refuses a non-empty directory, so the guard is the syscall, not this comment.
-    if [ "$APPLY" = 1 ] && rmdir "$link" 2>/dev/null && ln -s "$HOME_STORE" "$link" 2>/dev/null; then
+    if [ "$APPLY" = 1 ] && { rmdir "$link" 2>/dev/null; link_store "$STORE_ROOT/$k"; }; then
       say "  ROUTED $name — replaced an empty directory with a route"
       MADE=$((MADE + 1)); OK=$((OK + 1))
     else
@@ -277,7 +284,7 @@ while IFS="$(printf '\t')" read -r name target; do
 
   if [ "$APPLY" = 1 ]; then
     mkdir -p "$STORE_ROOT/$k" 2>/dev/null || true
-    if ln -s "$HOME_STORE" "$link" 2>/dev/null; then
+    if link_store "$STORE_ROOT/$k"; then
       say "  ROUTED $name"
       MADE=$((MADE + 1)); OK=$((OK + 1))
     else

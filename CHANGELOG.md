@@ -13,6 +13,7 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- Worktrees created at the same moment no longer leave a link to the notes store inside the store (`memory-route.sh --apply`, harbor#1950).
 - The quality bench keeps its sessions apart and says what they were made with (harbor#1939). A session has its own project and temporary
   folder, gone once it is scored; `run` and `report` refuse to mix versions, tasks or scoring (`--allow-version-mix`); an arm that is not
   what it claims stops after one session; a Yard project starts green. `eval-quality.sh leftovers` lists what older runs left.
