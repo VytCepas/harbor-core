@@ -25,7 +25,7 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `standards/naming/frozen.tsv` | standard | id | `id kind name since share` | - | `bin/standard-frozen-generate.sh` | a name a stranger types or reads, frozen with the date it first appeared |
 | `standards/naming/repo-kinds.tsv` | standard | id | `id required optional note` | - | `bin/lint-name.sh` | the top-level entries each kind of repo carries |
 | `standards/naming/dialects.tsv` | standard | id | `id owner platform checker example note` | - | - | a naming dialect a repo may register for objects the standard does not name |
-| `standards/naming/label-axes.tsv` | standard | id | `id axis value legacy globs min max status meaning` | - | `bin/lint-name.sh` | an issue label as axis:value with the legacy label it replaces |
+| `standards/naming/label-axes.tsv` | standard | id | `id axis value globs min max status meaning` | - | `bin/lint-name.sh` | an issue label by the name GitHub carries, on its axis |
 | `standards/naming/label-retired.tsv` | standard | id | `id replaced_by reason` | - | `bin/standard-label-sync.sh` | a label the register retires, with the label that absorbs it |
 | `standards/naming/verbs.tsv` | standard | id | `id meaning exit kinds note` | kinds>standards/naming/repo-kinds.tsv:id@space | `bin/lint-name.sh` | a task verb a repo kind must carry in its justfile |
 | `standards/naming/versions.tsv` | standard | id | `id axis name value sha hold_at hold_reason upgrade note` | - | `bin/lint-name.sh` | the versions register: runtimes, tools, libraries and GitHub Actions, with hold_at and upgrade-as-PR (harbor#1426) |
@@ -34,6 +34,7 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `standards/naming/schemas.tsv` | standard | id | `id header columns key refs owner read_by note` | owner>standards/naming/terms.tsv:id read_by>path: | `bin/standard-register.sh` | this file: the schema of every .tsv register |
 | `policy/clauses.tsv` | policy | id | `id strength binding modality subject target relation min max enforced_by motivated_by falsifier anchor` | strength>standards/naming/terms.tsv:id modality>standards/naming/terms.tsv:id enforced_by>standards/naming/controls.tsv:id@,\|judgment | `bin/policy-check.sh` | a clause of the constitution: its strength, binding, modality, the controls that enforce it, and its anchor in the prose |
 | `policy/enforcement.tsv` | policy | id | `id clause moment mode control since promoted_by checkable_at later_why` | clause>policy/clauses.tsv:id moment>standards/naming/terms.tsv:id control>standards/naming/controls.tsv:id\|- | `bin/policy-check.sh` | a clause bound at a moment in a mode by a control: the enforcement matrix |
+| `policy/unclaused.tsv` | policy | id | `id reason` | id>standards/naming/controls.tsv:id | `bin/policy-check.sh` | a control that serves no clause, and why |
 | `standards/rename-maps/*.tsv` | standard | old_path | `old_path new_path wave recommendation confidence reason remove_by frozen surface reader?` | - | - | a rename wave's map, one file per wave |
 | `naming-words.tsv` | standard | as the original | as `standards/naming/words.tsv` | - | `bin/lint-name.sh` | a repo's own words, in the shape of words.tsv; only a repo that vendors the standard carries one |
 | `naming-families.tsv` | standard | as the original | as `standards/naming/terms.tsv` | - | `bin/lint-name.sh` | a repo's own families, in the shape of terms.tsv; only a repo that vendors the standard carries one |
@@ -65,12 +66,13 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/fresh-checks.tsv` | doc | file+check | `file check fix needs?` | - | `bin/doc-fresh-verify.sh` | a generated file and the command that proves it current |
 | `contracts/hooks-external.tsv` | lint | script | `script event why` | - | `bin/lint-conventions.sh` | a hook the box runs that no installer wires |
 | `contracts/hook-latency.tsv` | eval | event+hook+tool | `event hook tool timeout_s p50_ms p95_ms budget_x budget_ms` | - | `bin/eval-hook-latency.sh` | the latency budget of every hook the installers wire, in calibration units, derived from a measurement; held on CI by tests/eval/hook-latency/budget.test.sh (harbor#1706) |
-| `contracts/issue-taxonomy.tsv` | standard | kind+label | `kind label glob meaning` | - | `bin/standard-issue-label.sh` | the issue type and theme sets, generated from label-axes.tsv |
+| `contracts/issue-taxonomy.tsv` | standard | kind+label | `kind label glob meaning` | - | `bin/standard-issue-label.sh` | the connector's labels by its own kinds, held to label-axes.tsv by tests/lint/name/issue-taxonomy.test.sh |
 | `contracts/launchd-wall-exempt.tsv` | admission | label+path | `label path reason` | - | `bin/drift-launchd-wall.sh` | a launchd job allowed to run code from inside the confinement write list, with the reason (harbor#1442) |
 | `contracts/layers.tsv` | deploy | path | `path layer note` | - | `bin/lint-layout-map.sh` | the layer of every path |
 | `contracts/layout-map.tsv` | standard | entry | `entry kind layer note` | layer>standards/naming/terms.tsv:id | `bin/lint-layout-map.sh` | the kind and layer of each top-level repo entry |
 | `contracts/leak-patterns.tsv` | lint | id | `id kind pattern note` | - | `bin/lint-leaks.sh` | a pattern for a value that must not leave the box |
 | `contracts/log-exempt.tsv` | lint | path | `path kind why` | path>path: | `bin/lint-conventions.sh` | a script exempt from the run-log format, only shrinking |
+| `contracts/hidden-character-exempt.tsv` | lint | path | `path codepoints why` | path>path: | `bin/lint-conventions.sh` | a character a tracked file is allowed to hold, per code point |
 | `contracts/obligation-kinds.tsv` | status | kind | `kind open close deadline owner on_stop outlives reconcile opens_when` | - | `bin/status-obligations.sh` | a kind of obligation and how it opens and closes |
 | `contracts/port-paths-exempt.tsv` | lint | file+text | `file text why` | - | `bin/lint-port-paths.sh` | a line allowed to name a port path |
 | `contracts/redteam-baseline.tsv` | eval | corpus+id | `corpus id reason` | - | `bin/eval-redteam-corpus.sh` | an accepted finding of the red-team corpus |
@@ -89,18 +91,19 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/seams.tsv` | standard | id | `id kind producer consumer copy_path pin schema freshness owner allowed_lag reason` | freshness>standards/naming/controls.tsv:id | `bin/lint-name.sh` | one row per cross-repo contract: producer, consumer, copy, pin, schema and freshness check (harbor#1425) |
 | `contracts/session-waiting.tsv` | session | id | `id regex positive negative` | - | `hooks/session-state/session-state.sh` | a pattern that says the session waits on the operator |
 | `contracts/shims.tsv` | deploy | name | `name root rel` | root>contracts/roots.tsv:var | `bin/deploy-shim-install.sh` | a PATH shim and the root it resolves against |
-| `contracts/agent-tools.tsv` | skill | kind+name | `kind name use_when invocation` | - | `bin/skill-catalog.sh` | the use-when and exact invocation of every agent-facing harbor verb and bin tool |
-| `contracts/skill-book-router.tsv` | skill | skill | `skill situation` | - | `bin/skill-catalog.sh` | the situation each skill answers |
+| `contracts/agent-tools.tsv` | skill | kind+name | `kind name situation use_when invocation fallback` | - | `bin/skill-catalog.sh` | the use-when and exact invocation of every agent-facing harbor verb and bin tool |
+| `contracts/skill-book-router.tsv` | skill | skill | `skill situation fallback` | - | `bin/skill-catalog.sh` | the situation each skill answers |
+| `contracts/eval-route.tsv` | eval | id | `id route prompt outward` | - | `bin/eval-quality.sh` | the task prompt, per index row, a headless session is given to measure whether it takes the row's route |
 | `contracts/streams.tsv` | audit | id | `id path writer needle shape retention sensitivity on_fail target_on_fail lane` | - | `bin/audit-stream-lib.sh` | every log stream, its writer and its retention |
 | `registries/context-baseline.tsv` | context | date | `date bytes why instrument?` | - | `bin/context-budget.sh` | the recorded always-on context surface |
 | `registries/context-ratchet.tsv` | context | - | `bytes date why` | - | `bin/context-budget.sh` | the always-on context ceiling, the last row counts |
 | `registries/coverage-incidents.tsv` | lint | incident | `incident source property status mechanism confidence evidence same-as unwatched` | - | `bin/lint-port-paths.sh` | each incident and whether a mechanism watches it |
 | `.agents/protected-paths.tsv` | gate | glob+class | `glob class reason` | - | `bin/gate-classify.sh` | the paths only the operator may merge or deploy, derived |
+| `.agents/review-tiers.tsv` | gate | glob+tier | `glob tier lenses risk reason` | - | `bin/gate-classify.sh` | how much review a change owes: docs none, product one lens, protected the full fan-out (D-107) |
 | `.agents/required-checks.tsv` | gate | repo+check | `repo check` | - | `bin/gate-merge-check.sh` | the required checks, read from the default branch on GitHub |
 | `context-rules/user/default-way-route.tsv` | context | kind | `kind tools recogniser content quiet home install reason surface deny` | surface>standards/naming/surfaces.tsv:id@, | `context-rules/user/default-way-route.sh` | the default way each kind of thing is made |
+| `context-rules/user/library-first.tsv` | context | problem+lang+anchor | `problem lang anchor near min window quiet libraries what` | - | `context-rules/user/library-first.sh` | the solved problems a write hand-rolls, one detector a row, and the library to name instead |
 | `hooks/*/manifest.tsv` | context | - | `key value arg1? arg2? arg3?` | - | `bin/deploy-hooks.sh` | a hook engine's manifest: how it is wired and what it senses |
-| `evals/skill/e5trap/corpus-manifest.tsv` | eval | name | `name bytes digest` | - | - | the distractor skills of the trap corpus, by hash |
-| `evals/context/e11live/rows.tsv` | eval | label | `label expect fired any_note` | - | - | one probe's outcome per row; rewritten by each run of evals/context/e11live/probe.sh |
 | `standards/naming/kit.tsv` | standard | id | `id item ref kinds share vendored note` | kinds>standards/naming/repo-kinds.tsv:id@space\|* | `bin/standard-kit.sh` | what a repo of each kind inherits: the register, control family, tool, template, check and pin items, with their share and whether Yard vendors them (harbor#1436) |
 | `contracts/systems.tsv` | scope | system+verb | `system verb run json summary` | - | `bin/scope-system.sh` | a system and the verbs `harbor <system> <verb>` dispatches, by register (harbor#1436) |
 | `vendor/naming/registry/*.tsv` | standard | as the original | as `standards/naming/*.tsv` | - | `bin/standard-vendor.sh` | a vendored copy of a standards/naming register: its schema is the original's |

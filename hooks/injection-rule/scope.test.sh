@@ -11,23 +11,30 @@ PP="$T_ROOT/context-rules/user/project-pointer.sh"; W="$T/wtcase"
 mkdir -p "$W/home/proj" "$W/home/decoy" "$W/pack" "$W/elsewhere"
 ( cd "$W/home/proj" && git init -q . && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init \
   && git worktree add -q -b wtbranch "$W/home/projwt" ) >/dev/null 2>&1
-cp "$PP" "$W/pack/project-pointer.sh"
+cp "$PP" "$T_ROOT/context-rules/user/route-lib.sh" "$W/pack/"
+unset CLAUDE_CODE_ENTRYPOINT
 # The decoy is required: the pack is silent when the only registered project is the current one.
 printf 'proj\t~/proj\tthe project under test\ndecoy\t~/decoy\tsomething else entirely\n' > "$W/pack/projects.tsv"
-_pp() { ( cd "$1" && HOME="$W/home" sh "$W/pack/project-pointer.sh" 2>/dev/null ); }
+_pp() { ( cd "$1" && HOME="$W/home" PORT_ROOT="${PPR:-$W}" sh "$W/pack/project-pointer.sh" 2>/dev/null ); }
 t_eq "git worktree add produced a tree" yes "$([ -d "$W/home/projwt" ] && echo yes)"
 _o="$(_pp "$W/home/projwt")"
-t_has "a linked worktree is recognised as its project" "$_o" 'YOU ARE IN: proj'
-t_has "the worktree is named as a worktree" "$_o" 'linked worktree'
-t_hasnt "the current project is omitted from the elsewhere list" "$_o" '- proj (~/proj)'
+t_has "a linked worktree is recognised as its project, so only the other is listed" "$_o" 'not in your listing: decoy.'
 _o="$(_pp "$W/home/proj")"
-t_has "the main checkout still resolves to its project" "$_o" 'YOU ARE IN: proj'
-t_hasnt "the main checkout is not labelled a worktree" "$_o" 'linked worktree'
-t_has "the decoy is listed from the main checkout" "$_o" '- decoy (~/decoy)'
-t_has "a directory outside every project is still unmatched" "$(_pp "$W/elsewhere")" 'NOT IN A REGISTERED PROJECT'
+t_has "the main checkout still resolves to its project" "$_o" 'not in your listing: decoy.'
+t_has "a directory outside every project lists them all" "$(_pp "$W/elsewhere")" 'not in your listing: proj, decoy.'
+# The pointer speaks to an attended session at the workspace (harbor#1801): PORT_ROOT is $W above, $W/home below.
+PPR="$W/home"
+t_has "a session inside the workspace root hears it" "$(_pp "$W/home/proj")" 'REGISTERED project(s)'
+t_has "a session above the workspace root hears it (E7: it no longer knows the projects exist)" "$(_pp "$W")" 'REGISTERED project(s)'
+t_eq "a session outside the workspace root does not" "" "$(_pp "$W/elsewhere")"
+t_eq "nor does a run nobody attends" "" "$(HARBOR_CONTEXT_NO_HUMAN=1; export HARBOR_CONTEXT_NO_HUMAN; _pp "$W/home/proj")"
+t_eq "nor a headless one" "" "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli; export CLAUDE_CODE_ENTRYPOINT; _pp "$W/home/proj")"
+PPR="$W/no-such-root"
+t_has "with no such workspace root nothing can be told, so it speaks" "$(_pp "$W/elsewhere")" 'REGISTERED project(s)'
+PPR=''
 mkdir -p "$W/home/proj"/sub
 printf 'subproj\t~/proj/sub\ta subdirectory, not a repo root\ndecoy\t~/decoy\tsomething else\n' > "$W/pack/projects.tsv"
-t_hasnt "a registered subdirectory does not claim the whole repository" "$(_pp "$W/home/proj")" 'YOU ARE IN: subproj'
+t_has "a registered subdirectory does not claim the whole repository" "$(_pp "$W/home/proj")" 'not in your listing: subproj, decoy.'
 
 t_section "8c · an access failure names its route card and account (2026-09-24)"
 ACCCFG="$T/acccfg"; mkdir -p "$ACCCFG/context-rules/user" "$T/access"

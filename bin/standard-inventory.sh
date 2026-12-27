@@ -127,11 +127,12 @@ name_readers() {
 # callers: `file TAB class` for every bin/ file, the sweep of lint.tool-has-caller (harbor#466) widened to every form of file:
 # a call is the file's name in COMMAND POSITION (a path, or after sh/bash/exec/python3/bun/node) on a non-comment line of CI, a plist,
 # a hook, a rule pack, the dispatcher or the justfile, plus a BARE mention inside another bin/ script, because an installer's
-# payload list and a `for h in ...` wiring check are wirings. A file naming itself is not a caller; a test calling a tool is not either.
+# payload list and a `for h in ...` wiring check are wirings. A TypeScript or .mjs file is a surface too (an import is a call), and a
+# name inside a generated line (`require("%s/x.mjs")` in a printf) is found because quotes and parentheses split a word. A file naming itself is not a caller; a test calling a tool is not either.
 callers_sweep() {
   awk -F'\t' '$1 ~ /^bin\// { print $1 }' "$MAP" | sed 's#^bin/##' | LC_ALL=C sort -u > "$T/cn.names"
   awk -F'\t' '$1 ~ /^(\.github\/workflows|launchd|systemd|context-rules|runners|worklog)\// || ($1 ~ /^hooks\// && $1 !~ /\.md$/) ||
-               $1 ~ /^bin\/[^\/]*\.sh$/ || $1 == "bin/harbor" || $1 == "justfile" || $1 == "contracts/shims.tsv" { print $1 "\t" $2 }' "$MAP" > "$T/cn.surf"
+               $1 ~ /^bin\/[^\/]*\.(sh|ts|mjs)$/ || $1 == "bin/harbor" || $1 == "justfile" || $1 == "contracts/shims.tsv" { print $1 "\t" $2 }' "$MAP" > "$T/cn.surf"
   while IFS="$TAB" read -r _p _f; do [ -r "$_f" ] && printf '%s\t%s\n' "$_p" "$_f"; done < "$T/cn.surf" > "$T/cn.list"
   # shellcheck disable=SC2046 # tracked paths hold no blank
   awk -F'\t' -v NAMES="$(tr '\n' ',' < "$T/cn.names")" 'FNR == NR { P[$2] = $1; next }
@@ -143,8 +144,8 @@ callers_sweep() {
       else if (path == "bin/harbor") cls = "verb"; else if (path == "justfile") cls = "just"
       else if (path == "contracts/shims.tsv") cls = "shim"; else if (path ~ /^runners\//) cls = "runner"
       inbin = (path ~ /^bin\// && path !~ /^bin\/(access-github-app\/)?$/) }
-    /^[ \t]*#/ { next }
-    { line = $0; gsub(/<[^>]*>/, " ", line); m = split(line, F, /[ \t]+/)
+    /^[ \t]*(#|\/\/)/ { next }
+    { line = $0; gsub(/<[^>]*>/, " ", line); gsub(/[()"'"'"';]/, " ", line); m = split(line, F, /[ \t]+/)
       for (i = 1; i <= m; i++) {
         t = F[i]; gsub(/^[^A-Za-z0-9_.$\/~-]+/, "", t); gsub(/[^A-Za-z0-9_.\/~-]+$/, "", t)
         if (t == "") continue

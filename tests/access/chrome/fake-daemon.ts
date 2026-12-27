@@ -7,7 +7,7 @@
 // Every request is logged to <ctl>/calls as `verb args --opt=v`. Behaviour is switched by files in <ctl>, read per request, so a
 // suite changes it with `: > $CTL/blank`: blank, hidden, eval_fail, tablist_fail, fail, upload_denied, late_blank, xerr (holds a log path),
 // page_url (holds a URL), delay_ms (holds a number), download,
-// fail_script, script_result (holds a first line), submit_label (holds a label), submit_fail, wait_result (holds JSON), webmcp_list (holds a listing). The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
+// fail_script, script_result (holds a first line), submit_label and own_label (hold a label), submit_fail, wait_result (holds JSON), webmcp_list (holds a listing). The shapes are agent-stub.sh's, which copied the real CLI's (0.1.22).
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
@@ -39,11 +39,22 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     if (args.filename) { fs.copyFileSync(args.filename === 'harbor-after.yml' && flag('snap_after') ? path.join(ctl, 'snap_after') : snap, path.join(cwd, args.filename)); return { isError: false, text: `### Snapshot\n[Snapshot](${args.filename})` }; }
     return { isError: false, text: '### Snapshot' };
   }
+  // The page-url probe (harbor#1910): the page's own address, as page_url says; url_fail fails it.
+  if (verb === 'eval' && pos[0] === '() => window.location.href') {
+    if (flag('url_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    return { isError: false, text: JSON.stringify(flag('blank') ? 'about:blank' : flag('page_url') ? val('page_url') : 'https://business.facebook.com/') };
+  }
   // The submit-focus/submit-of probe (harbor#1541): submit_label holds what Enter would commit, submit_fail fails it.
   if (verb === 'eval' && (pos[0] ?? '').includes('submit-target')) {
     fs.appendFileSync(path.join(ctl, 'calls'), `probe submit${pos[1] ? ` ${pos[1]}` : ''}${raw ? ' [raw]' : ''}\n`);
     if (flag('submit_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
     return { isError: false, text: JSON.stringify(val('submit_label')) };
+  }
+  // The space-focus probe (harbor#1913): own_label holds the focused control's own label; submit_fail fails it too.
+  if (verb === 'eval' && (pos[0] ?? '').includes('space-target')) {
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe space${raw ? ' [raw]' : ''}\n`);
+    if (flag('submit_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
+    return { isError: false, text: JSON.stringify(val('own_label')) };
   }
   // The shown-secret probe (contracts/browser-script.tsv, contracts/secret-intake.md): `shown` holds what the page shows.
   if (verb === 'eval' && (pos[0] ?? '').includes('e.type !== "password"')) {
@@ -75,7 +86,7 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     if (flag('tablist_fail')) return { isError: true, text: 'Error: Target closed' };
     const blank = flag('blank') || (flag('late_blank') && flag('late_blank_now'));
     const url = blank ? 'about:blank' : (flag('now_url') ? val('now_url') : flag('page_url') ? val('page_url') : 'https://business.facebook.com/');   // now_url: where a link took the page after the script answered
-    let t = `STUB pwd=${cwd} args=tab-list\n- 0: (current) [Page](${url})`;
+    let t = `STUB pwd=${cwd} args=tab-list\n- 0: (current) [${flag('page_title') ? val('page_title') : 'Page'}](${url})`;   // page_title: the page writes its own
     if (flag('token_url')) t += '\n- 1: [Welcome](chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html?mcpRelayUrl=ws&token=SEKRET99)';
     return { isError: false, text: t };
   }
