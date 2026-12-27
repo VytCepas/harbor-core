@@ -138,21 +138,25 @@ chk_labels() { # 0 the register's labels, 1 a plan line, 3 no slug
   _sl="$(slug_of)"; [ -n "$_sl" ] || { echo "no GitHub slug (give --slug owner/name)"; return 3; }
   # shellcheck disable=SC2086
   sh "$SRC/standard-label-sync.sh" --repo "$_sl" $GH_ARG --config-dir "$CFG" > "$W/labels.out" 2>&1; _r=$?
-  [ "$_r" -eq 0 ] || echo "$(grep -c -E '^  (create|rename|merge|remove|unregistered)' "$W/labels.out" || :) label change(s) planned for $_sl (harbor repo new --github applies them)"
+  [ "$_r" -eq 0 ] || echo "$(grep -c -E '^  (create|remove|unregistered)' "$W/labels.out" || :) label change(s) planned for $_sl (harbor repo new --github applies them)"
   return "$_r"
 }
 chk_versions() {
-  [ -f "$T/vendor/naming/lint-name.sh" ] || { echo "$RELPATH vendors no naming package (vendor/naming/lint-name.sh)"; return 1; }
-  (cd "$T" && sh vendor/naming/lint-name.sh > "$W/versions.out" 2>&1) || { echo "the repo's own naming lint is red: $(grep -m1 -E 'FAIL|\[' "$W/versions.out" | cut -c1-160)"; return 1; }
+  _pk=vendor/naming   # the scaffolder keeps the package where it scaffolds it from (contracts/seams.tsv, naming-package-yard)
+  [ "$KIND" != scaffolder ] || [ -d "$T/$_pk" ] || _pk=templates/base/vendor/naming
+  [ -f "$T/$_pk/lint-name.sh" ] || { echo "$RELPATH vendors no naming package ($_pk/lint-name.sh)"; return 1; }
+  (cd "$T" && sh "$_pk/lint-name.sh" --root "$T" > "$W/versions.out" 2>&1) || { echo "the repo's own naming lint is red: $(grep -m1 -E 'FAIL|\[' "$W/versions.out" | cut -c1-160)"; return 1; }
   return 0
 }
 chk_fleet() {
   # fleet's audit exits 1 on any warn, and a newborn repo always has some (git hooks not installed, no memory directory, never
   # checked, the scaffolder's own naming baseline drift), so the verdict is by finding: a fail, or the kit category not ok, is red;
   # the warns are counted in the message of an ok.
+  # Fleet knows a repo by the name its own descriptor declares (project: name:), which is not always the registry id.
+  _fn="$(awk '/^project:/ { p = 1; next } /^[^ #]/ { p = 0 } p && /^  name:/ { sub(/^  name:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); sub(/[ \t\r]+$/, ""); gsub(/["\047\r]/, ""); print; exit }' "$T/.agents/config.yaml" 2>/dev/null)"
   # shellcheck disable=SC2046
-  sh "$SRC/scope-system.sh" run fleet audit "$NAME" $(fleet_args | tr '\n' ' ') --json > "$W/fleet.out" 2> "$W/fleet.err"; _r=$?
-  [ "$_r" -le 1 ] || { echo "fleet audit exited $_r: $(head -n 1 "$W/fleet.err" | cut -c1-160)"; return 1; }
+  sh "$SRC/scope-system.sh" run fleet audit "${_fn:-$NAME}" $(fleet_args | tr '\n' ' ') --json > "$W/fleet.out" 2> "$W/fleet.err"; _r=$?
+  [ "$_r" -le 1 ] || { echo "fleet audit exited $_r: $(grep -v '^warning:' "$W/fleet.err" | tail -n 1 | cut -c1-160)"; return 1; }
   if ! command -v jq >/dev/null 2>&1; then
     [ "$_r" -eq 0 ] || { echo "fleet audit exited $_r (jq is absent, so its findings could not be told apart)"; return 1; }
     return 0

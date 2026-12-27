@@ -465,7 +465,7 @@ t_section "the INSTALLED layout: runtime-install ships the script and its regist
 # runs ~/.claude/bin/status-fleet-snapshot-refresh.sh, which `>/dev/null || true`s this script: a copy that is not there, or cannot find its
 # register, fails with no output, no cache and no receipt. So this installs into a sandbox dir and runs THAT, with no KINDS knob.
 INST="$W/inst"; ICACHE="$W/icache"; IOB="$W/iob"; mkdir -p "$INST"; printf '{}' > "$INST/settings.json"   # the fixtures above stay: no `fresh`, which wipes $W
-env -u CLAUDE_CONFIG_DIR sh "$T_ROOT/bin/deploy-runtime-install.sh" --apply --dir "$INST" >/dev/null 2>&1
+env -u CLAUDE_CONFIG_DIR HARBOR_ADMISSION_ONFAILURE=0 sh "$T_ROOT/bin/deploy-runtime-install.sh" --apply --dir "$INST" >/dev/null 2>&1   # ONFAILURE=0: no `claude --version` probe (D-100)
 t_eq "runtime-install ships status-obligations.sh" yes "$([ -x "$INST/bin/status-obligations.sh" ] && echo yes || echo no)"
 t_eq "...and its register, beside it in bin/" yes "$([ -f "$INST/bin/obligation-kinds.tsv" ] && cmp -s "$KINDS" "$INST/bin/obligation-kinds.tsv" && echo yes || echo no)"
 t_eq "...with no new top-level contracts/ in the config dir" no "$([ -e "$INST/contracts" ] && echo yes || echo no)"

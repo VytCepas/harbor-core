@@ -16,9 +16,11 @@
 # through LaunchServices (so macOS attributes the grants to the app, not the terminal) and relays one JSON line.
 # --confirm is the operator's: the MCP server passes it only from tools behind a permissions.ask rule.
 set -eu
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
+[ ! -d "$here/contracts" ] || root=$here   # the installed copy keeps its lists under bin/
 _app_default="$HOME/.local/lib/harbor/HarborDesktop.app"
 app="${HARBOR_ACCESS_DESKTOP_APP:-$_app_default}"
 dir="${HARBOR_ACCESS_DESKTOP_STATE:-$HOME/.local/state/harbor/desktop}"
@@ -47,7 +49,7 @@ ensure() {
 }
 
 verb="${1:-}"
-case "$verb" in -h|--help) sed -n 2,19p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; '') sed -n 4,12p "$0" >&2; exit 64 ;; esac
+case "$verb" in -h|--help) sed -n 2,20p "$0" | grep -v '^# shellcheck' | sed 's/^# \{0,1\}//'; exit 0 ;; '') sed -n 4,12p "$0" >&2; exit 64 ;; esac
 shift
 args='{}'; confirm=false
 for a in "$@"; do case "$a" in --confirm) confirm=true ;; *) args="$a" ;; esac; done

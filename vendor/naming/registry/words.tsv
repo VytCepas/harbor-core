@@ -12,6 +12,7 @@
 #   id    one lowercase word, no hyphen: an English word or a technical one in common use
 #   note  why it is accepted when it is not plain English, or -
 id	note
+id	-
 aa	-
 ab	-
 abbreviation	-
@@ -2117,7 +2118,6 @@ hypothetical	-
 iac	infrastructure as code; standard technical acronym in common use
 iam	Identity and Access Management; standard technical acronym in common use
 iceberg	-
-id	-
 idea	-
 ideal	-
 ideas	-
@@ -3109,6 +3109,7 @@ pay	-
 paying	-
 payload	-
 payments	-
+payroll	-
 pays	-
 pedagogy	-
 peeled	-
@@ -4682,6 +4683,7 @@ unchanged	-
 unchecked	-
 uncited	-
 unclassified	-
+unclaused	-
 uncle	-
 unclear	-
 uncomfortable	-
@@ -4733,6 +4735,7 @@ unmeasured	-
 unmerged	-
 unmodelled	-
 unmodified	-
+unnamed	-
 unnecessary	-
 unpinned	-
 unpopular	-
@@ -5056,3 +5059,10 @@ zero	-
 zip	-
 zone	-
 zones	-
+flake	-
+flakes	-
+rescore	re-score saved eval logs with the current scorers (evals/quality, harbor#1853)
+invoice	-
+discount	-
+refunds	-
+popup	-

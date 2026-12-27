@@ -16,9 +16,6 @@
 # Not here, though the review listed them: Homebrew, Docker Hub and toolchain installers (rustup, Gradle's own downloads). Each writes outside
 # the sandbox's write zone or runs in a daemon the sandbox doesn't wrap, so it runs outside the sandbox on a Yes, where this list doesn't apply.
 
-# GitHub release downloads: `gh release download`, `uv python install` and installers fetching a release asset are redirected here
-# from github.com (checked 2026-11-08 against an upterm release)
-release-assets.githubusercontent.com
 # GitHub source archives: an npm `github:` dependency and a pip URL ending in /archive/... redirect here from github.com
 codeload.github.com
 
