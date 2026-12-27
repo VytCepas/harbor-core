@@ -138,6 +138,11 @@ _install() { # <cfg> -> the four installers' wiring in <cfg>/settings.json
     && CLAUDE_CONFIG_DIR="$1" sh "$DIR/context-injection-install.sh" --apply --dir "$1" \
     && CLAUDE_CONFIG_DIR="$1" PROJECT_INIT_SRC="$_w/pi" sh "$DIR/prod-guard-install.sh" --apply --dir "$1"; } > "$_w/install.log" 2>&1 \
     || die "the sandbox install failed: $(tail -n 3 "$_w/install.log" | tr '\n' ' ')"
+  # access-confinement takes HOME from the account, not from here: on a box with the confinement it would mint real
+  # tokens and time the network. This copy finds no marker and stands down, as it does on CI (harbor#1895).
+  _ac="$1/bin/access-confinement.sh"
+  [ -f "$_ac" ] || die "no access-confinement.sh in the sandbox install, so its marker cannot be moved away"
+  sed -e "s|^MK=.*|MK=\"$_w/no-marker\"|" -e '/^\[ -f "\$MK" \] || MK=/d' "$_ac" > "$_w/ac" && cat "$_w/ac" > "$_ac"
 }
 
 # One row per binding: key (event TAB hook TAB tool) TAB timeout TAB command. `hook` is the command's words

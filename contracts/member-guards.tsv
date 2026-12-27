@@ -53,8 +53,12 @@ read-deny	~/.aws/**
 read-deny	~/.claude/.helm-log-token
 read-deny	~/.claude/.helm-obs-salt
 read-deny	~/.config/fly/**
+read-deny	~/.config/gcal/**/client_secret.json
+read-deny	~/.config/gcal/**/token.json
 read-deny	~/.config/gcloud/**
 read-deny	~/.config/gh/**
+read-deny	~/.config/gmail/**/client_secret.json
+read-deny	~/.config/gmail/**/token.json
 read-deny	~/.docker/config.json
 read-deny	~/.gnupg/**
 read-deny	~/.kube/**

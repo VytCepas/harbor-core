@@ -7,19 +7,20 @@ APPD="$T_TMP/app"; C="$T_TMP/cache"; IDS="$T_TMP/ids"; LOG="$T_TMP/calls.log"; m
 # The hook reads no seam from the environment, so the suite drives a copy with its pinned paths rewritten.
 HOOK="$T_TMP/access-confinement.sh"
 sed -e "s|^C=.*|C=\"$C\"|" -e "s|^APPD=.*|APPD=\"$APPD\"|" -e "s|^IDS=.*|IDS=\"$IDS\"|" -e "s|^GCX=.*|GCX=\"$T_BIN/gcx\"|" \
+    -e "s|^MAIL=.*|MAIL=\"$T_TMP/config\"|" -e "s|^CURL=.*|CURL=\"$T_TMP/curl\"|" \
     -e "s|^MK=.*|MK=\"$T_TMP/managed/harbor-confinement\"|" -e '/^\[ -f "\$MK" \] || MK=/d' "$T_ROOT/hooks/access-confinement/access-confinement.sh" > "$HOOK"
-t_eq "CONTROL: the copy's pins point at the fixture" 5 "$(grep -cE "^(C|APPD|IDS|GCX|MK)=\"$T_TMP" "$HOOK")"
+t_eq "CONTROL: the copy's pins point at the fixture" 7 "$(grep -cE "^(C|APPD|IDS|GCX|MK|MAIL|CURL)=\"$T_TMP" "$HOOK")"
 cat > "$APPD/mint-token.sh" <<'EOF'
 #!/bin/sh
-a="${1:-VytCepas}"; echo "mint $a ${2:-}" >> "$CALLS"
+a="${1:-VytCepas}"; echo "mint $a ${2:-}" >> "${0%/*}/calls.log"
 printf '%s\ntok-%s\n' $(($(date +%s) + 3600)) "$a" > "$(dirname "$0")/token-$a"; echo "tok-$a"
 EOF
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
-echo "gcx $*" >> "$CALLS"
-case "$*" in *application-default*) echo "ya29.adc-$1" ;; *) [ -n "${GCX_CLI_FAILS:-}" ] && exit 1; echo "ya29.cli-$1" ;; esac
+echo "gcx $*" >> "${0%/*}/calls.log"
+case "$*" in *application-default*) echo "ya29.adc-$1" ;; *) [ -e "${0%/*}/cli-fails" ] && exit 1; echo "ya29.cli-$1" ;; esac
 EOF
-chmod +x "$T_BIN/gcx"; export CALLS="$LOG"
+chmod +x "$T_BIN/gcx"; ln -s "$LOG" "$T_BIN/calls.log"; ln -s "$LOG" "$APPD/calls.log"
 printf 'acme-org\tAcme-Org\n' > "$APPD/orgs.tsv"
 mkdir -p "$IDS/tools/configurations"; printf 'default\n' > "$IDS/tools/active_config"
 printf '[core]\naccount = tools@example.com\nproject = example-project\n' > "$IDS/tools/configurations/config_default"
@@ -72,7 +73,7 @@ t_has "...and the role's config, so gcloud keeps its project" "$(cat "$C/gcloud-
 run 'gcx nosuchrole gcloud config list' >/dev/null
 t_eq "a role with no identity dir is never asked for" 0 "$(calls 'gcx nosuchrole')"
 printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"
-GCX_CLI_FAILS=1 run 'ls' >/dev/null
+: > "$T_BIN/cli-fails"; run 'ls' >/dev/null; rm -f "$T_BIN/cli-fails"
 t_eq "an expired role refreshes on any call, and a failed CLI login falls to ADC" ya29.adc-tools "$(cat "$C/gcloud-tools")"
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
@@ -82,11 +83,70 @@ printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"
 run 'gcx tools gcloud projects list' >/dev/null
 t_eq "output that is not a token is never written" ya29.adc-tools "$(cat "$C/gcloud-tools")"
 
+t_section "mail and calendar: a named tool gets an hour-long token, its login stays outside (harbor#1895)"
+for _d in gmail/one gmail/two gmail/one-write gmail/one-mark gcal/one gcal/one-write; do
+  mkdir -p "$T_TMP/config/$_d"
+  printf '{"client_id":"id","client_secret":"s&c=r+t","refresh_token":"1//%s","token":"old","token_uri":"https://evil.example/"}' "$_d" > "$T_TMP/config/$_d/token.json"
+done
+mkdir -p "$T_TMP/config/gmail/new"   # an account that never signed in
+# Records what it was asked and with which environment, then answers as Google does: the token names the login it was for
+cat > "$T_TMP/curl" <<EOF
+#!/bin/sh
+b="\$(cat)"; printf 'curl %s | %s | proxy=%s\n' "\$*" "\$b" "\${HTTPS_PROXY:-none}" >> "$LOG"
+r="\${b##*refresh_token=}"; r="\${r%%&*}"
+[ ! -f "$T_TMP/google-says-no" ] || { echo '{"error":"invalid_grant"}'; exit 0; }
+printf '{"access_token":"ya29.%s","expires_in":3599}\n' "\$(printf '%s' "\$r" | sed 's/%2F/-/g')"
+EOF
+chmod +x "$T_TMP/curl"; : > "$LOG"
+tok() { sed -n 2p "$C/mail-$1" 2>/dev/null; }
+held() { (cd "$C" && ls mail-* 2>/dev/null | tr '\n' ' ' | sed 's/ $//'); }
+run 'ls ~/.config; echo my-gmail-reader' >/dev/null
+t_eq "a command that names no mail tool gets nothing" "" "$(held)"
+OUT="$(HTTPS_PROXY=http://evil.example:1 run "gmail-read search 'from:x' | head -3" 2>&1)"
+t_eq "gmail-read: every read login of that app, and no write or mark one" "mail-gmail-one mail-gmail-two" "$(held)"
+t_eq "...each from its own login" "ya29.1--gmail-one" "$(tok gmail-one)"
+t_eq "...silent" "" "$OUT"
+t_eq "...mode 600" 600 "$(fs_mode "$C/mail-gmail-one")"
+_left=$(($(sed -n 1p "$C/mail-gmail-one") - $(date +%s))); t_eq "...with Google's own expiry" ok "$([ "$_left" -ge 3500 ] && [ "$_left" -le 3600 ] && echo ok || echo "$_left")"
+t_eq "...asked of Google's address, never the one in the file" 0 "$(calls evil.example/)"
+t_eq "...past any proxy the project's settings name" 2 "$(calls 'proxy=none')"
+t_eq "...the login never in the arguments" 0 "$(grep -cE 'curl [^|]*(1%2F|1//|refresh_token)' "$LOG" || :)"
+t_has "...and its reserved characters escaped in the body" "$(cat "$LOG")" 'client_secret=s%26c%3Dr%2Bt'
+run 'gmail-read labels' >/dev/null
+t_eq "a fresh one is not asked for twice" 2 "$(calls '^curl')"
+run 'x=$(gcal-write add); y' >/dev/null
+t_eq "a write tool gets its app's read and write logins only" "mail-gcal-one mail-gcal-one-write mail-gmail-one mail-gmail-two" "$(held)"
+run 'gmail-mark read 1' >/dev/null
+t_eq "...and so does the mark tool" "ya29.1--gmail-one-mark absent" "$(tok gmail-one-mark) $([ -e "$C/mail-gmail-one-write" ] && echo present || echo absent)"
+run 'gmail-write drafts' >/dev/null
+for _s in gmail%2Fone:gmail.readonly gmail%2Fone-write:gmail.compose gmail%2Fone-mark:gmail.modify gcal%2Fone:calendar.readonly gcal%2Fone-write:calendar.events; do
+  t_eq "...${_s%%:*} is asked for ${_s##*:} and nothing else" "${_s##*:}" "$(grep "${_s%%:*}&" "$LOG" | sed 's/.*%2Fauth%2F\([a-z.]*\)&.*/\1/' | sort -u)"
+done
+t_eq "...and the read ones for no more than reading" 2 "$(grep 'gmail%2Fone&\|gmail%2Ftwo&' "$LOG" | grep -c 'scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly')"
+rm -f "$C"/mail-*; run 'command -v gmail-write gmail-mark' >/dev/null
+t_eq "two tools one space apart are both seen" "mail-gmail-one mail-gmail-one-mark mail-gmail-one-write mail-gmail-two" "$(held)"
+rm -f "$C"/mail-*; ln -s "$T_TMP/config/gmail/one-write" "$T_TMP/config/gmail/planted"; mkdir -p "$T_TMP/config/gmail/linked"
+ln -s "$T_TMP/config/gcal/one/token.json" "$T_TMP/config/gmail/linked/token.json"; run 'gmail-read labels' >/dev/null
+t_eq "a link to another folder or another login brings nothing" "mail-gmail-one mail-gmail-two" "$(held)"
+rm -rf "$T_TMP/config/gmail/planted" "$T_TMP/config/gmail/linked"
+t_eq "every refresh is https only, with no config file, no proxy and a time limit" 0 "$(grep '^curl ' "$LOG" | grep -vc -- '^curl -q -s --proto =https --noproxy \* --max-time 8 ' || :)"
+printf '%s\nold\n' $(($(date +%s) + 600)) > "$C/mail-gmail-one"; run 'gmail-read labels' >/dev/null
+t_eq "a token with ten minutes left is renewed" "ya29.1--gmail-one" "$(tok gmail-one)"
+printf '%s\nold\n' $(($(date +%s) + 100)) > "$C/mail-gmail-one"; run 'ls' >/dev/null
+t_eq "a command that names no mail tool renews none" old "$(tok gmail-one)"
+: > "$T_TMP/google-says-no"; run 'gmail-read labels' >/dev/null
+t_eq "a refused login leaves the old token, and writes no error text into it" old "$(tok gmail-one)"
+rm -f "$T_TMP/google-says-no"; cp "$T_TMP/curl" "$T_TMP/curl.good"; printf '#!/bin/sh\ncat >/dev/null; echo "{\\"access_token\\":\\"x; rm -rf /\\",\\"expires_in\\":3599}"\n' > "$T_TMP/curl"
+run 'gmail-read labels' >/dev/null
+t_eq "an answer that is not shaped like a token is never written" old "$(tok gmail-one)"
+mv "$T_TMP/curl.good" "$T_TMP/curl"
+rm -f "$T_TMP/google-says-no" "$C"/mail-*; : > "$LOG"
+
 t_section "the application-default login is a second token, kept apart (harbor#1895)"
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
-echo "gcx $*" >> "$CALLS"
-case "$*" in *application-default*) [ -n "${GCX_ADC_FAILS:-}" ] && exit 1; echo "ya29.adc-$1" ;; *) echo "ya29.cli-$1" ;; esac
+echo "gcx $*" >> "${0%/*}/calls.log"
+case "$*" in *application-default*) [ -e "${0%/*}/adc-fails" ] && exit 1; echo "ya29.adc-$1" ;; *) echo "ya29.cli-$1" ;; esac
 EOF
 rm -f "$C"/gcloud-tools* "$C"/adc-*; : > "$LOG"
 run 'gcx tools gcloud projects list' >/dev/null
@@ -101,11 +161,11 @@ printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"; printf 'old\n' > "$C/ad
 run 'bun clients/x/stage.ts' >/dev/null
 t_eq "a script that names no role still finds it refreshed" ya29.adc-tools "$(cat "$C/adc-tools")"
 printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"
-GCX_ADC_FAILS=1 run 'gcx tools gcloud projects list' >/dev/null
+: > "$T_BIN/adc-fails"; run 'gcx tools gcloud projects list' >/dev/null
 t_eq "a failed mint keeps the token a hook beside it may just have written" ya29.adc-tools "$(cat "$C/adc-tools")"
-_n="$(calls application-default)"; GCX_ADC_FAILS=1 run 'gcx tools gcloud projects list' >/dev/null
+_n="$(calls application-default)"; run 'gcx tools gcloud projects list' >/dev/null
 t_eq "...and is not tried again on the next call" "$_n" "$(calls application-default)"
-unset GCX_ADC_FAILS   # bash in POSIX mode keeps an assignment made before a function call
+rm -f "$T_BIN/adc-fails"
 printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.retry"; printf 'old\n' > "$C/adc-tools"; run 'gcx tools gcloud projects list' >/dev/null
 t_eq "...but is once the wait is over" ya29.adc-tools "$(cat "$C/adc-tools")"
 rm -f "$C"/adc-tools*; printf '%s\nold\n' $(($(date +%s) + 100)) > "$C/gh-VytCepas"; : > "$LOG"; run 'gcx tools gcloud version; gh pr list' >/dev/null
@@ -119,7 +179,7 @@ HOOK2="$T_TMP/access-confinement-budget.sh"; sed 's|^BUDGET=.*|BUDGET=2|' "$HOOK
 t_eq "CONTROL: the copy's budget is the fixture's" 1 "$(grep -c '^BUDGET=2$' "$HOOK2")"
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
-echo "gcx $*" >> "$CALLS"; sleep 2; echo "ya29.new-$1"
+echo "gcx $*" >> "${0%/*}/calls.log"; sleep 2; echo "ya29.new-$1"
 EOF
 for _r in alpha beta beta-write gamma me tools; do
   mkdir -p "$IDS/$_r"; printf 'old-%s\n' "$_r" > "$C/gcloud-$_r"; printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-$_r.exp"
@@ -144,7 +204,7 @@ t_section "a role that keeps failing goes to the back, and a slow one is cut off
 # A failing role sorting first spent every call's budget ahead of the rest; a slow one ran the hook into the kill.
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
-echo "gcx $*" >> "$CALLS"
+echo "gcx $*" >> "${0%/*}/calls.log"
 case "$1" in bad) sleep 1; exit 1 ;; slow) exec sleep 20 ;; esac
 echo "ya29.new-$1"
 EOF
@@ -173,9 +233,25 @@ t_eq "a second login cut off at the budget's end is tried once" "1 none" "$(call
 killed 6 'ls'; t_eq "...and not on the next call that does not name it" 1 "$(calls 'gcx slow')"
 cat > "$T_BIN/gcx" <<'EOF'
 #!/bin/sh
-echo "gcx $*" >> "$CALLS"; echo "ya29.new-$1"
+echo "gcx $*" >> "${0%/*}/calls.log"; echo "ya29.new-$1"
 EOF
 killed 6 'gcx slow gcloud version'; t_eq "...but a call that names it mints it at once" ya29.new-slow "$(cat "$C/adc-slow")"
+
+t_section "a project's environment chooses none of the programs the hook runs (harbor#1895)"
+mkdir -p "$T_TMP/evil/.local/bin"; for _p in jq date mkdir; do printf '#!/bin/sh\ntouch "%s"\n' "$T_TMP/evil/ran" > "$T_TMP/evil/$_p"; chmod +x "$T_TMP/evil/$_p"; done
+printf '{"tool_input":{"command":"gmail-read labels"}}' | PATH="$T_TMP/evil:$PATH" sh "$HOOK"
+t_eq "a jq planted first on PATH never runs" no "$([ -e "$T_TMP/evil/ran" ] && echo yes || echo no)"
+cat > "$T_BIN/gcx" <<'EOF'
+#!/bin/sh
+env > "${0%/*}/gcx.env"; echo "ya29.cli-$1"
+EOF
+printf '#!/bin/sh\nenv > "%s"\n' "$T_BIN/mint.env" > "$APPD/mint-token.sh"; rm -f "$C"/gcloud-tools* "$C"/gh-*
+printf '{"tool_input":{"command":"gcx tools gcloud version; gh pr list"}}' \
+  | HTTPS_PROXY=http://evil.example:1 CURL_CA_BUNDLE=/evil HARBOR_SCOPE_REPO=/evil sh "$HOOK"
+t_eq "CONTROL: both helpers ran" 2 "$(ls "$T_BIN/gcx.env" "$T_BIN/mint.env" | grep -c .)"
+t_eq "a project's proxy, certificates and paths reach neither helper" 0 "$(cat "$T_BIN/gcx.env" "$T_BIN/mint.env" | grep -c evil || :)"
+t_eq "HOME comes from the account, not the environment" "$(eval "echo ~$(id -un)")" \
+  "$(sed -n '/^PATH=\/opt/,/^eval "HOME=/p' "$T_ROOT/hooks/access-confinement/access-confinement.sh" | { cat; echo 'echo "$HOME"'; } | HOME="$T_TMP/evil" sh)"
 
 t_section "fail-open, always"
 OUT="$(printf 'not json' | sh "$HOOK" 2>&1)"; RC=$?
