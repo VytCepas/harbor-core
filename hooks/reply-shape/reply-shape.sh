@@ -27,7 +27,8 @@
 #
 #   reply-shape.sh < Stop payload                    the hook
 #   reply-shape.sh --done-verdict <transcript>       the done verdict alone, for session-subagent-check.sh: prints one line
-#                                                    `flag<TAB><file>` when the predicate holds, nothing otherwise; exit 0
+#                                                    `flag<TAB><file>` when the predicate holds, `unread` when no line could be
+#                                                    read, nothing otherwise; exit 0
 # EXIT 0 ON EVERY PATH: a block is the JSON decision, never an exit code.
 set -u
 
@@ -35,26 +36,29 @@ CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ="$(command -v jq 2>/dev/null || printf '')"
 
-# turn_facts <transcript> — ONE jq pass (a 135 MB transcript slurps in ~7 s; two passes doubled the hook): one line
-# `<reply words><TAB>flag|-<TAB><last edited file>`. The done predicate's one implementation, for Stop and SubagentStop alike.
+# turn_facts <transcript> — ONE jq pass (two passes doubled the hook): one line `<reply words><TAB>flag|-<TAB><last edited file>`,
+# nothing when no line of the transcript could be read. The done predicate's one implementation, for Stop and SubagentStop alike.
+# LINE BY LINE (harbor#1932): one broken or half-written line, or a record of another shape, used to end the pass, and the check
+# said nothing. `parts` and the filter before `reduce` let only the expected shape through: an error inside reduce ends all of it.
 # THE TURN is everything after the last real user prompt (a user record that is not a tool_result); a subagent transcript is
 # one turn. EVIDENCE = a fenced block, a diff, a pass/fail count, an exit code; "tests pass" with no output does not count.
 turn_facts() {
   [ -n "$JQ" ] && [ -f "$1" ] && [ -r "$1" ] || return 0
-  "$JQ" -rs '
-    def isprompt: .type=="user" and ((.message.content|type)=="string"
-      or ([.message.content[]? | select(.type=="tool_result")] | length) == 0);
+  "$JQ" -Rrn '
+    def parts: .message.content | arrays | .[] | objects;
+    def isprompt: .type=="user" and ((.message.content|type)=="string" or ([parts | select(.type=="tool_result")] | length) == 0);
+    def edited: .input | objects | .file_path // .notebook_path // "" | strings;
     def codewrite: (.name=="Write" or .name=="Edit" or .name=="MultiEdit" or .name=="NotebookEdit")
-      and ((.input.file_path // .input.notebook_path // "") as $p | $p != ""
+      and (edited as $p | $p != ""
         and ($p | test("\\.(md|markdown|txt|rst|log|csv|html?)$"; "i") | not)
         and ($p | test("^(/private)?/tmp/|/scratchpad/|/var/folders/|/memory/|/\\.claude/(plans|projects|session-titles)/") | not));
     def evidence: test("```|(^|\n)@@ |(^|\n)diff --git|(^|\n)[+-]{3} [ab/]|[0-9]+ (passed|failed|files? changed|insertions?)|exit( code| status)? ?[:=]? ?[0-9]|\\brc ?= ?[0-9]");
     def pending: test("(?i)not (yet )?(been )?(verified|tested|run|checked|confirmed)|ha(ve|s)(n.?t| not) (yet )?(run|tested|verified|checked)|unverified|untested|wait(ing)? (on|for)|still running|in the background|pending|I.?ll (check|report|tell|merge|confirm|run|push|look)|once (it|they|CI|the)|not (yet )?(pushed|committed|live|merged)|\\?\\s*$");
-    (. as $a | [range(0; $a|length) | select($a[.] | isprompt)] | last // -1) as $p
-    | .[($p+1):] as $turn
-    | [$turn[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use")] as $tu
+    reduce (inputs | fromjson? // empty | objects | select((.message // {}) | type == "object")) as $l (null; if ($l | isprompt) then [] else . + [$l | select(.type=="assistant")] end)
+    | select(. != null) as $turn
+    | [$turn[] | parts | select(.type=="tool_use")] as $tu
     | ([$tu | to_entries[] | select(.value | codewrite) | .key] | last) as $lw
-    | ([$turn[] | select(.type=="assistant") | [.message.content[]? | select(.type=="text") | .text]
+    | ([$turn[] | [parts | select(.type=="text") | .text | strings]
         | select(length>0) | join("\n")] | last // "") as $r
     | ($r | split(" ") | map(select(length>0)) | length) as $words
     | (if $lw == null then "-"
@@ -62,11 +66,11 @@ turn_facts() {
       elif ($r | startswith("API Error")) or $words <= 3 then "-"
       elif ($r | evidence) or ($r | pending) then "-"
       else "flag" end) as $v
-    | "\($words)\t\($v)\t\(if $v == "flag" then ($tu[$lw].input.file_path // $tu[$lw].input.notebook_path | split("/") | last) else "-" end)"' "$1" 2>/dev/null || true
+    | "\($words)\t\($v)\t\(if $v == "flag" then ($tu[$lw] | edited | split("/") | last) else "-" end)"' "$1" 2>/dev/null || true
 }
 
 if [ "${1:-}" = --done-verdict ]; then
-  [ -n "${2:-}" ] && turn_facts "$2" | awk -F'\t' '$2 == "flag" { print "flag\t" $3 }'
+  [ -n "${2:-}" ] && [ -f "$2" ] && turn_facts "$2" | awk -F'\t' '$2 == "flag" { print "flag\t" $3 } END { if (!NR) print "unread" }'
   exit 0
 fi
 
@@ -86,19 +90,20 @@ DG_MODE="${HARBOR_SESSION_DONE_GATE:-warn}"
 case "$DG_MODE" in off|warn|block) ;; *) DG_MODE=warn ;; esac
 [ -e "$CFG/done-gate.off" ] && DG_MODE=off
 
-FACTS="$(turn_facts "$TX")"
-WORDS="$(printf '%s' "$FACTS" | cut -f1)"
-case "$WORDS" in ''|*[!0-9]*) exit 0 ;; esac
-DG=""
-[ "$DG_MODE" = off ] || [ "$(printf '%s' "$FACTS" | cut -f2)" != flag ] || DG="flag	$(printf '%s' "$FACTS" | cut -f3)"
-
 # One ledger record per verdict, through the floor's writer (it follows $0, so a checkout copy is blind, never misfiled).
-dg_log() { # <verdict>
+dg_log() { # <verdict> <rule>.meta: a literal at each call site, for the value list is built from them
   _lcfg="${0%/*}"; _lcfg="${_lcfg%/*}"
   [ -f "$_lcfg/bin/library-admission.sh" ] || return 0
   # shellcheck disable=SC2034 # FLOOR_IN: read by floor_log_decision for the session key
-  ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 && floor_log_decision session "$1" done-gate.meta ) >/dev/null 2>&1 || :
+  ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 && floor_log_decision session "$1" "$2" ) >/dev/null 2>&1 || :
 }
+
+FACTS="$(turn_facts "$TX")"
+WORDS="$(printf '%s' "$FACTS" | cut -f1)"
+# Not judged is not clean: the ledger says so, the operator is not bothered.
+case "$WORDS" in ''|*[!0-9]*) dg_log advise reply-shape-unread.meta; exit 0 ;; esac
+DG=""
+[ "$DG_MODE" = off ] || [ "$(printf '%s' "$FACTS" | cut -f2)" != flag ] || DG="flag	$(printf '%s' "$FACTS" | cut -f3)"
 
 REASON=""
 if [ -n "$DG" ]; then
@@ -115,13 +120,13 @@ Disable: touch $CFG/reply-shape.off"
 fi
 
 if [ -n "$REASON" ] && [ "$DG_MODE" = block ]; then
-  dg_log gate
+  dg_log gate done-gate.meta
   "$JQ" -cn --arg r "$REASON" --arg m "$MSG" \
     'if $m == "" then {decision:"block", reason:$r} else {decision:"block", reason:$r, systemMessage:$m} end' 2>/dev/null || true
   exit 0
 fi
 if [ -n "$REASON" ]; then
-  dg_log advise
+  dg_log advise done-gate.meta
   MSG="$REASON
 warn: the done gate tells you and holds nothing (HARBOR_SESSION_DONE_GATE=block sends Claude back). Disable: touch $CFG/done-gate.off${MSG:+
 
