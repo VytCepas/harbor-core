@@ -57,7 +57,7 @@ ctx.5/judgment	ctx.5	judgment	-	-	-	-	judgment	-
 fix.1/doc.counts-in-status-only	fix.1	pr	block	doc.counts-in-status-only	-	grandfathered	pr	-
 fix.2/policy.magnitude-derived	fix.2	pr	block	policy.magnitude-derived	-	grandfathered	pr	-
 fix.2/doc.magnitude-dated	fix.2	pr	block	doc.magnitude-dated	-	grandfathered	pr	-
-fix.3/policy.clause-traced	fix.3	pr	warn	policy.clause-traced	-	grandfathered	pr	-
+fix.3/judgment	fix.3	judgment	-	-	-	-	judgment	-
 fix.4/judgment	fix.4	judgment	-	-	-	-	judgment	-
 fix.5/check.memory-route	fix.5	schedule	warn	check.memory-route	-	-	schedule	-
 fix.5/memory.repo-reachable	fix.5	pr	warn	memory.repo-reachable	-	-	pr	-
