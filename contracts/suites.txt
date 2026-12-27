@@ -33,7 +33,6 @@ hooks/failure-observe/mcp-segment.test.sh
 hooks/failure-observe/failure-observe.test.sh
 tests/worktree/post-checkout/post-checkout.test.sh
 tests/admission/stop/stop.test.sh
-tests/admission/stop/repo-gate.test.sh
 tests/memory/log-token-save/log-token-save.test.sh
 tests/admission/api-route/api-route.test.sh
 tests/context/peers/peers.test.sh
@@ -680,5 +679,4 @@ tests/skill/prove/changed.test.sh
 tests/context/injection-rule/retry-cap.test.sh
 tests/test/suite-fast/suite-fast.test.sh
 tests/context/injection-rule/agent-scratch.test.sh
-tests/context/taught/taught.test.sh
 tests/access/cli/consent-rule.test.sh

@@ -11,7 +11,7 @@
 # AND ONE THAT JUDGES THE COMMAND THE FINAL MESSAGE HANDS OVER (harbor#1284):
 #   SG-3  it will not run where it lands; warn by default, see its block below
 # AND ONE THAT JUDGES THE TURN ITSELF:
-#   SG-4  this turn changed code and no test, check or script ran after the last change; block by default, see its block below
+#   SG-4  this turn changed code and no test, check or script ran after the last change; warn by default, see its block below
 #
 # The transcript is the evidence, not the wording: a gate reading the assistant's prose is satisfied by a rewrite, the opposite of №2. Teeth are defensible here (unlike M5's FailureCapture) because both predicates are orderings over tool calls that happened or did not, not a judgement.
 #
@@ -36,7 +36,7 @@ if [ "$(floor_field '.stop_hook_active')" = "true" ]; then
   exit 0
 fi
 
-# No stand-down inside a governed repo (harbor#676): this is a GATE for №2, and the five constitutional rules never yield there (harbor#581). SG-4 alone takes the run of the repo's own stop gate for the check (harbor#1936, its block below); contracts/marker.md lists every stand-down site and lint M2 holds it to the code. No session id means allow: there is nowhere to record the one-shot verdict, and the harness always sends one.
+# No stand-down inside a governed repo (harbor#676): this is a GATE for №2, and the five constitutional rules never yield there (harbor#581); contracts/marker.md lists every stand-down site and lint M2 holds it to the code. No session id means allow: there is nowhere to record the one-shot verdict, and the harness always sends one.
 [ -n "$(floor_field '.session_id')" ] || exit 0
 
 TX="$(floor_field '.transcript_path')"
@@ -288,9 +288,6 @@ SG2_RED="$SG2"; SG2="$(printf '%s\n' "$SG2_RED" | cut -f2-)"
 # last write counts as the check (the subagent ran it). Evidence is any later segment, in the same command or a later one in shell order, that is not plainly something
 # else (read-only inspection, a write, a git state change: the reader's list of what is NOT a check, since a list of checkers
 # always misses one). Without library-git-safe.sh SG-4 is silent and says so on stderr (fails open).
-# The repo's own stop gate counts as the check where it runs the tests at this same Stop (harbor#1936): Yard's `stop-gate` stays silent
-# on green, so SG-4 said "no test ran" about a run it could not see. That gate runs only on an uncommitted tree, with a `test-quick`
-# recipe or a command of its own; in every other case SG-4 judges. Read from the wiring, not from the run: a gate that dies, is cut off at its time limit, or only shares the name is not seen.
 # Not caught: a write a program makes without naming the path (a generator's own output). It judges ONE TURN, so it has its own
 # once-per-turn key and never re-arms SG-1/SG-2's once-per-state key. Mode: block (the operator's default since 2026-12-22) sends
 # the turn back once; warn tells the operator only; off is silent. HARBOR_ADMISSION_SG4=off|warn|block, from the session's env.
@@ -342,20 +339,10 @@ if [ "$SG4_MODE" != off ]; then
       if (ltop != "" && index(p, ltop "/") == 1) return substr(p, length(ltop) + 2); return p }
     NF { print rel($0) }' | sort -u | head -n 5)"
 fi
-admission_repo_gate_runs() { # exit 0 when the repo's own stop gate runs its fast tests at this very Stop
-  [ -n "$SG4_ROOT" ] && [ "${PROJECT_INIT_STOP_GATE:-1}" != 0 ] || return 1
-  [ -n "${PROJECT_INIT_STOP_GATE_COMMAND:-}" ] \
-    || { command -v just >/dev/null 2>&1 && "$FLOOR_GREP" -Eqs '^@?test-quick([ :]|$)' "$SG4_ROOT/justfile" "$SG4_ROOT/Justfile"; } || return 1
-  floor_repo_wires "stop-gate stop_gate" "$FLOOR_SCAFFOLDER_WORKFLOW_PLUGIN" Stop || return 1
-  floor_wired_file "stop-gate stop_gate" >/dev/null || return 1   # wired, but gone from disk, it runs nothing
-  [ -n "$(git -C "$SG4_ROOT" status --porcelain 2>/dev/null | head -n 1)" ]
-}
-if [ -n "$SG4" ] && admission_repo_gate_runs; then SG4=""; fi
 # sg4_cmd <root> <paths…> → the exact command that checks this tree: its own check verb, else its test runner, else a syntax check
 sg4_cmd() {
   _r="$1"; shift
   if [ -n "$_r" ] && { [ -f "$_r/justfile" ] || [ -f "$_r/Justfile" ]; } && "$FLOOR_GREP" -Eqs '^check([ :]|$)' "$_r/justfile" "$_r/Justfile"; then printf 'just check'
-  elif [ -n "$_r" ] && "$FLOOR_GREP" -Eqs '^@?test-quick([ :]|$)' "$_r/justfile" "$_r/Justfile"; then printf 'just test-quick'
   elif [ -n "$_r" ] && [ -f "$_r/bin/test-suite-run.sh" ] && [ -f "$_r/contracts/suite-paths.txt" ]; then
     # the suites whose suite-paths row matches the path and whose text names the file, fastest first
     _su="$(for _p in "$@"; do awk -v p="$_p" '
