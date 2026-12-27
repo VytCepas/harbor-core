@@ -8,12 +8,15 @@
 # Bytes, not characters: under gawk in a UTF-8 locale a large payload outran the hook timeout, which fails open (harbor-core Q-R4). C changes no verdict.
 LC_ALL=C; export LC_ALL
 
-# The two scaffolder names the floor reads (harbor#966, #999). The floor cannot ask the repo registry (hash-pinned POSIX, no I/O it does not control),
-# so they are named once here; contracts/marker.md freezes both and tests/scope/siblings holds the count.
+# The three scaffolder names the floor reads (harbor#966, #999, #1936). The floor cannot ask the repo registry (hash-pinned POSIX, no I/O it does not control),
+# so they are named once here; contracts/marker.md freezes them and tests/scope/siblings holds the count.
 # LEGACY marker file: removed once no repo is still on it (#963). LIFECYCLE plugin id: the repo guard whose wiring hands the force-push rules over (floor_repo_wires).
+# WORKFLOW plugin id: the one whose stop gate runs the repo's fast tests (admission-stop.sh, SG-4).
 FLOOR_SCAFFOLDER_MARKER_LEGACY="project-init.md"
 # shellcheck disable=SC2034 # read by the scripts that source this library (admission-bash.sh)
 FLOOR_SCAFFOLDER_LIFECYCLE_PLUGIN="project-init-lifecycle"
+# shellcheck disable=SC2034 # read by admission-stop.sh
+FLOOR_SCAFFOLDER_WORKFLOW_PLUGIN="project-init-workflow"
 
 # floor_config_dir — the config dir this session runs against.
 floor_config_dir() {
@@ -230,13 +233,14 @@ floor_in_repo() {
   return 1
 }
 
-# floor_repo_wires "<hook> [<hook>...]" <plugin> - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
-# Read from the rendered settings at the repo floor_in_repo found: a PreToolUse hook whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND installed for this repo.
+# floor_repo_wires "<hook> [<hook>...]" <plugin> [<event>] - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
+# Read from the rendered settings at the repo floor_in_repo found: a hook of <event> (PreToolUse when none is given) whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND installed for this repo.
+# A plugin counts for every event: its own hook file is not read here. What was found stays in _rwd (`hook`, or the plugin record's project) and _rwat (where it lies), for floor_wired_file.
 # INSTALLED FOR THIS REPO (harbor#1919): a user- or managed-scoped record of installed_plugins.json, or a project- or local-scoped one whose projectPath is this folder, compared physically. Any other record is another project's install.
 # A session started below the root reads no project settings, so neither the hook nor the plugin counts there (measured on Claude Code 2.1.358). A worktree with no record of its own stays armed: that the main checkout's record loads there is not proven.
 # A symlinked .claude or settings file is refused. No jq, bad JSON or a shape not named here: not wired, stay armed.
 floor_repo_wires() {
-  _rwh="$1"; _rwp="$2"
+  _rwh="$1"; _rwp="$2"; _rwe="${3:-PreToolUse}"
   ! floor_member_mode || return 1   # harbor#1278: allowManagedHooksOnly means a repo's own guard never runs, whatever its settings say
   floor_in_repo || return 1
   [ "$_fir_start" = "$HARBOR_ADMISSION_MARKER_DIR" ] || return 1
@@ -256,27 +260,50 @@ floor_repo_wires() {
   [ "$_rwhit" = 0 ] || return 1
   _rwi="$(floor_config_dir)/plugins/installed_plugins.json"
   if [ -f "$_rwi" ] && [ -r "$_rwi" ]; then set -- --rawfile i "$_rwi" "$@"; else set -- --arg i '' "$@"; fi
-  # Out: `hook`, or one line per record: `any`, or its projectPath. A path holding a control character would break the line, so its record is dropped.
-  _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" '
+  # Out: `hook TAB <the word of its command that names it>`, or one line per record: `any` or its projectPath, TAB, the folder it is installed in.
+  # A path holding a control character would break the line, so its record is dropped (a word or a folder reads `-`).
+  _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" --arg e "$_rwe" '
     ($h | split(" ") | map(select(length > 0))) as $hs
-    | if ([.[] | .hooks.PreToolUse[]?.hooks[]?.command // empty | strings | select(. as $c | any($hs[]; . as $n | $c | contains($n)))] | length) > 0
-    then "hook"
+    | def named: . as $c | any($hs[]; . as $n | $c | contains($n)); def plain: explode | all(. > 31);
+    [.[] | .hooks[$e][]?.hooks[]?.command // empty | strings | select(named)] as $cs
+    | if ($cs | length) > 0
+    then "hook\t" + ([$cs[0] | split(" ")[] | select(named and plain)][0] // "-")
     else [reduce .[] as $s ({}; . + ($s.enabledPlugins // {})) | to_entries[]
          | select(.value == true and (.key | startswith($p + "@"))) | .key] as $ks
     | ($i | fromjson? | objects | .plugins | objects) as $r | $ks[] as $k | $r[$k] | arrays | .[] | objects
-    | if .scope == "user" or .scope == "managed" then "any"
-      elif .scope == "project" or .scope == "local" then .projectPath | strings | select(startswith("/") and (explode | all(. > 31)))
-      else empty end
+    | ((.installPath | strings | select(startswith("/") and plain)) // "-") as $at
+    | (if .scope == "user" or .scope == "managed" then "any"
+      elif .scope == "project" or .scope == "local" then .projectPath | strings | select(startswith("/") and plain)
+      else empty end) + "\t" + $at
     end' "$@" 2>/dev/null)" || return 1
-  [ "$_rwk" != hook ] || return 0
   _rwnl='
-'
+'; _rwt='	'
   while [ -n "$_rwk" ]; do
-    _rwd="${_rwk%%"$_rwnl"*}"
-    if [ "$_rwd" = any ] || [ "$_rwd" = "$_fir_start" ] \
+    _rwd="${_rwk%%"$_rwnl"*}"; _rwat="${_rwd#*"$_rwt"}"; _rwd="${_rwd%%"$_rwt"*}"
+    if [ "$_rwd" = hook ] || [ "$_rwd" = any ] || [ "$_rwd" = "$_fir_start" ] \
       || [ "$(CDPATH= cd -P -- "$_rwd" 2>/dev/null && pwd -P)" = "$_fir_start" ]; then return 0; fi
     case "$_rwk" in *"$_rwnl"*) _rwk="${_rwk#*"$_rwnl"}" ;; *) _rwk="" ;; esac
   done
+  return 1
+}
+
+# floor_wired_file "<hook> [<hook>...]" - print the file that the wiring runs which floor_repo_wires has just found; exit 1 when it is gone from disk (harbor#1936).
+# A hook's path is read as its command spells it, from the repo's root; a plugin keeps its hooks in hooks/ of the folder its record names.
+floor_wired_file() {
+  if [ "$_rwd" = hook ]; then
+    _rwf="$(printf '%s' "$_rwat" | tr -d "\"'")"; _rwv='$CLAUDE_PROJECT_DIR'; _rwb='${CLAUDE_PROJECT_DIR'
+    case "$_rwf" in
+      "$_rwv"*) _rwf="$_fir_start${_rwf#"$_rwv"}" ;;
+      "$_rwb"*) _rwf="$_fir_start${_rwf#*\}}" ;;
+      /*) ;;
+      *) _rwf="$_fir_start/$_rwf" ;;
+    esac
+    set -- "$_rwf"
+  else
+    _rwh="$1"; set --
+    for _rwn in $_rwh; do set -- "$@" "$_rwat/hooks/$_rwn"*; done
+  fi
+  while [ $# -gt 0 ]; do [ ! -f "$1" ] || { printf '%s\n' "$1"; return 0; }; shift; done
   return 1
 }
 

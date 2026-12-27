@@ -60,8 +60,9 @@ cat <<EOF
 This polls CI by hand. Wait on the event bus instead, in the background so you are re-invoked when it returns:
 \`$R <owner/repo>#<n> --timeout 1800\` (run_in_background). It sleeps until a runner this box hosts reports ci.job.done, reads the checks once, and prints one
 line: exit 0 green, 1 red, 3 still running at --timeout. It never waits on \`review/decision\`: that status is a person's
-review, pending until approved, and a poll for "nothing pending" sat 31 minutes on it with CI green. For a PR you just
-opened, a bare \`gh pr create\` (no pipe after it) already starts the same wait and a banner (event.session-ci-watch).
+review, pending until approved, and a poll for "nothing pending" sat 31 minutes on it with CI green. Where a session opens
+its PR with a bare \`gh pr create\` (no pipe after it), that starts the same wait and a banner (event.session-ci-watch); where
+the repo has its own script for opening a PR, use the script and the wait above.
 Other kinds on the bus, and their emitters: contracts/event-kinds.tsv; any of them can be waited on with
 \`harbor event wait '<pattern>' --timeout N\`.
 EOF
