@@ -49,6 +49,52 @@ t_eq "a probe that cannot answer refuses" "exit 1" "$(mcp press Enter)"
 t_eq "...and the key never went" 0 "$(n '^press')"
 clean
 
+t_section "server: the same keys by another name: a raw line break, a chord, keyup, a typed character (harbor#1913)"
+_cr="$(printf '\r')"; _nl='
+'
+clean; : > "$CALLS"; printf 'Publish' > "$CTL/submit_label"; printf 'Publish' > "$CTL/own_label"
+no() { t_eq "$1 is refused" "exit 1" "$(shift; mcp "$@")"; t_has "...as that" "$(txt)" "$1 would commit 'Publish', which matches 'publish'"; }
+no "a line break" press "$_cr"; no "a line break" press "$_nl"; no "a line break" keydown "$_cr"; no "a line break" press "Shift+$_cr"
+no "'Enter+a'" press Enter+a; no "' +a'" press ' +a'
+no "'Space'" keyup Space; no "' '" keyup ' '; no "'Enter'" keyup Enter
+no "a typed line break" type "a${_nl}b"; no "a typed line break" type "$_cr"; no "a typed space" type ' '; no "a typed space" type 'a b'
+t_has "...with fill, which presses no key, as a way" "$(txt)" "fill <ref> <text>"
+no "a typed line break" type "$_nl"; t_has "...for a line break too" "$(txt)" "fill <ref> <text>"
+no "'NumpadEnter'" press NumpadEnter; t_hasnt "...a pressed key is offered no fill" "$(txt)" "fill <ref> <text>"
+t_eq "none of them reached the daemon" 0 "$(n '^press\|^key\|^type')"
+printf 'Publish \033[2J\007now' > "$CTL/submit_label"
+t_eq "a label with control characters is refused" "exit 1" "$(mcp press Enter)"
+t_has "...printed without them (harbor#1913)" "$(txt)" "would commit 'Publish  [2J now'"
+printf 'Search' > "$CTL/submit_label"; printf 'Search' > "$CTL/own_label"; : > "$CALLS"
+for _k in "$_cr" "$_nl" Enter+a; do t_eq "on Search it goes through" "exit 0" "$(mcp press "$_k")"; done
+t_eq "...keyup Space too" "exit 0" "$(mcp keyup Space)"
+t_eq "...a typed line break too" "exit 0" "$(mcp type "a${_nl}b")"
+t_eq "...a typed space too" "exit 0" "$(mcp type 'a b')"
+t_eq "...all six to the daemon" 6 "$(n '^press\|^keyup\|^type')"
+printf 'Save' > "$CTL/submit_label"; : > "$CTL/own_label"; : > "$CALLS"
+t_eq "typing words in a field passes, though its form has a Save" "exit 0" "$(mcp type 'two words')"
+t_eq "...asked of the focused control alone" "1 0" "$(n '^probe space \[raw\]') $(n '^probe submit')"
+t_eq "...while a line break there is Enter: refused" "exit 1" "$(mcp type "two${_nl}lines")"
+: > "$CALLS"
+t_eq "a word with no space is not probed" "exit 0" "$(mcp type word)"
+t_eq "...nor the names of keys as text" "exit 0" "$(mcp type Enter)"
+t_eq "...nor another key's keyup or chord" "exit 0 exit 0" "$(mcp keyup a) $(mcp press Control+a)"
+t_eq "...no probe ran" 0 "$(n '^probe')"
+: > "$CTL/submit_fail"; : > "$CALLS"
+t_eq "a space whose probe cannot answer refuses" "exit 1" "$(mcp type 'a b')"
+t_eq "...and never went" 0 "$(n '^type')"
+clean
+
+t_section "the space-focus probe, run on a page: the focused control alone"
+cat > "$T_TMP/probe.ts" <<'EOF'
+import * as fs from 'node:fs';
+const fn = (k: string) => (0, eval)(fs.readFileSync(process.argv[2], 'utf8').split('\n').find((l) => l.startsWith(k + '\t'))!.slice(k.length + 1));
+const el = (tagName: string, innerText: string, form: unknown) => ({ tagName, innerText, type: '', value: '', form, getAttribute: () => null, closest: () => form, matches: (s: string) => s.split(', ').includes(tagName.toLowerCase()) });
+const save = el('BUTTON', 'Save  now', null), form = { querySelectorAll: () => [save] };
+for (const e of [el('INPUT', '', form), save, null]) { (globalThis as any).document = { activeElement: e, body: {}, documentElement: {} }; console.log(`${fn('space-focus')()}|${fn('submit-focus')()}`); }
+EOF
+t_eq "a field is no control (its form's Save is Enter's); a button is its own label; no focus is nothing" "|Save now Save now|Save now |" "$(bun "$T_TMP/probe.ts" "$T_ROOT/contracts/browser-script.tsv" | tr '\n' ' ' | sed 's/ $//')"
+
 t_section "server: a missing list refuses every guarded verb, and the guard line can fail"
 mv "$X/contracts/live-change-words.txt" "$T_TMP/lcw.keep"; : > "$CALLS"
 t_eq "an ordinary click is refused with no list" "exit 1" "$(mcp click e3)"
@@ -62,6 +108,16 @@ sed 's/^  await submitGuard(c, S, wd, verb, args);$/  \/\/ removed/' "$SRV" > "$
 t_eq "CONTROL: the mutant differs from the server" yes "$(cmp -s "$SRV" "$T_TMP/lmut/bin/access-chrome-mcp.ts" || echo yes)"
 _old="$SRV"; SRV="$T_TMP/lmut/bin/access-chrome-mcp.ts"; printf 'Publish' > "$CTL/submit_label"; : > "$CALLS"
 t_eq "without the submit guard, Enter on Publish goes through" "exit 0" "$(mcp press Enter)"
+printf 'Publish' > "$CTL/own_label"
+mut() { # <what> <sed script> <verb> <arg> — one judgement removed lets its key through
+  sed "$2" "$_old" > "$SRV"; t_eq "CONTROL: the mutant differs ($1)" yes "$(cmp -s "$_old" "$SRV" || echo yes)"
+  t_eq "without $1 it goes through" "exit 0" "$(mcp "$3" "$4")"
+}
+mut "the raw line break" 's/|Space|\[ \\r\\n\])/|Space|[ ])/' press "$_cr"
+mut "the chord's other parts" '/^const SUBMIT_KEY/s/(?:\\+|\$)/$/' press Enter+a
+mut "keyup" "s/^  if (\\['press', 'keydown', 'keyup'\\].includes(verb)) { if (!SUBMIT/  if (['press', 'keydown'].includes(verb)) { if (!SUBMIT/" keyup Space
+mut "the typed line break" "s/by = 'a typed line break';/return;/" type "$_nl"
+mut "the typed space" "s/{ by = 'a typed space'; row = 'space-focus'; }/return;/" type 'a b'
 SRV="$_old"; clean
 
 t_section "server: a Copy click with no window is refused: that Chrome's clipboard is not the operator's (2026-11-23)"
@@ -87,6 +143,12 @@ cp "$CTL/submit_label" "$T_TMP/sl0" 2>/dev/null || rm -f "$T_TMP/sl0"; printf 'C
 t_eq "Enter on a focused Copy & Close is refused headless" "exit 1" "$(mcp press Enter)"
 t_has "...as a copy key" "$(txt)" "copy key refused"
 t_eq "...and never reached the daemon" 0 "$(n 'press Enter')"
+printf 'Copy & Close' > "$CTL/own_label"
+for _v in "keyup Space:'Space'" "type  :a typed space" "type $_nl:a typed line break"; do
+  _w="${_v%%:*}"; t_eq "${_v#*:} on it is refused too" "exit 1" "$(mcp "${_w%% *}" "${_w#* }")"
+  t_has "...as a copy key" "$(txt)" "copy key refused: ${_v#*:} on"
+done
+t_eq "...and none reached the daemon" 0 "$(n '^keyup\|^type')"; rm -f "$CTL/own_label"
 if [ -e "$T_TMP/sl0" ]; then mv "$T_TMP/sl0" "$CTL/submit_label"; else rm -f "$CTL/submit_label"; fi
 rm -f "$WD/.agent"; : > "$WD/.headless"
 t_eq "the headless lane refuses it too" "exit 1" "$(mcp click e28)"
@@ -124,13 +186,48 @@ t_eq "...nor the fill" 0 "$(called ' fill e9')"
 t_eq "Enter on Search goes through" "exit 0" "$(STUB_SUBMIT_LABEL=Search; export STUB_SUBMIT_LABEL; ag press Enter)"
 t_eq "...to the CLI" 1 "$(called ' press Enter')"
 t_eq "a probe that cannot answer refuses" "exit 1" "$(STUB_SUBMIT_FAIL=1; export STUB_SUBMIT_FAIL; ag press Enter)"
+: > "$CALLS"; STUB_SUBMIT_LABEL=Publish; STUB_OWN_LABEL=Publish; export STUB_SUBMIT_LABEL STUB_OWN_LABEL
+ano() { t_eq "$1 is refused" "exit 1" "$(shift; ag "$@")"; t_has "...as that" "$(out)" "$1 would commit 'Publish', which matches 'publish'"; }
+ano "a line break" press "$_cr"; ano "a line break" press "$_nl"; ano "a line break" keydown "$_cr"; ano "a line break" press "Shift+$_cr"
+ano "'Enter+a'" press Enter+a; ano "'Space'" keyup Space; ano "' '" keyup ' '
+ano "a typed line break" type "a${_nl}b"; ano "a typed space" type ' '; ano "a typed space" type 'a b'
+t_has "...with fill as a way" "$(out)" "fill <ref> <text>"
+ano "a typed line break" type "$_nl"; t_has "...for a line break too" "$(out)" "fill <ref> <text>"
+ano "'NumpadEnter'" press NumpadEnter; t_hasnt "...a pressed key is offered no fill" "$(out)" "fill <ref> <text>"
+STUB_SUBMIT_LABEL='Publish \u001b[2J\u0007now'
+t_eq "a label with control characters is refused" "exit 1" "$(ag press Enter)"
+t_has "...printed without them (harbor#1913)" "$(out)" "would commit 'Publish [2J now'"
+STUB_SUBMIT_LABEL='Copy & Close'; STUB_OWN_LABEL='Copy & Close'; mkdir -p "$WD"; : > "$WD/.agent"; rm -f "$WD/.shown"
+for _v in "keyup Space:'Space'" "type  :a typed space" "type $_nl:a typed line break"; do
+  _w="${_v%%:*}"; t_eq "${_v#*:} on a focused Copy is refused headless" "exit 1" "$(ag "${_w%% *}" "${_w#* }")"
+  t_has "...as a copy key" "$(out)" "copy key refused: ${_v#*:} on"
+done
+rm -f "$WD/.agent"
+t_eq "none of them reached the CLI" 0 "$(called ' press \| keydown \| keyup \| type ')"
+STUB_SUBMIT_LABEL=Search; STUB_OWN_LABEL=Search
+t_eq "on Search each goes through" "exit 0 exit 0 exit 0 exit 0" "$(ag press "$_cr") $(ag keyup Space) $(ag type "a${_nl}b") $(ag type 'a b')"
+STUB_SUBMIT_LABEL=Save; STUB_OWN_LABEL=
+t_eq "typing words in a field passes, though its form has a Save" "exit 0" "$(ag type 'two words')"
+t_eq "another key's keyup and a chord are not judged" "exit 0 exit 0" "$(ag keyup a) $(ag press Control+a)"
+unset STUB_SUBMIT_LABEL STUB_OWN_LABEL
 M="$T_TMP/agmut"; mkdir -p "$M/bin" "$M/contracts"; cp "$AGENT" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/access-redact.sh" "$T_ROOT/bin/admission-egress.sh" "$M/bin/"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-script.tsv" "$M/contracts/"
 _oa="$AGENT"; AGENT="$M/bin/access-browser-agent.sh"
 t_eq "with no list the shell agent refuses an ordinary click" "exit 1" "$(ag click e3)"
 t_has "...naming the file" "$(out)" "contracts/live-change-words.txt is missing or empty"
 cp "$T_ROOT/contracts/live-change-words.txt" "$M/contracts/"
-sed 's/^    case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac$/    : removed/' "$_oa" > "$M/bin/access-browser-agent.sh"
+sed 's/^    case "$VERB" in press|keydown|keyup|type|fill) _submit_guard "$@" ;; esac$/    : removed/' "$_oa" > "$M/bin/access-browser-agent.sh"
 t_eq "CONTROL: the shell mutant differs" yes "$(cmp -s "$_oa" "$M/bin/access-browser-agent.sh" || echo yes)"
 t_eq "without the submit guard, the shell agent sends Enter on Publish" "exit 0" "$(STUB_SUBMIT_LABEL=Publish; export STUB_SUBMIT_LABEL; ag press Enter)"
+STUB_SUBMIT_LABEL=Publish; STUB_OWN_LABEL=Publish; export STUB_SUBMIT_LABEL STUB_OWN_LABEL
+amut() { # <what> <sed script> <verb> <arg>
+  sed "$2" "$_oa" > "$AGENT"; t_eq "CONTROL: the shell mutant differs ($1)" yes "$(cmp -s "$_oa" "$AGENT" || echo yes)"
+  t_eq "without $1 the shell agent sends it" "exit 0" "$(ag "$3" "$4")"
+}
+amut "the raw line break" 's/^  if _has_break "$1"; then return 0; fi$/  :/' press "$_cr"
+amut "the chord's other parts" 's/\*+Enter+\*|/*+Enter+|/' press Enter+a
+amut "keyup" 's/^    case "$VERB" in press|keydown|keyup|type|fill) _submit_guard/    case "$VERB" in press|keydown|type|fill) _submit_guard/' keyup Space
+amut "the typed line break" "s/_sw='a typed line break'\$/return 0/" type "$_nl"
+amut "the typed space" "s/_sw='a typed space'; _sn=space-focus ;;/return 0 ;;/" type 'a b'
+unset STUB_SUBMIT_LABEL STUB_OWN_LABEL
 AGENT="$_oa"
 t_done

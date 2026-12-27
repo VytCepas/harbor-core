@@ -166,6 +166,7 @@ t_exit "stop into a read-only folder" 1 sh "$TREE/bin/status-suggest.sh" stop x 
 chmod 700 "$ST"
 mkdir "$ST/.lock"; chmod 500 "$ST"
 t_exit "a stale lock in a read-only folder is exit 1, not a hang" 1 sh "$TREE/bin/status-suggest.sh" tick
+t_has "...and it says cannot write at once, not that the lock stayed held" "$(sh "$TREE/bin/status-suggest.sh" tick 2>&1)" "cannot write"
 chmod 700 "$ST"; rmdir "$ST/.lock"
 t_eq "status still answers on a read-only folder" ok "$(chmod 500 "$ST"; ss status --json | jq -e . >/dev/null 2>&1 && echo ok || echo bad; chmod 700 "$ST")"
 
@@ -439,6 +440,15 @@ t_eq "...and goes on once that one is done" 0 "$_rc"
 plant; mkdir "$ST/.lock" "$ST/.lock.break"; touch -t 202001010000 "$ST/.lock" "$ST/.lock.break"
 t_exit "a breaker killed mid-break leaves no jam" 0 sh "$TOOLP" tick
 t_eq "...no lock, guard or mark is left" "" "$(ls -A "$ST" | /usr/bin/grep '^\.' || :)"
+# harbor#1886: a breaker mark can go between the failed create and the look. The churn stops by the clock, under the 8 s give-up even when loaded.
+_bad=''
+for _i in 1 2 3 4 5 6; do
+  plant; mkdir "$ST/.lock"; touch -t 202001010000 "$ST/.lock"; rm -f "$T_TMP/enough"; ( sleep 3; : > "$T_TMP/enough" ) >/dev/null 2>&1 & _t=$!
+  ( while [ -d "$ST/.lock" ] && [ ! -e "$T_TMP/enough" ]; do : > "$ST/.lock.break"; rm -f "$ST/.lock.break"; done ) 2>/dev/null & _h=$!
+  _err="$(sh "$TOOLP" tick 2>&1)" || _bad="$_err"
+  : > "$T_TMP/enough"; wait "$_h"; kill "$_t" 2>/dev/null; wait "$_t" 2>/dev/null
+done
+t_eq "a breaker that finishes under a waiter is no unwritable folder" "" "$_bad"
 RD="$(command -v date)"
 printf '#!/bin/sh\ncase "$1" in +%%s) ;; *) sleep "${STUB_HOLD:-1.5}" ;; esac\nexec "%s" "$@"\n' "$RD" > "$STUB/date"; chmod +x "$STUB/date"
 # What a loaded runner does to a writer: it sits in the critical section past the age limit, alive. The lost update CI found (12 ticks counted 11).
