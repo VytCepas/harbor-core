@@ -1,0 +1,4 @@
+watches: whether a PR body's Tested line carries a count, a link, a command with its exit code or a red-first statement, and is no placeholder (harbor#1847), by `bin/lint-pr.sh`
+schedule: not scheduled: run on a PR by hand or by gate-push on a branch with an open PR; the mode is the rule's row in `standards/naming/controls.tsv` (warn prints, never fails). Falsifier: `sh tests/lint/pr/pr.test.sh`
+notifies: the tool's WARN line naming `[lint.pr-tested-evidence]`
+red: a Tested line is empty, a placeholder such as TESTS_LINE, or states no evidence. Disable: delete the `lint.pr-tested-evidence` rows in `standards/naming/controls.tsv`, `bin/lint-pr.sh`, `tests/lint/pr/pr.test.sh` and their lines in `contracts/suites.txt` and `contracts/suite-paths.txt`

@@ -31,7 +31,7 @@ ev() { if [ -f "$HERE/hub-events.sh" ]; then sh "$HERE/hub-events.sh" record "$@
 is_member() { hub_is_member; }
 
 # ── target: the config dir the hub packs land in, spelled as every installer does ─────────────────────────
-TGT_KIND=live; TGT_DIR=''; TGT_SET=0; APPLY=0; QUIET=0; NOFETCH=0; REST=''
+TGT_KIND=live; TGT_DIR=''; TGT_SET=0; APPLY=0; NOFETCH=0; REST=''
 tgt_parse() {
   REST=''
   while [ $# -gt 0 ]; do
@@ -39,7 +39,7 @@ tgt_parse() {
       --live) TGT_KIND=live; TGT_SET=1 ;;
       --dir) [ $# -ge 2 ] || die "--dir needs a path"; TGT_KIND=dir; TGT_DIR="$2"; TGT_SET=1; shift ;;
       --apply) APPLY=1 ;;
-      --quiet) QUIET=1 ;;
+      --quiet) ;;
       --no-fetch) NOFETCH=1 ;;
       *) REST="${REST:+$REST }$1" ;;
     esac
@@ -202,6 +202,7 @@ cmd_sync() {
 # cmd_id: the id member-install.sh made, beside the managed root: read, never written or made here. Stdout is the id alone, so a
 # person can copy it; the rest goes to stderr. The board never shows it (hub-events.sh seals it), so this is the only place to read it.
 cmd_id() {
+  # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
   LOG_FD=2
   [ $# -eq 0 ] || die "id takes no argument"
   hub_marker || die "this is not a member laptop: it has no Harbor logs id" "docs/how-to/member-install.md" 1

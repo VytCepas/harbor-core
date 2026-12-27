@@ -12,7 +12,7 @@ mkdir -p "$T_TMP/pv/context-rules/user"; printf '# name\tpath\twhat\nzorbcorp\t~
 
 mk() { # <name> → a source checkout whose release gate rows are green
   _d="$T_TMP/$1"; mkdir -p "$_d/bin" "$_d/contracts" "$_d/docs/explanation" "$_d/docs"
-  for _f in deploy-push.sh scope-layers.sh lint-leaks.sh lint-domain.sh scope-roots.sh eval-pass-score.sh library-log.sh; do cp "$T_ROOT/bin/$_f" "$_d/bin/"; done
+  for _f in deploy-push.sh scope-layers.sh lint-leaks.sh lint-domain.sh scope-roots.sh eval-pass-score.sh library-log.sh gate-secrets.sh; do cp "$T_ROOT/bin/$_f" "$_d/bin/"; done
   # the redteam-corpus row, green: a stub for the check (its gate wiring is push.test.sh's, its logic its own suite's)
   printf '#!/bin/sh\necho "  ok: stub"\n' > "$_d/bin/eval-redteam-corpus.sh"
   cp "$T_ROOT/contracts/leak-patterns.tsv" "$T_ROOT/contracts/roots.tsv" "$_d/contracts/"
@@ -142,6 +142,19 @@ t_eq "a token in an earlier commit refuses the push" "1" "$(prc "$S" "$T")"
 t_has "...named as commit:file:rule:line" "$OUT" "$C:docs/tok.md:github-pat:1"
 t_hasnt "...never by its text" "$OUT" "Zq8LmN2pR7tY4wXc9Vb"
 t_eq "...and the leak gate alone found nothing" "" "$(printf '%s' "$OUT" | grep 'history leak')"
+
+t_section "an ignored .gitleaksignore in the target hides nothing, and its own HEAD is the one read"
+S="$(mk ign)"; T="$(tgt ign)"; prc "$S" "$T" >/dev/null; plant "$T" docs/tok.md "token=$SEC"; bump "$S" next
+t_has "control: the token turns the history row red" "$(push "$S" --dry-run "$T")" "release gate · export history: red"
+# a dirty target is refused earlier, so the file that gets through is one git ignores
+printf '.gitleaksignore\n' >> "$T/.git/info/exclude"
+printf 'docs/tok.md:github-pat:1\n%s:docs/tok.md:github-pat:1\n' "$(git -C "$T" rev-parse HEAD~1)" > "$T/.gitleaksignore"
+t_eq "control: the target still counts as clean" "" "$(git -C "$T" status --porcelain)"
+t_has "...and the ignored file hides nothing" "$(push "$S" --dry-run "$T")" "release gate · export history: red"
+# a linked worktree on its own branch: its HEAD is not the HEAD of the repository's common directory
+S="$(mk wt)"; T="$(tgt wt)"; prc "$S" "$T" >/dev/null; W="$T_TMP/t-wt-linked"
+git -C "$T" worktree add -q -b side "$W" >/dev/null 2>&1; plant "$W" docs/tok.md "token=$SEC"
+t_has "a secret on the worktree's own branch is read" "$(push "$S" --dry-run "$W")" "docs/tok.md:github-pat:1"
 
 t_section "a history that cannot all be read refuses"
 S="$(mk shallow)"; T="$(tgt shallow-src)"

@@ -36,7 +36,7 @@ On-demand. Comment blocks that told the story of a fix, moved here verbatim when
                                        left after 10s (HARBOR_CI_UNWEDGE_GRACE), so the runner fails the job and takes the next. Never
                                        Runner.Worker or Runner.Listener; refuses unless cache/ci-runner-alarm.json (<=900s old)
                                        confirms it wedged and the job running now is that job; one checks.log line
-  (up --apply and tick also install bin/ci-governor-hook.sh into the events mount every container runs it from)
+  (up --apply and tick also install bin/ci-governor-hook.sh into the folder every container mounts read-only to run it, harbor#1895)
 
 THE FLEET is the fleet snapshot (fleet.yaml's roots and projects, read through cache/fleet-snapshot.json).
 A repo wants a runner when its workflows read vars.CI_RUNS_ON, unless its .agents/config.yaml says `ci_runner: hosted`

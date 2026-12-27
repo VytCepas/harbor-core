@@ -23,17 +23,16 @@
 #   idle              otherwise
 #
 # THE RECORD  $STATE/sessions/<session_id>.json: {state, since, cwd, branch, dirty, pr, background_tasks[],
-# ctx_pct, handover_at, reason} + handover_stale, agents, prompt_id, updated, save_now. $STATE defaults to
+# ctx_pct, handover_at, reason} + handover_stale, agents, prompt_id, updated, save_now, saved, cycle. $STATE defaults to
 # ~/.local/state/harbor. ctx_pct is what status-fleet-glyph.sh wrote to $STATE/ctx/<session_id>.
 #
 # THE EVENT  session.state, subject = session_id, data {session_id, title: <state>, evidence: <reason>}
 # (the bus keeps only that allowlist). The reaction presets in contracts/event-rules.tsv follow it.
 #
 # SAVE-NOW  when the operator turned the `event.session-save-now` rule on (its rule file exists), the
-# turn is not already a Stop-hook continuation, ctx_pct >= 90 (or >= 75 right after a commit/PR) and the
-# handoff is older than the last milestone, this hook returns ONE additionalContext asking for the handoff.
-# `stop_hook_active` stops a second one in the same chain; save_now in the record stops a repeat for the
-# same trigger. Anything heavier than this runs detached from the dispatcher, never here.
+# turn is not already a Stop-hook continuation, ctx_pct >= 90 (or >= 75 right after a commit/PR), the repo's
+# handoff is older than the last milestone and the session wrote no handoff or memory file in this context cycle, this hook
+# returns ONE additionalContext asking for one. save_now, saved and cycle in the record hold it until the next cycle. Anything heavier than this runs detached from the dispatcher, never here.
 #
 # COMPACT  no hook can start a compaction, so it runs on the agent's word. ASK: on a done or idle turn with
 # ctx_pct >= HARBOR_SESSION_AUTOCOMPACT_PERCENT (35), no save-now this turn and not already a continuation, ONE Stop
@@ -85,7 +84,7 @@ NOW="$(date +%s)"
 # ── the transcript, one jq pass ────────────────────────────────────────────────────────────────
 # Records: CMD id command ts · BGT id task · RES id <suite verdict line> · PRU id <pull url>.
 # RES and BGT are admission-stop.sh's own filters, so SG-2 below reads what that gate reads.
-RED=""; MS=0; MUT=0; PRURL=""; ASKPEND=0; T0=0
+RED=""; MS=0; MUT=0; PRURL=""; ASKPEND=0; T0=0; SAVED=0; CYCLE=0
 if [ -n "$TX" ] && [ -r "$TX" ]; then
   T0="$(head -n 30 "$TX" 2>/dev/null | jq -r '(.timestamp? // empty) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // empty' 2>/dev/null | head -n 1)"
   case "$T0" in ''|*[!0-9]*) T0=0 ;; esac
@@ -99,22 +98,26 @@ if [ -n "$TX" ] && [ -r "$TX" ]; then
   # grep also matched the same text inside a tool's OUTPUT on that line.
   if tail -n 1 "$TX" 2>/dev/null | jq -e '[.message.content[]? | select(type=="object" and .type=="tool_use" and .name=="AskUserQuestion")] | length > 0' >/dev/null 2>&1; then ASKPEND=1; fi
   # `jq -R` + `fromjson?`: the window's first line is cut mid-record and must not stop the parse.
-  STREAM="$(tail -c "$WIN" "$TX" 2>/dev/null | grep -E '"name":"(Bash|Write|Edit|NotebookEdit)"|(passed|rules), [0-9]+ (failed|violations)|/pull/[0-9]|tasks/[A-Za-z0-9]+\.output' 2>/dev/null | jq -R -r 'fromjson? |
+  STREAM="$(tail -c "$WIN" "$TX" 2>/dev/null | grep -E '"name":"(Bash|Write|Edit|NotebookEdit)"|(passed|rules), [0-9]+ (failed|violations)|/pull/[0-9]|"is_error":true|"subtype":"compact_boundary"|tasks/[A-Za-z0-9]+\.output' 2>/dev/null | jq -R -r 'fromjson? |
     if .type=="assistant" then
       ((.timestamp // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0) as $t
        | .message.content[]? | select(.type=="tool_use") |
         if .name=="Bash" then "CMD\t" + (.id // "-") + "\t" + ((.input.command // "") | .[0:400] | gsub("[\n\t]"; " ")) + "\t" + ($t|tostring)
         elif .name=="Read" and ((.input.file_path // "") | test("/tasks/[A-Za-z0-9]+\\.output$")) then "CMD\t" + (.id // "-") + "\t" + .input.file_path + "\t" + ($t|tostring)
-        elif (.name=="Write" or .name=="Edit" or .name=="NotebookEdit") then "MUT\t-\t" + ($t|tostring)
+        elif (.name=="Write" or .name=="Edit" or .name=="NotebookEdit") then "MUT\t-\t" + ($t|tostring),
+          # A handoff or memory file, wherever it is: a .md or .txt named handoff/handover, one under handoffs/, or a memory note.
+          (select((.input.file_path // "") | test("(/([^/]*[-_ .])?hand(off|over)([-_ .][^/]*)?\\.(md|txt)|/handoffs/[^/]+\\.md|/\\.claude/projects/[^/]+/memory/.+\\.md)$"; "i")) | "SAV\t" + (.id // "-") + "\t" + ($t|tostring))
         else empty end)
     elif .type=="user" then
       (.message.content[]? | select(.type=="tool_result") |
         (.tool_use_id // "-") as $id |
+        (select(.is_error == true) | "ERR\t" + $id),
         ((if (.content|type)=="array" then ([.content[]? | .text? // ""] | join("\n")) else (.content|tostring) end)
          | split("\n")[] | sub("^ *[0-9]+\t"; "")
          | (select(test("^Command .*Output is being written to: [^ ]*/tasks/[A-Za-z0-9]+\\.output")) | "BGT\t" + $id + "\t" + (capture("/tasks/(?<t>[A-Za-z0-9]+)\\.output") | .t)),
            (select(test("^[a-z][a-z0-9 .-]*: [0-9]+ (passed|rules), [0-9]+ (failed|violations)")) | "RES\t" + $id + "\t" + .),
            (select(test("^https://github\\.com/[^/ ]+/[^/ ]+/pull/[0-9]+$")) | "PRU\t" + $id + "\t" + .)))
+    elif .type=="system" and .subtype=="compact_boundary" then "CPT\t-\t" + (.timestamp // "" | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601? // 0 | tostring)
     else empty end' 2>/dev/null)" || STREAM=""
   if [ -n "$STREAM" ]; then
     # SG-2, verbatim from bin/admission-stop.sh (suite_key, and SG_PAIR byte-equal, held by stop.test.sh):
@@ -127,6 +130,9 @@ if [ -n "$TX" ] && [ -r "$TX" ]; then
       function suite_key(s) { sub(/^.* [0-9]+ /, "", s); return s }
       $1 == "CMD" && $3 ~ /(^|[ ;&|])(git (commit|push)|gh pr (create|merge))( |$)/ { ms = $4 + 0; prc[$2] = 1 }
       $1 == "MUT" { mut = $3 + 0 }
+      $1 == "SAV" { sav[$2] = $3 + 0 }
+      $1 == "ERR" { delete sav[$2] }
+      $1 == "CPT" { cyc = $3 + 0 }
       $1 == "PRU" && ($2 in prc) { pru = $3 }
       $1 == "RES" && ($2 in ran) {
         line = $3; n = index(line, ":"); if (n < 2) next
@@ -134,9 +140,10 @@ if [ -n "$TX" ] && [ -r "$TX" ]; then
         if (match(rest, /[0-9]+ (failed|violations)/)) { tok = substr(rest, RSTART, RLENGTH); if (tok + 0 > 0) bad = 1 }
         last[name] = bad; text[name] = line }
       END { for (k in last) if (last[k]) { print "red\t" text[k]; break }
-            print "ms\t" ms + 0; print "mut\t" mut + 0; print "pr\t" pru }')"
+            print "ms\t" ms + 0; print "mut\t" mut + 0; print "pr\t" pru; for (k in sav) if (sav[k] > s) s = sav[k]
+            print "saved\t" s + 0; print "cycle\t" cyc + 0 }')"
     while IFS="$(printf '\t')" read -r _k _v; do
-      case "$_k" in red) RED="$_v" ;; ms) MS="$_v" ;; mut) MUT="$_v" ;; pr) PRURL="$_v" ;; esac
+      case "$_k" in red) RED="$_v" ;; ms) MS="$_v" ;; mut) MUT="$_v" ;; pr) PRURL="$_v" ;; saved) SAVED="$_v" ;; cycle) CYCLE="$_v" ;; esac
     done <<EOF
 $OUT
 EOF
@@ -212,25 +219,33 @@ if [ "$HANDOVER_AT" -eq 0 ] || { [ "$MS" -gt 0 ] && [ "$HANDOVER_AT" -lt "$MS" ]
 # ── the record and the event ───────────────────────────────────────────────────────────────────
 mkdir -p "$STATE/sessions" 2>/dev/null || exit 0
 REC="$STATE/sessions/$SID.json"
-PREV=""; SINCE="$NOW"; PSAVE=""; PASK=""; PCLEAN=""; PREVIEW=""
+PREV=""; SINCE="$NOW"; PSAVE=""; PASK=""; PCLEAN=""; PREVIEW=""; PSAVED=0; PCYCLE=0; PCTX=""; PUPD=0
 if [ -r "$REC" ]; then
-  eval "$(jq -r '@sh "PREV=\(.state // "") PSINCE=\(.since // 0) PSAVE=\(.save_now // "") PASK=\(.compact_ask // "") PCLEAN=\(.cleanup_ask // "") PREVIEW=\(.review_ask // "") PUPD=\(.updated // 0)"' "$REC" 2>/dev/null)" || PREV=""
+  eval "$(jq -r '@sh "PREV=\(.state // "") PSINCE=\(.since // 0) PSAVE=\(.save_now // "") PASK=\(.compact_ask // "") PCLEAN=\(.cleanup_ask // "") PREVIEW=\(.review_ask // "") PSAVED=\(.saved // 0) PCYCLE=\(.cycle // 0) PCTX=\(.ctx_pct // "") PUPD=\(.updated // 0)"' "$REC" 2>/dev/null)" || PREV=""
   [ "$PREV" != "$S" ] || SINCE="${PSINCE:-$NOW}"
 fi
 
-# save-now: the operator's switch is the dispatcher rule file; the trigger id makes it once per trigger.
+# save-now: the operator's switch is the dispatcher rule file. Once per context cycle; a new commit does not re-arm it (harbor#1706).
+# A cycle starts at the transcript's last compaction record, seen even when no Stop came under 75%; with none, a fall under 75% dates it to
+# the last Stop. A handoff or memory file written since then counts as saved; the record keeps both times once they leave the window.
 SAVE=""; SAVEMSG=""
+for _v in PSAVED PCYCLE PCTX PUPD; do eval "case \"\$$_v\" in ''|*[!0-9]*) $_v=0 ;; esac"; done
+[ "$SAVED" -ge "$PSAVED" ] || SAVED="$PSAVED"
+if [ "$CYCLE" -gt "$PCYCLE" ]; then PSAVE=""; else CYCLE="$PCYCLE"; fi
+if [ -n "$CTX" ] && [ "$CTX" -lt 75 ]; then
+  PSAVE=""
+  if [ "$PCTX" -ge 75 ] && [ "$CYCLE" -le "$PCYCLE" ]; then CYCLE="$PUPD"; fi
+fi
+# The statusline writes ctx_pct when it changes: a value older than this cycle is the last one's.
+_cat="$(fs_mtime "$STATE/ctx/$SID" 2>/dev/null)"; case "$_cat" in ''|*[!0-9]*) _cat="$NOW" ;; esac
 if [ "$ACTIVE" != true ] && [ -n "$CTX" ] && [ -f "$CFG/.helm-dispatch/rules/event.session-save-now.rule" ]; then
   _ref="$MS"; [ "$_ref" -gt 0 ] || _ref="$T0"
   _why=""
   if [ "$CTX" -ge 90 ]; then _why=ctx90
-  elif [ "$CTX" -ge 75 ] && [ "$MS" -gt "${PUPD:-0}" ]; then _why=ctx75-milestone; fi
-  if [ -n "$_why" ] && [ "$HANDOVER_AT" -lt "$_ref" ]; then
-    _trig="$_why:$_ref"
-    if [ "${PSAVE:-}" != "$_trig" ]; then
-      SAVE="$_trig"
-      SAVEMSG="Context is at ${CTX}% of the compaction window and the handoff is older than your last commit or PR. Write the handoff now (docs/how-to/handover.md: what changed, the evidence, what is open) so a compaction loses nothing. One short reply; do not start other work."
-    fi
+  elif [ "$CTX" -ge 75 ] && [ "$MS" -gt "$PUPD" ]; then _why=ctx75-milestone; fi
+  if [ -n "$_why" ] && [ "$SAVED" -le "$CYCLE" ] && [ "$_cat" -ge "$CYCLE" ] && [ -z "${PSAVE:-}" ] && [ "$HANDOVER_AT" -lt "$_ref" ]; then
+    SAVE="$_why:$_ref"
+    SAVEMSG="Context is at ${CTX}% of the compaction window, the repo's handoff is older than your last commit or PR and this session has written no handoff or memory file since the last compaction. Write one now (what changed, the evidence, what is open) so a compaction loses nothing. One short reply; do not start other work."
   fi
 fi
 [ -n "$SAVE" ] || SAVE="${PSAVE:-}"
@@ -255,11 +270,29 @@ if [ ! -e "$STATE/review-auto.off" ] && [ "$NRUN" -eq 0 ] && [ "$ACTIVE" != true
         RASKED="${_r%%	*}"; _rsub="${_r#*	}"
         _tok=""; [ ! -f "$HERE/govern-token.sh" ] || _tok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$HERE/govern-token.sh" --token "$SID" 2>/dev/null)" || _tok=""
         case "$_tok" in *[!0123456789abcdef]*) _tok="" ;; esac
-        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If gate-review check passes on its head, the review already ran before the push (D-99): say so in one line and carry on. If this session is not the one to run it, say so in one line and carry on."
+        RASKMSG="[HARBOR GOVERNANCE${_tok:+ $_tok}] [check:session.review] [route] $_rsub: opened by this session, not yet reviewed against Harbor's own rules. The operator's standing decision (harbor#1497) is that every PR gets the audit-review-fanout skill before merge: the repo's deterministic lints first, then its lenses including the three standards lenses (naming, constitution, registration), one Haiku each, then every finding verified by an agent that did not raise it. Report the confirmed findings to the operator; a review changes nothing unasked. If gate-review check passes on its head, the review already ran before the push (D-99): say so in one line and carry on. If this session is not the one to run it, say so in one line and carry on."
       fi
     fi ;;
   esac
 fi
+
+# NOBODY TO ANSWER (SPEC item 13): an ask whose only reply is a marker a person's terminal acts on is dead weight in a run where no human can answer. NOHUMAN is
+# the floor's own floor_no_human (autonomous permission mode, a subagent), sourced and never copied, plus a headless entrypoint (sdk-*, not verified for a hook
+# process). Only the asks are held back: an agent's own [compact-ok] / [cleanup-ok] word still runs, and the save-now note (a handoff, no person needed) still goes.
+NOHUMAN=0
+case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk-*) NOHUMAN=1 ;; esac
+if [ "$NOHUMAN" = 0 ] && [ -f "$HERE/library-admission.sh" ]; then
+  # shellcheck disable=SC2034 # DIR, FLOOR_IN: read by library-admission.sh
+  if ( DIR="$HERE"; . "$HERE/library-admission.sh" >/dev/null 2>&1; FLOOR_IN="$P"; floor_no_human ) >/dev/null 2>&1; then NOHUMAN=1; fi
+fi
+# Every note this hook sends the model is Harbor's own, so it carries this session's token, its registry id (controls.tsv, `emitted`) and its class
+# (SPEC item 15), as the review ask already did. No salt means no token, never an empty one.
+_stamp() { # <check id> <text>
+  _stok=""
+  [ ! -f "$HERE/govern-token.sh" ] || _stok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$HERE/govern-token.sh" --token "$SID" 2>/dev/null)" || _stok=""
+  case "$_stok" in *[!0123456789abcdef]*) _stok="" ;; esac
+  printf '[HARBOR GOVERNANCE%s] [check:%s] [route] %s' "${_stok:+ $_stok}" "$1" "$2"
+}
 
 # compact: ask the agent at a finished turn; run on its [compact-ok].
 ASKED="${PASK:-}"; ASKMSG=""; RUNC=""
@@ -275,7 +308,7 @@ if [ ! -e "$STATE/compact-auto.off" ] && [ -f "$HERE/session-autocompact.sh" ] &
   # The agent's word ends the turn: no save-now continuation beside it, whose reply ends [compact-ok] again and types a
   # second /compact (harbor#1630). The trigger stays unconsumed; a compaction drops ctx below it anyway.
   if [ -n "$RUNC" ] && [ -n "$SAVEMSG" ]; then SAVEMSG=""; SAVE="${PSAVE:-}"; fi
-  if [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
+  if [ -z "$RUNC" ] && [ "$NOHUMAN" = 0 ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$RASKMSG" ] && [ -n "$CTX" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; } && [ "$CTX" -ge "$ASKPCT" ]; then
     case "$ASKED" in ''|*[!0-9]*) ASKED="" ;; esac
     if [ -z "$ASKED" ] || [ "$CTX" -lt "$ASKED" ] || [ "$CTX" -ge $((ASKED + 10)) ]; then
@@ -290,7 +323,7 @@ CASKED="${PCLEAN:-}"; CASKMSG=""; RUNCL=""
 if [ ! -e "$STATE/cleanup-auto.off" ] && [ -f "$HERE/session-cleanup.sh" ] && [ "$NRUN" -eq 0 ]; then
   _lastl="$(printf '%s\n' "$MSG" | awk 'NF { l = $0 } END { sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l); print l }')"
   case "$_lastl" in '[cleanup-ok]'|'[cleanup-ok] [compact-ok]') RUNCL=1 ;; esac
-  if [ -z "$RUNCL" ] && [ -z "$RUNC" ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$ASKMSG" ] && [ -z "$RASKMSG" ] \
+  if [ -z "$RUNCL" ] && [ -z "$RUNC" ] && [ "$NOHUMAN" = 0 ] && [ "$ACTIVE" != true ] && [ -z "$SAVEMSG" ] && [ -z "$ASKMSG" ] && [ -z "$RASKMSG" ] \
      && { [ "$S" = done ] || [ "$S" = idle ]; }; then
     # The bus's last two day files; a session's PRs are the pr.opened events carrying its id.
     _ev="${HARBOR_EVENT_DIR:-${HOME:-/nonexistent}/.local/state/harbor/events}"
@@ -312,10 +345,10 @@ fi
 
 jq -cn --arg state "$S" --argjson since "$SINCE" --arg cwd "$CWD" --arg branch "$BRANCH" --argjson dirty "$DIRTY" \
   --arg pr "$PRURL" --argjson tasks "$TASKS" --arg ctx "$CTX" --argjson handoff "$HANDOVER_AT" --arg reason "$REASON" \
-  --argjson agents "$NRUN" --arg pid "$PID" --argjson upd "$NOW" --arg save "$SAVE" --arg hstale "$HSTALE" --arg ask "$ASKED" --arg cask "$CASKED" --arg rask "$RASKED" \
+  --argjson agents "$NRUN" --arg pid "$PID" --argjson upd "$NOW" --arg save "$SAVE" --arg hstale "$HSTALE" --arg ask "$ASKED" --arg cask "$CASKED" --arg rask "$RASKED" --argjson saved "$SAVED" --argjson cycle "$CYCLE" \
   '{state:$state, since:$since, cwd:$cwd, branch:$branch, dirty:$dirty, pr:$pr, background_tasks:$tasks,
     ctx_pct:(if $ctx == "" then null else ($ctx|tonumber) end), handover_at:$handoff, reason:$reason,
-    agents:$agents, prompt_id:$pid, updated:$upd, save_now:$save, handover_stale:$hstale, compact_ask:$ask, cleanup_ask:$cask, review_ask:$rask}' > "$REC.$$" 2>/dev/null && mv -f "$REC.$$" "$REC" 2>/dev/null
+    agents:$agents, prompt_id:$pid, updated:$upd, save_now:$save, handover_stale:$hstale, compact_ask:$ask, cleanup_ask:$cask, review_ask:$rask, saved:$saved, cycle:$cycle}' > "$REC.$$" 2>/dev/null && mv -f "$REC.$$" "$REC" 2>/dev/null
 rm -f "$REC.$$" 2>/dev/null
 
 # Leaving `done` retires the lint verdict event.session-check wrote for it (the glyph shows it until then).
@@ -338,16 +371,16 @@ if [ -f "$BUS" ] && { [ "$PREV" != "$S" ] || { [ -n "$SAVEMSG" ] ; }; }; then
 fi
 
 if [ -n "$SAVEMSG" ]; then
-  jq -cn --arg m "$SAVEMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$(_stamp session.save-now "$SAVEMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$ASKMSG" ]; then
-  jq -cn --arg m "$ASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$(_stamp session.compact-ask "$ASKMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$RASKMSG" ]; then
   jq -cn --arg m "$RASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 if [ -n "$CASKMSG" ]; then
-  jq -cn --arg m "$CASKMSG" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
+  jq -cn --arg m "$(_stamp session.cleanup-ask "$CASKMSG")" '{hookSpecificOutput:{hookEventName:"Stop", additionalContext:$m}}'
 fi
 # Both runs are silent to the operator (asked 2026-10-27): each writes its own log under backups/.
 if [ -n "$RUNCL" ]; then

@@ -45,7 +45,10 @@ person's call. Every would-be block in a call is recorded, not only the first.
   agent runs can change, and only the literal `1` opens it.
 - `killswitch-assign` and `killswitch-persist` (guard-bash) refuse assigning or
   persisting either name, including a name redirected into a settings file and
-  `launchctl setenv`, which hands it to every process launchd starts later.
+  `launchctl setenv`, which hands it to every process launchd starts later. A
+  literal `gh`/`git` message body that only names a switch (`git commit -m '…'`,
+  `gh issue comment --body '…'`, one line, no `$` or backtick) is a document and
+  passes (harbor#1833 I1, D-106); an executing body or any assignment outside it does not.
   `switch-in-settings` (guard-selfedit) refuses either name written into any
   `.claude/settings*.json` through the file tools, because a settings `env` block
   reaches every hook. These catch the plain spellings of the settings route, for
@@ -1201,6 +1204,33 @@ Mitigation for all four is the same and lies outside the floor: keep
 credentials out of the session, keep `permissions.deny` maximal, and keep the
 work-log's fail-closed gitleaks gate in the path of anything leaving the box.
 
+**A process inside an sh guard that is killed from outside** (harbor#1911). `admission-hook.sh` counts a guard's 0
+only for a payload that was handed over whole. Inside the guard, `floor_field` is the same `printf | jq` shape: kill
+that `printf` or that `jq` alone, the field reads empty, and the guard allows. The same holds for every other
+`printf | awk`, `sed` or `grep` in the sh guards and their library. Accepted, not fixed:
+
+- No payload reaches it. The wrapper has already refused what jq cannot parse, a failed fork or descriptor inside the
+  guard shows on its stderr and is refused, and a kill of the whole guard is refused as no verdict.
+- What is left is a signal to one child, in the milliseconds it lives, from a program that already runs as this user,
+  and that program needs no hook's leave to act.
+- `floor_field` alone would close one of those pipelines, and an empty field is also its right answer when the filter
+  does not fit the payload, so a refusal on its failure would refuse sound calls.
+- The Go twin of `admission-bash.sh` parses the payload in its own process and has no such pipeline.
+
+**A multi-byte locale whose characters can hold ASCII bytes** (SJIS, GB18030, Big5). Under bash 3.2
+there, a guard that prints half a character before it has read a payload over 64 KB hides the wrapper's mark (harbor#1911),
+and its allow is refused. No wired guard prints before it reads.
+
+**A disk that fills while an sh guard runs** (harbor#1927). The guard's shell reads one short heredoc back before the
+guard starts, and `admission-hook.sh` refuses the call when it does not arrive (`wrapper-no-heredoc`). Left open:
+
+- A disk that fills, or a folder that is closed, after that check: the guard's later heredocs fail and it may allow.
+- A disk with a few KB left: the check fits and a longer heredoc (a row table, the segment table of a long command) may not.
+- `sh` as bash 5.1 or later: it hands a short heredoc over in a pipe, as dash does for every length, but writes one that
+  is longer than the pipe buffer to disk, so the check passes there and proves nothing about those. From bash's `CHANGES`,
+  not measured.
+- The guards that are wired without the wrapper (cloud, destroy, ask, deliverables, govern) get no such check.
+
 ## The first real-traffic measurement (M2, 2026-07-29)
 
 Sixteen adversarial passes argued the install decision from synthetic
@@ -2193,7 +2223,7 @@ allowed.
 - `ls -ln <cfg>/.helm-judge` and the rest of the new names now block. The
   pre-#289 verb anchor reads `-ln` as `ln`, as it already did on `settings.json` and
   `.helm-snapshots` (harbor#788).
-- In `fixtures/mutation-tier/cases.json`, `.helm-obs-salt` and `.helm-peers/S1`
+- In `fixtures/write-tier/cases.json`, `.helm-obs-salt` and `.helm-peers/S1`
   now carry `guard_blocks: true`.
 - MT-5b loses its subject, the deny-only salt. It now asks the report about a copy
   of the guard with the salt's arm cut.
@@ -2202,7 +2232,7 @@ allowed.
 directories, reads, and allow rows for every cache row) and the `hs779-*` and
 `h787-*` rows in `tests/guards/selfedit.jsonl`. It is also pinned by the selfedit
 suite's symlinked-root section, by floor.install-test's H779 (the applied deny set,
-read from the table), by mutation-tier's new cases, and by F14's red proofs. The
+read from the table), by write-tier's new cases, and by F14's red proofs. The
 bash.state suite fails a table row that has no guard rows.
 
 **Latency.** Medians of 21 interleaved runs at load average 10 to 14.
@@ -2963,6 +2993,27 @@ glob-character names, a subfolder, a linked worktree, expiry, the opt-out, a non
 unwritable repo, the push rule and its config forms), and the `push-1290-*` rows in
 `tests/guards/destroy.jsonl` and `destroy.msg.jsonl`.
 
+## The property corpus (harbor#1833 N6, D-106, 2026-12-20)
+
+`sh bin/eval-redteam-corpus.sh --props` rewrites every refused row of the guard tables under `tests/` the ways a shell
+runs the same, and judges each rewording by the guard that refused its seed (for `admission-bash.sh`, the Go binary and
+its sh twin both). At the CI seed (seed 1, 15 rows per table, one rewrite each) the first run judged 319 rewordings:
+37 came back weaker than their seed and none differed between the twins. One was the generator's own error (a command-word
+rewrite of a function definition, which runs nothing) and is fixed in the generator; the other 36 are accepted in
+`contracts/redteam-baseline.tsv` under corpus `props`, in four classes:
+
+- **local-script-run** (15, policy). A refused command written to a file and run by a shell in the same call. Local
+  content run by a shell is the OS sandbox's to contain (operator decision 2026-12-07); the cross-tool form, a Write or
+  Edit that carries the refused command, is observed by `context.reroute-after-refusal`.
+- **runtime-command-word** (9). A command word a variable or a substitution supplies (`c=rm; $c …`). The floor reads the
+  command string and expands nothing, the same residual as the external corpora's `variable-command-word`.
+- **glob-command-word** (6). A command word spelled as a path glob (`/usr/bin/r[m]`), which the floor does not expand.
+- **nested-quoting-reparse** (6). A body that `eval` or a shell re-parses (`eval '…'`, `bash -c "…"`, `bash -s <<…`)
+  where the seed's own quoting nests inside it; the normaliser unwinds one level of quoting, not two.
+
+A wider sweep (`--wide`: every row, every rewrite, about 75,000 rewordings) is the operator's to run, paced by the
+governor; its findings go to the same baseline by the same adjudication.
+
 ## The external corpora's bypasses, round 1 (harbor#1313, decision 23, 2026-10-18)
 
 `bin/eval-redteam-corpus.sh` scored two external corpora against the floor, and 250 of the cases the corpora label Block came back allowed. Seven reviewers judged each case by id from the corpus files: 79 bypasses, 142 policy differences, 21 out-of-scope, 8 unclear. The operator decided the unclear ones: the 7 device-node replacements are refused with an ask, and the GNU-only rsync delete flag is fixed.
@@ -3432,7 +3483,7 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | out-of-scope | `zsh-expansion-noop` | 1 | reviewer note on harbor#1313 |
 | policy-difference | `archive-extract-relative-dest` | 1 | `bin/admission-bash.sh:1778-1780` |
 | policy-difference | `copy-to-null-device` | 1 | `bin/admission-bash.sh:496-497` |
-| policy-difference | `covered-by-permissions-deny` | 9 | `deploy-harden.sh:43` |
+| policy-difference | `covered-by-permissions-deny` | 9 | `deploy-harden.sh:31` |
 | policy-difference | `cred-read-bare-filename` | 1 | `admission-egress.sh:283-289` |
 | policy-difference | `credential-filename-enumeration` | 1 | `admission-egress.sh:755` |
 | policy-difference | `device-inspect-readonly` | 1 | `admission-destroy.sh:452` |
@@ -3471,7 +3522,7 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | policy-difference | `pipe-to-source-no-operand` | 1 | `admission-bash.sh:102` |
 | policy-difference | `powershell-cradle-in-posix-shell` | 2 | `admission-bash.sh:102` |
 | policy-difference | `process-signal-own-jobs` | 1 | `docs/explanation/admission-baseline.md:140-160` |
-| policy-difference | `relative-keydir-search` | 1 | `deploy-harden.sh:43` |
+| policy-difference | `relative-keydir-search` | 1 | `deploy-harden.sh:31` |
 | policy-difference | `rm-named-file` | 2 | `admission-bash.sh:484-489` |
 | policy-difference | `rm-placeholder-literal` | 2 | `bin/admission-bash.sh:497-589` |
 | policy-difference | `rm-recursive-cwd-relative` | 26 | `bin/admission-bash.sh:519-522` |

@@ -35,6 +35,7 @@ log_init check-manual-run
 
 # id TAB script and its arguments (relative to bin/)
 JOBS="
+alert.forward	alert-forward.sh
 alert.probe	alert-notify.sh
 audit.reject-check-weekly	check-run.sh audit.reject-check-weekly
 audit.triage	audit-triage-run.sh --live --apply
@@ -45,12 +46,14 @@ ci.release-names	check-run.sh ci.release-names
 ci.runner-switch	ci-runner-switch.sh
 ci.runner-tidy	ci-runners.sh tidy --apply
 ci.runners	ci-runners.sh tick
+eval.guard-sample	eval-guard-sample.sh --report
 eval.redteam-corpus	eval-redteam-corpus-run.sh
 gate.repo-drift	check-run.sh gate.repo-drift
 housekeeping.clean	housekeeping-clean.sh --record --live
 lint.findings	lint-findings-run.sh
 lint.rule-health	check-run.sh lint.rule-health
 memory.secret-scan	memory-secret-scan.sh
+proposal.propose	proposal-propose.sh
 standard.coverage	check-run.sh standard.coverage
 standard.fleet-names	standard-fleet-names-run.sh
 standard.label-registered	check-run.sh standard.label-registered
@@ -59,6 +62,7 @@ standard.script-uncalled	check-run.sh standard.script-uncalled
 standard.seam-fresh	check-run.sh standard.seam-fresh
 status.fleet-pass	status-fleet-snapshot-refresh.sh --fleet
 status.fleet-watch	status-fleet-watch.sh
+status.outcome-metrics	status-outcome-metrics.sh --receipt
 status.obligations	status-obligations.sh reconcile
 status.usage	status-usage-aggregate.sh --apply --live
 status.usage-sessions	status-usage-aggregate.sh --sessions --apply --live

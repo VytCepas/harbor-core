@@ -817,17 +817,18 @@ func (g *guard) gateMergeHint() string {
 	hcfg := g.gateCfgPhys()
 	hargs := g.gateGhMergeArgs()
 	if hargs != "" {
-		return "run exactly: " + hcfg + "/bin/gate-merge.sh " + hargs
+		k := strings.LastIndexByte(hargs, ' ') // owner/repo pr, one space
+		return "to ask \"may it merge?\" without merging, HARBOR_SCOPE_REPO=" + hargs[:k] + " sh " + hcfg + "/bin/gate-merge-check.sh " + hargs[k+1:] + "; to merge, run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off: " + hcfg + "/bin/gate-merge.sh " + hargs
 	}
-	return "run " + hcfg + "/bin/gate-merge.sh with the repo as OWNER/REPO and the PR number as two arguments"
+	return "to ask \"may it merge?\" without merging, HARBOR_SCOPE_REPO=OWNER/REPO sh " + hcfg + "/bin/gate-merge-check.sh PR_NUMBER; to merge, run " + hcfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off"
 }
 
 func (g *guard) gateCanonHint(cfg string) string {
 	hg := g.gateHint("gate")
 	if hg != "" {
-		return "run exactly, alone: " + cfg + "/bin/" + hg
+		return "run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/" + hg
 	}
-	return "run " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA, alone"
+	return "run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA"
 }
 
 // floor_no_human
@@ -849,6 +850,9 @@ func (g *guard) gate() {
 		return
 	}
 	gv := g.gateRoute()
+	if gv != "" && g.mentionOnly(g.cmd) { // named, not run
+		gv = ""
+	}
 	if strings.Contains(gv, "EXEC") || strings.Contains(gv, "COPY") {
 		gcfg := physDir(g.resolve(g.configDir()))
 		if gcfg == "" {
@@ -866,7 +870,7 @@ func (g *guard) gate() {
 		}
 		if strings.HasPrefix(g.cmd, gcfg+"/bin/gate-approve.sh ") {
 			if g.noHuman() {
-				g.block("gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: hand the approve command to the operator", "gate-nohuman.argv")
+				g.block("gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: queue it for the operator with <cfg>/bin/gate-queue.sh add merge <owner/repo> <sha> <pr> --reason <text> (or add deploy <owner/repo> <sha> --reason <text>), and say so in your report", "gate-nohuman.argv")
 			}
 		}
 	}

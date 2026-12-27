@@ -363,9 +363,9 @@ t_eq "pmset is read on about one sample in 3, and more than once" yes "$([ "$NP"
 t_eq "...and ioreg too" yes "$([ "$NR" -ge 2 ] && [ $(( NR * 2 )) -le "$NI" ] && echo yes || echo "no: $NR of $NI")"
 rm -f "$FX/therm"; slot_down
 
-t_section "wiring: hooks/pre-push takes a slot per check"
+t_section "wiring: hooks/pre-push takes a slot per check in FULL mode"
 full_box
-O="$(cd "$FR" && printf '' | HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CI_GOVERNOR_POLL=0.2 sh hooks/pre-push 2>&1)"; RC=$?
+O="$(cd "$FR" && printf '' | HARBOR_GATE_PREPUSH_FULL=1 HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_CI_GOVERNOR_POLL=0.2 sh hooks/pre-push 2>&1)"; RC=$?
 t_has "the linter waited for the only slot, and said so" "$O" "waiting for a CPU slot: 1 of 1 in use"
 t_has "...on its own line, not inside the hook's run line" "$O" "run   lint-conventions.sh
 ci-governor: waiting"
