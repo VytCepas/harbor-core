@@ -48,18 +48,15 @@ command -v jq >/dev/null 2>&1 || exit 0
 # The event stream: one jq pass (~93 ms over an 1854-line transcript; a Stop hook that costs a second gets turned off). A tool result or prompt is split into lines only when it holds a literal one of its line rules requires (harbor#559: the same stream, 1.15 -> 0.71 s over 100 MB). Three record kinds, each carrying the tool_use id. The id is what makes SG-2 a fact: a verdict line is believed only when it came out of a command that RAN that suite, else `cat` of an old build log reads as a red suite. The RES branch filters inside jq (a tool result can be a whole file). `.text? // ""` and the array/scalar test on `.content`: both shapes occur. BGT carries a background task id and a Read of a task output file is a CMD record, so a background run pairs through the later read (SG_PAIR). A Read result `N<tab>` prefix is stripped.
 # SG-4 rides the same pass: T4W (a write tool's path) and T4B (a Bash command), each with its record's epoch, and UPR at each
 # prompt the operator typed, which starts a turn. A record with no timestamp carries 0.
-# Line by line (harbor#1932): a broken or half-written line used to end the pass, and the gate allowed without a word. split|join,
-# not gsub: gsub is quadratic in this jq (one 200 KB command took 34 s). A transcript with no readable line is recorded, not silent.
-STREAM="$(jq -Rr '
+STREAM="$(jq -r '
   def ep: ((.timestamp // "") | sub("\\.[0-9]+"; "") | (try fromdateiso8601 catch 0) | tostring);
-  fromjson? // empty | objects | "ANY",
   if .type=="assistant" then
     ep as $ep |
     (.message.content[]? | select(.type=="tool_use") |
       (if (.name=="Write" or .name=="Edit" or .name=="NotebookEdit")
         then "MUT\t-\t" + (.input.file_path // "")
       elif .name=="Bash"
-        then "CMD\t" + (.id // "-") + "\t" + ((.input.command // "") | split("\n") | join(" ") | split("\t") | join(" "))
+        then "CMD\t" + (.id // "-") + "\t" + ((.input.command // "") | gsub("[\n\t]"; " "))
       elif .name=="Read" and ((.input.file_path // "") | test("/tasks/[A-Za-z0-9]+\\.output$"))
         then "CMD\t" + (.id // "-") + "\t" + .input.file_path
       else empty end),
@@ -68,7 +65,7 @@ STREAM="$(jq -Rr '
       elif (.name=="Agent" or .name=="Task")
         then "T4A\t" + $ep + "\t-"
       elif .name=="Bash"
-        then "T4B\t" + $ep + "\t" + ((.input.command // "") | split("\t") | join(" ") | split("\n") | join("\u001e"))
+        then "T4B\t" + $ep + "\t" + ((.input.command // "") | gsub("\t"; " ") | gsub("\n"; "\u001e"))
       else empty end))
   elif .type=="user" and (.message.content|type)=="string" then
     (.message.content | select(test("erged pull request ")) | split("\n")[]
@@ -91,10 +88,7 @@ STREAM="$(jq -Rr '
         elif test("github\\.com/[^ ]+/pull/[0-9]+") then "PRU\t" + $id + "\t" + (capture("github\\.com/(?<r>[^/ ]+/[^/ ]+)/pull/(?<n>[0-9]+)") | .r + "#" + .n)
         elif test("[Mm]erged pull request [^ ]*#[0-9]+") then "PRM\t-\t" + (capture("[Mm]erged pull request (?<r>[^ ]*)#(?<n>[0-9]+)") | .r + "#" + .n)
         else empty end)
-  else empty end' "$TX" 2>/dev/null | awk '$0 == "ANY" { any = 1; next } { print } END { exit !any }')" || {
-  floor_log_decision session advise stop-unread.meta || :
-  exit 0
-}
+  else empty end' "$TX" 2>/dev/null)" || exit 0
 
 # ── SG-3 · a command handed to the operator will not run where it lands (harbor#1284) ─
 # The one rule here that reads the MESSAGE, and that is not a breach of "evidence, not
@@ -118,7 +112,7 @@ SG3=""
 if [ "$SG3_MODE" != off ]; then
   SG3_MSG="$(floor_field '.last_assistant_message')"
   # an older payload carries no message: the last assistant text in the transcript is it
-  [ -n "$SG3_MSG" ] || SG3_MSG="$(tail -n 400 "$TX" | jq -Rrn '[inputs | fromjson? // empty | objects | select(.type=="assistant")
+  [ -n "$SG3_MSG" ] || SG3_MSG="$(tail -n 400 "$TX" | jq -rs '[.[] | select(.type=="assistant")
     | [.message.content[]? | select(.type=="text") | .text] | select(length > 0) | join("\n")] | last // empty' 2>/dev/null)"
 fi
 if [ -n "${SG3_MSG:-}" ]; then

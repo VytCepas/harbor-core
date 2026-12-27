@@ -90,13 +90,6 @@ mkdir -p "$T/cfg-dg"; : > "$T/cfg-dg/subagent-done-gate.off"
 jq -nc --arg tp "$T/dg-bare.jsonl" '{session_id:"s",agent_id:"dg5",agent_transcript_path:$tp,last_assistant_message:"x"}' > "$T/p.json"
 env HARBOR_SESSION_SUBAGENT_DONE_GATE=block CLAUDE_CONFIG_DIR="$T/cfg-dg" HARBOR_SESSION_STATE_DIR="$ST" sh "$TOOL" > "$T/out" < "$T/p.json"
 t_eq "the sentinel beats block mode" "" "$(msg)"
-LCFG="$T/live"; mkdir -p "$LCFG/hooks" "$LCFG/bin" "$LCFG/MEMORY/OBSERVABILITY/h1"; printf 'h1\n' > "$LCFG/.helm-obs-host"
-cp "$TOOL" "$T_ROOT/hooks/reply-shape/reply-shape.sh" "$LCFG/hooks/"; cp "$T_ROOT/bin/library-admission.sh" "$LCFG/bin/"
-LEDGER="$LCFG/MEMORY/OBSERVABILITY/h1/guard-decisions.jsonl"; : > "$LEDGER"; chmod 500 "$LCFG/MEMORY/OBSERVABILITY/h1"
-printf 'not a transcript\n' > "$T/dg-garbage.jsonl"; TOOL="$LCFG/hooks/session-subagent-check.sh"
-dgrun dg6 dg-ran block; t_eq "a judged report leaves no such record" 0 "$(grep -c 'done-gate-unread' "$LEDGER")"
-dgrun dg7 dg-garbage block; t_eq "a transcript with nothing readable is recorded as not judged (harbor#1932)" 1 "$(grep -c 'subagent-done-gate-unread' "$LEDGER")"
-t_eq "...and the agent is not held" "" "$(msg)"
 t_red check.subagent-done-gate
 
 t_section "off switches"

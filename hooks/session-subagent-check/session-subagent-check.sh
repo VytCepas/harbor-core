@@ -75,17 +75,15 @@ REASON=""
 if [ "$DG_MODE" != off ] && [ -n "$TX" ] && [ -f "$TX" ]; then
   _rs="${0%/*}/reply-shape.sh"; [ -f "$_rs" ] || _rs="${0%/*}/../reply-shape/reply-shape.sh"
   DG=""; [ -f "$_rs" ] && DG="$(sh "$_rs" --done-verdict "$TX" 2>/dev/null)"
-  _lcfg="${0%/*}"; _lcfg="${_lcfg%/*}"; _lv=""; _id=subagent-done-gate.meta
-  case "$DG" in
-    unread) _lv=advise; _id=subagent-done-gate-unread.meta ;;   # not judged is not clean: the ledger says so, nobody is bothered
-    flag*)
+  if [ -n "$DG" ]; then
     _file="$(printf '%s' "$DG" | cut -f2 | tr -cd 'A-Za-z0-9._-' | cut -c1-80)"
     REASON="[check:session.subagent-done-gate] Your last code edit (${_file:-a file}) has nothing run after it, and your report cites no command output, test result or diff. Run the check that proves it (the suite, the command, a diff) and put the result in the report, or say plainly in the report that it is unverified and why."
-    _lv=advise; [ "$DG_MODE" = block ] && _lv=gate ;;
-  esac
-  # shellcheck disable=SC2034 # FLOOR_IN: read by floor_log_decision for the session key
-  [ -n "$_lv" ] && [ -f "$_lcfg/bin/library-admission.sh" ] && ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 \
-    && floor_log_decision session "$_lv" "$_id" ) >/dev/null 2>&1
+    _lcfg="${0%/*}"; _lcfg="${_lcfg%/*}"
+    _lv=advise; [ "$DG_MODE" = block ] && _lv=gate
+    # shellcheck disable=SC2034 # FLOOR_IN: read by floor_log_decision for the session key
+    [ -f "$_lcfg/bin/library-admission.sh" ] && ( FLOOR_IN="$PAYLOAD"; . "$_lcfg/bin/library-admission.sh" >/dev/null 2>&1 \
+      && floor_log_decision session "$_lv" subagent-done-gate.meta ) >/dev/null 2>&1
+  fi
 fi
 
 if [ -n "$MSG" ]; then

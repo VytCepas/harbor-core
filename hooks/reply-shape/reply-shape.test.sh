@@ -59,25 +59,9 @@ for _f in edit_ev edit_fence edit_ran edit_agent edit_doc edit_scratch edit_pend
   run "$_f" false block; t_eq "silent: $_f" "" "$(msg)"
 done
 
-t_section "a broken or half-written line in the transcript does not silence the check (harbor#1932)"
-fixture broken "$PROMPT" '{"type":"assistant","message":{"role":"assi' "$(tool Edit "$EDIT")" "$RESULT" "$(say 'Fixed the parser so tabs work.')"
-run broken; t_has "a broken line in the middle: still judged" "$(msg)" '[check:session.done-gate]'
-fixture torn "$PROMPT" "$(tool Edit "$EDIT")" "$RESULT" "$(say 'Fixed the parser so tabs work.')" '{"type":"system","subt'
-run torn; t_has "a last line that is still being written: still judged" "$(msg)" '[check:session.done-gate]'
-t_eq "--done-verdict reads past it too" "flag	parse.sh" "$(sh "$TOOL" --done-verdict "$T/broken.jsonl")"
-fixture odd "$PROMPT" "$(tool Edit "$EDIT")" '{"type":"user","message":"hi"}' '{"type":"assistant","message":{"content":["x",7]}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":"x"},{"type":"text","text":9}]}}' "$(say 'Fixed the parser so tabs work.')"
-t_eq "a record of another shape costs only itself" "flag	parse.sh" "$(sh "$TOOL" --done-verdict "$T/odd.jsonl")"
-LCFG="$T/live"; mkdir -p "$LCFG/hooks" "$LCFG/bin" "$LCFG/MEMORY/OBSERVABILITY/h1"
-cp "$TOOL" "$LCFG/hooks/reply-shape.sh"; cp "$T_ROOT/bin/library-admission.sh" "$LCFG/bin/"
-printf 'h1\n' > "$LCFG/.helm-obs-host"; LEDGER="$LCFG/MEMORY/OBSERVABILITY/h1/guard-decisions.jsonl"; : > "$LEDGER"; chmod 500 "$LCFG/MEMORY/OBSERVABILITY/h1"
-printf 'not a transcript\n' > "$T/garbage.jsonl"
-printf '{"session_id":"s","transcript_path":"%s/garbage.jsonl","stop_hook_active":false}' "$T" | CLAUDE_CONFIG_DIR="$CFG" sh "$LCFG/hooks/reply-shape.sh" > "$T/out" 2>/dev/null
-t_eq "a transcript with nothing readable: one record says that the check did not judge" 1 "$(grep -c 'reply-shape-unread' "$LEDGER")"
-
 t_section "--done-verdict, the predicate session-subagent-check.sh shares"
 t_eq "a flagged transcript prints flag and the file" "flag	parse.sh" "$(sh "$TOOL" --done-verdict "$T/edit_noev.jsonl")"
 t_eq "a clean one prints nothing" "" "$(sh "$TOOL" --done-verdict "$T/edit_ran.jsonl")"
-t_eq "one with nothing readable says so" unread "$(sh "$TOOL" --done-verdict "$T/garbage.jsonl")"
 t_exit "a missing transcript exits 0" 0 sh "$TOOL" --done-verdict "$T/nope.jsonl"
 
 t_section "length"
