@@ -13,9 +13,17 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- The quality bench keeps its sessions apart and says what they were made with (harbor#1939). A session has its own project and temporary
-  folder, gone once it is scored; `run` and `report` refuse to mix versions, tasks or scoring (`--allow-version-mix`); an arm that is not
-  what it claims stops after one session; a Yard project starts green. `eval-quality.sh leftovers` lists what older runs left.
+- A guard's allow counts only when the whole call reached it; a call that was cut on the way is judged again, at most twice, and
+  then refused (`wrapper-cut-payload`, harbor#1911).
+- When the shell cannot write a heredoc's temp file (a full disk), a shell guard refuses instead of allowing
+  (`wrapper-no-heredoc`, harbor#1927). Free the space from a terminal of your own.
+- `memory-lint` also reports a dead path that a note writes as `<repo>/…` (`memory.cited-path`, harbor#643).
+- A note stamped with `TZ=Area/City date` no longer reads as hiding a gate tool (harbor#1850).
+- Three messages say what holds today (harbor#1861): a merge needs no operator unless the PR is queued for an approval
+  (`session.reply-handover`), a pull request's body also takes the `BPN` line the PR lint asks for (`context:route-pr-open`),
+  and the refusal of a raw container publish says that a version goes out with the standard's own command, after the operator's
+  yes for that version.
+- `deploy-doctor` says that the guard library cannot be read instead of ending there without a word (harbor#371).
 - Three Stop checks no longer go silent (harbor#1932). `session.reply-handover` died in every turn with two or more commands, and it,
   `session.reply-shape` and the Stop gate gave up at one broken transcript line and hung on a 400 KB command. They read line by line now,
   and one that cannot judge leaves a ledger record (`reply-handover-unread`, `reply-shape-unread`, `subagent-done-gate-unread`,

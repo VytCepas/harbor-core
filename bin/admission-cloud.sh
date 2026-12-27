@@ -75,7 +75,7 @@ _bq_arms_expiry() {
 _ID_HELP=0
 if floor_seg_has '^([^:]*/)?gcloud$' '^--help$|^-h$|^help$'; then _ID_HELP=1; fi
 
-# GTMSTD: a Tag Manager version cut or publish OUTSIDE the standard's version-cut command, which runs the never-worse gate first; a raw `:create_version` skips it, and `:publish` is the operator's, in the GTM UI. Deny-always. The command's exact form lives in the gtm skill (core names no company or sibling repo).
+# GTMSTD: a Tag Manager version cut or publish OUTSIDE the standard's version-cut command, which runs the never-worse gate first; a raw `:create_version` or `:publish` skips it. Deny-always. The command's exact form lives in the gtm skill (core names no company or sibling repo).
 # Argv, never prose: the verb must sit in an HTTP client's or an interpreter's arguments; document heredoc bodies are dropped first with the primitive guard-deliverables uses, for this rule only.
 _TM_HOST='[Tt][Aa][Gg][Mm][Aa][Nn][Aa][Gg][Ee][Rr]\.[Gg][Oo][Oo][Gg][Ll][Ee][Aa][Pp][Ii][Ss]\.[Cc][Oo][Mm]'
 _TM_VERB=':(create_version|publish)([?#]|$)'
@@ -285,7 +285,7 @@ fi
 if [ "$BLIND" = 1 ]; then
   MSG="$REASON."
 elif [ "$TIER" = GTMSTD ]; then
-  MSG="$REASON. Cut versions only with the GTM standard's own version-cut command (the gtm skill gives its exact form) — it runs the standard's never-worse gate and refuses on a new defect. Publishing is the operator's, in the GTM UI; never offer it."
+  MSG="$REASON. Cut versions only with the GTM standard's own version-cut command (the gtm skill gives its exact form) — it runs the standard's never-worse gate and refuses on a new defect. Publish only with the standard's own publish command, which the gtm skill gives too, after the operator's yes for that version; the GTM UI is the route where the standard has none."
 elif [ "$TIER" = IDENTITY ]; then
   # THE PROMPT MUST NAME THE ACCOUNT BEING LEFT, or it is just another confirm. Read live (a stale name reads as authoritative) from `gcloud config get-value account`: the account lives in gcloud's config dir, which permissions.deny puts off-limits, and the call is local, offline (~0.6s) and runs only after a rule has fired.
   _ACT=""

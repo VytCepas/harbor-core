@@ -66,6 +66,7 @@ t_has "an approve is named wrong too" "$(out)" 'no approval is needed'
 t_has "...and the disable switch" "$(out)" 'reply-handover.off'
 t_eq "...exit 0 (the verdict is JSON, never exit 2)" 0 "$RC"
 run merge_only; t_has "gh pr merge alone: block, naming it wrong" "$(out)" 'wrong: `gh pr merge 1824'
+t_has "...and says the merge needs no operator, a queued one apart" "$(out)" 'a merge needs no operator unless it answers that it queued'; t_has "...with the sandbox off, as gate-merge.sh asks" "$(out)" 'with the sandbox off'; t_hasnt "...so it sends nobody to ask for a yes" "$(out)" 'AskUserQuestion'
 t_has "...and why the gate lands it" "$(out)" 'the App bypasses the review rule'
 run approve_chain; t_has "the operator's approve && merge chain: the approve is wrong" "$(out)" 'wrong: `gh pr review 264'
 t_has "...and the merge is wrong" "$(out)" 'wrong: `gh pr merge 264'

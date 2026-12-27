@@ -45,6 +45,7 @@ case "$0" in */*) _SRC="${0%/*}" ;; *) _SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$_SRC/.." && pwd)}"
 . "$ROOT/bin/library-log.sh"
 log_init access-environment
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 CONTROL_ID="drift.repo-visibility"
 REG=""; GH="gh"; ACTION=render; SETTINGS=""; CONTROLS=""

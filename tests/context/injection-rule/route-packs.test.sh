@@ -119,6 +119,8 @@ t_has "route-pr-open unattended: a feature branch's PR needs no yes (D-102)" "$C
 eng "$(bash_pl un9 'gh pr create --title x' "$T/tp-none.jsonl" default)"
 t_has "route-pr-open attended: the same" "$CTX" "needs no yes"; nospeak "...and not the operator's yes" "$CTX" "operator's yes"
 t_has "route-pr-open hands lint-pr the diff, so Touches and Tested are judged (harbor#1847)" "$CTX" "--files -"
+_labs="$(sed -n 's/^  for _lab in \(.*\); do$/\1/p' "$T_ROOT/bin/lint-pr.sh" | sed 's, , / ,g')"
+t_has "route-pr-open names every body line lint-pr asks for, read from lint-pr" "$CTX" "(${_labs:-no labels found in lint-pr.sh})"
 
 t_section "a note names a command that resolves here: the PATH name when there is one, the checkout path when not, silence when neither"
 CMDI='gh pr checks 12 -R a/b'

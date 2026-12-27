@@ -32,7 +32,6 @@ type guard struct {
 	maxNorm  int
 	shadowed bool // FLOOR_SHADOWED
 	env      map[string]string
-	envSet   map[string]bool
 	stderr   bytes.Buffer
 	stdout   bytes.Buffer
 	pwd      string
@@ -55,7 +54,6 @@ type guard struct {
 type exitCode int
 
 func (g *guard) getenv(k string) string { return g.env[k] }
-func (g *guard) isset(k string) bool    { return g.envSet[k] }
 
 // ${VAR:-default}
 func (g *guard) envOr(k, d string) string {

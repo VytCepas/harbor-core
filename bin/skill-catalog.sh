@@ -92,6 +92,7 @@ NONTOOLS="$ROOT/contracts/catalog-non-tools.tsv"
 MODE=tracked; CHECK=0; MANIFEST=0; COVERAGE=0; OWNERS=0; OWN_LIVE=0; USAGE=0; JSON=0; DAYS=30
 if [ "${1:-}" = install ]; then MODE=install; shift
 elif [ "${1:-}" = usage ]; then MODE=install; USAGE=1; shift; fi   # usage reads the installed skills, so it is install-shaped
+# shellcheck disable=SC2034 # IL_TAKE: read by deploy-install-lib.sh
 il_opt() {
   if [ "$USAGE" -eq 1 ]; then
     case "$1" in

@@ -1377,20 +1377,6 @@ standard library), a report kept from one timed run for the next scored 0.84 for
 for each other: one waited 12 minutes for a 3-second test. Start the whole bench in one slot (`ci-governor.sh run -- …`): its sessions run inside it, and
 the report says that queue time is not in its times.
 
-**What a result can be trusted for (harbor#1939).** On 24 December two sessions of one run met in the temporary folder they shared: one restored
-its file from the other's copy. Since then:
-- Each session, those of the routing bench too, has a project folder and a temporary folder of its own, in parents nobody can list, and both go
-  once it is scored, with its records in the Claude configuration. `leftovers` lists what older runs left. Programs a session leaves running are ended before it is scored.
-- Sessions that load the operator's settings live beside the operator's projects; the others live outside the home folder, because Claude Code
-  reads the instruction files of every folder above a project.
-- Each result says which Claude Code, Harbor, Yard, task, tests, scoring and settings it was made with. `run` refuses a folder made with
-  anything else, `report` refuses to put the two in one table (`--allow-version-mix`), and a version that changes during a run ends it (exit 6).
-- Each session is held against the signs of its arm (`[parts]`): an arm without Harbor that shows a Harbor skill stops after one session.
-- A Yard project passes Yard's lint before a session gets it, except in `vacuous-tests`, where what the lint finds is the task. What the given
-  code breaks stands in its `ruff.toml` as known; the report says how often.
-- `uncontaminated` reads the answers too: another session's folder, a hidden file's path, lines that stand only in the hidden tests.
-- The arms of a task start in an order drawn for that task and round. One run at a time writes to a log folder.
-
 **How a run works.** `run --rounds N` brings every task and arm to N sessions, round by round, and counts what the log dir
 already holds, so the same command resumes. It stops starting sessions when a usage window is `stop_at_usage` full; a
 session the limit cut is no sample, never a failure of its arm. A session cut by its own time limit is scored on what it left. One that
@@ -1555,8 +1541,8 @@ after-run are compared with one set of scorers.
   - **A write** is a code file *inside the workspace* written by: a redirect or `tee`; `sed -i`, `perl -i`, `ex`/`ed`;
     `cp`/`mv` onto a file or into a source dir; `dd of=`; `git checkout`/`restore` of a file; `git apply`, `patch`; or
     Python (heredoc or `-c`) that writes one.
-  - **Scratch** is what lies outside the workspace, not a path prefix. `$TMPDIR` in a command is read as the session's own temporary
-    folder; in logs from before harbor#1939 it is the workspace's parent.
+  - **Scratch** is what lies outside the workspace, not a path prefix: the workspace itself is made under `$TMPDIR`, and
+    `$TMPDIR` in a command is read as the workspace's parent.
   - **A check** is a test, lint or type run at the command's own position: past `uv run`, env assignments, `timeout` and the
     CI governor. `make`/`just` with a check target and a fixture's own `*test*`/`*check*` script count; `echo pytest`,
     `pip install pytest`, `--collect-only` and a commit message do not.
@@ -1660,5 +1646,5 @@ Not verified:
 
 **Residual risk.** The scorers run the agent's code on the host (hidden tests, the agent's own tests, mutmut) with only an
 environment scrub: no sandbox, no network or filesystem limit. The session itself runs `bypassPermissions` (`auto` in the `real*` arms) on an
-allowlisted environment, and `uncontaminated` flags a session that names or reads the hidden tests, but neither
+allowlisted environment, and `uncontaminated` flags a session whose tool calls name the hidden tests, but neither
 confines it. Run the bench on a box where that code may do harm to nothing you keep.

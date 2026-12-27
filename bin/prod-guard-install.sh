@@ -179,7 +179,7 @@ il_write_json "$NEW" "$S" || { log_end; exit 1; }
 log_ok "settings.json: PreToolUse Bash wired to the shim"
 log_note "backup: $IL_BK"
 
-# RE-PIN (as deploy-runtime-install.sh:139): this run just wrote settings.json, so the teeth pin is stale by our own
+# RE-PIN (as deploy-runtime-install.sh does): this run just wrote settings.json, so the teeth pin is stale by our own
 # hand and would raise a drift alarm (and block B6). --repin adds no deny entry, so a withdrawn entry stays withdrawn.
 if [ -f "$DIR/.helm-floor-teeth" ] || [ -f "$DIR/.sec0-baseline.sha256" ]; then
   # floor-deny takes this run's own target, --live or --dir (the install standard, harbor#800).

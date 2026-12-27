@@ -96,7 +96,7 @@ FOUND="$(events | awk '
     if (c ~ /^(CLOUDSDK_CONFIG=[^ ]+ )?gcloud auth (application-default )?login/) { print "wrong\t" c "\ta role signs in with: gcx login <role> (the bin/gcloud shim refuses a bare login)"; return }
     if (c !~ /^(gh|gcx) / && c !~ /^git (push|commit)( |$)/ && c !~ /^harbor [a-z]/) return
     if (operators(c) || failed(c)) return
-    if (c ~ /^gh pr merge( |$)/) { print "wrong\t" c "\trun <config dir>/bin/gate-merge.sh <owner/repo> <pr> yourself, alone, sandbox off (in Harbor or Flow after an AskUserQuestion Yes): the App bypasses the review rule, the operator does not"; return }
+    if (c ~ /^gh pr merge( |$)/) { print "wrong\t" c "\trun <config dir>/bin/gate-merge.sh <owner/repo> <pr> yourself, alone, as the whole command, with the sandbox off, once the PR is green: a merge needs no operator unless it answers that it queued the PR for an approval (the App bypasses the review rule, the operator does not)"; return }
     if (c ~ /^gh pr review/ && c ~ /--approve/) { print "wrong\t" c "\tno approval is needed: gate-merge.sh lands the PR on the agent review (the App is a bypass actor on the review ruleset)"; return }
     if (!tried(c)) print "runnable\t" c "\tnothing of this kind failed in this session: run it yourself; hand it over only after it is refused, with the refusal shown" }
   { seen = 1; tag = substr($0, 1, 1); rest = substr($0, 3) }
