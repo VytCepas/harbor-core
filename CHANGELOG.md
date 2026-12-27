@@ -13,6 +13,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- The quality bench keeps its sessions apart and says what they were made with (harbor#1939). A session has its own project and temporary
+  folder, gone once it is scored; `run` and `report` refuse to mix versions, tasks or scoring (`--allow-version-mix`); an arm that is not
+  what it claims stops after one session; a Yard project starts green. `eval-quality.sh leftovers` lists what older runs left.
 - A guard's allow counts only when the whole call reached it; a call that was cut on the way is judged again, at most twice, and
   then refused (`wrapper-cut-payload`, harbor#1911).
 - When the shell cannot write a heredoc's temp file (a full disk), a shell guard refuses instead of allowing
