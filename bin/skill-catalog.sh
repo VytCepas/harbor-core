@@ -873,6 +873,13 @@ fi
 [ "$_ndef" -eq 0 ] || defects_warn
 DEST="$SKILL_DIR/skill-catalog/SKILL.md"
 IDEST="$IL_TARGET/INDEX.md"
+# The guards accept a gate tool by its physical path alone, so the installed book and index spell it: `~` and $HOME are refused (harbor#1936).
+_cfgp="$(CDPATH= cd -P -- "$IL_TARGET" 2>/dev/null && pwd -P)" || _cfgp="$IL_TARGET"
+for _f in book index; do
+  awk -v d="$_cfgp" '{ out = ""; while (i = index($0, "<config dir>")) { out = out substr($0, 1, i - 1) d; $0 = substr($0, i + 12) } print out $0 }' \
+    "$WORK/$_f" > "$WORK/$_f.here"
+  mv "$WORK/$_f.here" "$WORK/$_f"
+done
 _bcur=0; _icur=0
 [ -f "$DEST" ] && cmp -s "$WORK/book" "$DEST" && _bcur=1
 [ -f "$IDEST" ] && cmp -s "$WORK/index" "$IDEST" && _icur=1

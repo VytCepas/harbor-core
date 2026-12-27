@@ -22,8 +22,8 @@
 #      exception is rows APPENDED here or to contracts/suites.txt with keys the base did not
 #      have — see APPENDABLE in bin/test-suite-select.sh; any removed or edited line is rule 3 again.
 
-tests/housekeeping/clean/clean.test.sh bin/housekeeping-clean.sh bin/library-fs.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/clean.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh
-tests/housekeeping/clean/list-age.test.sh bin/housekeeping-clean.sh bin/library-fs.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/list-age.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh
+tests/housekeeping/clean/clean.test.sh bin/housekeeping-clean.sh bin/library-fs.sh bin/library-gate.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/clean.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh
+tests/housekeeping/clean/list-age.test.sh bin/housekeeping-clean.sh bin/library-fs.sh bin/library-gate.sh bin/scope-roots.sh contracts/roots.tsv tests/housekeeping/clean/list-age.test.sh skills/housekeeping/* tests/lib/core.sh tests/lib/linux-sim.sh
 tests/admission/write-tier/write-tier.test.sh bin/admission-* bin/library-* bin/deploy-harden.sh bin/deploy-install-lib.sh bin/gate-verbs.sh bin/scope-roots.sh fixtures/* tests/admission/write-tier/write-tier.test.sh tests/lib/core.sh standards/naming/controls.tsv
 tests/admission/deny-hash/deny-hash.test.sh bin/* hooks/* tests/admission/deny-hash/deny-hash.test.sh tests/lib/core.sh
 tests/drift/reference-check/reference-check.test.sh bin/* hooks/* launchd/* tests/checks/reference-check* tests/drift/reference-check/* tests/lib/core.sh
@@ -109,6 +109,7 @@ hooks/failure-observe/mcp-segment.test.sh hooks/failure-observe/* bin/library-ad
 hooks/failure-observe/failure-observe.test.sh bin/admission-decide.sh bin/admission-normalize.awk bin/admission-observe.sh bin/event-bus.sh bin/library-admission.sh bin/library-fs.sh bin/library-log.sh bin/memory.sh bin/status-suggest.sh hooks/* hooks/failure-observe/failure-observe.test.sh tests/lib/core.sh
 tests/admission/api-route/api-route.test.sh bin/admission-api-route.sh bin/admission-decide.sh bin/admission-normalize.awk bin/event-bus.sh bin/library-admission.sh bin/library-fs.sh bin/library-log.sh bin/memory.sh bin/status-suggest.sh tests/admission/api-route/api-route.test.sh tests/lib/core.sh
 tests/admission/stop/stop.test.sh bin/* tests/admission/stop/stop.test.sh tests/lib/core.sh
+tests/admission/stop/repo-gate.test.sh bin/* tests/admission/stop/repo-gate.test.sh tests/lib/core.sh
 tests/memory/log-token-save/log-token-save.test.sh bin/memory-log-token-save.sh bin/library-clipboard.sh tests/memory/log-token-save/log-token-save.test.sh tests/lib/core.sh tests/lib/linux-sim.sh
 tests/admission/normalize/normalize.test.sh bin/admission-normalize.awk tests/admission/normalize/normalize.test.sh tests/lib/core.sh
 tests/scope/marker/marker.test.sh bin/access.sh bin/admission-decide.sh bin/admission-normalize.awk bin/event-bus.sh bin/library-admission.sh bin/library-fs.sh bin/library-hub.sh bin/library-log.sh bin/memory.sh bin/scope-roots.sh bin/secret bin/status-suggest.sh hooks/* fixtures/* contracts/* tests/scope/marker/marker.test.sh tests/lib/core.sh
@@ -686,4 +687,5 @@ tests/skill/prove/changed.test.sh tests/skill/prove/changed.test.sh tests/lib/co
 tests/context/injection-rule/retry-cap.test.sh hooks/injection-rule/injection-rule.sh bin/library-admission.sh bin/admission-normalize.awk context-rules/user/retry-cap.* context-rules/user/route-lib.sh tests/context/injection-rule/retry-cap.test.sh tests/lib/core.sh
 tests/test/suite-fast/suite-fast.test.sh bin/test-suite-fast.sh bin/test-suite-run.sh bin/test-suite-select.sh bin/library-log.sh tests/test/suite-fast/suite-fast.test.sh tests/lib/core.sh
 tests/context/injection-rule/agent-scratch.test.sh hooks/injection-rule/injection-rule.sh context-rules/user/subagent-contract.* tests/context/injection-rule/agent-scratch.test.sh tests/lib/core.sh
+tests/context/taught/taught.test.sh    contracts/taught-commands.tsv standards/naming/controls.tsv docs/agent/INDEX.md policy/constitution.md commands/* context-rules/user/* tests/context/taught/taught.* bin/* tests/lib/* tests/admission/helper/lib.sh* tests/deploy/install-lib/install-lib.test.sh* tests/standard/fs-lib/fs-lib.test.sh* tests/standard/log-lib/log-lib.test.sh* tests/test/lib/* tests/admission/bash/fixture.sh go/admission-bash/*
 tests/access/cli/consent-rule.test.sh contracts/secret-intake.md skills/access-ledger/SKILL.md bin/access-oauth.sh bin/library-log.sh tests/access/cli/consent-rule.test.sh tests/lib/core.sh

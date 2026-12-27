@@ -47,7 +47,7 @@ sibling.
 | Choose a browser backend, or check what a page does in a browser | `access-browser` |
 | Draw an architecture as a clickable atlas page | `/atlas` |
 | See what this session costs before the first word, against the ceiling | `/context-budget` |
-| Check a PR against the merge backstop and stop for a decision | `/gate-merge` |
+| Check a PR against the merge backstop, and merge it through the gate when it passes | `/gate-merge` |
 | See everything installed, its tier, and whether the box drifted from the repo | `/skill-catalog` |
 | Present an architecture or module structure to a person as a page | `doc-atlas` |
 | Design or restructure a wiki or shared memory store people browse and agents search | `doc-knowledge-base` |
@@ -130,7 +130,7 @@ A command is in no skill listing and you cannot invoke it; its file says what it
 |---|---|---|---|
 | `/atlas` | core | Build or update an architecture atlas from archify specs, into a dated deliverable folder | `~/.claude/commands/atlas.md` |
 | `/context-budget` | core | Session cost before the first word, against the ceiling | `~/.claude/commands/context-budget.md` |
-| `/gate-merge` | core | Check a PR against the merge backstop, report the verdict, and stop for a decision | `~/.claude/commands/gate-merge.md` |
+| `/gate-merge` | core | Check a PR against the merge backstop, and merge it through the gate when it passes | `~/.claude/commands/gate-merge.md` |
 | `/grilling` | core | Resolve the design tree before building — numbered decisions, options, recommendation first | `~/.claude/commands/grilling.md` |
 | `/skill-catalog` | core | Everything installed, which tier it is in, and whether the box has drifted from the repo | `~/.claude/commands/skill-catalog.md` |
 
@@ -251,7 +251,7 @@ does not carry the path sends you back to the top.
 - `test-strength` — `~/.claude/skills/test-strength/SKILL.md` — fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence.
 - `/atlas` — `~/.claude/commands/atlas.md` — Build or update an architecture atlas from archify specs, into a dated deliverable folder
 - `/context-budget` — `~/.claude/commands/context-budget.md` — Session cost before the first word, against the ceiling
-- `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, report the verdict, and stop for a decision
+- `/gate-merge` — `~/.claude/commands/gate-merge.md` — Check a PR against the merge backstop, and merge it through the gate when it passes
 - `/grilling` — `~/.claude/commands/grilling.md` — Resolve the design tree before building — numbered decisions, options, recommendation first
 - `/skill-catalog` — `~/.claude/commands/skill-catalog.md` — Everything installed, which tier it is in, and whether the box has drifted from the repo
 - `harbor status` — see the box's counts, or what is still open: you need the generated counts, or the obligations ledger (open PRs, approvals, overdue items) — `harbor status [--json]; harbor status obligations --json`
