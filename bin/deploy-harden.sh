@@ -45,11 +45,14 @@ DENY='[
   "Read(//**/.env)","Read(//**/.env.*)","Read(//**/secrets/**)","Read(//**/*.pem)","Read(//**/id_rsa)","Read(//**/id_ed25519)",
   "Read(//**/id_dsa)","Read(//**/id_ecdsa)",
   "Read(//**/*.p12)","Read(//**/*.pfx)","Read(//**/*.jks)","Read(//**/*.keystore)",
-  "Read(~/.local/share/gcalcli/**)"
+  "Read(~/.local/share/gcalcli/**)",
+  "Read(~/.config/gmail/**/token.json)","Read(~/.config/gmail/**/client_secret.json)","Read(~/.config/gcal/**/token.json)","Read(~/.config/gcal/**/client_secret.json)"
 ]'
 # harbor#1313 L6: docs/explanation/admission-baseline.md's key containers and all four id_* key names, wherever they live; ~/.ssh/**
 # covers a key only under this HOME. Claude Code merges Read deny into the sandbox's denyRead, so no
 # confined process reads these either.
+# The mail and calendar logins (harbor#1895): a confined mail tool gets an hour-long token from the access-confinement
+# hook instead. The files, not the folders: a mail signature beside them stays readable.
 # Under a Windows profile, the credential stores only: Desktop, Documents and projects stay readable, so a WSL agent can copy work into ~ (harbor#1581).
 [ -d /mnt/c/Users ] && DENY="$(printf '%s' "$DENY" | jq '. + ["Read(//mnt/c/Users/*/AppData/**)","Read(//mnt/c/Users/*/.ssh/**)","Read(//mnt/c/Users/*/.aws/**)","Read(//mnt/c/Users/*/.azure/**)","Read(//mnt/c/Users/*/.config/**)","Read(//mnt/c/Users/*/.docker/**)","Read(//mnt/c/Users/*/.kube/**)","Read(//mnt/c/Users/*/.gnupg/**)","Read(//mnt/c/Users/*/.password-store/**)","Read(//mnt/c/Users/*/.netrc)","Read(//mnt/c/Users/*/_netrc)","Read(//mnt/c/Users/*/.npmrc)","Read(//mnt/c/Users/*/.pypirc)","Read(//mnt/c/Users/*/.git-credentials)"]')"
 

@@ -40,6 +40,20 @@ t_exit "...and exit 1" 1 sh -c 'HARBOR_DEPLOY_CONFINEMENT_PRIVATE="$1" sh "$2" -
 t_exit "...under the old HARBOR_DEPLOY_CONFINEMENT_PRIVATE too, until 2026-11-15 (harbor#1097)" 1 sh -c 'HARBOR_DEPLOY_CONFINEMENT_PRIVATE="$1" sh "$2" --compose >/dev/null 2>&1' _ "$PRIV" "$INST"
 rm -f "$PRIV/confinement-hosts.txt"; printf 'write relative/path\n' > "$PRIV/confinement-paths.txt"
 t_has "a relative path row is a FAIL" "$(cmp_ "$PRIV")" "a row that does not compose: write relative/path"
+for _w in '~/.config/gmail' '~/.config/gmail/one' '~/.config' "$HOME/.config/gcal/" '~/.config/*' '~/.config/g*' '~/.config/**' '~/*' '~/' "$HOME" "${HOME%/*}" / '~/.claude'; do
+  printf 'write %s\n' "$_w" > "$PRIV/confinement-paths.txt"
+  t_has "a write row that lets a command move a closed login refuses: $_w (harbor#1895)" "$(cmp_ "$PRIV")" "a write row opens a folder whose logins are closed to reads"
+done
+printf 'write ~/.config/gmail-notes\nread ~/.config/gmail/one/signature.html\nwrite ~/.claude/debug\n' > "$PRIV/confinement-paths.txt"
+t_hasnt "...a neighbour with a longer name, a read row, or a folder beside one closed file does not" "$(cmp_ "$PRIV")" "FAIL"
+rm -f "$PRIV/confinement-paths.txt"
+t_has "...and a workspace that is the home folder refuses" "$(PORT_ROOT="$HOME" cmp_ "$PRIV")" "a write row opens a folder whose logins are closed to reads"
+for _w in '~/.config//gmail' '~/.config/./gmail' '~/.cache/../.config/gmail'; do
+  printf 'write %s\n' "$_w" > "$PRIV/confinement-paths.txt"
+  t_has "a second spelling of a path does not compose: $_w" "$(cmp_ "$PRIV")" "a row that does not compose: write $_w"
+done
+_bare="$T_TMP/bare"; mkdir -p "$_bare/contracts"; cp -R "$T_ROOT/bin" "$_bare/bin"; cp "$T_ROOT"/contracts/*.t* "$_bare/contracts/"; : > "$_bare/contracts/member-guards.tsv"
+t_has "with no list of closed paths, nothing composes" "$(HARBOR_DEPLOY_CONFINEMENT_PRIVATE='' HARBOR_DEPLOY_CONFINEMENT_OS=Darwin sh "$_bare/bin/deploy-confinement.sh" --compose 2>&1)" "names no path closed to reads"
 rm -f "$PRIV/confinement-paths.txt"; mkdir "$PRIV/confinement-paths.txt"
 t_has "a file that exists and cannot be read (a directory) refuses" "$(cmp_ "$PRIV")" "exists but cannot be read"
 rmdir "$PRIV/confinement-paths.txt"
@@ -143,7 +157,7 @@ t_eq "...and stays as it was" 'not json' "$(cat "$M")"
 t_section "the write is read back: a write that lands nowhere is a FAIL, not a green exit (harbor#457)"
 mkdir -p "$T_TMP/noop"; cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$T_TMP/noop/"
 sed 's/chmod 0644 "$TMPF"; mv "$TMPF" "$FILE"/chmod 0644 "$TMPF"/' "$INST" > "$T_TMP/noop/deploy-confinement.sh"
-mkdir -p "$T_TMP/contracts"; cp "$T_ROOT/contracts/confinement-hosts.txt" "$T_ROOT/contracts/confinement-paths.txt" "$T_ROOT/contracts/roots.tsv" "$T_TMP/contracts/"
+mkdir -p "$T_TMP/contracts"; cp "$T_ROOT/contracts/confinement-hosts.txt" "$T_ROOT/contracts/confinement-paths.txt" "$T_ROOT/contracts/member-guards.tsv" "$T_ROOT/contracts/roots.tsv" "$T_TMP/contracts/"
 t_eq "the sabotaged copy differs from the original" differs "$(cmp -s "$INST" "$T_TMP/noop/deploy-confinement.sh" && echo same || echo differs)"
 export HARBOR_SCOPE_MANAGED_SETTINGS="$T_TMP/e2e/managed-settings.json"
 OUT="$(sh "$T_TMP/noop/deploy-confinement.sh" 2>&1)"; RC=$?

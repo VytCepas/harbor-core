@@ -59,9 +59,29 @@ check_rows() {
     *) _re='^(write|deny-write|read|secret) (/|~/|@PORT_ROOT@|@DELIVERABLES@)[^[:space:]]*$' ;;
   esac
   _bad="$(rows "$1" | grep -vE "$_re" || :)"
+  [ "$2" != paths ] || _bad="$_bad$(rows "$1" | grep -E "$_re" | grep -E '//|/\.\.?(/|$)' || :)"   # a second spelling of a path
   [ -z "$_bad" ] && return 0
   printf '%s\n' "$_bad" | while IFS= read -r _r; do log_fail "$1: a row that does not compose: $_r"; done
   log_fix "edit $1 (format: its own header)"; return 1
+}
+# closed_stays_put <rows> -> 1 and a FAIL per write row that reaches a folder where files are closed to reads (the read-deny
+# rows of member-guards.tsv). The deny matches a path, so a command that may write there renames the folder and reads the
+# file at its new place (harbor#1895). A row naming one file is reached from its folder and above; a pattern also from below.
+closed_stays_put() {
+  grep -q '^read-deny' "$CORE/member-guards.tsv" 2>/dev/null \
+    || { log_fail "$CORE/member-guards.tsv names no path closed to reads, so no write row can be judged"; log_fix "git -C $CORE checkout member-guards.tsv"; return 1; }
+  # Each closed path is held under both spellings of a home behind a link: @PORT_ROOT@ is resolved, a row may not be
+  _open="$(awk -F'\t' -v home="$(CDPATH= cd -P -- "$HOME" && pwd)" -v link="${HOME%/}" '
+    # full(p, h): absolute, no trailing slash; "" is the root folder. A pattern counts as the folder it starts in.
+    function full(p, h) { sub(/^~/, h, p); if (p ~ /[*?[]/) { sub(/[*?[].*$/, "", p); sub(/[^\/]*$/, "", p) } sub(/\/+$/, "", p); return p }
+    function above(a, b) { return a == b || index(b "/", a "/") == 1 }
+    function close_(d, below) { if (!below) sub(/\/[^\/]*$/, "", d); if (!(d in closed) || below) closed[d] = below }
+    NR == FNR { if ($1 == "read-deny" && $2 ~ /^~\//) { below = ($2 ~ /[*]/); close_(full($2, home), below); close_(full($2, link), below) } next }
+    sub(/^write /, "") { w = full($0, home); for (d in closed) if (above(w, d) || (closed[d] && above(d, w))) { print $0 " reaches " d; break } }
+  ' "$CORE/member-guards.tsv" "$1" | sort -u)"
+  [ -z "$_open" ] && return 0
+  log_fail "a write row opens a folder whose logins are closed to reads: $(printf '%s' "$_open" | tr '\n' ',' | sed 's/,/, /g')"
+  log_fix "remove the row from confinement-paths.txt; a hook mints what a confined tool needs (hooks/access-confinement)"; return 1
 }
 # compose -> the sandbox block as JSON on stdout; 1 when a row does not compose
 compose() {
@@ -82,6 +102,7 @@ compose() {
   else _strict="$(conf_on confinement_strict)" && _cred="$(conf_on confinement_credentials)" || return 1; fi
   { rows "$_hf"; [ -z "$_xh" ] || rows "$_xh"; } | sed 's/^/host /' > "$_T/rows"
   { rows "$_pf"; [ -z "$_xp" ] || rows "$_xp"; } | sed -e "s|@PORT_ROOT@|$_port|g" -e "s|@DELIVERABLES@|$_del|g" >> "$_T/rows"
+  closed_stays_put "$_T/rows" || return 1
   _ex="$(excluded_rows "$_priv")" || return 1
   printf '%s\n' "$_ex" | sed -e '/^$/d' -e 's/^/exclude /' >> "$_T/rows"
   jq -R -s --arg os "$_os" --argjson strict "$_strict" --argjson cred "$_cred" '
