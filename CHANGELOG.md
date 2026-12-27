@@ -13,6 +13,11 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- Three Stop checks no longer go silent (harbor#1932). `session.reply-handover` died in every turn with two or more commands, and it,
+  `session.reply-shape` and the Stop gate gave up at one broken transcript line and hung on a 400 KB command. They read line by line now,
+  and one that cannot judge leaves a ledger record (`reply-handover-unread`, `reply-shape-unread`, `subagent-done-gate-unread`,
+  `stop-unread`). Because the hand-over check now speaks, its rule is narrower: a command whose kind failed earlier in the
+  session, a secret, a cloud delete or IAM change and every live deploy pass; an untried one is still sent back once.
 - The note that names the shared test route says to give it a Bash call of its own, because the floor refuses it beside other
   python or node code (`context:route-test-run`, harbor#1850).
 - After a restart the limit of six live agents no longer counts the agents that died with the old process (`context:agent-cap`, harbor#1685).

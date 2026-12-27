@@ -1580,3 +1580,11 @@ rule	1578	lint.hidden-character	live	standards/naming/controls.tsv
 rule	1579	check.memory-cited-path	live	standards/naming/controls.tsv
 rule	1580	hidden-character	live	standards/naming/controls.tsv, the id less its family
 rule	1581	memory-cited-path	live	standards/naming/controls.tsv, the id less its family
+rule	1582	reply-handover-unread	live	bin, hooks: <token>.<shape>
+rule	1583	admission.reply-handover-unread	live	floor_member_report: admission.<token>
+rule	1584	reply-shape-unread	live	bin, hooks: <token>.<shape>
+rule	1585	admission.reply-shape-unread	live	floor_member_report: admission.<token>
+rule	1586	stop-unread	live	bin, hooks: <token>.<shape>
+rule	1587	admission.stop-unread	live	floor_member_report: admission.<token>
+rule	1588	subagent-done-gate-unread	live	bin, hooks: <token>.<shape>
+rule	1589	admission.subagent-done-gate-unread	live	floor_member_report: admission.<token>
