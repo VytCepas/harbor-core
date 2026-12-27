@@ -287,7 +287,6 @@ function extract_subs(s, arr,   L, p, hi, q, sp, b, SPP, SPH) {
 # is a `git` segment whose args are `commit`, `-m`, `rm -rf /`; no rule looking
 # for a `rm` COMMAND can see it.
 
-function isredirop(w) { return (w ~ /^(&?[0-9]*>>?[&|!]?[0-9]*|<|<<|<<<|[0-9]*>&[0-9]*)$/) }
 # Wrappers that take a COMMAND as their argument. Peeling them is what stops
 # `sudo rm -rf /` reading as a `sudo` segment with a `rm` argument.
 #

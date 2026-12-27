@@ -306,7 +306,7 @@ if [ "$REPIN" -eq 1 ]; then
   for _p in .sec0-baseline.sha256 .helm-floor-teeth; do
     [ -f "$DIR/$_p" ] && cp "$DIR/$_p" "$BK/$_p"
   done
-  # SAME recipe as the --apply arm and as deploy-harden.sh:82. If these two ever
+  # SAME recipe as the --apply arm and as deploy-harden.sh's sec0 pin. If these two ever
   # diverge, B6 blocks every session on a hash that was never wrong.
   jq -S '{perms:.permissions, plugins:(.enabledPlugins // {}), marketplaces:(.extraKnownMarketplaces // {}), keys:((keys) - ["hooks"])}' "$S" | il_sha >"$DIR/.sec0-baseline.sha256"
   jq -S '{deny:.permissions.deny, locks:{bypass:.permissions.disableBypassPermissionsMode, auto:.permissions.disableAutoMode}}' "$S" | il_sha >"$DIR/.helm-floor-teeth"
@@ -436,7 +436,7 @@ else
   _bkdir
   cp "$S" "$BK/settings.json"
   write_settings "$NEW" "$S"
-  # Same recipe as deploy-harden.sh:82 — B6 asserts against this pin.
+  # Same recipe as deploy-harden.sh's sec0 pin — B6 asserts against it.
   jq -S '{perms:.permissions, plugins:(.enabledPlugins // {}), marketplaces:(.extraKnownMarketplaces // {}), keys:((keys) - ["hooks"])}' "$S" | il_sha >"$DIR/.sec0-baseline.sha256"
   # The floor's TEETH alone (deny + mode locks): B6 blocks a session only on this; plugin/marketplace drift is reported, never blocking (red-team pass 3).
   jq -S '{deny:.permissions.deny, locks:{bypass:.permissions.disableBypassPermissionsMode, auto:.permissions.disableAutoMode}}' "$S" | il_sha >"$DIR/.helm-floor-teeth"

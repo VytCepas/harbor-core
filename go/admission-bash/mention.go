@@ -540,7 +540,7 @@ func (g *guard) mentionOnly(cmd string) bool {
 		return false
 	}
 	v, ok := mentionView(cmd)
-	v = cs(v)
+	v = cs(mentionZone(v))
 	if !ok || v == "" {
 		return false
 	}
@@ -641,4 +641,17 @@ func (g *guard) mentionOnly(cmd string) bool {
 		copied = copied || mnCopies(s, c)
 	}
 	return anyCmd && !(t.out && (copied || t.assign || subst && named))
+}
+
+var reMnZone = regexp.MustCompile(`(^|[ \t\n\v\f\r(])TZ=[A-Z][A-Za-z]*/[A-Z][A-Za-z_]* date([ \t\v\f\r)]|$)`)
+
+// mentionZone: `TZ=Area/City date` read as a plain date, the first on each line, as the sh twin's sed does.
+func mentionZone(v string) string {
+	l := strings.Split(v, "\n")
+	for i, s := range l {
+		if m := reMnZone.FindStringSubmatchIndex(s); m != nil {
+			l[i] = s[:m[3]] + "date" + s[m[4]:]
+		}
+	}
+	return strings.Join(l, "\n")
 }

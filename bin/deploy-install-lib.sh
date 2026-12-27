@@ -62,6 +62,7 @@
 # IL_ENV (the variable that must agree with the target, default CLAUDE_CONFIG_DIR, empty for none),
 # IL_STATE (where backups/ and the log go, default the target) and IL_LOG=0 (a reporter whose --apply
 # only refreshes its own cache, on a schedule, keeps no run log: one per tick would be the leftover).
+# Removed notes: docs/explanation/code-cases/bin-deploy-install-lib.md
 
 # The caller sources library-log.sh first; one that did not gets it from beside itself.
 [ -n "${_LOG_LIB:-}" ] || . "$(dirname -- "$0")/library-log.sh"
@@ -431,14 +432,8 @@ il_known() { # <cfg> <relpath> <file> <repo> <repo-path>…
     | awk -v h="$_ik_b" '$3 == h || $4 == h { f = 1 } END { exit !f }'
 }
 
-# THE OLD NAME OF A RENAMED FILE (harbor#949). A box installed before a rename keeps the old name's copy and,
-# for a floor file, its B6 pin: B6 then checks a file no installer writes, install-drift reads it stale, and
-# the deploy that ships the rename fails its own verify and restores itself. The installer of the new name
-# leaves the old one as the checkout has it: the shim while renames.tsv keeps it, nothing once it is gone.
-# The shim, not a removal: LaunchAgents and notes still name old paths until standard-rename's box half
-# rewrites them. The checkout's link is copied as it is (cp -P); no link is made here (harbor#708).
-# A pinned copy is floor-install's (<pins> 1) and is never touched by another installer. Bytes in no commit
-# and not matching their pin are box-only work: kept with their pin, and named. Everything moved is backed up.
+# A renamed file's old name keeps its copy and B6 pin, so the shipping deploy fails its own verify: leave the old name as
+# the checkout has it (the shim, or nothing). Box-only bytes are kept and named; all that moves is backed up (harbor#949).
 il_renamed_retire() { # <repo root> <own the pins: 0|1> <installed name>…
   _ir_r="$1"; _ir_own="$2"; shift 2
   [ -f "$_ir_r/standards/naming/renames.tsv" ] || return 0
@@ -485,12 +480,8 @@ IREOF
   return 0
 }
 
-# THE HOOK COMMANDS OF A RENAMED FILE (harbor#961 W6). A box wired before a rename runs its guards under the old
-# names; the installer that ships the new ones merges its table additively, so both would be wired and every call
-# would run each guard twice, the old through its shim. So before the merge, a hook command word that is exactly
-# <cfg>/bin/<old> of a file this installer installs becomes <cfg>/bin/<new>, and an entry that is now the same
-# command as one before it in its matcher group is dropped (the first keeps its onFailure). A command naming
-# anything else, an operator's own hook among them, is untouched.
+# Before the additive merge, rewrite a hook command that is exactly <cfg>/bin/<old> of a file installed here, and drop the
+# duplicate that makes: else every call runs each guard twice. Any other command is untouched (harbor#961 W6).
 il_renamed_pairs() { # <repo root> <installed name>… -> old TAB new, one per renames.tsv bin/ row whose new name is listed
   _rp_r="$1"; shift
   [ -f "$_rp_r/standards/naming/renames.tsv" ] || return 0

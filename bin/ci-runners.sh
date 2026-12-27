@@ -86,8 +86,10 @@ ORCH="${HARBOR_SCOPE_FLEET_CONTROLLER_BIN:-$(sh "$(dirname -- "$0")/scope-roots.
 # shellcheck disable=SC2034 # EVENTS: read by the ci-runners-*-lib.sh this sources
 EVENTS="${HARBOR_CI_EVENTS_DIR:-$HOME/runners/harbor-linux/events}"
 # one events folder a container, and the job hook in a folder no container writes (harbor#1895)
-# shellcheck disable=SC2034 # RUNNER_EVENTS, HOOKS: read by the ci-runners-*-lib.sh this sources
-RUNNER_EVENTS="$EVENTS.d"; HOOKS="${EVENTS%/*}/hook"
+# shellcheck disable=SC2034 # RUNNER_EVENTS: read by the ci-runners-*-lib.sh this sources
+RUNNER_EVENTS="$EVENTS.d"
+# shellcheck disable=SC2034 # HOOKS: read by the ci-runners-*-lib.sh this sources
+HOOKS="${EVENTS%/*}/hook"
 # shellcheck disable=SC2034 # LABELS: read by the ci-runners-*-lib.sh this sources
 LABELS="${HARBOR_CI_LABELS:-self-hosted,Linux,ARM64}"
 NOW="${HARBOR_TEST_NOW:-$(date +%s)}"

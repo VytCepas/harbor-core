@@ -57,6 +57,7 @@ case "$(uname -s 2>/dev/null || :)" in MINGW*|MSYS*|CYGWIN*)
 esac
 COMPONENTS='constitution shim sec0 runtime floor prod-guard skills inject packs yard fleet'
 ONLY=''; PRUNE=0; WITH_B6=0; WITH_STOP=0; UNINSTALL=0; UNATTENDED=0; MEMBER=0; PIN=''
+# shellcheck disable=SC2034 # IL_TAKE: read by deploy-install-lib.sh
 il_opt() {
   case "$1" in
     --unattended) UNATTENDED=1; IL_TAKE=-1 ;;  # -1: kept out of IL_ARGV, so no fix line hands a person the runner's flag

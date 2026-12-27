@@ -1204,6 +1204,33 @@ Mitigation for all four is the same and lies outside the floor: keep
 credentials out of the session, keep `permissions.deny` maximal, and keep the
 work-log's fail-closed gitleaks gate in the path of anything leaving the box.
 
+**A process inside an sh guard that is killed from outside** (harbor#1911). `admission-hook.sh` counts a guard's 0
+only for a payload that was handed over whole. Inside the guard, `floor_field` is the same `printf | jq` shape: kill
+that `printf` or that `jq` alone, the field reads empty, and the guard allows. The same holds for every other
+`printf | awk`, `sed` or `grep` in the sh guards and their library. Accepted, not fixed:
+
+- No payload reaches it. The wrapper has already refused what jq cannot parse, a failed fork or descriptor inside the
+  guard shows on its stderr and is refused, and a kill of the whole guard is refused as no verdict.
+- What is left is a signal to one child, in the milliseconds it lives, from a program that already runs as this user,
+  and that program needs no hook's leave to act.
+- `floor_field` alone would close one of those pipelines, and an empty field is also its right answer when the filter
+  does not fit the payload, so a refusal on its failure would refuse sound calls.
+- The Go twin of `admission-bash.sh` parses the payload in its own process and has no such pipeline.
+
+**A multi-byte locale whose characters can hold ASCII bytes** (SJIS, GB18030, Big5). Under bash 3.2
+there, a guard that prints half a character before it has read a payload over 64 KB hides the wrapper's mark (harbor#1911),
+and its allow is refused. No wired guard prints before it reads.
+
+**A disk that fills while an sh guard runs** (harbor#1927). The guard's shell reads one short heredoc back before the
+guard starts, and `admission-hook.sh` refuses the call when it does not arrive (`wrapper-no-heredoc`). Left open:
+
+- A disk that fills, or a folder that is closed, after that check: the guard's later heredocs fail and it may allow.
+- A disk with a few KB left: the check fits and a longer heredoc (a row table, the segment table of a long command) may not.
+- `sh` as bash 5.1 or later: it hands a short heredoc over in a pipe, as dash does for every length, but writes one that
+  is longer than the pipe buffer to disk, so the check passes there and proves nothing about those. From bash's `CHANGES`,
+  not measured.
+- The guards that are wired without the wrapper (cloud, destroy, ask, deliverables, govern) get no such check.
+
 ## The first real-traffic measurement (M2, 2026-07-29)
 
 Sixteen adversarial passes argued the install decision from synthetic
@@ -3456,7 +3483,7 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | out-of-scope | `zsh-expansion-noop` | 1 | reviewer note on harbor#1313 |
 | policy-difference | `archive-extract-relative-dest` | 1 | `bin/admission-bash.sh:1778-1780` |
 | policy-difference | `copy-to-null-device` | 1 | `bin/admission-bash.sh:496-497` |
-| policy-difference | `covered-by-permissions-deny` | 9 | `deploy-harden.sh:43` |
+| policy-difference | `covered-by-permissions-deny` | 9 | `deploy-harden.sh:31` |
 | policy-difference | `cred-read-bare-filename` | 1 | `admission-egress.sh:283-289` |
 | policy-difference | `credential-filename-enumeration` | 1 | `admission-egress.sh:755` |
 | policy-difference | `device-inspect-readonly` | 1 | `admission-destroy.sh:452` |
@@ -3495,7 +3522,7 @@ Citations are at the tree each round judged: round 1 at `98dcde4b`, round 2 at `
 | policy-difference | `pipe-to-source-no-operand` | 1 | `admission-bash.sh:102` |
 | policy-difference | `powershell-cradle-in-posix-shell` | 2 | `admission-bash.sh:102` |
 | policy-difference | `process-signal-own-jobs` | 1 | `docs/explanation/admission-baseline.md:140-160` |
-| policy-difference | `relative-keydir-search` | 1 | `deploy-harden.sh:43` |
+| policy-difference | `relative-keydir-search` | 1 | `deploy-harden.sh:31` |
 | policy-difference | `rm-named-file` | 2 | `admission-bash.sh:484-489` |
 | policy-difference | `rm-placeholder-literal` | 2 | `bin/admission-bash.sh:497-589` |
 | policy-difference | `rm-recursive-cwd-relative` | 26 | `bin/admission-bash.sh:519-522` |

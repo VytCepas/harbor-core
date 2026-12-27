@@ -78,6 +78,7 @@ floor_read_stdin() {
 }
 
 # floor_field <jq-path> - extract a field from FLOOR_IN; empty on ANY failure so callers fail open.
+# Accepted (harbor#1911): so is a printf or jq here that is killed from outside. admission-baseline.md, Residual risks.
 floor_field() {
   [ -n "${FLOOR_IN:-}" ] || return 0
   printf '%s' "$FLOOR_IN" | "$FLOOR_JQ" -r "$1 // empty" 2>/dev/null || true
@@ -2396,6 +2397,8 @@ floor_mention_only() {
   case "$1" in *'$IFS'*|*'${IFS'*) return 1 ;; esac
   [ "${#1}" -le "$FLOOR_MAX_NORM" ] || return 1   # over the cap no rule has a table, and the scan must not outrun the hook timeout
   _mov="$(floor_mention_view "$1")" || return 1
+  # harbor#1850: `TZ=Area/City date` is a plain date, not a name that can carry a gate; a second name beside it stays.
+  _mov="$(printf '%s\n' "$_mov" | LC_ALL=C sed -E 's/(^|[[:space:](])TZ=[A-Z][A-Za-z]*\/[A-Z][A-Za-z_]* date([[:space:])]|$)/\1date\2/')"
   [ -n "$_mov" ] || return 1
   # A wrapper hides what follows it from the table's first word, so its presence anywhere refuses when any segment is wrapped.
   _mow=0

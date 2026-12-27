@@ -3,20 +3,9 @@
 #   sh deploy-harden.sh (--live | --dir PATH)           DRY RUN: exactly what would change, writes nothing
 #   sh deploy-harden.sh --apply (--live | --dir PATH)   write settings.json (backup first) and re-pin both baselines
 #
-# Safe · idempotent · backup-first · cross-platform (macOS + WSL). Syntax verified
-# against code.claude.com/docs/en/settings: deny overrides allow and applies in
-# EVERY permission mode. This script touches nothing but settings.json, its backup
-# and the two baselines B6 reads (.sec0-baseline.sha256, and .helm-floor-teeth where
-# the floor already pinned one). Token rescope and the POSIX shell-injection guard
-# are separate (see docs/how-to/harden-the-host.md and workstream B).
-#
-# Writes the way admission-deny.sh does: temp file, jq-validated, then moved into place
-# (this used to be `jq . > settings.json`, a truncate in place), then the teeth and
-# baseline re-pinned from the file just written, so B6 is not left drifted. Adding
-# `.env` for the first time (harbor#816) adds a top-level key, which the baseline's
-# `keys` field already tracks — the re-pin below covers it with no separate step.
-# NO .harbor-manifest ROWS (install standard §3): settings.json and the baselines are state, not a
-# file installed from the repo, and the baselines are B6's own store.
+# Touches only settings.json, its backup and the two baselines B6 reads; the file is written by temp, validate and mv,
+# then re-pinned from that file so B6 is not left drifted (harbor#765, harbor#816).
+# Removed notes: docs/explanation/code-cases/bin-deploy-harden.md
 set -eu
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 . "$HERE/library-log.sh"

@@ -41,6 +41,7 @@ fs_session_key() { printf '%s\n' "$1" | fs_session_keys; }
 # fleet_list <cache> <fleet-bin> <fleet-file> <out> — a CURRENT project list (harbor#1425): <cache> when under 1 h old, else
 # Fleet's answer within 60 s (hub_bounded: source library-hub.sh). 1 with LIST_WHY; 2 with no cache and no Fleet configured.
 fleet_list_ok() { jq -e -s 'length == 1 and (.[0] | type == "array" and all(.[]; type == "object"))' "$1" >/dev/null 2>&1; }
+# shellcheck disable=SC2034 # LIST_WHY: read by the scripts that source this
 fleet_list() {
   LIST_WHY=''
   _flm="$(fs_mtime "$1")"; _fla=''; [ -z "$_flm" ] || _fla=$(($(date +%s) - _flm))
