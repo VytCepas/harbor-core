@@ -7,7 +7,7 @@
 #   dangling    a note links to a slug no note carries. HARD under --strict.
 #   dead-path   a note cites ](./relative) that does not resolve. HARD.
 #   collision   two notes share a slug, so every link to it is ambiguous. HARD.
-#   cited-path  a note cites an absolute or ~ path that is not there (check memory.cited-path, harbor#643). REPORT-ONLY.
+#   cited-path  a note cites an absolute, ~ or <repo>/ path that is not there (check memory.cited-path, harbor#643). REPORT-ONLY.
 #   stale       not touched in a long time. REPORT-ONLY always: age is not a defect, and failing on it teaches
 #               touching files to silence a linter (constitution §2.11, a false positive is a defect).
 # Why sh and not the engine: it must run where bun does not (CI preflight), so the dangling definition exists in two
@@ -56,7 +56,7 @@ memory-lint (harbor#6) — deterministic anti-rot over a memory store
   --stale-days N staleness threshold in days (default 365, report-only)
   --names        also judge note and folder names (below), report-only
   CITED-PATH (check memory.cited-path, report-only, off with HARBOR_MEMORY_CITED_PATHS=0): an absolute or ~ path a note
-  cites that does not exist. Not judged: a pattern, placeholder or URL, a line that says the path is gone, and (counted
+  cites that does not exist, or a `<repo>/path` under PORT_ROOT ending in a file extension or a slash. Not judged: a pattern, placeholder or URL, a line that says the path is gone, and (counted
   as unchecked) a missing path in a system folder (/etc, /var, /usr, /home, /root, /srv: it may be a server's) or inside
   a repo under PORT_ROOT (default ~/port) that is not checked out.
 
@@ -206,8 +206,19 @@ IFS="$OLDIFS"
 
 # ── cited absolute and ~ paths (check memory.cited-path, harbor#643) ────────
 # `file<TAB>line<TAB>path` per candidate, one awk over every note. A URL never starts a token with / or ~, and a line that says a path is gone is history.
+# A relative path counts only as `<folder under PORT_ROOT that is or holds a checkout>/…`, ending in a file extension or a slash: anything else is prose.
+port_repos() { # run in $( ), so the glob switch stays in there
+  set +f
+  for _d in "${PORT_ROOT:-$HOME/port}"/*; do
+    case "$_d" in *[[:space:]]*) continue ;; esac   # a citation is cut at a space, so it cannot name this folder
+    for _g in "$_d/.git" "$_d"/*/.git; do
+      if [ -e "$_g" ]; then printf '%s ' "${_d##*/}"; break; fi
+    done
+  done
+}
 cited_of() { # <file>...
-  awk '
+  awk -v repos="$REPOS" '
+    BEGIN { nr = split(repos, r, " "); for (i = 1; i <= nr; i++) repo[r[i]] = 1 }
     { l = tolower($0); gsub(/—|–/, " ", l); gsub(/~?\/[^ `)]*/, "", l) }   # the words of a path are not the note saying it is gone
     l ~ /gone|removed|deleted|retired|decommissioned|no longer|not exist|n.t exist|never existed|missing|moved|renamed|replaced|formerly|obsolete|absent|wiped|dropped|resolves? nowhere|used to |~~/ { next }
     {
@@ -218,21 +229,23 @@ cited_of() { # <file>...
         p = t[i]
         sub(/^(\047|‘)+/, "", p)   # an apostrophe inside a name stays
         sub(/^(\*\*|<|\[)/, "", p); sub(/(\*\*|\]|>)$/, "", p)
-        if (p !~ /^~?\//) continue
+        rel = 0
+        if (p !~ /^~?\//) { h = p; if (!sub(/\/.*/, "", h) || !(h in repo)) continue; rel = 1; dir = (p ~ /\/(\047|’|[).,:!])*$/) }
         if (p ~ /[*?{}<>$%\\]|\[|\]|\.\.\.|…|XXX|YYYY|NNN|^\/path\/|\/path\/to|^~\/path(\/|$)/) continue
         sub(/[:#].*$/, "", p); sub(/(\047|’|[.!\/])+$/, "", p)
         if (p ~ /[-_]$/ || p ~ /\/\//) continue
-        if (p ~ /^~\/./ || p ~ /^\/[^\/]+\/./) printf "%s\t%d\t%s\n", FILENAME, FNR, p
+        if (rel) { if (dir || p ~ /\/[^\/]*[^\/.]\.[A-Za-z][A-Za-z0-9]*$/) printf "%s\t%d\t%s\n", FILENAME, FNR, p }
+        else if (p ~ /^~\/./ || p ~ /^\/[^\/]+\/./) printf "%s\t%d\t%s\n", FILENAME, FNR, p
       }
     }
   ' "$@"
 }
 # 0 there or not ours to judge · 1 missing · 2 unchecked. No process: a store can miss hundreds of paths.
 cited_missing() { # <path as cited>
-  case "$1" in "~/"*) _cp="$HOME/${1#??}" ;; *) _cp="$1"; _c1="${1#/}"; [ -d "/${_c1%%/*}" ] || return 0 ;; esac
+  _pr="${PORT_ROOT:-$HOME/port}"
+  case "$1" in "~/"*) _cp="$HOME/${1#??}" ;; /*) _cp="$1"; _c1="${1#/}"; [ -d "/${_c1%%/*}" ] || return 0 ;; *) _cp="$_pr/$1" ;; esac
   [ ! -e "$_cp" ] || return 0
   case "$1" in /etc/*|/var/*|/usr/*|/home/*|/root/*|/srv/*) return 2 ;; esac   # a system path may be a server this note is about
-  _pr="${PORT_ROOT:-$HOME/port}"
   case "$_cp" in "$_pr"/*) _rp="${_cp#"$_pr"/}"; [ -d "$_pr/${_rp%%/*}" ] || return 2 ;; esac
   _an="$_cp"
   while [ -n "$_an" ] && [ ! -e "$_an" ]; do _nx="$_an"; _an="${_an%/*}"; done
@@ -275,6 +288,7 @@ if [ "${HARBOR_MEMORY_CITED_PATHS:-1}" != 0 ]; then
   # shellcheck disable=SC2046 # one note per line, noglob is on
   set -- $(cat "$TMP/readable")
   IFS="$OLDIFS"
+  REPOS="$(port_repos)"
   [ "$#" -eq 0 ] || cited_of "$@" | LC_ALL=C sort -u -t'	' -k1,1 -k2,2n -k3 > "$TMP/candidates"
   [ ! -f "$TMP/candidates" ] || while IFS='	' read -r f ln p; do
     cited_state "$p" && continue
