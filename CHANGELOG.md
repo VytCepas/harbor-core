@@ -13,6 +13,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- The quality bench keeps its sessions apart and says what they were made with (harbor#1939). A session has its own project and temporary
+  folder, gone once it is scored; `run` and `report` refuse to mix versions, tasks or scoring (`--allow-version-mix`); an arm that is not
+  what it claims stops after one session; a Yard project starts green. `eval-quality.sh leftovers` lists what older runs left.
 - Three Stop checks no longer go silent (harbor#1932). `session.reply-handover` died in every turn with two or more commands, and it,
   `session.reply-shape` and the Stop gate gave up at one broken transcript line and hung on a 400 KB command. They read line by line now,
   and one that cannot judge leaves a ledger record (`reply-handover-unread`, `reply-shape-unread`, `subagent-done-gate-unread`,
