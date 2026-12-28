@@ -124,7 +124,6 @@ set -eu
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-log.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-fs.sh"
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/library-hub.sh"
-HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"; . "$HERE/library-gate.sh"   # GATE_MANIFEST: the file a repo opts in to the merge gate with
 log_init harbor-clean
 
 HOME_DIR="${HARBOR_HOUSEKEEPING_CLEAN_HOME:-$HOME}"
@@ -994,9 +993,7 @@ gh_checkout() {
 gh_prs() {
   selected waiting-prs || return 0
   _r="$1"; _s="$2"
-  # a repo with the gate's manifest merges by the one command the floor lets a session run too (harbor#1936)
-  if [ -f "$_r/$GATE_MANIFEST" ] && [ -f "$CFG/bin/gate-merge.sh" ]; then _mc="$CFG/bin/gate-merge.sh $_s %s"
-  elif [ -f "$_r/bin/gate-merge-check.sh" ]; then _mc="(cd $_r && sh bin/gate-merge-check.sh --merge %s --squash --delete-branch)"
+  if [ -f "$_r/bin/gate-merge-check.sh" ]; then _mc="(cd $_r && sh bin/gate-merge-check.sh --merge %s --squash --delete-branch)"
   else _mc="gh pr merge %s -R $_s"; fi
   while IFS="$TAB" read -r _n _b _up _dr _mg _ci; do
     _age="$(days "$_up")"

@@ -22,7 +22,7 @@ red-team	Stress-test an idea or plan with adversarial agents before committing	-
 telos	Need the operator's goals, beliefs, mission or identity to decide or word something	read TELOS.md, GOALS.md and BELIEFS.md under MEMORY/TELOS/ and MEMORY/IDENTITY.md in the config dir; nothing loads them at session start
 /atlas	Draw an architecture as a clickable atlas page	-
 /context-budget	See what this session costs before the first word, against the ceiling	-
-/gate-merge	Check a PR against the merge backstop, and merge it through the gate if it passes	-
+/gate-merge	Check a PR against the merge backstop and stop for a decision	-
 /skill-catalog	See everything installed, its tier, and whether the box drifted from the repo	-
 doc-atlas	Present an architecture or module structure to a person as a page	-
 doc-knowledge-base	Design or restructure a wiki or shared memory store people browse and agents search	-

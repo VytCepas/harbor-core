@@ -120,14 +120,6 @@ out="$(fireb PreToolUse 'gh pr merge 7 -R Own/Gov --squash' "$ELSE")"
 t_has "a -R slug from outside the repo is denied on a refusal" "$out" '"permissionDecision":"deny"'
 t_eq "the box deny is valid JSON" 0 "$(printf '%s' "$out" | jq -e . >/dev/null 2>&1; echo $?)"
 t_has "the deny names the repo the route runs in" "$out" "(in $GOVP)"
-# one moment, one order (harbor#1936): the floor refuses this same call and names gate-merge.sh, so the backstop never sends a session to a command the floor refuses
-t_has "no gate installed: the backstop's own merge is the route" "$out" 'Route (in '"$GOVP"'): sh bin/gate-merge-check.sh --merge 7'
-mkdir -p "$CFGB/bin" && : > "$CFGB/bin/gate-merge.sh"
-out="$(fireb PreToolUse 'gh pr merge 7 -R Own/Gov --squash' "$ELSE")"
-t_has "the gate installed: the route is its command" "$out" "<config dir>/bin/gate-merge.sh <owner/repo> <pr>, alone as the whole command"
-t_has "...and an override is the operator's" "$out" "the override is the operator's, from a terminal: sh bin/gate-merge-check.sh --merge 7 --force"
-t_eq "...with no other merge command" 1 "$(printf '%s' "$out" | grep -o -- '--merge 7' | grep -c .)"
-rm "$CFGB/bin/gate-merge.sh"
 # the decision log (harbor#957 item 4): the box deny is recorded under g=govern; the --note route is inject's
 mkledger() { # <dir> <script>… → a config dir whose bin/ holds the scripts and library-admission.sh, with a sink; prints the sink
   mkdir -p "$1/bin" "$1/MEMORY/OBSERVABILITY/probehost"; _lt="$1"; shift

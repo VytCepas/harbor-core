@@ -29,31 +29,6 @@ _m="$(_reason 'gh pr merge https://github.com/o/r/pull/12')"
 t_has "merge-raw: a PR URL gives repo and number" "$_m" "$CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
 _m="$(_reason 'gh pr merge')"
 t_hasnt "merge-raw: nothing in argv, still no placeholder" "$_m" "<"
-# A repo with its own ship script and no ship.config: the gate takes no such repo, so the script is the way (harbor#1935).
-_OWN="$T_TMP/own-script"; mkdir -p "$_OWN/.agents/scripts" "$_OWN/src"; git init -q "$_OWN"; : > "$_OWN/.agents/scripts/watch-pr.sh"
-t_hasnt "merge-raw: a script nobody added to the repo is not its way" "$(jq -cn --arg d "$_OWN" '{cwd:$d,tool_name:"Bash",tool_input:{command:"gh pr merge 12"}}' | sh "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" 2>&1 >/dev/null)" 'watch-pr.sh'
-git -C "$_OWN" add .agents
-jq -cn --arg d "$_OWN" '
-  {want: "block", rule: "merge-raw", ctx: {cwd: $d}} as $b
-  | ($b + {id: "own-script-by-number", cmd: "gh pr merge 12 --squash"}), ($b + {id: "own-script-of-the-branch", cmd: "gh pr merge --squash"}),
-    ($b + {id: "own-script-from-a-subfolder", cmd: "gh pr merge 12", ctx: {cwd: ($d + "/src")}}), ($b + {id: "own-script-another-repo", cmd: "gh pr merge 12 -R o/r"}),
-    ($b + {id: "own-script-another-repo-by-equals", cmd: "gh pr merge 12 -R=o/r"}),
-    ($b + {id: "own-script-another-repo-by-branch", cmd: "gh pr merge feat/x --repo o/r"}),
-    {id: "own-script-runs", want: "allow", cmd: ".agents/scripts/watch-pr.sh 12 --merge", ctx: {cwd: $d}}' > "$T_TMP/own.jsonl"
-t_table "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" "$T_TMP/own.jsonl"
-_own() { jq -cn --arg c "$1" --arg d "$2" '{cwd:$d,tool_name:"Bash",tool_input:{command:$c}}' | sh "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" 2>&1 >/dev/null | sed -n 1p; }
-_m="$(_own 'gh pr merge 12 --squash' "$_OWN/src")"
-t_has "merge-raw: the repo's own script is named, and nothing is said of what it checks: no guard read it" "$_m" \
-  'does not take it; the script it ships for this is .agents/scripts/watch-pr.sh PR_NUMBER --merge'
-t_hasnt "merge-raw:   and not the gate beside it" "$_m" 'gate-merge.sh'
-t_has "merge-raw: another repo in argv keeps the gate" "$(_own 'gh pr merge 12 -R o/r' "$_OWN")" "$CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
-t_has "merge-raw:   also when it is given as -R=o/r" "$(_own 'gh pr merge 12 -R=o/r' "$_OWN")" "$CLAUDE_CONFIG_DIR/bin/gate-merge.sh o/r 12"
-: > "$_OWN/.agents/ship.config"; git -C "$_OWN" add .agents
-_m="$(_own 'gh pr merge 12' "$_OWN")"
-t_has "merge-raw: a ship.config keeps the gate" "$_m" 'gate-merge.sh'
-t_hasnt "merge-raw:   and the script is not named" "$_m" 'watch-pr.sh'
-jq -c 'select(.want == "block") | .id += "-with-a-config"' "$T_TMP/own.jsonl" > "$T_TMP/own-config.jsonl"   # the twin reads that file too
-t_table "$CLAUDE_CONFIG_DIR/bin/admission-bash.sh" "$T_TMP/own-config.jsonl"
 _m="$(_reason 'git push origin main')"
 t_hasnt "merge-raw (push to main): no placeholder" "$_m" "<"
 _m="$(_reason "sh /tmp/gate-merge.sh o/r 12")"

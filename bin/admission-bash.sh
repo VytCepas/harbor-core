@@ -968,7 +968,7 @@ function seg(s,   n, w, i, j, a, tool, kind, repo, pr, sha, np, pos, sel, m, u) 
   for (j = i + 1; j <= n; j++) { a = w[j]
     if (a == "-R" || a == "--repo") { repo = w[j + 1]; j++; continue }
     if (a ~ /^--repo=/) { repo = substr(a, 8); continue }
-    if (a ~ /^-R./) { repo = substr(a, 3); sub(/^=/, "", repo); continue }
+    if (a ~ /^-R./) { repo = substr(a, 3); continue }
     if (a ~ /^(-b|--body|-t|--subject|-F|--body-file|--match-head-commit|-A|--author-email|--hostname)$/) { j++; continue }
     if (a ~ /^-/) continue
     pos[++np] = a }
@@ -998,16 +998,7 @@ gate_gh_merge_args() {
 }
 # gate_merge_hint — what a refused agent should run instead of a raw merge, resolved from its own argv. The merge command comes last and alone: gate-noncanonical
 # accepts nothing around it. gate-merge-check.sh without --merge is the read-only "may it merge?" and takes any wrapper.
-# A repo that tracks its own .agents/scripts/watch-pr.sh and no .agents/ship.config merges by that script: the gate takes no such repo (harbor#1935).
-gate_own_script() { # 0 iff the session's repo is one, and argv names no other repo
-  case "$(printf '%s\n' "$TARGETS" | awk -v mode=gh "$GATE_HINT_AWK" 2>/dev/null | head -1)" in '- '*) ;; '') case "$CMD" in *' -R'*|*' --repo'*) return 1 ;; esac ;; *) return 1 ;; esac
-  _god="$(floor_field '.cwd')"; [ -n "$_god" ] || _god="$PWD"
-  [ "$(gs_env -C "$_god" ls-files --full-name -- :/.agents/scripts/watch-pr.sh :/.agents/ship.config 2>/dev/null)" = .agents/scripts/watch-pr.sh ]
-}
 gate_merge_hint() {
-  if gate_own_script; then
-    printf 'this repo has no .agents/ship.config, so the approval gate does not take it; the script it ships for this is .agents/scripts/watch-pr.sh PR_NUMBER --merge'; return 0
-  fi
   _hcfg="$(gate_cfg_phys)"; _hargs="$(gate_gh_merge_args)"
   if [ -n "$_hargs" ]; then
     printf 'to ask "may it merge?" without merging, HARBOR_SCOPE_REPO=%s sh %s/bin/gate-merge-check.sh %s; to merge, run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off: %s/bin/gate-merge.sh %s' \

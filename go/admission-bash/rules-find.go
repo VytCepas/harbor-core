@@ -716,7 +716,7 @@ func gateHintSeg(mode, s string) string {
 			continue
 		}
 		if len(a) >= 3 && strings.HasPrefix(a, "-R") {
-			repo = strings.TrimPrefix(a[2:], "=")
+			repo = a[2:]
 			continue
 		}
 		if reHintSkip.MatchString(a) {
@@ -785,9 +785,9 @@ func (g *guard) gateGhMergeArgs() string {
 	return hrp
 }
 
-// gs_env <git arguments>: its stdout, or "" where git failed and said nothing
-func (g *guard) gsEnv(gitArgs ...string) string {
-	args := append([]string{"-c", "core.attributesFile=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "core.untrackedCache=false", "-c", "core.sshCommand=false", "-c", "credential.helper=", "-c", "protocol.ext.allow=never", "-c", "core.fileMode=true"}, gitArgs...)
+// gs_env remote get-url origin, in the hook's own working directory, then the sed.
+func (g *guard) gitOriginURL() string {
+	args := []string{"-c", "core.attributesFile=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "core.untrackedCache=false", "-c", "core.sshCommand=false", "-c", "credential.helper=", "-c", "protocol.ext.allow=never", "-c", "core.fileMode=true", "remote", "get-url", "origin"}
 	cmd := exec.Command("git", args...)
 	var env []string
 	for k, v := range g.env {
@@ -802,15 +802,9 @@ func (g *guard) gsEnv(gitArgs ...string) string {
 	if err != nil && len(out) == 0 {
 		return ""
 	}
-	return string(out)
-}
-
-// gs_env remote get-url origin, in the hook's own working directory, then the sed.
-func (g *guard) gitOriginURL() string {
-	out := g.gsEnv("remote", "get-url", "origin")
 	// sed -E 's#^.*github\.com[:/]##; s#/+$##; s#\.git$##' runs per line; the caller keeps the whole text
 	var b strings.Builder
-	for _, l := range lines(out) {
+	for _, l := range lines(string(out)) {
 		l = reOrigin.ReplaceAllString(l, "")
 		l = strings.TrimRight(l, "/")
 		l = strings.TrimSuffix(l, ".git")
@@ -819,27 +813,7 @@ func (g *guard) gitOriginURL() string {
 	return cs(b.String())
 }
 
-// gate_own_script
-func (g *guard) gateOwnScript() bool {
-	h := g.gateHint("gh")
-	if h == "" {
-		if strings.Contains(g.cmd, " -R") || strings.Contains(g.cmd, " --repo") {
-			return false
-		}
-	} else if !strings.HasPrefix(h, "- ") {
-		return false
-	}
-	d := g.field(".cwd")
-	if d == "" {
-		d = g.pwd
-	}
-	return cs(g.gsEnv("-C", d, "ls-files", "--full-name", "--", ":/.agents/scripts/watch-pr.sh", ":/.agents/ship.config")) == ".agents/scripts/watch-pr.sh"
-}
-
 func (g *guard) gateMergeHint() string {
-	if g.gateOwnScript() {
-		return "this repo has no .agents/ship.config, so the approval gate does not take it; the script it ships for this is .agents/scripts/watch-pr.sh PR_NUMBER --merge"
-	}
 	hcfg := g.gateCfgPhys()
 	hargs := g.gateGhMergeArgs()
 	if hargs != "" {

@@ -44,10 +44,6 @@ write ~/.local/state/harbor/ci-governor
 read /etc/ssl/cert.pem
 read /private/etc/ssl/cert.pem
 read ~/.cache/uv/**/certifi/cacert.pem
-# The env template (harbor#1935): `Read(//**/.env.*)` closes it too, so `git add` and a repo's own lint fail in every project that
-# ships one. A name published by convention, never a credential (admission-egress.sh says the same). A pattern opens only what it
-# names: `.env` and every other `.env.*` stay closed, and a link of this name to one of them is judged as its target.
-read /**/.env.example
 # Key stores core can name (#555 P5): a confined command never needs to read them. The rest stays with #193.
 secret ~/.ssh
 secret ~/.aws/credentials

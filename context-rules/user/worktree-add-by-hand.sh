@@ -45,5 +45,5 @@ inside the Claude sandbox fails halfway (`.git/config` and `.git/worktrees` are 
 with no upstream and no tree, and was the common way to start one here (1,059 direct calls, 113 failed halfway, in 14 days).
 `new` writes the same paths, so it runs outside the sandbox only as the deployed copy named by its path, alone as the whole
 command (`<config dir>/bin/worktree.sh new <branch>`: no `sh` prefix, chain, pipe or redirect, and the `worktree` PATH name
-is not that row; harbor/D-100, needs confinement_strict). It works on the repo you stand in: for another one, `cd` there in a
-call of its own first, because a variable before the command keeps it inside the sandbox. It never touches the main checkout.'
+is not that row; harbor/D-100, needs confinement_strict). In a repo other than harbor, prefix
+`HARBOR_SCOPE_ROOT=<repo root>`; it never touches the main checkout.'
