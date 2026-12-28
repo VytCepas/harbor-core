@@ -194,17 +194,5 @@ ag goto https://ads.google.com/ '--ui=a look' >/dev/null
 t_eq "a refused site, with the reason given" "claude-abc123def456	goto	ads.google.com	blocked-site	a look" "$(row)"
 aag signin https://analytics.google.com/ >/dev/null; aag signin --done >/dev/null
 t_eq "a sign-in window" "claude-abc123def456	signin	analytics.google.com	signin	a window for the operator" "$(row)"
-STUB_PAGE_URL='https://accounts.google.com/v3/signin/identifier?continue=x'; STUB_PAGE_TITLE='Sign in'; export STUB_PAGE_URL STUB_PAGE_TITLE
-t_eq "a goto that ends on a sign-in page is refused" "exit 1" "$(ag goto https://console.cloud.google.com/ '--ui=a look')"
-t_eq "...and leaves one row, by the site that was asked for" "claude-abc123def456	goto	console.cloud.google.com	signed-out	a look" "$(row)"
-ag goto 'https://accounts.google.com/v3/signin/identifier?continue=x' >/dev/null
-t_eq "a sign-in page asked for by its own address is named as itself" "claude-abc123def456	goto	accounts.google.com	signed-out	-" "$(row)"
-t_eq "a reload of that page is refused" "exit 1" "$(ag reload)"
-t_eq "...and adds no row" 6 "$(grep -c . "$SITES")"
-ag tab-new https://console.cloud.google.com/ '--ui=a look' >/dev/null
-t_eq "a tab-new that ends on one leaves its row too" "claude-abc123def456	tab-new	console.cloud.google.com	signed-out	a look" "$(row)"
-STUB_PAGE_URL='https://me:secret@analytics.google.com:443/x'; ag goto https://analytics.google.com/ >/dev/null
-t_eq "a user name or a port in the landing address stays out of the row" "claude-abc123def456	goto	analytics.google.com	opened	-" "$(row)"
-unset STUB_PAGE_URL STUB_PAGE_TITLE
-t_eq "each with its time in UTC" 8 "$(grep -cE '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	' "$SITES")"
+t_eq "each with its time in UTC" 4 "$(grep -cE '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	' "$SITES")"
 t_done

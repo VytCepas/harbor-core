@@ -1312,11 +1312,8 @@ async function hotLanded(...a: Parameters<typeof hot>): Promise<Res> {
     if (on) lastSite.set(S, on);
     return r;
   } catch (e) {
-    // A sign-in page ends the call too: its row names the site a goto asked for, or the one a click left (the sign-in page when
-    // that is unknown); a reload of it adds none.
-    const m = e instanceof Refusal ? /^(?:hand-off: )?(blocked site|human check|signed out): (\S+)/.exec(e.message) : null;
-    const asked = m?.[1] !== 'signed out' ? '' : verb === 'goto' ? urlHost(args.find((x) => !x.startsWith('--')) ?? '') : was;
-    if (m && (m[1] !== 'signed out' || MOVES.has(verb))) siteLog(S, verb, asked || (m[2].startsWith("'") ? was : m[2]), m[1].replace(' ', '-'), why);
+    const m = e instanceof Refusal ? /^(?:hand-off: )?(blocked site|human check): (\S+)/.exec(e.message) : null;
+    if (m) siteLog(S, verb, m[2].startsWith("'") ? was : m[2], m[1].replace(' ', '-'), why);
     throw e;
   }
 }
@@ -1472,13 +1469,12 @@ function trimmed(file: string) {   // makes the folder, and past TIMINGS_MAX kee
   fs.writeFileSync(tmp, readText(file).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, file);
 }
 // The lasting record of what agents opened (harbor#1957; access-browser-agent.sh _site_log writes the same file): time, session,
-// verb, host, what came of it (opened, live-change, blocked-site, human-check, signed-out), the --ui= reason. A host, never the address or
+// verb, host, what came of it (opened, live-change, blocked-site, human-check), the --ui= reason. A host, never the address or
 // page text; the session folder's own logs go with the session. One line a goto, and one where a click left the site.
 const SITES: string = path.join(HOME, '.local', 'state', 'harbor', 'chrome-sites.tsv');
 const MOVES = new Set(['goto', 'click', 'dblclick', 'press', 'keydown', 'keyup', 'type', 'fill', 'select', 'check', 'go-back', 'go-forward', 'tab-select', 'mouseup', 'dialog-accept', 'webmcp-call']);
 const lastSite = new Map<string, string>();
-function siteLog(S: string, verb: string, at: string, what: string, why: string) {
-  const host = at.replace(/^.*@/, '').replace(/:[0-9]*$/, '');   // a user name or a port is no host, whoever calls
+function siteLog(S: string, verb: string, host: string, what: string, why: string) {
   if (!host) return;
   try { trimmed(SITES); fs.appendFileSync(SITES, [new Date().toISOString().slice(0, 19) + 'Z', S, verb, host, what, why.replace(/[\t\r\n]/g, ' ') || '-'].join('\t') + '\n'); } catch { /* a courtesy, like the timing: a call never fails for it */ }
 }

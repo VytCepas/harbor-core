@@ -136,20 +136,7 @@ put page_url 'https://tagmanager.google.com/'; mcp click e3 >/dev/null
 t_eq "a click that leaves it does" "claude-abc123def456	click	tagmanager.google.com	opened	-" "$(row)"
 mcp confirm_click e4 >/dev/null
 t_eq "a confirmed live change does, by name" "claude-abc123def456	confirm-click	tagmanager.google.com	live-change	-" "$(row)"
-land 'https://accounts.google.com/v3/signin/identifier?continue=x' 'Sign in'
-t_eq "a goto that ends on a sign-in page is refused" "exit 1" "$(mcp goto https://console.cloud.google.com/ '--ui=a look')"
-t_eq "...and leaves its row, by the site that was asked for" "claude-abc123def456	goto	console.cloud.google.com	signed-out	a look" "$(row)"
-mcp goto 'https://accounts.google.com/v3/signin/identifier?continue=x' >/dev/null
-t_eq "a sign-in page asked for by its own address is named as itself, not as the site before it" "claude-abc123def456	goto	accounts.google.com	signed-out	-" "$(row)"
-land https://analytics.google.com/x 'Reports'; mcp goto https://analytics.google.com/x >/dev/null
-put page_url 'https://tagmanager.google.com/'; mcp click e3 >/dev/null; put page_url 'https://accounts.google.com/v3/signin/identifier?continue=x'
-t_eq "a click that ends on one is refused" "exit 1" "$(mcp click e3)"
-t_eq "...with a row that names the site it left, not the last one typed" "claude-abc123def456	click	tagmanager.google.com	signed-out	-" "$(row)"
-t_eq "a reload of the sign-in page is refused" "exit 1" "$(mcp reload)"
-t_eq "...and adds none" 8 "$(grep -c . "$SITES")"
-rm -f "$WD/.last-url" "$WD/.app-host"; put page_url 'https://me:secret@accounts.google.com:443/signin?x=1'; mcp click e3 >/dev/null
-t_eq "with no site known the row names the sign-in page, its host alone" "claude-abc123def456	click	accounts.google.com	signed-out	-" "$(row)"
-t_eq "each has its time in UTC" 9 "$(grep -cE '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	' "$SITES")"
+t_eq "each with its time in UTC" 3 "$(grep -cE '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	' "$SITES")"
 
 t_section "mutants: each check is what the cases above rest on"
 wipe
