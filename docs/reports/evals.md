@@ -1354,6 +1354,15 @@ reached is reached, however long the way; what is left to measure is how good th
 arm and per scenario; `[ways]` in `quality.toml` says where each way fits. Limits: a plan the model only thought is not in the log; no scenario is a vague
 request yet, so whether `/grilling` is taken is asked by the routing bench alone; a better score beside a way does not show that the way caused it.
 
+**How the work was done, and what it left behind (harbor#1941).** A harness is there for a structured system, a way of approaching a situation and the right path; whether the
+work is right is only the way in. So a task may name its forks, the points where several ways look fine and a page of its own project settles which is right (`marks.toml`; how to write one:
+"Marks" in `authoring.md`). The report opens with what each setup adds against its control, one label per line: better, worse, no difference that matters, or cannot see. "No difference" is said only in a run
+in which `hinted-opus-high` was surely better, and by 20 points or more: the plain agent with a sheet that names the questions and the pages, never the answers. Below that: the path by kind of question, whether the settling line was on
+screen before the first change, whether a fact has one home and a new member looks like its siblings, how far two sessions on one job build the same system, how many places a later request still has to touch,
+and for each part of Harbor and Yard whether its moment came, whether it spoke, and whether the right way was taken then. Which files a call changed is
+seen on the disk, by a look after each result while the session runs; older logs and the rehearsal have only the words of the command. Limits: what a
+part "speaks" is a text looked for in what hooks and tools gave back; no session has run on these tasks yet, so nothing says how often a plain agent goes wrong at a fork.
+
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
 the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
@@ -1581,7 +1590,8 @@ after-run are compared with one set of scorers.
   counted) a sample whose fixture changed since. A log from before the digest is checked against the fixture at the
   revision Inspect stored.
 - **Models are pinned and checked.** Every arm names a full model ID and an effort: `claude-haiku-5-5`, `claude-sonnet-5-6`,
-  and `claude-opus-5-6` at high and at low effort. The Opus arms are not run by default.
+  and `claude-opus-5-6` at high and at low effort. Since 2026-12-28 a run that names no arm takes Opus at high effort for every setup;
+  the other arms are named with `--arm`.
   - Each sample records the model its session resolved. It matches its pin when it starts with the pinned ID, so a dated
     ID matches.
   - A session that recorded no model (usage limit, auth, network) is an errored sample, never a mismatch.

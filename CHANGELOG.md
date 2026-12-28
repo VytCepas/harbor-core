@@ -13,6 +13,14 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- The quality bench reads how a job was done and what it left behind, beside whether it is right (harbor#1941). A task may name its forks
+  in `marks.toml`: points where several ways look fine and a page of the project settles which is right. The report opens with what each
+  setup adds, each line labelled better, worse, no difference that matters, or cannot see; then the path, whether the settling line was
+  seen before the first change, whether a fact has one home and a new member looks like its siblings, whether two sessions on the same job
+  build the same system, what a later request still has to touch, and what each part of Harbor and Yard did at the fork it was meant for.
+  Which files a call changed is seen on the disk after each result, not read from the command.
+  New arm `hinted-opus-high`: it proves that a run can see a difference. A run that names no arm now takes Opus 5.6 at high effort for every
+  setup. First job of this kind: `guard-again`, with its quiet twin.
 - An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
   path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
   path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop
