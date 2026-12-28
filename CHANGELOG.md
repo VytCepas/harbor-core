@@ -13,11 +13,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
-  path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
-  path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop
-  gate runs the tests at the same Stop. New: `contracts/taught-commands.tsv`, one row for every command a shown text teaches and what the
-  guards say to it, held both ways by `tests/context/taught/taught.test.sh`.
 - The notes about a file edit also speak when the edit is made through the shell (harbor#1934): a heredoc, `tee`, `sed -i` or Python write draws
   the note the Write tool draws, for `context:name-note`, `route-new-script`, `route-test-with-change`, `toolchain-owner` and
   `reroute-after-refusal`; `default-way-route` also reads a Python write. A write whose file cannot be named draws nothing and is counted

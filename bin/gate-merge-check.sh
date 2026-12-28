@@ -418,7 +418,7 @@ if [ "$VERDICT" = pass ]; then
   log_ok "#$PR — $ROWS check(s) pass, $REQROWS of them required"
 else
   log_fail "REFUSED  $(printf '%s\n' "$WHY" | sed -n 1p)"
-  log_fix "re-run once the check passes; an override is the operator's, from a terminal, and is recorded: sh bin/gate-merge-check.sh --merge $PR --force"
+  log_fix "re-run once the check passes; sh bin/gate-merge-check.sh --merge $PR --force overrides and records it"
   printf '%s\n' "$WHY" | sed 1d | sed 's/^ *//' | while IFS= read -r _wl; do [ -z "$_wl" ] || log_note "$_wl"; done
 fi
 [ -z "$REVIEW_NOTE" ] || log_note "$REVIEW_NOTE"

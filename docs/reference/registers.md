@@ -92,7 +92,6 @@ reference to an id that is not there are each red (`standard.register-declared`,
 | `contracts/session-waiting.tsv` | session | id | `id regex positive negative` | - | `hooks/session-state/session-state.sh` | a pattern that says the session waits on the operator |
 | `contracts/shims.tsv` | deploy | name | `name root rel` | root>contracts/roots.tsv:var | `bin/deploy-shim-install.sh` | a PATH shim and the root it resolves against |
 | `contracts/agent-tools.tsv` | skill | kind+name | `kind name situation use_when invocation fallback` | - | `bin/skill-catalog.sh` | the use-when and exact invocation of every agent-facing harbor verb and bin tool |
-| `contracts/taught-commands.tsv` | skill | taught | `taught use guard example` | - | `tests/context/taught/taught.test.sh` | every command a loaded text teaches, and what the guards say to it (harbor#1936) |
 | `contracts/skill-book-router.tsv` | skill | skill | `skill situation fallback` | - | `bin/skill-catalog.sh` | the situation each skill answers |
 | `contracts/eval-route.tsv` | eval | id | `id route prompt outward` | - | `bin/eval-quality.sh` | the task prompt, per index row, a headless session is given to measure whether it takes the row's route |
 | `contracts/streams.tsv` | audit | id | `id path writer needle shape retention sensitivity on_fail target_on_fail lane` | - | `bin/audit-stream-lib.sh` | every log stream, its writer and its retention |
