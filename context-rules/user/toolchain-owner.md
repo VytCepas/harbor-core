@@ -1,17 +1,16 @@
 ---
 order: 89
-description: A Write, Edit or Bash file write that adds pip, venv, pipx or an npm-family command to a build surface where uv or bun owns dependencies names the uv or bun form
+description: A Write or Edit that adds pip, venv, pipx or an npm-family command to a build surface where uv or bun owns dependencies names the uv or bun form
 class: route
 event: PreToolUse
-tool: Write|Edit|MultiEdit|Bash
+tool: Write|Edit|MultiEdit
 when: payload-contains pip|venv|npm|npx|yarn|pnpm|package-lock.json
-when: writes-file
 once: never
 run: toolchain-owner.sh
 ---
 
 <!--
-Moment: the Write, Edit or Bash file write (bash-writes.awk, harbor#1934) that puts the line into a Dockerfile, a workflow, a justfile, a Makefile, a shell script or
+Moment: the Write or Edit that puts the line into a Dockerfile, a workflow, a justfile, a Makefile, a shell script or
 package.json's scripts. A repo declares its owners itself (toolchain-match.sh says how); an install the agent runs is the
 admission layer's, and a line written into a file is invisible there until CI runs it. Lines the file already had, and
 `uv pip`, `uv venv`, `bunx`, pip-audit-style names, comments and step names, are silent.

@@ -11,9 +11,8 @@
 #   hl_tool <name> <rel>   print the command that runs an owner here: the PATH name when `command -v` finds it, else
 #                      `sh <checkout>/<rel>`; fail (print nothing) when neither resolves, so the pack stays silent
 #   hl_other <script>  0 iff the sibling pack script would speak for this same payload (one note per call, not two)
-#   hl_writes <dir>    the files a Bash call writes, one line each: <n> TAB <absolute path>, and the text it adds in $HL_WD/<n>
+#   hl_writes <dir>    the files a Bash call writes, one line each: <n> TAB <absolute path>, and the text it adds in <dir>/<n>
 #                      (bash-writes.awk beside this file says what it reads and what it leaves silent). Non-zero: it could not run.
-#                      HL_WD is the engine's own reading of this call when it made one (HARBOR_CONTEXT_WRITES, harbor#1934), else <dir>.
 #                      A bound it hit is said on stderr, which the engine shows under --explain
 #   hl_once <id> <path>    0 the first time this session a pack speaks about a path: the engine's own `once: match` key for a
 #                      Write of that path, so a file draws one note however it is written (the engine keys a Bash call on its command)
@@ -84,18 +83,12 @@ hl_segs() {
 }
 
 hl_writes() { # <dir>
-  HL_WD="${HARBOR_CONTEXT_WRITES:-}"
-  if [ -n "$HL_WD" ]; then _hl_named < "$HL_WD/paths"; return; fi
-  HL_WD="$1"
   [ -f "$HL_DIR/bash-writes.awk" ] || return 1
   [ "${#HL_CMD}" -le 262144 ] || { printf 'bash-writes: not read: a command past 256 KB\n' >&2; return 0; }
   _bw="$(printf '%s\n' "$HL_CMD" | LC_ALL=C BW_CWD="${HL_CWD:-$PWD}" BW_DIR="$1" awk -f "$HL_DIR/bash-writes.awk" 2>/dev/null)" || return 1
-  [ -z "$_bw" ] || printf '%s\n' "$_bw" | _hl_named
-}
-_hl_named() { # the parser's lines -> those that name a file
-  while IFS= read -r _bl; do
-    case "$_bl" in 0[!0-9]*) printf 'bash-writes: stopped at %s; what came before it was read\n' "${_bl#??}" >&2 ;; '?'*) ;; *) printf '%s\n' "$_bl" ;; esac
-  done
+  case "$_bw" in "0$(printf '\t')"*) printf 'bash-writes: stopped at %s; what came before it was read\n' "$(printf '%s\n' "$_bw" | sed -n '1s/^0.//p')" >&2
+    _bw="$(printf '%s\n' "$_bw" | sed 1d)" ;; esac
+  [ -z "$_bw" ] || printf '%s\n' "$_bw"
 }
 
 hl_once() { # <pack id> <path>; no ledger (no session id, --explain) speaks every time, as the engine does
@@ -103,15 +96,6 @@ hl_once() { # <pack id> <path>; no ledger (no session id, --explain) speaks ever
   _k="$(printf '%s' "$2" | cksum)"; _k="$1:${_k% *}${_k#* }"
   if [ -f "$HARBOR_CONTEXT_LEDGER" ] && grep -qxF "$_k" "$HARBOR_CONTEXT_LEDGER" 2>/dev/null; then return 1; fi
   printf '%s\n' "$_k" >> "$HARBOR_CONTEXT_LEDGER" 2>/dev/null || :
-}
-
-hl_harbor_tree() { # 0 iff the call stands in a Harbor checkout, whose suites have their own runner; every other repo runs its tests its own way
-  _d="${HL_CWD:-$PWD}"
-  while [ -n "$_d" ] && [ "$_d" != / ]; do
-    if [ -f "$_d/bin/test-suite-run.sh" ] && [ -f "$_d/contracts/suites.txt" ]; then return 0; fi
-    _d="${_d%/*}"
-  done
-  return 1
 }
 
 hl_operator_here() {
@@ -141,7 +125,7 @@ hl_tool() {
 
 hl_other() { # <sibling script>: its answer for this payload, so only one of two packs speaks
   [ -f "$HL_DIR/$1" ] || return 1
-  [ -n "$(printf '%s' "$HL_P" | HARBOR_CONTEXT_LEDGER='' sh "$HL_DIR/$1" 2>/dev/null)" ]   # asked, not spoken: no ledger, so hl_once spends nothing
+  [ -n "$(printf '%s' "$HL_P" | sh "$HL_DIR/$1" 2>/dev/null)" ]
 }
 
 hl_no_human() {

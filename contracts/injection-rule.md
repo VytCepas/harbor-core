@@ -294,10 +294,6 @@ id stops at 27 characters: the writer keeps 40. A line in shadow records the sam
 row token can equal these, because a row id never starts with `-`. `bin/admission-observe-report.sh` lists them with
 the shadow rows, which is where the defect is read.
 
-**A Bash write whose file cannot be named** (a path in a variable or a glob, a path Python computes, quotes that do not close, a reading bound that
-was hit, a reader that could not run) draws no note and records `bash-writes-unread` with `d=shadow`, once a call, no matter how many packs asked. It holds no text of the
-command; `--explain` says which of the reasons it was. It counts a call only when a `writes-file` pack was about to run on it (harbor#1934).
-
 ### The ledger key
 
 | `once` | Box-tier pack | Repo-tier pack (the governed tree or a reached one) |
@@ -322,15 +318,6 @@ A `run:` script may keep the scope itself: the engine exports `HARBOR_CONTEXT_LE
 session id), and the script reads and appends a `ctx:<id>` line, so it can send its explanation once and a short line after
 (`agent-brief`). A pack that reads a Bash call's file writes keeps the `match` key of the path the same way (`hl_once`,
 `library-first`), so a file draws one note a session whichever tool wrote it.
-
-**What a Bash call writes is read once** (harbor#1934). When the script of the first `writes-file` pack is about to start, the engine runs
-`bash-writes.awk`, beside the packs, and exports the folder that holds the result as `HARBOR_CONTEXT_WRITES`; `hl_writes` (`route-lib.sh`) hands it to
-each pack, and reads the command itself where the engine did not. The folder is private and goes with the call. A command that names no file it
-writes starts no `writes-file` pack at all, and a box pack's `payload-contains` words are asked again of the paths and the text it writes, so
-`python3 a.py > /tmp/log` starts no pack that looks for a `.py` file.
-The `run:` packs bound to a file edit read it; the predicates `path-contains` and `content-contains` still see the file tools alone. One hook stays
-wired to the file tools: `context-resolve.sh` (PostToolUse). It records the tree a session writes to, not a note about the edit, and
-on Bash it would start after every command, reads included.
 
 The engine reads the payload's fields once, in one `jq`, and exports what a `run:` script would otherwise parse out of its stdin again:
 `HARBOR_CONTEXT_TOOL`, `HARBOR_CONTEXT_SID`, `HARBOR_CONTEXT_CWD`, `HARBOR_CONTEXT_AGENT` and `HARBOR_CONTEXT_COMMAND`, under `HARBOR_CONTEXT_FIELDS=1`.
@@ -472,7 +459,7 @@ interpolated into a command, or used as a glob.
 | `path-contains <text>` | `tool_input.file_path` contains the text |
 | `content-contains <text>` | the written content or the tool's response contains the text |
 | `payload-contains <word>[\|<word>…]` | the event's raw JSON text, less its `transcript_path`, contains any one of the `|`-separated words, as the harness wrote it (no `"` or `\` in a word; the harness does not `\u`-escape what it need not). A gate for a `run:` pack: put a superset of what the script can match, and a call it would answer with nothing never forks it |
-| `writes-file` | the call may write a file: any tool but Bash; for Bash a heredoc, `tee`, an in-place `sed`, Python's `.write` or `open(`, or a `>` that is not `/dev/null` or `>&1`. A gate, beside `payload-contains`, for a pack whose script reads Bash writes (`hl_writes`), which is skipped when the command names no file it writes |
+| `writes-file` | the call may write a file: any tool but Bash; for Bash a heredoc, `tee`, an in-place `sed`, Python's `.write` or `open(`, or a `>` that is not `/dev/null` or `>&1`. A gate, beside `payload-contains`, for a pack whose script reads Bash writes (`hl_writes`) |
 | `repo-has <relpath>` | that path exists in the session's repo |
 | `tool-is <name>` | the tool name is exactly that |
 | `source-is <value>` | `SessionStart` only — why the session started: `startup` · `resume` · `clear` · `compact` · `fork` |

@@ -6,6 +6,11 @@ set -u
 case "$0" in */*) _H="${0%/*}" ;; *) _H=. ;; esac
 . "$_H/route-lib.sh" 2>/dev/null || exit 0
 
+# The one place a call becomes a written path; nothing below asks which tool it was.
+written_file() {
+  case "${HL_TOOL:-}" in Write|Edit|MultiEdit) printf '%s' "${HL_FP:-}" ;; esac
+}
+
 # Paths on stdin -> "test" or "source" TAB path; anything that is neither prints nothing. Code this repo did not write goes first, so
 # a vendored test is no test of its own.
 kind() {
@@ -25,58 +30,27 @@ git_tests() {
     ':(glob)**/*.test.*' ':(glob)**/*.spec.*' ':(glob)**/test.*' ':(glob)**/spec.*' 2>/dev/null)" || return 2
   printf '%s\n' "$_g" | sed 's/^[ MADRCUT?!][ MADRCUT?!] //; s/.* -> //; s/^"//; s/"$//' | has_test
 }
-# The repo a written path is in -> TOP, REL. Judged by its path inside the repo: a checkout that itself lives under a tests/ directory is still source.
-locate() { # <absolute path>
-  _d="${1%/*}"; while [ -n "$_d" ] && [ ! -d "$_d" ]; do _d="${_d%/*}"; done
-  TOP="$(git -C "${_d:-/}" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$TOP" ] || return 1
-  REL="$(git -C "${_d:-/}" rev-parse --show-prefix 2>/dev/null)${1#"${_d%/}"/}"
-  KIND="$(printf '%s\n' "$REL" | kind)"
-}
 # A test has changed: spend this pack's own once-key, so the engine does not start it again this session.
 settled() {
   if [ -n "${HARBOR_CONTEXT_LEDGER:-}" ]; then printf '%s\n' route-test-with-change >> "$HARBOR_CONTEXT_LEDGER" 2>/dev/null || :; fi
   exit 0
 }
 
-# The one place a call becomes a written source file -> F, TOP, REL, and TEXT, the file that holds what a Bash call adds to it; no F, nothing to say.
-# A Bash call can write several (harbor#1934): the first source file is the one named, and a test in the same call is the test that comes with it.
-written_file() {
-  F=''; TEXT=''
-  if [ "$HL_TOOL" != Bash ]; then
-    _p="${HL_FP:-}"; [ -n "$_p" ] || return 0
-    case "$_p" in /*) ;; *) _p="${HL_CWD:-$PWD}/$_p" ;; esac
-    ! locate "$_p" || case "$KIND" in source*) F="$_p" ;; esac
-    return 0
-  fi
-  _lines="${HARBOR_CONTEXT_WRITES:-}"
-  if [ -n "$_lines" ]; then HL_WD="$_lines"; _lines="$_lines/paths"   # the engine has read it: its lines that name no file end in no source extension
-  else
-    W="$(mktemp -d "${TMPDIR:-/tmp}/route-test-with-change.XXXXXX")" || return 0
-    trap 'rm -rf "$W"' EXIT INT TERM
-    _lines="$W/lines"; hl_writes "$W" > "$_lines" || return 0
-  fi
-  while IFS="$(printf '\t')" read -r _n _p; do
-    case "$_p" in *.py|*.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.mts|*.cts|*.go|*.rb|*.sh|*.bash) ;; *) continue ;; esac
-    locate "$_p" || continue
-    case "$KIND" in
-      # Before the first commit no git state shows this test, and the transcript shows only the file tools' writes: this call is the one sight of it.
-      test*) git -C "$TOP" rev-parse -q --verify HEAD >/dev/null 2>&1 || settled; exit 0 ;;
-      source*) [ -n "$F" ] || { F="$_p"; _st="$TOP"; _sr="$REL"; [ ! -f "$HL_WD/$_n" ] || TEXT="$HL_WD/$_n"; } ;;
-    esac
-  done < "$_lines"
-  [ -z "$F" ] || { TOP="$_st"; REL="$_sr"; }
-}
-
 hl_init
 command -v jq >/dev/null 2>&1 || exit 0
 hl_more
-written_file
+F="$(written_file)"
 [ -n "$F" ] || exit 0
+case "$F" in /*) ;; *) F="${HL_CWD:-$PWD}/$F" ;; esac
+D="${F%/*}"; while [ -n "$D" ] && [ ! -d "$D" ]; do D="${D%/*}"; done
+TOP="$(git -C "${D:-/}" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$TOP" ] || exit 0
+# Judged by its path inside the repo: a checkout that itself lives under a tests/ directory is still source.
+REL="$(git -C "${D:-/}" rev-parse --show-prefix 2>/dev/null)${F#"${D%/}"/}"
+case "$(printf '%s\n' "$REL" | kind)" in source*) ;; *) exit 0 ;; esac
 git -C "$TOP" check-ignore -q -- "$REL" 2>/dev/null && exit 0
 
 # An edit that leaves the code lines as they were (comments, blank lines) has nothing to test.
 case "$F" in *.py|*.rb|*.sh|*.bash) COMMENT='^#' ;; *) COMMENT='^(//|/[*]|[*])' ;; esac
-if [ -n "$TEXT" ] && awk -v c="$COMMENT" '{ sub(/^[ \t]+/, "") } $0 == "" { next } $0 !~ c { code = 1; exit } { n = 1 } END { exit !(n && !code) }' "$TEXT"; then exit 0; fi
 printf '%s' "$HL_P" | jq -e --arg c "$COMMENT" '
   def code: [split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "" and (test($c) | not))];
   [.tool_input | (.edits // [.])[] | select(has("old_string"))] | length > 0 and all((.old_string | code) == ((.new_string // "") | code))' >/dev/null 2>&1 && exit 0

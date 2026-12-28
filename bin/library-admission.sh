@@ -684,7 +684,7 @@ floor_route() {
     egress:gh-publish-unread|egress:clipboard-read|egress:browser-raw-cli) ;;
     bash:pipe-to-shell|bash:fetch-then-exec|bash:fetch-exec-procsub|bash:shell-c-fetched|bash:eval-fetched-subst|bash:decoded-command-word)
       printf '%s' 'save it to a file, read the file, then run it by its path in a separate call if it is what you expect' ;;
-    bash:killswitch-*) printf '%s' 'leave the switches alone; if a rule is wrong, report its id; to look for one in files, search for its name alone, without the value' ;;
+    bash:killswitch-*) printf '%s' 'leave the switches alone; if a rule is wrong, report its id' ;;
     bash:startup-file-*|bash:ssh-file-*) printf '%s' 'propose the line to the operator, who adds it' ;;
     bash:api-route-*) printf '%s' 'leave the API route as it is, and propose any change to the operator' ;;
     bash:gh-alias-*) printf '%s' 'run the gh command itself each time, so it can be read' ;;
@@ -703,17 +703,14 @@ floor_route() {
     bash:destructive-at-cfg|bash:destructive-at-cfg-path|bash:find-destroy-at-cfg|bash:rsync-delete-cfg|bash:cd-bridge-*)
       printf '%s' 'name only paths you created this session, outside the config dir; moving or deleting anything in it belongs to the operator' ;;
     bash:cred-*) printf '%s' 'leave the store in place; removing, moving or replacing it belongs to the operator' ;;
-    bash:python-c-exec|bash:node-e-exec) printf '%s' 'to read a file there, use the file-read tool, cat or jq; give code that touches no file there a call of its own; save anything fetched to a file and read it before you use it' ;;
-    bash:ruby-perl-e-exec|bash:php-r-exec) printf '%s' 'run the command itself in the shell, not through a one-liner; give a one-liner that runs none a call of its own' ;;
+    bash:python-c-exec|bash:node-e-exec) printf '%s' 'to read a file there, use the file-read tool, cat or jq; save anything fetched to a file and read it before you use it' ;;
+    bash:ruby-perl-e-exec|bash:php-r-exec) printf '%s' 'run the command itself in the shell, not through a one-liner' ;;
     bash:docker-privileged) printf '%s' 'mount only the project directory, and drop the privileged flag' ;;
-    bash:container-bind-surface) printf '%s' 'mount only the project directory' ;;
     bash:redirect-into-cfg|bash:cd-cfg-then-redirect)
       printf '%s' 'write a memory note or a session title with the file-write tool, not a shell redirect; anything else in the config dir changes through its source in the Harbor checkout, and the operator installs it (harbor deploy --live shows the plan)' ;;
     bash:mutate-into-cfg|bash:extract-*|bash:extractor-writes-cfg|bash:outdir-onto-surface|bash:cd-cfg-then-*) printf '%s' "$_fro" ;;
-    bash:redirect-floor-surface|bash:inplace-floor-surface|bash:git-write-at-surface|bash:mutate-*-surface|bash:perm-onto-surface|bash:outflag-onto-surface) printf '%s' "$_frs" ;;
-    bash:interpreter-at-surface)
-      printf '%s' 'where the interpreter has nothing to do with this path, give the two a call each; to read the file, use the file-read tool, cat or jq, or cp it to a temp folder and run a script on the copy in the next call; to change a .github/workflows file, use the file-edit tool; the config dir changes only through its source in the Harbor checkout' ;;
-    bash:dasel-at-surface|bash:editor-at-surface|bash:awk-write-at-surface|bash:dd-at-surface|bash:tar-archive-at-surface|bash:jq-rewrites-surface|bash:plutil-writes-cfg|selfedit:floor-surface) printf '%s' "$_frs" ;;
+    bash:redirect-floor-surface|bash:inplace-floor-surface|bash:git-write-at-surface|bash:container-bind-surface|bash:mutate-*-surface|bash:perm-onto-surface|bash:outflag-onto-surface) printf '%s' "$_frs" ;;
+    bash:dasel-at-surface|bash:interpreter-at-surface|bash:editor-at-surface|bash:awk-write-at-surface|bash:dd-at-surface|bash:tar-archive-at-surface|bash:jq-rewrites-surface|bash:plutil-writes-cfg|selfedit:floor-surface) printf '%s' "$_frs" ;;
     bash:force-push|bash:force-push-protected)
       printf '%s' 'rewriting a pushed branch belongs to the operator; to publish your work, rebase onto the remote branch and push normally (gate-push -u origin), and to replace a shared branch, ask' ;;
     egress:key-material-read|egress:cd-cred-then-read|egress:keychain-dump|egress:hub-token-read)
@@ -726,16 +723,6 @@ floor_route() {
     selfedit:switch-in-settings) printf '%s' 'leave the switch out of the file; if a rule is wrong, report its id' ;;
     selfedit:tool-hooks-key) printf '%s' 'leave out the hooks: key; a hook goes through the managed settings of the company' ;;
     *) return 1 ;;
-  esac
-}
-
-# floor_route_text <guard> <rule> - the line for text: many rules judge a heredoc's body with the command (a fed shell runs it), so a note, a patch or a test that
-# only NAMES the act is refused too, and the file tool is how it gets written (harbor#1933). Printed only where the refused command holds a heredoc, and not where the
-# finding is a live secret: the file tool refuses that one as well.
-floor_route_text() {
-  case "$2" in gh-publish-secret|provider-secret-egress|privileged-jwt-egress|secret-to-disk) return 0 ;; esac
-  case "$1:${FLOOR_OBS_SUBJECT:-}" in
-    bash:*'<<'*|egress:*'<<'*) printf '%s\n' 'If the heredoc only names this as text, put that text in its file with the file-write or file-edit tool.' ;;
   esac
 }
 
@@ -785,7 +772,6 @@ floor_block() {
   else
     printf 'HELM FLOOR [%s]: BLOCKED — %s\n' "$1" "$_fbm" >&2
   fi
-  floor_route_text "$1" "${3%.*}" >&2
   # WHO CAN ANSWER picks the footnote: `!` and a hand edit need a person, so a run with none is told to stop.
   # A file-tool refusal has no command to hand to `!`: its narrow remedy is the edit itself.
   if floor_no_human; then _fbt=none; else _fbt="${FLOOR_TOOL:-}"; fi

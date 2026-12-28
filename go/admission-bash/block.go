@@ -82,9 +82,6 @@ func (g *guard) block(msg, rs string) {
 	} else {
 		fmt.Fprintf(&g.stderr, "HELM FLOOR [%s]: BLOCKED — %s\n", guardName, msg)
 	}
-	if strings.Contains(g.subject, "<<") {
-		g.stderr.WriteString(routeText)
-	}
 	g.stderr.WriteString(g.footnote())
 	if stamp != "" {
 		g.stderr.WriteString(stamp + "\n")

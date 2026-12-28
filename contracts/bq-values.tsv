@@ -1588,5 +1588,3 @@ rule	1586	stop-unread	live	bin, hooks: <token>.<shape>
 rule	1587	admission.stop-unread	live	floor_member_report: admission.<token>
 rule	1588	subagent-done-gate-unread	live	bin, hooks: <token>.<shape>
 rule	1589	admission.subagent-done-gate-unread	live	floor_member_report: admission.<token>
-rule	1590	bash-writes-unread	live	bin, hooks: <token>.<shape>
-rule	1591	admission.bash-writes-unread	live	floor_member_report: admission.<token>
