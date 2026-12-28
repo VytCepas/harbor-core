@@ -685,3 +685,5 @@ tests/test/suite-fast/suite-fast.test.sh
 tests/context/injection-rule/agent-scratch.test.sh
 tests/context/taught/taught.test.sh
 tests/access/cli/consent-rule.test.sh
+tests/access/browser/blocked-hosts.test.sh
+tests/access/chrome/blocked-server.test.sh

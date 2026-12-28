@@ -33,7 +33,7 @@ When you lack a fact you cannot look up, or the person must choose, **ask with t
 
 ## 5. Reach data the right way
 
-The company's APIs and connectors first. Only when no API route exists, the person's own logged-in browser. For tag and pixel debugging, the tag debugger's exported journey. The company's connections pack names each route and how to check it answers; check before planning work on it.
+The company's APIs and connectors first. Only when no API route exists, the person's own logged-in browser. **Never open an ad platform, a social network or a shop admin in a browser, not even to read**: Google's advertising tools, Meta, LinkedIn, X and the like bar AI agents from their websites and can close the client's account. Use the company's connector or a report the person downloads; for anything else, say exactly what to do and let the person do it there. For tag and pixel debugging, the tag debugger's exported journey. The company's connections pack names each route and how to check it answers; check before planning work on it.
 
 ## 6. Never
 

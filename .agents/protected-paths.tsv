@@ -348,11 +348,14 @@ bin/wait-for	operator-run	derived: linked into ~/.local/bin as wait-for by contr
 bin/worktree.sh	installed	derived: shipped by admission-install.sh
 contracts/agent-architectures.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/browser-agent-hosts.txt	installed	derived: shipped by deploy-runtime-install.sh
+contracts/browser-blocked-hosts.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/browser-script.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/browser-shared-suffix.txt	installed	derived: shipped by deploy-runtime-install.sh
+contracts/browser-tracker.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/credential-patterns.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/desktop-agent-bundles.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/event-rules.tsv	installed	derived: shipped by deploy-runtime-install.sh
+contracts/human-check-words.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/live-change-words.txt	installed	derived: shipped by deploy-runtime-install.sh
 contracts/manual-jobs.tsv	installed	derived: shipped by deploy-runtime-install.sh
 contracts/merge-stack-union.txt	installed	derived: shipped by deploy-runtime-install.sh

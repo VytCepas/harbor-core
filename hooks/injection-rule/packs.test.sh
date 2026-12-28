@@ -224,25 +224,40 @@ t_hasnt "a tooling fault fails open" "$(_e2e 2 'merge-check: gh is not installed
 
 t_section "the browser route: Claude in Chrome is refused on a host harbor chrome covers (2026-09-30)"
 _HR="$HOME/$(awk -F'\t' '$1 == "harbor" { sub(/^~\//, "", $2); print $2; exit }' "$BOX/context-rules/user/projects.tsv")"
-mkdir -p "$_HR/contracts"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$_HR/contracts/"
+mkdir -p "$_HR/contracts"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-blocked-hosts.txt" "$_HR/contracts/"
 nav_ev() { printf '{"hook_event_name":"PreToolUse","session_id":"%s","tool_name":"mcp__claude-in-chrome__navigate","tool_input":{"url":"%s","tabId":1}}' "$2" "$1"; }
 batch_ev() { printf '{"hook_event_name":"PreToolUse","session_id":"%s","tool_name":"mcp__claude-in-chrome__browser_batch","tool_input":{"actions":[{"name":"computer","input":{"action":"wait"}},{"name":"navigate","input":{"tabId":1,"url":"%s"}}]}}' "$2" "$1"; }
-t_has "a navigate to ads.reddit.com is denied" "$(firebox "$(nav_ev https://ads.reddit.com/ br1)")" '"permissionDecision":"deny"'
-t_has "the refusal names the command to run" "$(firebox "$(nav_ev https://ads.reddit.com/ br2)")" 'harbor chrome goto'
-t_has "...and the MCP tool first (harbor#1301)" "$(firebox "$(nav_ev https://ads.reddit.com/ br3)")" 'mcp__harbor_chrome__goto with args [\"https://ads.reddit.com/\"]'
-t_has "a subdomain of a listed host is denied" "$(firebox "$(nav_ev https://x.ads.reddit.com/a br3)")" '"permissionDecision":"deny"'
-t_has "a scheme-less, upper-case url is denied" "$(firebox "$(nav_ev WWW.LinkedIn.com/campaignmanager br4)")" '"permissionDecision":"deny"'
-t_has "a navigate inside browser_batch is denied" "$(firebox "$(batch_ev https://ads.reddit.com/accounts br5)")" '"permissionDecision":"deny"'
-t_has "a second navigate is denied too (once: never)" "$(firebox "$(nav_ev https://ads.reddit.com/ br1)")" '"permissionDecision":"deny"'
+t_has "a navigate to gist.github.com is denied" "$(firebox "$(nav_ev https://gist.github.com/ br1)")" '"permissionDecision":"deny"'
+t_has "the refusal names the command to run" "$(firebox "$(nav_ev https://gist.github.com/ br2)")" 'harbor chrome goto'
+t_has "...and the MCP tool first (harbor#1301)" "$(firebox "$(nav_ev https://gist.github.com/ br3)")" 'mcp__harbor_chrome__goto with args [\"https://gist.github.com/\"]'
+t_has "a subdomain of a listed host is denied" "$(firebox "$(nav_ev https://x.gist.github.com/a br3)")" '"permissionDecision":"deny"'
+t_has "a scheme-less, upper-case url is denied" "$(firebox "$(nav_ev WWW.GitHub.com/settings br4)")" '"permissionDecision":"deny"'
+t_has "a navigate inside browser_batch is denied" "$(firebox "$(batch_ev https://gist.github.com/accounts br5)")" '"permissionDecision":"deny"'
+t_has "a second navigate is denied too (once: never)" "$(firebox "$(nav_ev https://gist.github.com/ br1)")" '"permissionDecision":"deny"'
+t_has "a site that bars AI agents is denied (harbor#1957)" "$(firebox "$(nav_ev https://business.facebook.com/ads br15)")" '"permissionDecision":"deny"'
+t_has "...as that, whatever the case or scheme" "$(firebox "$(nav_ev WWW.LinkedIn.com/campaignmanager br16)")" 'www.linkedin.com bars AI agents from its website'
+t_hasnt "...naming no other browser to try" "$(firebox "$(nav_ev https://ads.google.com/aw br17)")" 'mcp__harbor_chrome__goto'
+t_has "...inside browser_batch too" "$(firebox "$(batch_ev https://ads.x.com/ br18)")" 'bars AI agents'
+t_hasnt "...and its lookalike is not" "$(firebox "$(nav_ev https://facebook.com.evil.test/ br19)")" 'permissionDecision'
 t_hasnt "an unlisted host is not refused" "$(firebox "$(nav_ev https://en.wikipedia.org/wiki/X br6)")" 'permissionDecision'
-t_hasnt "a lookalike host is not refused" "$(firebox "$(nav_ev https://ads.reddit.com.evil.test/ br7)")" 'permissionDecision'
-t_hasnt "a suffix that is not a subdomain is not refused" "$(firebox "$(nav_ev https://badads.reddit.com.test/ br8)")" 'permissionDecision'
+t_hasnt "a lookalike host is not refused" "$(firebox "$(nav_ev https://gist.github.com.evil.test/ br7)")" 'permissionDecision'
+t_hasnt "a suffix that is not a subdomain is not refused" "$(firebox "$(nav_ev https://badgist.github.com.test/ br8)")" 'permissionDecision'
 t_hasnt "a Sheets/Docs editor is not refused (docs.google.com)" "$(firebox "$(nav_ev https://docs.google.com/spreadsheets/d/x/edit br11)")" 'permissionDecision'
 t_hasnt "an editor inside browser_batch is not refused" "$(firebox "$(batch_ev https://docs.google.com/document/d/x br12)")" 'permissionDecision'
-t_has "another google.com host is still denied" "$(firebox "$(nav_ev https://ads.google.com/aw/overview br13)")" '"permissionDecision":"deny"'
-t_has "a lookalike editor host is still denied" "$(firebox "$(nav_ev https://docs.google.com.ads.google.com/ br14)")" '"permissionDecision":"deny"'
+t_has "another google.com host is still denied" "$(firebox "$(nav_ev https://analytics.google.com/analytics br13)")" '"permissionDecision":"deny"'
+t_has "a lookalike editor host is still denied" "$(firebox "$(nav_ev https://docs.google.com.analytics.google.com/ br14)")" '"permissionDecision":"deny"'
 t_has "the first Claude-in-Chrome call gets the route reminder" "$(firebox "$(nav_ev https://en.wikipedia.org/ br9)")" 'ToolSearch will never show it'
+mv "$_HR/contracts/browser-blocked-hosts.txt" "$_HR/contracts/blocked.off"
+_nb="$(firebox "$(nav_ev https://www.facebook.com/ br20)")"
+t_has "no blocked list: the navigate passes and the note says it was not checked (harbor#1957)" "$_nb" 'Not checked: whether www.facebook.com bars AI agents'
+t_hasnt "...without a refusal" "$_nb" 'permissionDecision'
+printf '# only words\n' > "$_HR/contracts/browser-blocked-hosts.txt"
+t_has "...nor was it with a list that holds no line" "$(firebox "$(nav_ev https://www.facebook.com/ br21)")" 'Not checked: whether www.facebook.com bars AI agents'
+mv "$_HR/contracts/blocked.off" "$_HR/contracts/browser-blocked-hosts.txt"
+for _u in https://www.facebook.com./x https://me:pw@www.facebook.com/ https:www.facebook.com https://www.facebook%2Ecom/; do
+  t_has "a browser reads $_u as the blocked site, and so does the hook" "$(firebox "$(nav_ev "$_u" br22)")" 'www.facebook.com bars AI agents from its website'
+done
 mv "$_HR/contracts/browser-agent-hosts.txt" "$_HR/contracts/hosts.off"
-t_hasnt "no hosts file fails open" "$(firebox "$(nav_ev https://ads.reddit.com/ br10)")" 'permissionDecision'
+t_hasnt "no hosts file fails open" "$(firebox "$(nav_ev https://gist.github.com/ br10)")" 'permissionDecision'
 mv "$_HR/contracts/hosts.off" "$_HR/contracts/browser-agent-hosts.txt"
 t_done
