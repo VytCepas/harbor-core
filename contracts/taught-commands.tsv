@@ -1,0 +1,108 @@
+# taught-commands.tsv (harbor#1936): every command a loaded text teaches, and what the guards say to it. An agent that does as it is told
+# must not end up at a guard. tests/context/taught/taught.test.sh holds it both ways: a command between backticks in a text a session is
+# shown (the moment index, the constitution, the slash commands, what a note prints) needs a row, and a row needs its text. Listed by hand,
+# because they stand there without backticks: what a refusal and a route table name. Not covered: skill files.
+#   taught   the words of the text, as they stand there (a placeholder stays one)
+#   use      free: passes alone, after `cd`, with a `| tail`, in `$(...)`. alone: passes as the whole command, and the text says so.
+#            operator: refused to a session, and the text says whose it is. never: the text forbids it, and a guard refuses it.
+#            named: a bare name, or what a note is about; nothing to run
+#   guard    who refuses an operator or never row: bash (the floor), ask (a permissions.ask rule), cloud (admission-cloud.sh); else -
+#   example  the command filled in, for the guards ({cfg} the config dir, {tmp} a scratch folder); - for a named row
+taught	use	guard	example
+harbor memory <words>	free	-	harbor memory invoice total
+grep -ril '<term>'	free	-	grep -ril 'invoice' {cfg}/projects/x/memory
+harbor find <term>	free	-	harbor find invoice
+test-suite-run --select [<suite-or-path>...]	free	-	test-suite-run --select tests/naming
+harbor browser probe <url>	free	-	harbor browser probe https://example.com/
+curl	named	-	-
+ci-wait <owner/repo>#<n> --timeout 1800	free	-	ci-wait example/example#12 --timeout 1800
+gh pr checks <n> --watch	free	-	gh pr checks 12 --watch
+wait-for -t 900 -i 30 -n <label> -- <predicate command>	free	-	wait-for -t 900 -i 30 -n build -- test -f out.txt
+gate-push -u <remote> <branch>	free	-	gate-push -u origin feat/x
+git push -u <remote> <branch>	free	-	git push -u origin feat/x
+git diff --name-only origin/main...HEAD	free	-	git diff --name-only origin/main...HEAD
+lint-pr --title <t> --body-file <f> --branch <b> --files <l>	free	-	lint-pr --title 'fix: the total' --body-file body.md --branch feat/x --files files.txt
+gate-merge-check <pr>	free	-	gate-merge-check 12
+gh pr checks <pr>	free	-	gh pr checks 12
+<config dir>/bin/gate-merge.sh <owner/repo> <pr>	alone	-	{cfg}/bin/gate-merge.sh example/example 12
+gh pr merge	never	bash	gh pr merge 12
+harbor refs <path-or-id>	free	-	harbor refs bin/old-name.sh
+git grep -n -- '<name>'	free	-	git grep -n -- 'old_name'
+<config dir>/bin/worktree.sh new <branch>	alone	-	{cfg}/bin/worktree.sh new feat/x
+worktree new <branch>	free	-	worktree new feat/x
+harbor access get <vendor> <path> [--query k=v ...]	free	-	harbor access get github user
+sh ~/port/harbor/bin/lint-module-shape.sh --seam <file>	free	-	sh ~/port/harbor/bin/lint-module-shape.sh --seam billing.py
+grep -i '<the job, in its own words>'	free	-	grep -i 'resize an image' {cfg}/skills/skill-catalog/SKILL.md
+sh bin/skill-catalog.sh	free	-	sh bin/skill-catalog.sh
+harbor verify	free	-	harbor verify
+sh	named	-	-
+find	named	-	-
+gate-merge-check.sh --merge	never	bash	sh bin/gate-merge-check.sh --merge 12
+sh ~/port/harbor/bin/gate-merge-check.sh --merge $1 --force	operator	bash	sh ~/port/harbor/bin/gate-merge-check.sh --merge 12 --force
+sh ~/port/harbor/bin/gate-merge-check.sh $1 2>&1 | tail -30	free	-	sh ~/port/harbor/bin/gate-merge-check.sh 12 2>&1 | tail -30
+sh ~/port/harbor/bin/gate-merge-check.sh --protection 2>&1 | tail -12	free	-	sh ~/port/harbor/bin/gate-merge-check.sh --protection 2>&1 | tail -12
+sh bin/…	named	-	-
+sh ~/port/harbor/bin/skill-catalog.sh	free	-	sh ~/port/harbor/bin/skill-catalog.sh
+sh ~/port/harbor/bin/skill-catalog.sh --check 2>&1 | tail -8	free	-	sh ~/port/harbor/bin/skill-catalog.sh --check 2>&1 | tail -8
+sh ~/port/harbor/bin/skill-catalog.sh install --check --live 2>&1 | tail -8	free	-	sh ~/port/harbor/bin/skill-catalog.sh install --check --live 2>&1 | tail -8
+sh ~/port/harbor/bin/skill-install.sh --live 2>&1	free	-	sh ~/port/harbor/bin/skill-install.sh --live 2>&1
+sh ~/port/harbor/bin/context-budget.sh 2>&1	free	-	sh ~/port/harbor/bin/context-budget.sh 2>&1
+harbor ui	free	-	harbor ui
+gcx <role> gcloud auth login <account>	operator	cloud	gcx tools gcloud auth login someone@example.com
+harbor chrome	named	-	-
+gh pr create	free	-	gh pr create --title 'fix: the total' --body-file body.md
+harbor event wait '<pattern>' --timeout N	free	-	harbor event wait 'ci.job.done' --timeout 900
+gate-push	named	-	-
+git push	named	-	-
+harbor event ci <owner/repo>#<n>	free	-	harbor event ci example/example#12
+ps -p <pid>	free	-	ps -p 4242
+ps aux | grep <name>	free	-	ps aux | grep build
+sh ~/port/harbor/bin/ci-wait.sh <owner/repo>#<n> --timeout N	free	-	sh ~/port/harbor/bin/ci-wait.sh example/example#12 --timeout 900
+harbor repo adopt <repo> --kind <repo-kind>	free	-	harbor repo adopt {tmp}/thing --kind workload
+harbor repo list	free	-	harbor repo list
+gcx	named	-	-
+sh %s stop <id> --origin agent	free	-	sh {cfg}/bin/status-suggest.sh stop tip --origin agent
+test-suite-run --select <paths>	free	-	test-suite-run --select tests/naming
+sh $GOV run -- <command>	alone	-	sh {cfg}/bin/ci-governor.sh run -- uv run pytest -q
+sh bin/test-suite-fast.sh	free	-	sh bin/test-suite-fast.sh
+wait-for -t 900 -i 30 -w 'CMD printing the observed value' -- PREDICATE	free	-	wait-for -t 900 -i 30 -w 'cat out.txt' -- test -f out.txt
+git worktree add	named	-	-
+worktree	named	-	-
+git diff --name-only origin/main...HEAD | $L --title <t> --body-file <f> --branch <b> --files -	free	-	git diff --name-only origin/main...HEAD | lint-pr --title 'fix: the total' --body-file body.md --branch feat/x --files -
+grep -i '<the job>' $SHOW	free	-	grep -i 'resize an image' {cfg}/skills/skill-catalog/SKILL.md
+$G -u <remote> <branch>	free	-	gate-push -u origin feat/x
+$H access get <vendor> <path>	free	-	harbor access get github user
+$H browser hosts <url>	free	-	harbor browser hosts https://example.com/
+$H browser probe <url>	free	-	harbor browser probe https://example.com/
+$L --seam ${F##*/}	free	-	sh ~/port/harbor/bin/lint-module-shape.sh --seam billing.py
+$R --select <suite-or-path>	free	-	test-suite-run --select tests/naming
+$R <owner/repo>#<n> --timeout 1800	free	-	ci-wait example/example#12 --timeout 1800
+$W <owner/repo>#<n> --timeout 1800	free	-	ci-wait example/example#12 --timeout 1800
+$W -t <deadline-s> -i 30 -n <label> -- <check>	free	-	wait-for -t 900 -i 30 -n build -- test -f out.txt
+'"$WTC"' new <branch>	free	-	worktree new feat/x
+cd "$HOME/.claude" && pwd -P	free	-	cd "$HOME/.claude" && pwd -P
+mktemp -d "$TMPDIR/agent.XXXXXX"	free	-	mktemp -d "$TMPDIR/agent.XXXXXX"
+run --cost <seconds> -- <command>	alone	-	sh {cfg}/bin/ci-governor.sh run --cost 120 -- uv run pytest -q
+start <id>	free	-	sh {cfg}/bin/status-suggest.sh start tip --origin agent
+status --json	free	-	sh {cfg}/bin/status-suggest.sh status --json
+bq query \$P '<sql>'	named	-	-
+cd ~/…	named	-	-
+command -v	named	-	-
+cp -R	named	-	-
+set -e	named	-	-
+harbor deploy --live	free	-	harbor deploy --live
+harbor deploy --apply --live	operator	bash	harbor deploy --apply --live
+harbor skills --apply --live	operator	bash	harbor skills --apply --live
+harbor inject --live --apply	operator	bash	harbor inject --live --apply
+deploy.sh --only constitution --apply --live	operator	bash	sh ~/port/harbor/bin/deploy.sh --only constitution --apply --live
+harbor access list	free	-	harbor access list
+harbor access get VENDOR PATH	free	-	harbor access get github user
+gate-push -u origin	free	-	gate-push -u origin
+nc -z HOST PORT	free	-	nc -z localhost 8000
+xargs -P 4	free	-	cat list.txt | xargs -P 4 -n 1 echo
+uv sync	free	-	uv sync
+uv add	operator	ask	uv add httpx
+uv pip install	operator	ask	uv pip install httpx
+sh %s/bin/gate-merge-check.sh %s	free	-	HARBOR_SCOPE_REPO=example/example sh {cfg}/bin/gate-merge-check.sh 12
+gate-queue.sh add merge <owner/repo> <sha> <pr> --reason <text>	free	-	{cfg}/bin/gate-queue.sh add merge example/example 0f3c9a7be2d14c5586a90b7d1e4f2c3b5a697880 12 --reason 'needs a person'
+gate-approve.sh deploy <owner/repo> <sha>	operator	ask	{cfg}/bin/gate-approve.sh deploy example/example 0f3c9a7be2d14c5586a90b7d1e4f2c3b5a697880

@@ -47,6 +47,7 @@ ctl warn
 fires "$UV" Write Dockerfile.dev 'FROM python:3.12
 RUN pip install -r requirements.txt'
 t_has "  it names uv's form" "$(note)" 'uv sync'
+t_has "  and says whose yes a new package waits for (a permission rule asks for it, harbor#1936)" "$(note)" "waits for the operator's yes"
 t_has "  and the signal the repo declared" "$(note)" 'uv.lock'
 t_eq "  and refuses nothing" "" "$(decision)"
 fires "$UV" Edit justfile '    python3 -m venv .venv' 'x'
@@ -58,6 +59,8 @@ t_has "  npm ci names the frozen bun install" "$(note)" 'bun install --frozen-lo
 t_has "  and the bun lockfile as the signal" "$(note)" 'clients/ts/bun.lock'
 fires "$BUN" Write clients/ts/package.json '{"name":"c","scripts":{"build":"npm run typecheck && tsc"}}'
 t_has "  npm run names bun run" "$(note)" 'bun run'
+fires "$BUN" Edit justfile '    npm add left-pad' 'x'
+t_has "  npm add names bun add, and whose yes it waits for (harbor#1936)" "$(note)" "bun add, which waits for the operator's yes"
 fires "$BUN" Edit Makefile '	npx tsc -p .' 'x'
 fires "$BUN" Edit .github/workflows/publish.yml '          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" npm publish --ignore-scripts' 'x'
 t_has "  npm publish names bun publish" "$(note)" 'bun publish'
