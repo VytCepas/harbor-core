@@ -23,6 +23,7 @@ t_eq "@PORT_ROOT@ resolves to the resolved workspace root" "$_rp" "$(q "$CORE" '
 t_eq "@DELIVERABLES@ falls back to ~/Deliverables" '~/Deliverables' "$(q "$CORE" '.filesystem.allowWrite[1]')"
 t_has "a repo's .git/hooks is write-denied anywhere in the zone" "$(q "$CORE" '.filesystem.denyWrite[]')" "$_rp/**/.git/hooks"
 t_has "the system CA bundle is read-allowed" "$(q "$CORE" '.filesystem.allowRead[]')" "/etc/ssl/cert.pem"
+t_eq "of the .env family only the published template is read-allowed, wherever it lies (harbor#1935)" '/**/.env.example' "$(q "$CORE" '.filesystem.allowRead[] | select(contains(".env"))')"
 t_eq "no @token survives composition" "" "$(printf '%s' "$CORE" | grep -o '@[A-Z_]*@' || :)"
 printf '# why: a workload API\napi.example.com\ngithub.com\n' > "$PRIV/confinement-hosts.txt"
 printf 'write ~/.config/example\nread /opt/example/cacert.pem\n' > "$PRIV/confinement-paths.txt"

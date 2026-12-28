@@ -13,6 +13,19 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
+  path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
+  path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop
+  gate runs the tests at the same Stop. New: `contracts/taught-commands.tsv`, one row for every command a shown text teaches and what the
+  guards say to it, held both ways by `tests/context/taught/taught.test.sh`.
+- A confined command can read `.env.example` in every project (`contracts/confinement-paths.txt`, harbor#1935).
+  With it closed, `git add` and the lint of a fresh Yard project failed. `.env` and every other `.env.*` stay closed. A box takes the row
+  when `sudo sh bin/deploy-confinement.sh` runs. The Read tool still refuses the file: a deny rule there takes no exception.
+- A project made with Yard, at the pin of `vendor/scaffolder/MANIFEST.tsv`, meets every gate of a session under Harbor's rules in one
+  test: its lint, its tests, a commit, both stop gates and the guards over those commands (`tests/standard/fresh-project/gates.test.sh`,
+  harbor#1935). It fetches Yard, so without a network it fails and says that nothing was tested.
+- Ten common moments of a session go through Harbor's and Yard's hooks at once, and each may give one order
+  (`tests/standard/fresh-project/moments.test.sh`, harbor#1936). Each known conflict is printed on every run until it is mended.
 - The notes about a file edit also speak when the edit is made through the shell (harbor#1934): a heredoc, `tee`, `sed -i` or Python write draws
   the note the Write tool draws, for `context:name-note`, `route-new-script`, `route-test-with-change`, `toolchain-owner` and
   `reroute-after-refusal`; `default-way-route` also reads a Python write. A write whose file cannot be named draws nothing and is counted
@@ -41,6 +54,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   python or node code (`context:route-test-run`, harbor#1850).
 - The note that asks for a check before a commit, a push or a pull request names Harbor's own runner in a Harbor checkout only; any other repo
   is told to run its own test command (`context:route-check-before-done`, found by the joint test of harbor#1935).
+- Where a project ships its own script for waiting and merging and has no `.agents/ship.config`, the note on a hand-made wait and the refusal
+  of a raw merge name that script, as the project's own guard does (`context:ci-wait-on-the-bus`, `bash:merge-raw`, harbor#1935).
+- The note that asks for a check before a commit also sees an edit made through the shell (`context:route-check-before-done`, harbor#1934).
 - A refusal names a way that the same guard lets through (harbor#1933). Text in a heredoc that only names an act is sent to the file tool;
   an interpreter beside a command that reads a guarded file gets a call of its own, or a copy to work on; a gate tool that is only
   named gets one too. No rule lets more through than before.

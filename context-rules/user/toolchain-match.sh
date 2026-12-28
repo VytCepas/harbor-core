@@ -65,6 +65,7 @@ function out(owner, what, fix, n) {
   printf "toolchain-owner\t%s:%d\t%s\t%s\t%s\t%s\n", P, n, owner, what, fix, txt
   found = 1
 }
+BEGIN { NEWUV = "uv sync, which installs what the lockfile names; a package it does not name (uv add, uv pip install) waits for the operator'\''s yes" }
 function judge(line, n,   s, t, w, sub1) {
   t = line; sub(/^[ \t]+/, "", t)
   if (K != "json" && substr(t, 1, 1) == "#") return
@@ -73,9 +74,9 @@ function judge(line, n,   s, t, w, sub1) {
   if (K != "json") sub(/[ \t]#.*$/, "", s)   # a trailing comment is prose too
   gsub(/uv[ \t]+pip/, "uv_pip", s)
   if (UV) {
-    if (match(s, /-m[ \t]+pip(["\047 \t;&|)]|$)/)) out("uv", "python -m pip", "uv sync / uv add / uv pip install", n)
+    if (match(s, /-m[ \t]+pip(["\047 \t;&|)]|$)/)) out("uv", "python -m pip", NEWUV, n)
     else if (match(s, B "pip[0-9.]*[\"\047]?[ \t]+(install|uninstall|download|wheel|freeze|list|show|check|config|cache|index|inspect|hash|-)"))
-      out("uv", "pip", "uv sync / uv add / uv pip install", n)
+      out("uv", "pip", NEWUV, n)
     if (match(s, /-m[ \t]+venv(["\047 \t;&|)]|$)/)) out("uv", "python -m venv", "uv venv", n)
     if (match(s, B "pipx([\"\047 \t;&|)]|$)")) out("uv", "pipx", "uvx / uv tool install", n)
   }
@@ -85,6 +86,7 @@ function judge(line, n,   s, t, w, sub1) {
       sub1 = "bun " w
       if (w == "ci") sub1 = "bun install --frozen-lockfile"
       else if (w == "i" || w == "install") sub1 = "bun install"
+      else if (w == "add") sub1 = "bun add, which waits for the operator'\''s yes"
       else if (w == "exec" || w == "x") sub1 = "bunx"
       else if (w == "pack") sub1 = "bun pm pack"
       else if (w == "run-script" || w == "start" || w == "t") sub1 = "bun run"

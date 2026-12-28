@@ -116,6 +116,14 @@ t_exit "...and --check is current for both files" 0 inst --check --live
 cp "$LIVEIDX" "$T_TMP/liveidx.keep"; printf 'edit\n' >> "$LIVEIDX"
 t_exit "RED: a drifted installed INDEX.md makes --check stale" 1 inst --check --live
 inst --apply --live >/dev/null; t_eq "...and an --apply writes it back" "$(cat "$T_TMP/liveidx.keep")" "$(cat "$LIVEIDX")"
+# a guard accepts a gate tool by its physical path alone, so the installed index spells it (harbor#1936); the tracked one keeps the placeholder
+_cfgp="$(CDPATH='' cd -P -- "${SK%/skills}" && pwd -P)"; cp "$R/contracts/skill-book-router.tsv" "$T_TMP/router.keep"
+sed -e 's|do alpha by hand|run `<config dir>/bin/a.sh` or `<config dir>/bin/b.sh`|' -e 's|Beta work|Beta work with <config dir>/bin/c.sh|' "$T_TMP/router.keep" > "$R/contracts/skill-book-router.tsv"
+inst --apply --live >/dev/null; t_has "the installed index spells the config dir, each time" "$(cat "$LIVEIDX")" "run \`$_cfgp/bin/a.sh\` or \`$_cfgp/bin/b.sh\`"
+t_has "...and so does the installed book" "$(cat "$LIVEBOOK")" "Beta work with $_cfgp/bin/c.sh"
+t_exit "...and --check holds both to that" 0 inst --check --live
+book "$R" >/dev/null; t_has "...while the tracked one keeps the placeholder" "$(cat "$R/docs/agent/INDEX.md")" 'run `<config dir>/bin/a.sh` or `<config dir>/bin/b.sh`'
+cat "$T_TMP/router.keep" > "$R/contracts/skill-book-router.tsv"; inst --apply --live >/dev/null; book "$R" >/dev/null
 mkdir -p "$SK/laterskill"; printf -- '---\nname: laterskill\ndescription: "Later. USE WHEN later work."\ndisable-model-invocation: true\n---\n' > "$SK/laterskill/SKILL.md"
 t_exit "a skill installed since makes --check red" 1 inst --check --live
 t_has "...and the fix is the install" "$(inst --check --live)" "install --apply --live"

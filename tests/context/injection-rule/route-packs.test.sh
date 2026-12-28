@@ -18,7 +18,7 @@ printf '# catalog\n' > "$CFG/skills/skill-catalog/SKILL.md"
 ( cd "$REPO" && git init -q . && git config user.email t@t && git config user.name t ) >/dev/null 2>&1
 # Harbor-shaped owners under PORT_ROOT=$T, so a note can name a checkout path; PATH is controlled, so a host's own shims never decide a row.
 HB="$T/harbor"; mkdir -p "$HB/bin" "$HB/contracts"
-for _s in ci-wait.sh lint-pr.sh access-browser.sh harbor wait-for gate-push.sh; do printf ':\n' > "$HB/bin/$_s"; done
+for _s in ci-wait.sh lint-pr.sh access-browser.sh harbor wait-for gate-push.sh worktree.sh; do printf ':\n' > "$HB/bin/$_s"; done
 cp "$T_ROOT/contracts/credential-patterns.tsv" "$HB/contracts/"; cp "$T_ROOT/bin/gate-push.sh" "$T_ROOT/bin/library-log.sh" "$HB/bin/"
 BASEP="/usr/bin:/bin"; case "$(command -v jq)" in /usr/bin/*|/bin/*) ;; *) BASEP="$BASEP:$(dirname "$(command -v jq)")" ;; esac
 # Block-mode controls: the shipped register with the three holds promoted, as the operator's PR would.
@@ -289,6 +289,14 @@ done
 rm -f "$T/stub/uname"
 for _c in 'gh run view 123 --log' 'gh run list'; do n=$((n + 1)); eng "$(bash_pl rv10-$n "$_c")"; nospeak "a read, not a wait: $_c" "$CTX" 'route-ci-wait'; done
 eng "$(bash_pl rv11 'gh run watch 123')"; yes ctxid ci-wait-on-the-bus; nospeak "gh run watch: ci-wait-on-the-bus owns it, one note" "$CTX" '[context:route-ci-wait]'
+t_has "...and it leaves opening the PR to the repo's own script (harbor#1936)" "$CTX" 'the repo has its own script for opening a PR, use the script'
+eng "$(bash_pl rv11w 'git worktree add ../x -b y origin/main')"; yes ctxid worktree-add-by-hand
+t_has "...and it reaches another repo without leaving the one form that runs (harbor#1936)" "$CTX" 'for another one, `cd` there in a'
+OWNS="$T_TMP/own-script"; mkdir -p "$OWNS/.agents/scripts" "$OWNS/stub"; printf '#!/bin/sh\n:\n' > "$OWNS/stub/ci-wait"; chmod +x "$OWNS/stub/ci-wait"; git init -q "$OWNS"; : > "$OWNS/.agents/scripts/watch-pr.sh"; git -C "$OWNS" add .agents
+own_note() { jq -nc --arg c "gh pr checks 12 --watch${1:-}" '{tool_input:{command:$c}}' | HARBOR_CONTEXT_CWD="$OWNS" PATH="$OWNS/stub:$PATH" sh "$T_ROOT/context-rules/user/ci-wait-on-the-bus.sh"; }
+t_has "a repo with its own wait gets that one" "$(own_note)" '.agents/scripts/watch-pr.sh'; t_hasnt "  and no second one beside it" "$(own_note)" '--timeout 1800'
+for x in ' -R o/r' ' -R=o/r' ' --repo o/r'; do t_hasnt "  a wait on another repo ($x) keeps the bus" "$(own_note "$x")" 'watch-pr.sh'; done
+: > "$OWNS/.agents/ship.config"; git -C "$OWNS" add .agents; t_hasnt "  a repo on Harbor's gate keeps the bus" "$(own_note)" 'watch-pr.sh'
 eng "$(bash_pl rv12 'git mv "my file.txt" other.txt')"; yes ctxid route-rename-delete
 nospeak "a quoted path with a space: no path is named" "$CTX" 'renaming or deleting my'; t_has "...it says this path" "$CTX" 'this path'
 eng "$(bash_pl rv13 "git -C $REPO mv a.txt b.txt" "$T/tp-none.jsonl" '' "$T")"; yes ctxid route-rename-delete

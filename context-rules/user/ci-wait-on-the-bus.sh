@@ -47,6 +47,16 @@ case "$CMD" in *'gh run watch'*) ;; *'gh pr checks'*'--watch'*) ;;
   *) exit 0 ;;
 esac
 
+# A repo that ships its own wait gets that one: its guard names it too, and two orders are none (harbor#1935).
+# Not where the command names a repo itself: the script waits on this one's pull requests only.
+case "$CMD" in *' -R'*|*' --repo'*|*'://'*) _own='' ;;
+  *) _own="$(git -C "${HARBOR_CONTEXT_CWD:-.}" ls-files --full-name -- :/.agents/scripts/watch-pr.sh :/.agents/ship.config 2>/dev/null)" || _own='' ;;
+esac
+if [ "$_own" = .agents/scripts/watch-pr.sh ]; then
+  echo 'This polls CI by hand. Wait with this repo'"'"'s own script instead, in the background (run_in_background) so you are re-invoked when it returns: `.agents/scripts/watch-pr.sh <n>`.'
+  exit 0
+fi
+
 # The note names a command that runs HERE (SPEC items 9, 11): the PATH name, else `harbor event ci`, else the checkout's script; none resolves, no note.
 if command -v ci-wait >/dev/null 2>&1; then R='ci-wait'
 elif command -v harbor >/dev/null 2>&1; then R='harbor event ci'
@@ -60,8 +70,9 @@ cat <<EOF
 This polls CI by hand. Wait on the event bus instead, in the background so you are re-invoked when it returns:
 \`$R <owner/repo>#<n> --timeout 1800\` (run_in_background). It sleeps until a runner this box hosts reports ci.job.done, reads the checks once, and prints one
 line: exit 0 green, 1 red, 3 still running at --timeout. It never waits on \`review/decision\`: that status is a person's
-review, pending until approved, and a poll for "nothing pending" sat 31 minutes on it with CI green. For a PR you just
-opened, a bare \`gh pr create\` (no pipe after it) already starts the same wait and a banner (event.session-ci-watch).
+review, pending until approved, and a poll for "nothing pending" sat 31 minutes on it with CI green. Where a session opens
+its PR with a bare \`gh pr create\` (no pipe after it), that starts the same wait and a banner (event.session-ci-watch); where
+the repo has its own script for opening a PR, use the script and the wait above.
 Other kinds on the bus, and their emitters: contracts/event-kinds.tsv; any of them can be waited on with
 \`harbor event wait '<pattern>' --timeout N\`.
 EOF
