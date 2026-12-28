@@ -95,6 +95,20 @@ F2E="$(mkfixture fc2e)"; unseal "$F2E"; census "$F2E" 2  # 127 missing, 126 not 
 rec "$F2E" wrapper deny wrapper-no-verdict-guard-bash-127 "2026-08-02T11:00:00Z"; seal "$F2E"
 t_has "an enriched no-verdict token still routes" "$(repair_of "$F2E" FC-2)" "outside {0,2}"
 t_has "the subject keeps the guard and the exit code" "$(subj_of "$F2E" FC-2)" "guard-bash-127"
+# harbor#1249: one busy minute wrote eleven records and read as eleven events. The minute runs from the first record of the
+# burst, across a clock minute; a later record, and one whose time cannot be read, is an event of its own.
+F2K="$(mkfixture fc2k)"; unseal "$F2K"; census "$F2K" 2
+for _t in 46:29 46:29 46:41 47:02 47:28; do rec "$F2K" wrapper deny wrapper-no-input "2026-08-02T09:${_t}Z"; done; seal "$F2K"
+t_eq "a burst inside one minute is one event, and the records are named" "wrapper-no-input (x1, 5 records)" "$(subj_of "$F2K" FC-2)"
+t_eq "and it is still" crit "$(sev_of "$F2K" FC-2)"
+unseal "$F2K"; rec "$F2K" wrapper deny wrapper-no-input "2026-08-02T09:47:29Z"; seal "$F2K"
+t_eq "a record 60 s after the first starts a second event" "wrapper-no-input (x2, 6 records)" "$(subj_of "$F2K" FC-2)"
+F2L="$(mkfixture fc2l)"; unseal "$F2L"; census "$F2L" 2
+recn 3 "$F2L" wrapper deny wrapper-no-input "2026-08-02Tnot-a-time"; seal "$F2L"
+t_eq "records with no readable time are never folded" "wrapper-no-input (x3)" "$(subj_of "$F2L" FC-2)"
+F2M="$(mkfixture fc2m)"; unseal "$F2M"; census "$F2M" 2
+rec "$F2M" wrapper deny wrapper-no-input "2026-08-02T09:46:29Z"; rec "$F2M" wrapper deny wrapper-no-jq "2026-08-02T09:46:40Z"; seal "$F2M"
+t_has "another reason in the same minute is an event of its own" "$(subj_of "$F2M" FC-2)" "wrapper-no-jq (x1)"
 
 # A record the floor has outlived is history (§2.11). The stamp is a written floor-install LINE,
 # never an mtime, so a rule that read the mtime could not pass F2J below.

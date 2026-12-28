@@ -61,15 +61,21 @@ hub_net_env() {
 
 # hub_bounded <seconds> <command...>: runs it, and past the bound ends it and what it started; 124 then. No timeout(1) on BSD. A hung credential store or hub
 # must not hold a hook: curl's own --max-time never sees a hang that is not curl's (harbor#1278).
-hub_kill_tree() { for _hk in $(pgrep -P "$1" 2>/dev/null); do hub_kill_tree "$_hk"; done; kill "$1" 2>/dev/null || :; }
+# A parent is held still while its children end: one that outlived a child went on and reported success past its bound.
+hub_kill_tree() {
+  kill -STOP "$1" 2>/dev/null || return 0
+  for _hk in $(pgrep -P "$1" 2>/dev/null); do hub_kill_tree "$_hk"; done
+  kill "$1" 2>/dev/null || :; kill -CONT "$1" 2>/dev/null || :
+}
 hub_bounded() {
   _hbs="$1"; shift
   "$@" & _hbp=$!
   ( sleep "$_hbs"; hub_kill_tree "$_hbp" ) > /dev/null 2>&1 < /dev/null & _hbw=$!
   _hbrc=0; wait "$_hbp" 2>/dev/null || _hbrc=$?
-  kill "$_hbw" 2>/dev/null || :
+  kill -KILL "$_hbw" 2>/dev/null || :   # a TERM before dash resets the caller's trap in the new subshell is lost, and the wait lasts the bound
   wait "$_hbw" 2>/dev/null || :
-  [ "$_hbrc" -lt 128 ] || return 124   # ended by the bound: no hub command exits above 4
+  # a caller's own signal ends the wait while the command still runs, or is held: end it here
+  [ "$_hbrc" -lt 128 ] || { hub_kill_tree "$_hbp"; return 124; }   # ended by the bound: no hub command exits above 4
   return "$_hbrc"
 }
 

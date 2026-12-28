@@ -16,6 +16,7 @@ struct Fail: Error { let msg: String }
 var allowed: Set<String> = []
 var words: [String] = []
 var hosts: [String] = []
+var blocked: [String] = []  // sites that bar AI agents (harbor#1957): refused before the allow-list is asked
 var missing: [String] = []  // policy files that could not be read: each reads as empty (fails closed), doctor names them
 let hardDeny: Set<String> = [  // secrets and the machine's own controls: never, whatever the list says
   "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.systempreferences", "com.apple.SecurityAgent",
@@ -38,7 +39,8 @@ func loadPolicy(_ cfg: [String: String]) {
   allowed = []; missing = []
   for p in (cfg["bundles"] ?? "").split(separator: ":") { allowed.formUnion(readList(String(p))) }
   words = (cfg["words"].map { readList($0) } ?? []).map { $0.lowercased() }
-  hosts = []
+  hosts = []; blocked = []
+  for p in (cfg["blocked"] ?? "").split(separator: ":") { blocked += readList(String(p)).map { $0.lowercased() } }
   for p in (cfg["hosts"] ?? "").split(separator: ":") { hosts += readList(String(p)).map { $0.lowercased() } }
 }
 
@@ -115,7 +117,8 @@ func checkGen(_ a: NSRunningApplication, _ r: [String: Any]) throws {
     throw Fail(msg: "stale: \(a.bundleIdentifier ?? "") restarted since the tree was read (gen \(g) → \(gen(a)))") }
 }
 func isBrowser(_ a: NSRunningApplication) -> Bool { browsers.contains(a.bundleIdentifier ?? "") }
-func hostAllowed(_ h: String) -> Bool { hosts.contains(where: { h == $0 || h.hasSuffix("." + $0) }) }
+func hostIn(_ h: String, _ l: [String]) -> Bool { l.contains(where: { h == $0 || h.hasSuffix("." + $0) }) }
+func hostAllowed(_ h: String) -> Bool { !blocked.isEmpty && !hostIn(h, blocked) && hostIn(h, hosts) }  // no blocked list: no page
 // A browser is admitted only while the page in the window acted on (default: the focused one, where keys and text
 // land) is on the browser host allow-list (harbor chrome's list). A ref names its own window (review F4).
 func browserGate(_ a: NSRunningApplication, window: AXUIElement? = nil, wait: Bool = true) throws {
@@ -136,8 +139,9 @@ func browserGate(_ a: NSRunningApplication, window: AXUIElement? = nil, wait: Bo
   }
   guard let u = url, let h = URL(string: u)?.host?.lowercased() else {
     throw Fail(msg: "[desktop:browser-host] refused: cannot read the browser's page address, so the host allow-list cannot be checked") }
+  if blocked.isEmpty { throw Fail(msg: "[desktop:browser-host] refused: contracts/browser-blocked-hosts.txt is missing or empty, so a site that bars AI agents cannot be told apart") }
   if !hostAllowed(h) {
-    throw Fail(msg: "[desktop:browser-host] refused: \(h) is not on the browser host allow-list (contracts/browser-agent-hosts.txt)") }
+    throw Fail(msg: "[desktop:browser-host] refused: \(h) \(hostIn(h, blocked) ? "bars AI agents (contracts/browser-blocked-hosts.txt); take its official API or connector" : "is not on the browser host allow-list (contracts/browser-agent-hosts.txt)")") }
 }
 // The window a ref sits in: its first step from the app root, when that is a window.
 func refWindow(_ a: NSRunningApplication, _ ref: String) -> AXUIElement? {
@@ -529,9 +533,13 @@ func selftest(_ cfg: [String: String]) -> Never {
   check("a script naming a denied bundle id is refused", refused { try scriptDeny("tell application id \"com.apple.Terminal\" to quit") }.contains("[desktop:script-deny]"))
   check("a script for TextEdit passes", refused { try scriptDeny("tell application \"TextEdit\" to get name of front document") } == "")
   check("a live word past the display cut still asks", refused { try gate(labelOf([String(repeating: "x", count: 200) + " Delete"], cut: nil), [:]) }.contains("live change refused"))
-  hosts = ["example.com"]
+  hosts = ["example.com"]; blocked = []
+  check("with no list of blocked sites no page passes", !hostAllowed("example.com"))
+  blocked = ["ads.example.com"]
   check("a listed host and its subdomain pass", hostAllowed("example.com") && hostAllowed("a.example.com"))
   check("a lookalike host is refused", !hostAllowed("badexample.com"))
+  check("a site that bars AI agents is refused under an allowed line, its subdomain too", !hostAllowed("ads.example.com") && !hostAllowed("eu.ads.example.com") && hostAllowed("a.example.com"))
+  blocked = []
   check("a script row names its source, whatever bundle it carries", subject("script", ["source": "beep\n2", "bundle": "x"]) == "script:beep 2")
   check("a Shortcut row names it", subject("shortcuts", ["name": "Make GIF"]) == "shortcut:Make GIF")
   check("a bundle cannot forge a row", !subject("key", ["bundle": "a\tb\nc"]).contains(where: { $0 == "\t" || $0 == "\n" }))
@@ -549,7 +557,7 @@ func selftest(_ cfg: [String: String]) -> Never {
   exit(bad == 0 ? 0 : 1)
 }
 
-// argv: serve <socket> key=value… (bundles=a:b words=f hosts=a:b idle=s) | selftest words=f
+// argv: serve <socket> key=value… (bundles=a:b words=f hosts=a:b blocked=a:b idle=s) | selftest words=f
 let argv = CommandLine.arguments
 if argv.count >= 2 && argv[1] == "selftest" {
   var cfg: [String: String] = [:]
@@ -561,5 +569,5 @@ if argv.count >= 3 && argv[1] == "serve" {
   for kv in argv.dropFirst(3) { let p = kv.split(separator: "=", maxSplits: 1); if p.count == 2 { cfg[String(p[0])] = String(p[1]) } }
   serve(argv[2], cfg)
 }
-print("usage: HarborDesktop serve <socket> bundles=<file:file> words=<file> hosts=<file:file> idle=<seconds>")
+print("usage: HarborDesktop serve <socket> bundles=<file:file> words=<file> hosts=<file:file> blocked=<file:file> idle=<seconds>")
 exit(64)

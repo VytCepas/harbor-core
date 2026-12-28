@@ -2,12 +2,13 @@
 # ci-runners-fleet-lib.sh (harbor#1060) — the fleet view: the desired set (load_fleet), the actual set (collect, gov_row), `list`, and the mount lines.
 # Sourced by ci-runners.sh, never run: it sets no shell option and reads the entry point's variables ($T, $CONF, $GH, $DOCKER, ...).
 . "$(dirname -- "$0")/library-log.sh"   # a second source keeps the run's counts (library-log.sh)
+. "$(dirname -- "$0")/library-fs.sh"
+. "$(dirname -- "$0")/library-hub.sh"
 
 # ── the desired set: fleet repos whose workflows read vars.CI_RUNS_ON ──────────────────────────
 load_fleet() {
-  if [ -s "$SNAP" ] && jq -e 'type == "array"' "$SNAP" >/dev/null 2>&1; then cp "$SNAP" "$T/snap.json"
-  elif [ -x "$ORCH" ] && "$ORCH" snapshot --fleet "$FLEET" --json > "$T/snap.json" 2>/dev/null; then :
-  else log_fail "no fleet snapshot: $SNAP is absent and $ORCH did not answer"; log_fix "$ORCH snapshot --fleet $FLEET --json"; exit 2; fi
+  [ -s "$T/snap.json" ] || fleet_list "$SNAP" "$ORCH" "$FLEET" "$T/snap.json" \
+    || { log_fail "$LIST_WHY"; log_fix "$ORCH snapshot --fleet $FLEET --json"; exit 2; }   # asked once a run
   : > "$T/desired.tsv"
   jq -r '.[] | .descriptor | select(.path != null and .name != null) | [.name, .path] | @tsv' "$T/snap.json" > "$T/members.tsv" || exit 2
   while IFS="$TAB" read -r _n _p; do
@@ -32,6 +33,74 @@ load_fleet() {
   awk -F'\t' '!seen[$2 "\t" $4]++' "$T/desired.tsv" > "$T/desired.u" && mv "$T/desired.u" "$T/desired.tsv"
 }
 
+# ── visibility: a public repo never gets a runner (harbor#1895) ──
+# vis <owner/repo> — ok, public or unread, asked of GitHub once a run. Anything but private or internal is not ok.
+vis() {
+  _vk="$T/vz.$(printf '%s' "$1" | tr '/' '_')"
+  if [ ! -f "$_vk" ]; then   # one failed read is tried once more before the repo is called unread
+    for _vt in 1 2; do
+      "$GH" api "repos/$1" --jq .visibility > "$_vk" 2>/dev/null || : > "$_vk"
+      case "$(tr -d ' \r\n' < "$_vk")" in private|internal|public) break ;; esac
+    done
+  fi
+  case "$(tr -d ' \r\n' < "$_vk")" in private|internal) echo ok ;; public) echo public ;; *) echo unread ;; esac
+}
+refusal() { # <verdict: public|visibility-unread> — the named reason
+  case "$1" in public) echo "public repo, gets no self-hosted runner" ;; *) echo "visibility unreadable from GitHub, refused until it can be read" ;; esac
+}
+refused_as() { case "$(vis "$1")" in public) echo public ;; unread) echo visibility-unread ;; *) return 1 ;; esac; }
+# slug_ok <slug> <name> — fails, saying why, for a refused repo. An org runner has no repo of its own: its repos are judged one by one.
+slug_ok() {
+  case "$1" in */*) ;; *) return 0 ;; esac
+  _why="$(refused_as "$1")" || return 0
+  log_skip "$2: $1: $(refusal "$_why")"; return 1
+}
+# An unread repo keeps its real verdict (drift, cache and alarm see it); up, refresh, switch and serve ask this.
+unread() { case "$1" in */*) [ "$(vis "$1")" = unread ] ;; *) return 1 ;; esac; }
+box_vis() { # <container> — vis of the repo it serves (the rows collect wrote); ok when it has none
+  _bs="$(awk -F'\t' -v c="$1" '$4 == c && $2 ~ /\// { print $2; exit }' "$T/rows.tsv" 2>/dev/null || :)"
+  case "$1" in harbor-linux|harbor-linux-[0-9]|harbor-gate|harbor-gate-[0-9]) _bs="$GOV_REPO" ;; esac
+  if [ -n "$_bs" ]; then vis "$_bs"; else echo ok; fi
+}
+# refused.tsv: repo container why — every member row whose repo is public or unread
+refused_rows() {
+  : > "$T/refused.tsv"
+  while IFS="$TAB" read -r _fr _fs _fw _fc _ _ _ _ _ _ _fv; do
+    case "$_fw:$_fv" in 1:*|*:org|*:hold|*:public) ;; *) continue ;; esac
+    case "$_fs" in */*) _why="$(refused_as "$_fs")" || continue; printf '%s\t%s\t%s\n' "$_fr" "$_fc" "$_why" >> "$T/refused.tsv" ;; esac
+  done < "$T/rows.tsv"
+}
+
+# ── outdated: a container made otherwise than create makes one now (harbor#1895) ──
+hardened() { # <container> — a `harden NAME on|off` row, its own before its group's before `all`; off without one
+  [ -f "$CONF" ] && awk -v c="$1" -v g="$(grp_of "$1")" '$1 == "harden" && ($3 == "on" || $3 == "off") { if ($2 == c) o = $3; else if ($2 == g) p = $3; else if ($2 == "all") a = $3 }
+    END { exit (o != "" ? o : p != "" ? p : a) != "on" }' "$CONF"
+}
+harden_warn() { # a `harden` row that changes nothing is said: a typo would leave a runner with rights someone meant to drop
+  [ -f "$CONF" ] || return 0
+  { echo all; cat "$T/rows.tsv" "$T/gov.tsv" | awk -F'\t' '$4 != "" { print $4 }'; awk '{ print $1 }' "$T/ps.txt"; } > "$T/hn"
+  while read -r _hc; do printf '%s\n' "$_hc"; grp_of "$_hc"; echo; done < "$T/hn" > "$T/hnames"
+  awk '$1 == "harden" { print ($2 == "" ? "-" : $2), ($3 == "" ? "-" : $3) }' "$CONF" > "$T/hrows"
+  while read -r _hn _hv; do
+    case "$_hv" in on|off) ;; *) log_warn "harden $_hn $_hv: not on or off, so the row does nothing"; log_fix "harden $_hn on|off in $CONF"; continue ;; esac
+    grep -qxF -- "$_hn" "$T/hnames" || { log_warn "harden $_hn: no container, group or all, so the row does nothing"; log_fix "correct the name in $CONF (sh $0 list names them)"; }
+  done < "$T/hrows"
+}
+outdated_why() { # <container> — why it differs, or nothing. An inspect that fails is "setup unread", which replaces nothing.
+  _ob="$("$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Destination "/gov-hook"}}hook={{.RW}}{{end}}{{end}} {{.HostConfig.SecurityOpt}} {{.HostConfig.CapDrop}}' "$1" 2>/dev/null)" || { echo "setup unread"; return 0; }
+  case "$_ob" in *hook=false*) ;; *) echo "old hook mount"; return 0 ;; esac
+  _have=0; case "$_ob" in *no-new-privileges*ALL*) _have=1 ;; esac
+  _want=0; ! hardened "$1" || _want=1
+  [ "$_have" = "$_want" ] || echo "extra rights differ from the config"
+}
+is_outdated() { case "$(outdated_why "$1")" in ''|'setup unread') return 1 ;; esac; }
+# old.tsv: container, why — every runner container in either list that is outdated
+outdated_rows() {
+  : > "$T/old.tsv"
+  cat "$T/rows.tsv" "$T/gov.tsv" | awk -F'\t' '$4 != "" && $5 != "absent" && $5 != "-" && !seen[$4]++ { print $4 }' > "$T/oldc"
+  while read -r _oc; do _ow="$(outdated_why "$_oc")"; [ -z "$_ow" ] || printf '%s\t%s\n' "$_oc" "$_ow" >> "$T/old.tsv"; done < "$T/oldc"
+}
+
 # ── the actual set: docker, then GitHub, one row a repo ───────────────────────────────────────
 # the image id the configured tag names now, and whether <container> was made from another one (harbor#1075)
 tag_id() { [ -n "${TAGID+x}" ] || TAGID="$("$DOCKER" image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || :)"; printf '%s' "$TAGID"; }
@@ -41,7 +110,7 @@ sid() { printf '%s' "${1#sha256:}" | cut -c1-12; }
 # rows.tsv: repo slug want container state image runner busy runner-id CI_RUNS_ON verdict   ("-" for an empty field)
 # GitHub's runner list and CI_RUNS_ON are read once a slug: an org's N rows share them (rs.*, vs.*)
 collect() {
-  load_fleet; rm -f "$T"/rs.* "$T"/vs.*
+  load_fleet; rm -f "$T"/rs.* "$T"/vs.* "$T"/vz.*
   DOCKER_OK=1
   if ! "$DOCKER" ps -a --format '{{.Names}} {{.Image}} {{.State}}' > "$T/ps.txt" 2> "$T/ps.err"; then
     # a tick still lets a repo fall back to hosted (its runner is on GitHub's list); it reports no drift from a dead docker
@@ -57,6 +126,7 @@ collect() {
     case "$slug" in */*) _own="${slug%%/*}" ;; *) _own="$OWNER" ;; esac
     if [ "$_own" != "$OWNER" ]; then
       if is_org "$_own"; then _vd=org; is_hold "$repo" && _vd=hold
+        [ "$(vis "$slug")" != public ] || _vd=public
         printf '%s\t%s\t0\t%s\t-\t-\t-\tfalse\t-\t-\t%s\n' "$repo" "$slug" "$(orgrow "$_own")-linux" "$_vd" >> "$T/rows.tsv"
       else printf '%s\t%s\t0\t%s\t-\t-\t-\tfalse\t-\t-\tforeign\n' "$repo" "$slug" "$c" >> "$T/rows.tsv"; fi
       continue
@@ -84,6 +154,8 @@ collect() {
     elif [ "$runner" = unknown ]; then verdict=unknown
     elif [ "$runner" != online ]; then verdict=offline
     else verdict=ok; fi
+    # harbor#1895: public comes before every other verdict, hold included; an unread visibility replaces none (refused.tsv)
+    case "$slug" in */*) [ "$(vis "$slug")" != public ] || verdict=public ;; esac
     [ "$verdict" != ok ] || ! is_stale "$c" || verdict=stale   # harbor#1075: running and online, but on an image the tag has moved from
     printf '%s\t%s\t1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$repo" "$slug" "$c" "$cstate" "$image" "$runner" "$busy" "$rid" "$v" "$verdict" >> "$T/rows.tsv"
   done < "$T/desired.tsv"
@@ -96,6 +168,8 @@ collect() {
     printf '%s\t-\t0\t%s\t%s\t%s\t-\tfalse\t-\t-\textra\n' "$_x" "$n" "$cstate" "$image" >> "$T/rows.tsv"
   done < "$T/ps.txt"
   gov_row
+  refused_rows
+  outdated_rows
 }
 # gov.tsv: the governance runners (harbor-linux, harbor-linux-2 .. up to `governance N`), one read-only row each apart from
 # rows.tsv (so up, switch, the alarm and the cache never see them); the 12th field says whether it is on a stale image
@@ -131,9 +205,10 @@ field() { awk -F'\t' -v r="$1" -v n="$2" '$1 == r { print $n; exit }' "$T/rows.t
 
 do_list() {
   if [ "$JSON" = 1 ]; then
-    jq -R -s 'split("\n") | map(select(. != "") | split("\t") | {repo: .[0], slug: .[1], want: (.[2] == "1"), name: .[3], container: .[4],
+    jq -R -s --rawfile old "$T/old.tsv" --rawfile ref "$T/refused.tsv" '($old | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[1]}) | from_entries) as $o
+      | ($ref | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: .[2]}) | from_entries) as $f | split("\n") | map(select(. != "") | split("\t") | {repo: .[0], slug: .[1], want: (.[2] == "1"), name: .[3], container: .[4],
       image: .[5], runner: .[6], busy: (.[7] == "true"), runner_id: .[8], ci_runs_on: .[9], verdict: .[10],
-      stale: (.[10] == "stale" or .[11] == "stale"), governance: (.[10] == "governance"), gate: (.[10] == "gate")})' "$T/rows.tsv" "$T/gov.tsv"
+      stale: (.[10] == "stale" or .[11] == "stale"), governance: (.[10] == "governance"), gate: (.[10] == "gate")} | .outdated = $o[.name] | .refused = $f[.repo])' "$T/rows.tsv" "$T/gov.tsv"
     return 0
   fi
   cat "$T/rows.tsv" "$T/gov.tsv" > "$T/all.tsv"
@@ -144,6 +219,13 @@ do_list() {
     [ "$gst" != stale ] || verdict="governance, stale (read-only: sh $0 refresh --apply --include-governance)"
     printf '%-22s %-5s %-9s %-30s %-8s %-10s %s\n' "$repo" "$([ "$want" = 1 ] && echo yes || echo no)" "$cstate" "$image" "$runner" "$v" "$verdict"
   done < "$T/all.tsv"
+  while IFS="$TAB" read -r repo _c _v; do printf '%s: %s\n' "$repo" "$(refusal "$_v")"; done < "$T/refused.tsv"
+  [ ! -s "$T/gov.tsv" ] || ! _v="$(refused_as "$GOV_REPO")" || printf '%s: %s\n' "${GOV_REPO#*/}" "$(refusal "$_v")"
+  awk -F'\t' '$2 == "setup unread" { print $1 ": setup unread (docker inspect failed), left as it is" }' "$T/old.tsv"
+  awk -F'\t' '$2 != "setup unread"' "$T/old.tsv" > "$T/old.show"
+  [ -s "$T/old.show" ] || return 0
+  printf '\nOUTDATED (kept as made until replaced; a running job is never cut: sh %s refresh --apply [--include-governance])\n' "$0"
+  awk -F'\t' '{ print $1 ": " $2 }' "$T/old.show"
 }
 
 # ── mounts: `mount REPO HOST-PATH CONTAINER-PATH`, read-only, into REPO's container (harbor#1060) ─────────
@@ -174,7 +256,7 @@ mount_rows() {
 # have.tsv: the bind mounts <container> carries, the governor's events dir aside: host, container path, ro|rw
 mounts_of() {
   "$DOCKER" inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}} {{.Destination}} {{.RW}}{{"\n"}}{{end}}{{end}}' "$1" 2>/dev/null \
-    | awk -v OFS='\t' 'NF == 3 && $2 != "/gov-events" { print $1, $2, ($3 == "true" ? "rw" : "ro") }' > "$T/have.tsv"
+    | awk -v OFS='\t' 'NF == 3 && $2 != "/gov-events" && $2 != "/gov-hook" { print $1, $2, ($3 == "true" ? "rw" : "ro") }' > "$T/have.tsv"
 }
 do_mounts() { # list's MOUNTS block: each line against each container of its repo (or org), and what a container carries the config does not name
   : > "$T/mc.tsv"
