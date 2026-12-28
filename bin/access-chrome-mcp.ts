@@ -27,12 +27,15 @@ import { networkLines, pageChange } from './access-chrome-read.ts';
 
 const HERE = path.dirname(fs.realpathSync(process.argv[1] ?? import.meta.path));
 const ROOT = HERE.endsWith('/bin') ? HERE.slice(0, -4) : path.dirname(HERE);
+// The installed copy keeps its lists under bin/, which no session can edit; a checkout keeps them beside bin/.
+const DATA = fs.existsSync(path.join(HERE, 'contracts')) ? HERE : ROOT;
 let SEAMS: Record<string, any> = {};
 try { SEAMS = JSON.parse(fs.readFileSync(path.join(HERE, 'access-chrome-mcp.seams.json'), 'utf8')); } catch { /* production has none */ }
 
 const AGENT = path.join(HERE, 'access-browser-agent.sh');
-const HOSTS_FILE = path.join(ROOT, 'contracts', 'browser-agent-hosts.txt');
-const SHARED_SUFFIXES = path.join(ROOT, 'contracts', 'browser-shared-suffix.txt');
+const HOSTS_FILE = path.join(DATA, 'contracts', 'browser-agent-hosts.txt');
+const SHARED_SUFFIXES = path.join(DATA, 'contracts', 'browser-shared-suffix.txt');
+const BLOCKED_FILE = path.join(DATA, 'contracts', 'browser-blocked-hosts.txt');
 const ROUTER = 'contracts/browser-routing.md, row 4';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const OUT_MAX = 100000;
@@ -58,7 +61,7 @@ const TEXT_PAGE = '() => document.body ? document.body.innerText : ""';
 const TEXT_MAX = 40000;
 // The labels that commit a change to a live system (harbor#1541): one list for both routes, read once. Empty or missing,
 // every guarded verb is refused (guardLive), never waved through.
-const DESTRUCTIVE: string[] = (() => { try { return fs.readFileSync(path.join(ROOT, 'contracts', 'live-change-words.txt'), 'utf8'); } catch { return ''; } })().split('\n')
+const DESTRUCTIVE: string[] = (() => { try { return fs.readFileSync(path.join(DATA, 'contracts', 'live-change-words.txt'), 'utf8'); } catch { return ''; } })().split('\n')
   .map((l) => l.replace(/#.*/, '').trim().replace(/\s+/g, ' ')).filter((l) => l !== '');
 
 // Run by the shell agent: the verbs that touch Chrome's windows or wait on the operator.
@@ -97,7 +100,7 @@ const TEXT_KEEP: Record<string, [number, number]> = { fill: [1, 1], select: [1, 
 const VERBS: Record<string, string> = {
   attach: "start this session's AGENT Chrome: plain attach = the signed-in agent profile, already without a window; --blank = no profile, never signed in. " +
     "It is a separate Chrome on a copy of the profile the operator signed in to, so the operator's own Chrome is never touched and lanes run side by side " +
-    '(args ["--show", "--ui=<why>"]: the same in a window of its own, only for a login that a card marks show-only, a captcha, or the operator watching; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
+    '(args ["--show", "--ui=<why>"]: the same in a window of its own, only for a login that a card marks show-only, or the operator watching; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
     'works one more release and says so). args ["--operator"]: the operator\'s own Chrome through the extension, only when the operator asks for it',
   signin: 'open ONE window of the agent Chrome for the operator to sign in once (args: [https url on an allowed host]); ' +
     'every later attach copies that profile. args ["--cards", "a,b,c"] opens the first card\'s browser-check url, ["--next"] closes that window and opens the next card\'s; ' +
@@ -114,7 +117,7 @@ const VERBS: Record<string, string> = {
     'on the signed-in agent Chrome, so it reaches our dashboards; reload first to measure a cold load',
   text: 'the visible text of the page, or of one element (args: [] or [ref] or [--text=<name>]); cheaper than snapshot or screenshot for reading',
   steps: 'run several verbs in one call, in order, stopping at the first failure (steps: [{verb, args}], at most 25; every guard runs per step; ' +
-    'not attach, detach, front, tabs, wait-signin or confirm_click). Name a target by --text=<name> on click, fill, select, check, uncheck, ' +
+    'not attach, detach, front, tabs, wait-signin, confirm_click or confirm_consent). Name a target by --text=<name> on click, fill, select, check, uncheck, ' +
     'hover and text, so one call can goto, fill a form and submit it with no snapshot first. Only the last step returns its full output',
   doctor: 'is harbor chrome ready on this box',
   detach: "release the operator's Chrome; always run it when done",
@@ -159,6 +162,9 @@ const VERBS: Record<string, string> = {
   'confirm-webmcp-call': "call a WebMCP tool webmcp_call refuses (args as webmcp_call), once the operator approves it in Claude Code's permission dialog",
   'confirm-allow-host': "let harbor chrome open a host it refused (args: [host, why]; the host and its subdomains, from then on), once the operator " +
     "says yes in Claude Code's permission dialog: the way on for a normal site goto refused. Not for a client's live site, which opens in a blank lane",
+  'confirm-consent': "click a vendor's consent (Allow, Authorize, Continue on an OAuth page), the operator's yes each time " +
+    "(args: [ref, the button's name, the app the operator named in this turn, the page's host]); refused when the button or the host is another. " +
+    'In auto mode ask Yes or No with AskUserQuestion first, quoting the whole call',
   'confirm-click': "click a ref the operator approves in Claude Code's permission dialog (args as click): for a click that " +
     'changes a live system (Turn on, Apply, Publish, Delete, Pay, Generate token), which click refuses or the classifier denies',
 };
@@ -166,6 +172,7 @@ const VERBS: Record<string, string> = {
 // (D-97: the operator's standing yes) or permissions.ask (the dialog, harbor#1488). With neither, no decision about it is on record.
 const CONFIRM_TOOL = 'mcp__harbor_chrome__confirm_click';
 const CONFIRM_HOST = 'mcp__harbor_chrome__confirm_allow_host';
+const CONFIRM_CONSENT = 'mcp__harbor_chrome__confirm_consent';
 // A new host is the operator's yes each time (harbor#1768), so an allow rule, which would answer for them, does not count.
 function askRuleGuard(tool = CONFIRM_TOOL, askOnly = false) {
   const f = SEAMS.settingsFile ?? path.join(os.homedir(), '.claude', 'settings.json');
@@ -219,7 +226,7 @@ function sessionName(lane: string): string {
 }
 // The lane a session name carries, for the shell agent, which names the session from the environment itself.
 function laneOf(S: string): string { const b = sessionName(''); return S.startsWith(b + '-') ? S.slice(b.length + 1) : ''; }
-const SCRIPTS: Record<string, string> = Object.fromEntries(readText(path.join(ROOT, 'contracts', 'browser-script.tsv')).split('\n')
+const SCRIPTS: Record<string, string> = Object.fromEntries(readText(path.join(DATA, 'contracts', 'browser-script.tsv')).split('\n')
   .filter((l) => l && !l.startsWith('#') && l.includes('\t')).map((l) => [l.slice(0, l.indexOf('\t')), l.slice(l.indexOf('\t') + 1)]));
 const workdirOf = (s: string) => path.join((process.env.TMPDIR ?? '/tmp').replace(/\/+$/, ''), 'harbor-browser', s);
 
@@ -324,10 +331,19 @@ function httpsHost(url: string): string {   // the host of an https url, plain; 
 const addedHosts = (): string => SEAMS.addedHosts ?? path.join(HOME, '.local', 'state', 'harbor', 'chrome-hosts.txt');
 const clientHosts = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-client-hosts.txt') : '');
 const allowedHosts = () => [HOSTS_FILE, privHosts(), addedHosts()];
+// harbor#1957: sites whose own rules bar AI agents, core's list and the private layer's. Asked before every other list; no
+// option passes it. Chrome's half of the same list is the shell agent's (_resolver_rules), for a click and a redirect.
+const privBlocked = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-blocked-hosts.txt') : '');
+const blockedHost = (h: string): boolean => !!h && hostIn(h, [BLOCKED_FILE, privBlocked()]);
+function blockedSite(host: string, how = 'no browser here opens it and no reason changes that'): never {
+  const card = cardForHost(host), use = card ? cardField(readText(path.join(accessDir(), card)), 'use') : '';
+  return refuse(`blocked site: ${host} bars AI agents from its website, so ${how} (contracts/browser-blocked-hosts.txt)`,
+    `${use ? `take the route in ${card}: ${use}; ` : ''}what no official API or connector covers, a person does in their own browser`);
+}
 function hostOk(url: string, headless = false, trackersBlocked = false): boolean {
   if (loopbackOk(url)) return headless;
   const h = httpsHost(url);
-  if (!h) return false;
+  if (!h || blockedHost(h)) return false;
   if (hostIn(h, [clientHosts()])) return headless && trackersBlocked;
   return hostIn(h, allowedHosts());
 }
@@ -338,6 +354,7 @@ function allowHost(args: string[]): Res {
   const h = asciiLower(args[0]), why = args[1].trim(), labels = h.split('.');
   if (!plainHost(h) || labels.length < 2 || !/^[a-z][a-z0-9-]+$/.test(labels[labels.length - 1])) refuse(`confirm-allow-host refused: '${args[0].slice(0, 80)}' is not a bare public host name`, how);
   if (why.length < 3 || why.length > 200 || /[\x00-\x1f\x7f]/.test(why)) refuse('confirm-allow-host takes why in 3..200 characters on one line', how);
+  if (blockedHost(h)) blockedSite(h, 'the operator\'s yes cannot add it');
   // With a private layer and no client list, a client's site could not be told from any other.
   if (clientHosts() && !bareLines(clientHosts()).length) refuse(`confirm-allow-host refused: ${clientHosts()} is missing or empty, so a client's live site cannot be told apart`, 'git -C <the private layer> pull --ff-only');
   const shared = bareLines(SHARED_SUFFIXES);
@@ -351,11 +368,17 @@ function allowHost(args: string[]): Res {
   fs.appendFileSync(f, `${old && !old.endsWith('\n') ? '\n' : ''}# ${new Date().toISOString().slice(0, 10)}, the operator's yes: ${why}\n${h}\n`);
   return { text: `confirm-allow-host: ${h} and its subdomains now open, in both lanes (added to ${f})`, isError: false };
 }
-let _priv: string | undefined;
+let _priv: string | undefined, _privLost = false;   // lost: scope-roots.sh is there and failed, so the layer's blocked sites are unknown
 function privateDir(): string {
   if (_priv === undefined) {
-    _priv = SEAMS.privateDir ?? '';
-    if (!_priv) { const r = spawnSync('sh', [path.join(HERE, 'scope-roots.sh'), '--private'], { encoding: 'utf8', env: scopeEnv() }); _priv = r.status === 0 ? r.stdout.trim() : ''; }
+    let d: string = SEAMS.privateDir ?? '';
+    if (!d) {
+      const r = spawnSync('sh', [path.join(HERE, 'scope-roots.sh'), '--private'], { encoding: 'utf8', env: scopeEnv() });
+      _privLost = r.status !== 0 && fs.existsSync(path.join(HERE, 'scope-roots.sh'));
+      if (_privLost) return '';   // asked again on the next call
+      d = r.status === 0 ? r.stdout.trim() : '';
+    }
+    _priv = d;
   }
   return _priv ?? '';
 }
@@ -413,11 +436,96 @@ const lines = (p: string) => { const a = p ? readText(p).split('\n') : []; if (a
 
 // ── the destructive-label check (access-browser-agent.sh _words, _destructive) ──
 const LT_UPPER: Record<string, string> = { Ą: 'ą', Č: 'č', Ę: 'ę', Ė: 'ė', Į: 'į', Š: 'š', Ų: 'ų', Ū: 'ū', Ž: 'ž' };
+const lower = (t: string): string => asciiLower(t).replace(/[ĄČĘĖĮŠŲŪŽ]/g, (c) => LT_UPPER[c]);
 function words(t: string): string {   // lower-cased, ASCII non-letters to one space; non-ASCII stays a letter (š, ė, Į → į)
-  return (' ' + asciiLower(t).replace(/[ĄČĘĖĮŠŲŪŽ]/g, (c) => LT_UPPER[c]).replace(/[\u0000-\u007f]/g, (c) => (/[a-z0-9]/.test(c) ? c : ' ')) + ' ')
+  return (' ' + lower(t).replace(/[\u0000-\u007f]/g, (c) => (/[a-z0-9]/.test(c) ? c : ' ')) + ' ')
     .replace(/ +/g, ' ');
 }
+// Does the page ask whether a person is there (harbor#1957, contracts/human-check-words.txt)? An agent never answers it.
+// [kind, text]: a `title: ` or `url: ` line is a whole page, a `frame: ` line counts in a frame of its own only, the rest in any label.
+const HUMAN: string[][] = bareLines(path.join(DATA, 'contracts', 'human-check-words.txt')).map((l) => (/^(title|url|frame): (.*)$/.exec(l) ?? ['', 'label', l]).slice(1));
+const asksHuman = (text: string, framed: boolean): boolean => { const w = lower(text).replace(/\s+/g, ' '); return HUMAN.some(([k, p]) => (k === 'label' || (framed && k === 'frame')) && w.includes(p)); };
+const humanPage = (url: string, title: string): boolean => { const t = lower(title).trim().replace(/[. ]+$/, ''); return HUMAN.some(([k, p]) => (k === 'title' ? t === p : k === 'url' && new RegExp(p).test(lower(url)))); };
+const humanCheck = (what: string): never => handoff(`human check: ${what} asks whether a person is here, and an agent never answers that, in this browser or another`,
+  "leave the page: take the site's API or connector, or tell the operator which step they have to do there themselves");
 const destructive = (label: string): string => { const w = words(label); return DESTRUCTIVE.find((d) => w.includes(` ${d} `)) ?? ''; };
+// ── a vendor's consent (harbor#1910, contracts/secret-intake.md) ────────────
+// Granting an app access is the operator's yes each time, so on an OAuth page only confirm_consent commits. A path segment says
+// it is one (access-browser-agent.sh _consent_url), or the button does; Cancel and its like stay free. Documentation (its host
+// or a /docs/ path, unless it ends in authorize) and an OAuth app list grant nothing; a letter or digit written as %xx in a path is
+// only ever a disguise, so it counts as one.
+type Consent = { label: string; app: string; host: string };
+function consentUrl(url: string): boolean {
+  const m = /^https?:\/\/([^/?#]*)([^?#]*)/.exec(asciiLower(url));
+  if (!m) return false;
+  const [, host, at] = m;
+  if (/%(3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])|\/authori[sz]e\/?$|\/privacy\/consent(\/|$)|^\/u\/consent(\/|$)/.test(at)) return true;
+  if (/^(docs?|developers?|learn|help|support)\./.test(host) || /\/(docs?|documentation|guides?|help|support|learn|blog)\/|\/oauth\/applications(\/|$)/.test(at)) return false;
+  if (/^(login|signin|accounts|auth|sso|id|identity|passport)\./.test(host) && /\/consent(\/|$)/.test(at)) return true;
+  return at.split('/').some((g) => /^(oauth2?|authori[sz]e)(\.(php|html?|aspx?|jsp))?$/.test(g));
+}
+// The button as a reader names it: `button "Allow"`, and a nameless button over `generic: Allow`, are both Allow.
+// A name with a colon comes in YAML's single quotes: `'button "Authorize: Acme"'`.
+const unquoted = (label: string): string => (label.startsWith("'") ? label.slice(1).replace(/'\s*:?\s*$/, '').replace(/''/g, "'") : label);
+const nameOf = (label: string): string => (/^[a-z]+ "((?:[^"\\]|\\.)*)"/.exec(unquoted(label))?.[1].replace(/\\(.)/g, '$1')
+  ?? unquoted(label).replace(/^[a-z]+\b/, '').replace(/(^|\s)- [a-z]+\b/g, ' ').replace(/[:"]/g, ' ')).replace(/\s+/g, ' ').trim();
+const GRANT = '(authori[sz]e|allow access|grant access|autorizuoti|įgalioti|leisti prieigą|suteikti prieigą) ';
+// A button that says it anywhere; anything else (a link, a row) only where it starts with it: "How to authorize your app" is a guide.
+const grants = (label: string) => new RegExp(`${/^button\b/.test(unquoted(label)) ? ' ' : '^ '}${GRANT}`).test(words(nameOf(label)));
+const declines = (name: string) => ['cancel', 'deny', 'decline', 'reject', 'back', 'go back', 'no', 'no thanks', 'not now', 'atšaukti', 'atmesti', 'atgal', 'ne'].includes(words(name).trim());
+const consentWay = (ref: string, name: string, host: string) => !/^[a-z0-9.-]+(:[0-9]+)?$/.test(host) ? 'operator: this page has no host to name, so click it yourself in the agent Chrome' : `only for an app the operator named in this turn: ${CONFIRM_CONSENT} ${JSON.stringify({ args: [ref, name, '<the app>', host] })}; ` +
+  'in auto mode ask the operator Yes or No with AskUserQuestion first, quoting that whole call. A password or an account choice stays theirs';
+// The page's own address, '' when it gives none: asked of the page, not read off the tab list, where its title stands beside it.
+async function pageAddress(c: Conn, S: string, wd: string, unchecked: string): Promise<string> {
+  const fn = SCRIPTS['page-url'];
+  if (!fn) return refuse(`no page-url row in contracts/browser-script.tsv, so ${unchecked}`, 'git checkout -- contracts/browser-script.tsv');
+  let r: { isError: boolean; text: string }, url = '';
+  try { r = await c.run({ _: ['eval', fn] }, wd, true); } catch (e) { if (!c.dead) throw e; return goneRefusal(S); }
+  if (r.isError) goneCheck(S, r.text);
+  else try { const j = JSON.parse(r.text); if (typeof j === 'string') url = j; } catch { /* no address: the caller refuses */ }
+  return url;
+}
+async function consentPage(c: Conn, S: string, wd: string, verb: string): Promise<{ host: string; path: string; page: boolean }> {
+  const url = await pageAddress(c, S, wd, `${verb} cannot be checked for a consent`);
+  if (!url) return refuse(`${verb} refused: the page's address could not be read, so a consent page cannot be told from another`, 'harbor chrome tab-list');
+  return { host: urlHost(url), path: asciiLower(bareUrl(url)), page: consentUrl(url) };
+}
+async function consentGuard(c: Conn, S: string, wd: string, verb: string, ref: string, label: string, consent?: Consent): Promise<boolean> {
+  const { host, path: at, page } = await consentPage(c, S, wd, verb), name = nameOf(label), how = consentWay(ref, name, host);
+  if (!consent) {
+    if (page ? !((verb === 'click' || verb === 'dblclick') && declines(name)) : grants(label))
+      handoff(`consent ${verb} refused: '${name}' (${ref}) on ${host || 'a page with no host'} may grant an app access, and that is the operator's yes each time (harbor#1910)`, how);
+    return page;
+  }
+  const same = (a: string, b: string) => asciiLower(a.replace(/\s+/g, ' ').trim()) === asciiLower(b);
+  if (!host || host !== asciiLower(consent.host)) refuse(`confirm-consent refused: the page is on ${host || 'no host'}, not ${consent.host.slice(0, 80)}`, how);
+  if (!name || !same(consent.label, name)) refuse(`confirm-consent refused: ${ref} is '${name}', not '${consent.label.slice(0, 80)}'`, how);
+  if (!page && !grants(label)) refuse(`confirm-consent refused: '${name}' on ${host} is no consent`, `mcp__harbor_chrome__click with args ["${ref}"]`);
+  if (name.includes('@') || /accountchooser|(select|choose)[_-]?account/.test(at)) refuse(`confirm-consent refused: '${name}' chooses an account, which is the operator's`, 'operator: choose the account in the agent Chrome: mcp__harbor_chrome__signin');
+  return page;
+}
+// The ways to commit that name no button, or press at a place rather than on the one judged. Typing counts: Playwright presses the
+// key of each character, so a typed space or line break activates the focused button. Moving keys pass.
+const MOVE_KEY = /^(Shift\+)?(Tab|Escape|PageUp|PageDown|Home|End|Arrow(Up|Down|Left|Right))$/;
+async function consentKeys(c: Conn, S: string, wd: string, verb: string, args: string[]): Promise<void> {
+  const has = (...o: string[]) => args.some((a) => o.includes(a.replace(/=.*/s, '')));
+  const commits = ['mousedown', 'drag', 'type'].includes(verb) || (verb === 'fill' && has('--submit'))
+    || (['press', 'keydown', 'keyup'].includes(verb) && !MOVE_KEY.test(args.find((a) => !a.startsWith('--')) ?? ''))
+    || (CHANGE_VERBS.has(verb) && has('--real', '--force', '--modifiers'));
+  if (!commits) return;
+  const { host, page } = await consentPage(c, S, wd, verb);
+  if (page) handoff(`consent ${verb} refused: on ${host || 'a page with no host'} it may grant an app access, and that is the operator's yes each time (harbor#1910)`,
+    `harbor chrome snapshot, then ${consentWay('<ref of that button>', "<the button's name>", host)}`);
+}
+function consentArgs(args: string[]): { ref: string; consent: Consent } {
+  const how = `${CONFIRM_CONSENT} with args ["e12", "Allow", "<the app>", "accounts.example.com"]`;
+  if (args.length !== 4) refuse("confirm-consent takes [ref, the button's name, the app, the page's host]", how);
+  const [ref, label, app, host] = args.map((a) => a.trim());
+  if (!/^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(ref)) refuse(`confirm-consent takes a snapshot ref, not '${ref.slice(0, 80)}'`, 'harbor chrome snapshot');
+  if ([label, app].some((v) => !v || v.length > 200 || /[\x00-\x1f\x7f]/.test(v)) || /^<.*>$/.test(app)) refuse("confirm-consent takes the button's name and the app, each 1..200 characters on one line", how);
+  if (!/^[a-z0-9.-]+(:[0-9]+)?$/i.test(host)) refuse(`confirm-consent refused: '${host.slice(0, 80)}' is not a host name`, how);
+  return { ref, consent: { label, app, host } };
+}
 // A click that copies to the clipboard (access-browser-agent.sh _copy_click): narrow, so Copy campaign and Copy ad set pass.
 function copyClick(label: string): boolean {
   const l = asciiLower(label), w = words(label);
@@ -438,7 +546,7 @@ const indentOf = (s: string) => s.length - s.trimStart().length;
 const bare = (s: string) => s.replace(/\[(ref|box|cursor|level|active|expanded|disabled|checked|selected|pressed|url)(=[^\]]*)?\]/g, '');
 
 // Take a fresh full snapshot, read the target's label and box (a partial one would replace the CLI's ref table).
-type Target = { root: string; frame: string; box: string; label: string; file: string; body: string[] };
+type Target = { root: string; frame: string; box: string; label: string; file: string; body: string[]; oauth: boolean };   // oauth: it sat on a consent page
 async function guardLines(c: Conn, S: string, wd: string, verb: string, target: string): Promise<{ file: string; body: string[] }> {
   fs.mkdirSync(wd, { recursive: true });
   const g = path.join(wd, 'harbor-guard.yml'); fs.rmSync(g, { force: true });
@@ -450,7 +558,7 @@ async function guardLines(c: Conn, S: string, wd: string, verb: string, target: 
   }
   return { file: g, body: fs.readFileSync(g, 'utf8').split('\n') };
 }
-async function guardSnapshot(c: Conn, S: string, wd: string, verb: string, ref: string, confirmed = false): Promise<Target> {
+async function guardSnapshot(c: Conn, S: string, wd: string, verb: string, ref: string, confirmed = false, consent?: Consent): Promise<Target> {
   if (/^(e[0-9]|f[0-9].*e[0-9])/s.test(ref)) { if (/[^a-z0-9]/.test(ref)) refuse(`target refused: '${ref}' — ${verb} takes a snapshot ref`); }
   else refuse(`target refused: '${ref}' — ${verb} takes a snapshot ref (e12, f3e12) or --text=<name>; a selector carries no label for the destructive check`, 'harbor chrome snapshot');
   guardLive();
@@ -470,12 +578,16 @@ async function guardSnapshot(c: Conn, S: string, wd: string, verb: string, ref: 
   }
   if (!found) refuse(`ref ${ref} is not in the current snapshot (stale after a page change)`, 'harbor chrome snapshot');
   const lab = label.replace(/[ \t]+/g, ' ').replace(/^ *- /, '').replace(/ $/, '');
+  // The widget is a frame of its own, so there the whole frame speaks; on the page itself only the target's own label does.
+  const framed = !!tf && root !== '-' + tf;
+  if (asksHuman(framed ? `${lab} ${body.filter((l) => frameOf(attrs(l)) === tf).join(' ')}` : lab, framed)) humanCheck(`'${lab}' (${ref})`);
+  const oauth = CHANGE_VERBS.has(verb) && await consentGuard(c, S, wd, verb, ref, lab, consent);
   const hit = destructive(lab);
   if (hit && !confirmed) handoff(`destructive ${verb} refused: '${lab}' (${ref}) matches '${hit}' — a live change you were asked for takes one deliberate call, not a new question (D-97)`, `${verb === 'click' ? `mcp__harbor_chrome__confirm_click with args ["${ref}"] (allowed since D-97; on a box that still asks, the operator approves it in the dialog, or in auto mode answers "Yes" to an AskUserQuestion quoting ${ref} and ${lab}); or ` : ''}HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome ${verb} ${ref}`);
   if ((verb === 'click' || verb === 'dblclick') && noWindow(wd) && copyClick(lab)) refuse(`copy click refused: '${lab}' (${ref}) would copy into the headless Chrome's own clipboard, never the macOS one, so --value-clipboard would read the operator's (2026-11-23)`,
     `use harbor chrome intake ${ref} rotate <id>: mcp__harbor_chrome__intake with args ["${ref}", "rotate", "<id>"] (or "add", "<id>", the add flags); it clicks, reads this Chrome's clipboard and stores the key unseen`);
-  if (confirmed) { try { fs.appendFileSync(path.join(wd, '.confirmed.tsv'), `${new Date().toISOString()}\t${ref}\t${hit || '-'}\t${lab}\n`); } catch { /* the dialog is the record */ } }
-  return { root, frame: '-' + tf, box, label: lab, file: g, body };
+  if (confirmed) { try { fs.appendFileSync(path.join(wd, '.confirmed.tsv'), `${new Date().toISOString()}\t${ref}\t${hit || '-'}\t${lab}${consent ? `\tconsent: ${consent.app} on ${consent.host}` : ''}\n`); } catch { /* the dialog is the record */ } }
+  return { root, frame: '-' + tf, box, label: lab, file: g, body, oauth };
 }
 // After a click that ran: what it changed, from the guard's snapshot before it and one after. Never an error: the click is done,
 // and a reply that reads as failed is clicked again.
@@ -499,30 +611,39 @@ async function withChange(c: Conn, wd: string, verb: string, t: Target, r: Res):
   } catch { return { text: `${r.text}\n${UNREAD}`, isError: false }; }
 }
 
-// Enter, Space and --submit commit what the focus sits on (harbor#1541): press, keydown and type --submit ask the focused
+// Enter, Space and --submit commit what the focus sits on (harbor#1541): press, keydown, keyup and type ask the focused
 // element, fill --submit its ref, through the fixed submit-focus/submit-of probes, and a live-change label is refused the
 // way a click on it is. The way through is confirm_click on that button. A probe that cannot answer refuses too.
-const SUBMIT_KEY = /^(?:[A-Za-z]+\+)*(Enter|NumpadEnter|Space| )$/;
+// Playwright takes a raw line break for Enter, presses every part of a chord (Enter+a), and types by pressing each character's
+// key (harbor#1913). A typed space goes by space-focus, the focused control alone: in a field it is text, whatever the form's button.
+const SUBMIT_KEY = /(?:^|\+)(?:Enter|NumpadEnter|Space|[ \r\n])(?:\+|$)/;
 async function submitGuard(c: Conn, S: string, wd: string, verb: string, args: string[]): Promise<void> {
-  const pos = args.filter((a) => !a.startsWith('--'));
-  let ref = '';
-  if (verb === 'press' || verb === 'keydown') { if (!SUBMIT_KEY.test(pos[0] ?? '')) return; }
-  else if (verb === 'type') { if (!args.includes('--submit')) return; }
-  else if (verb === 'fill') { if (!args.includes('--submit')) return; ref = pos[0] ?? ''; if (!/^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(ref)) refuse(`fill --submit takes a snapshot ref, not '${ref}': a selector carries no label for the live-change check`, 'harbor chrome snapshot'); }
+  const pos = args.filter((a) => !a.startsWith('--')), text = pos.join('');
+  let ref = '', row = 'submit-focus', by = '--submit';
+  if (['press', 'keydown', 'keyup'].includes(verb)) { if (!SUBMIT_KEY.test(pos[0] ?? '')) return; by = /[\r\n]/.test(text) ? 'a line break' : `'${pos[0]}'`; }
+  else if (verb === 'type') {
+    if (!args.includes('--submit')) {
+      if (/[\r\n]/.test(text)) by = 'a typed line break';
+      else if (text.includes(' ')) { by = 'a typed space'; row = 'space-focus'; }
+      else return;
+    }
+  }
+  else if (verb === 'fill') { if (!args.includes('--submit')) return; ref = pos[0] ?? ''; row = 'submit-of'; if (!/^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(ref)) refuse(`fill --submit takes a snapshot ref, not '${ref}': a selector carries no label for the live-change check`, 'harbor chrome snapshot'); }
   else return;
   guardLive();
-  const fn = SCRIPTS[ref ? 'submit-of' : 'submit-focus'];
-  if (!fn) refuse(`no ${ref ? 'submit-of' : 'submit-focus'} row in contracts/browser-script.tsv, so ${verb} cannot be checked`, 'git checkout -- contracts/browser-script.tsv');
+  const fn = SCRIPTS[row];
+  if (!fn) refuse(`no ${row} row in contracts/browser-script.tsv, so ${verb} cannot be checked`, 'git checkout -- contracts/browser-script.tsv');
   let r: { isError: boolean; text: string };
   try { r = await c.run({ _: ['eval', fn, ...(ref ? [ref] : [])] }, wd, true); } catch (e) { if (!c.dead) throw e; return goneRefusal(S); }
   if (r.isError) { goneCheck(S, r.text); refuse(`no answer from the submit probe, so ${verb} cannot be checked for a live change`, 'harbor chrome snapshot'); }
   let lab = r.text ?? '';
   try { const j = JSON.parse(lab); if (typeof j === 'string') lab = j; } catch { /* already plain */ }
-  if ((verb === 'press' || verb === 'keydown') && noWindow(wd) && copyClick(lab)) refuse(`copy key refused: '${pos[0]}' on the focused '${lab.slice(0, 200)}' would copy into the headless Chrome's own clipboard, never the macOS one`,
+  lab = lab.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');   // the page's text, printed below: no control character reaches a terminal
+  if (verb !== 'fill' && noWindow(wd) && copyClick(lab)) refuse(`copy key refused: ${by} on the focused '${lab.slice(0, 200)}' would copy into the headless Chrome's own clipboard, never the macOS one`,
     'harbor chrome snapshot, then mcp__harbor_chrome__intake with args ["<ref of that Copy>", "rotate", "<id>"]');
   const hit = destructive(lab);
-  if (hit) handoff(`destructive ${verb} refused: ${verb === 'fill' || verb === 'type' ? '--submit' : `'${pos[0]}'`} would commit '${lab.slice(0, 200)}', which matches '${hit}' — a live change you were asked for takes one deliberate click, not a new question (D-97)`,
-    'harbor chrome snapshot, then mcp__harbor_chrome__confirm_click with args ["<ref of that button>"] (allowed since D-97)');
+  if (hit) handoff(`destructive ${verb} refused: ${by} would commit '${lab.slice(0, 200)}', which matches '${hit}' — a live change you were asked for takes one deliberate click, not a new question (D-97)`,
+    `harbor chrome snapshot, then ${by.startsWith('a typed') ? 'fill <ref> <text> for text meant for a field (it presses no key), or ' : ''}mcp__harbor_chrome__confirm_click with args ["<ref of that button>"] (allowed since D-97)`);
 }
 
 // ── click by name (harbor#1507) ─────────────────────────────────────────────
@@ -568,6 +689,7 @@ async function forceClick(c: Conn, S: string, wd: string, ref: string, button: s
       const r = a.slice(a.lastIndexOf('[ref=') + 5).replace(/\].*/s, '');
       const l = bare(line).replace(/^ *- /, '').replace(/  +/g, ' ').replace(/ +$/, '');
       const hit = destructive(l);
+      if (grants(l)) handoff(`consent click refused: the press at ${x} ${y} lands on or through '${nameOf(l)}' (${r}), which may grant an app access (harbor#1910)`, `harbor chrome click ${ref}`);
       if (hit) refuse(`forced click on ${ref} refused: the press at ${x} ${y} lands on or through '${l}' (${r}), which matches '${hit}'`, `HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome click ${ref} --force`);
     }
   }
@@ -662,6 +784,16 @@ function envGuards(wd: string) {
   if (pe.length) refuse(`PLAYWRIGHT_* set in the environment: ${pe.join(' ')} `, `unset ${pe.join(' ')} `);
   if (fs.existsSync(path.join(HOME, '.playwright'))) refuse(`${HOME}/.playwright exists; the CLI would read its config`, `mv '${HOME}/.playwright' '${HOME}/.playwright.disabled'`);
   if (!fs.existsSync(HOSTS_FILE)) refuse(`missing host allowlist: ${HOSTS_FILE}`, 'git checkout -- contracts/browser-agent-hosts.txt');
+  if (!bareLines(BLOCKED_FILE).length) refuse(`missing list of blocked sites (absent, empty or unreadable): ${BLOCKED_FILE}`, 'git checkout -- contracts/browser-blocked-hosts.txt');
+  // A private layer that admits hosts says which it blocks, even if none: without that file its blocked sites would count as open.
+  const ph = privHosts(), pb = privBlocked();
+  if (_privLost) refuse('the private layer cannot be found, so the sites it blocks are not known', `sh ${HERE}/scope-roots.sh --private   # says why`);
+  if (fs.existsSync(ph) || fs.existsSync(pb)) try { fs.accessSync(pb, fs.constants.R_OK); } catch { refuse(`missing list of blocked sites in the private layer: ${pb} (absent or unreadable)`, 'git -C <the private layer> pull --ff-only   # a file with no line in it will do'); }
+  // Untrimmed, as the shell reads it: a space or a carriage return after a host is no plain host there either.
+  const bad = [BLOCKED_FILE, pb].flatMap((f) => (f ? readText(f).split('\n') : [])).find((l) => !/^[ \t]*(#|$)/.test(l) && (!plainHost(l) || !l.includes('.') || /^-|-$/.test(l)));
+  if (bad !== undefined) refuse(`the list of blocked sites does not read: ${JSON.stringify(bad.slice(0, 80))} is no plain host, so the site it means would open`, 'one bare lower-case host a line, its comment on the line above');
+  if (!HUMAN.length) refuse('no human-check words: contracts/human-check-words.txt is absent, empty or unreadable, so no page can be checked', 'git checkout -- contracts/human-check-words.txt');
+  if (HUMAN.some(([k, p]) => { try { return k === 'url' && !new RegExp(p); } catch { return true; } })) refuse('no human-check words: a url: pattern in contracts/human-check-words.txt does not read, so no page can be checked', 'git checkout -- contracts/human-check-words.txt');
   fs.mkdirSync(wd, { recursive: true });
   for (let d = wd; d && d !== '/'; d = path.dirname(d)) {   // the CLI also takes config from any .playwright dir up that tree
     if (fs.existsSync(path.join(d, '.playwright'))) refuse(`${d}/.playwright exists; the CLI would read its config`, `mv '${d}/.playwright' '${d}/.playwright.disabled'`);
@@ -712,9 +844,11 @@ function uploadGuards(args: string[]) {
   }
 }
 function hostGuard(verb: string, args: string[], headless: boolean, wd: string) {
-  if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://ads.reddit.com/'");
+  if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://analytics.google.com/'");
   // Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
   if (verb === 'goto' && /[ \t\r\n]/.test(args[0] ?? '')) refuse(`url refused: '${args[0]}' holds a space, a tab or a line break; percent-encode it (a space is %20)`, "harbor chrome goto '<the same url, percent-encoded>'");
+  const site = httpsHost((args[0] ?? '').replace(/^https?:\/\//i, 'https://'));   // http:// and HTTPS:// too, so the refusal names the real reason
+  if (verb === 'goto' && blockedHost(site)) blockedSite(site);
   const trackersBlocked = fs.existsSync(path.join(wd, '.trackers-blocked'));
   if (verb !== 'goto' || hostOk(args[0], headless, trackersBlocked)) return;
   if (loopbackOk(args[0])) refuse(`loopback refused: '${args[0]}' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests`,
@@ -794,7 +928,7 @@ function cliArgs(verb: string, args: string[]): Record<string, unknown> {
 
 type Timing = { guards: number; rpc: number; settle: number; inner?: boolean };   // inner: steps logged each step itself
 // A scripted verb: the guard snapshot (destructive label, stale ref) as for click, then one fixed script on the ref.
-async function scripted(c: Conn, S: string, wd: string, verb: string, args: string[], ref: string, tm: Timing, t0: number, confirmed: boolean): Promise<Res> {
+async function scripted(c: Conn, S: string, wd: string, verb: string, args: string[], ref: string, tm: Timing, t0: number, confirmed: boolean, consent?: Consent): Promise<Res> {
   const isRef = (a: string) => /^(e[0-9]+|f[0-9]+e[0-9]+)$/.test(a);
   let arg: unknown = null;
   if (verb === 'scroll') {
@@ -808,7 +942,7 @@ async function scripted(c: Conn, S: string, wd: string, verb: string, args: stri
     else if (args.length !== 1) refuse(`${verb} takes [ref]`, 'harbor chrome snapshot');
     if (verb === 'check' || verb === 'uncheck') arg = verb === 'check';
   }
-  const tgt = ref ? await guardSnapshot(c, S, wd, verb, ref, confirmed) : null;   // refuses a non-ref, a stale ref and a destructive label
+  const tgt = ref ? await guardSnapshot(c, S, wd, verb, ref, confirmed, consent) : null;   // refuses a non-ref, a stale ref and a destructive label
   const fn = SCRIPTS[verb === 'uncheck' ? 'check' : verb];
   if (!fn) refuse(`no script for ${verb} in contracts/browser-script.tsv`, 'git checkout -- contracts/browser-script.tsv');
   tm.guards = performance.now() - t0;
@@ -816,17 +950,23 @@ async function scripted(c: Conn, S: string, wd: string, verb: string, args: stri
   let r: { isError: boolean; text: string };
   try { r = await c.run({ _: ['eval', fn.replace('__ARG__', JSON.stringify(arg)), ...(ref ? [ref] : [])] }, wd, true); } catch (e) {
     if (!c.dead) throw e;
+    if (consent) refuse('the browser connection closed during the consent click, so it may have run: do not click again before the page or the app says it did not', 'harbor chrome status');
     return goneRefusal(S);
   }
   tm.rpc = performance.now() - t1;
-  if (r.isError) { goneCheck(S, r.text); return { text: scrub(r.text ?? ''), isError: true }; }
+  if (r.isError) {
+    goneCheck(S, r.text);
+    // A consent popup closes on its click, so the script's answer is lost with it: a plain failure here gets clicked again.
+    const lost = consent && /closed|destroyed|detached/i.test(r.text ?? '') ? 'the page closed or moved on during the consent click, so it may have run: read tab-list, and do not click again before that\n' : '';
+    return { text: lost + scrub(r.text ?? ''), isError: true };
+  }
   let out = r.text ?? '';
   try { const j = JSON.parse(out); if (typeof j === 'string') out = j; } catch { /* already plain */ }
   const first = out.split('\n')[0];
-  if (/^(refused|unchanged): /.test(first)) refuse(`${verb}${ref ? ` ${ref}` : ''} by script: ${first}`, `harbor chrome ${verb} ${args.join(' ')} --real   # the Playwright path; it needs the tab shown`);
+  if (/^(refused|unchanged): /.test(first)) refuse(`${verb}${ref ? ` ${ref}` : ''} by script: ${first}`, consent ? 'harbor chrome snapshot' : `harbor chrome ${verb} ${args.join(' ')} --real   # the Playwright path; it needs the tab shown`);
   if (INPUT_VERBS.has(verb)) { const t2 = performance.now(); await lostCheck(c, S, wd, verb, out, tm.rpc); tm.settle = performance.now() - t2; }
   const pu = /^- Page URL: (.*)$/m.exec(out)?.[1] ?? '';
-  if (pu && signinUrl(pu)) signedOut(wd, pu);
+  if (pu && signinUrl(pu) && !consent && !tgt?.oauth) signedOut(wd, pu);   // a consent page's own address reads as a sign-in
   if (pu && hostOk(pu)) { try { fs.writeFileSync(path.join(wd, '.last-url'), pu + '\n'); } catch { /* a courtesy for the re-attach */ } }
   if (!tgt) return { text: scrub(out), isError: false };
   const t3 = performance.now(), done = await withChange(c, wd, verb, tgt, { text: scrub(out), isError: false });
@@ -922,7 +1062,7 @@ function webmcpTool(listing: string, name: string): WebmcpTool {
 const ownHosts = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-own-hosts.txt') : '');
 async function networkVerb(c: Conn, S: string, wd: string, args: string[], tm: Timing, t0: number): Promise<Res> {
   if (args.length > 1 || /^-/.test(args[0] ?? '')) refuse('network takes [] or [part of a path]', 'harbor chrome network /api/');
-  const url = (await currentUrl(c, wd)) ?? '';
+  const url = await pageAddress(c, S, wd, 'network cannot tell whose page this is');   // a title in the tab list can name one of ours (harbor#1913)
   const ours = (h: string) => hostIn(asciiLower(h), [ownHosts()]);
   if (privHosts() && !loopbackOk(url) && !bareLines(ownHosts()).length) refuse(`network refused: ${ownHosts()} is missing or empty, so no site is known to be ours`, 'git -C <the private layer> pull --ff-only');
   const own = loopbackOk(url) ? headlessLane(S, wd) : ours(httpsHost(url));
@@ -974,7 +1114,7 @@ async function webmcp(c: Conn, S: string, wd: string, verb: string, args: string
   return { text: scrub(r.text ?? ''), isError: !!r.isError };
 }
 
-async function hot(S: string, verb: string, args: string[], tm: Timing, confirmed = false, shown = false): Promise<Res> {
+async function hot(S: string, verb: string, args: string[], tm: Timing, confirmed = false, shown = false, consent?: Consent): Promise<Res> {
   const t0 = performance.now();
   const wd = workdirOf(S);
   envGuards(wd);
@@ -1072,6 +1212,7 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
   if (verb === 'goto') sessionGuard(args[0], wd);
   if (verb === 'goto') apiFirst(verb, args[0], ui, wd);
   const c = await connectOrGone(S);
+  await consentKeys(c, S, wd, verb, args);
   await submitGuard(c, S, wd, verb, args);
   if (verb === 'screenshot' || verb === 'pdf') await shownSecretGuard(c, S, wd, verb);
   if (byText) {   // the ref goes first in --text='s place, and the call runs again as the ref click it now is
@@ -1080,7 +1221,7 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
     return { text: `[--text=${byText} is ${t.what} (${t.ref})]\n${r.text}`, isError: r.isError };
   }
   const real = args.includes('--real');
-  if (SCRIPTED.has(verb) && !real && !force && !mods && (!btn || btn === 'left')) return scripted(c, S, wd, verb, args, ref, tm, t0, confirmed);
+  if (SCRIPTED.has(verb) && !real && !force && !mods && (!btn || btn === 'left')) return scripted(c, S, wd, verb, args, ref, tm, t0, confirmed, consent);
   if (real) args = args.filter((a) => a !== '--real');
   let tgt: Target | null = null;
   if (ref) {
@@ -1139,7 +1280,7 @@ async function hot(S: string, verb: string, args: string[], tm: Timing, confirme
   }
   if (!rc) {
     const pu = (held.match(/^- Page URL: (.*)$/gm) ?? []).slice(-1)[0]?.slice(12) ?? '';
-    if (pu && signinUrl(pu)) { try { signedOut(wd, pu); } catch (e) { throw withPrefix(e as Refusal, scrub(held)); } }
+    if (pu && signinUrl(pu) && !tgt?.oauth) { try { signedOut(wd, pu); } catch (e) { throw withPrefix(e as Refusal, scrub(held)); } }
     const keep = pu || (verb === 'goto' ? args[0] : '');
     if (keep && hostOk(keep) && !signinUrl(keep)) { try { fs.writeFileSync(path.join(wd, '.last-url'), keep + '\n'); } catch { /* a courtesy for the re-attach */ } }
   }
@@ -1156,6 +1297,44 @@ async function drawsFrames(c: Conn, wd: string): Promise<'yes' | 'no' | 'unknown
     if (r.isError) return 'unknown';
     return /none/.test(r.text ?? '') ? 'no' : /frames|busy/.test(r.text ?? '') ? 'yes' : 'unknown';
   } catch { return 'unknown'; }
+}
+// harbor#1957: where a click or a redirect led. Chrome resolves no blocked site, so the tab shows Chrome's own error page, which
+// names the host: the reply says why, or an agent takes it for a network fault and looks for another way in. A page that did come
+// from a blocked site means Chrome's half of the list failed: the tab is emptied and the call fails, whatever it was for.
+const LOST = /chrome-error:|ERR_NAME_NOT_RESOLVED|server IP address could not be found/;
+async function hotLanded(...a: Parameters<typeof hot>): Promise<Res> {
+  const [S, verb, args, , confirmed, , consent] = a, wd = workdirOf(S), why = args.find((x) => x.startsWith('--ui='))?.slice(5).trim() ?? '';
+  const was = lastSite.get(S) ?? urlHost(readText(path.join(wd, '.last-url')).trim());
+  try {
+    const { r, on } = await landed(a, wd);
+    const live = !!confirmed || !!consent;
+    if (!r.isError && (live || (MOVES.has(verb) && on && (verb === 'goto' || on !== was)))) siteLog(S, consent ? 'confirm-consent' : live ? `confirm-${verb}` : verb, on || was, live ? 'live-change' : 'opened', why);
+    if (on) lastSite.set(S, on);
+    return r;
+  } catch (e) {
+    const m = e instanceof Refusal ? /^(?:hand-off: )?(blocked site|human check): (\S+)/.exec(e.message) : null;
+    if (m) siteLog(S, verb, m[2].startsWith("'") ? was : m[2], m[1].replace(' ', '-'), why);
+    throw e;
+  }
+}
+async function landed(a: Parameters<typeof hot>, wd: string): Promise<{ r: Res; on: string }> {
+  const [S, verb] = a, r = await hot(...a);
+  const at = (r.text ?? '').match(/^- Page URL(?: now)?: (.*)$/gm)?.slice(-1)[0]?.replace(/^- Page URL(?: now)?: /, '') ?? '';
+  const on = urlHost(at).replace(/^.*@/, '').replace(/:[0-9]*$/, '').replace(/\.$/, '');
+  if (blockedHost(on)) {
+    let left = 'the tab was emptied';
+    try { const e = await (await connect(S)).run({ _: ['goto', 'about:blank'] }, wd, false); if (e.isError) left = 'the tab could not be emptied: detach'; } catch { left = 'the tab could not be emptied: detach'; }
+    blockedSite(on, `${verb} must not have reached it: Chrome's own block did not hold; ${left}, and tell the operator`);
+  }
+  const title = (r.text ?? '').match(/^- Page Title: (.*)$/gm)?.slice(-1)[0]?.slice(14) ?? '';
+  if (!r.isError && humanPage(at, title)) humanCheck(on);
+  if (!LOST.test(r.text ?? '')) return { r, on };
+  let page: string | null = null;   // the probe answers on Chrome's own error page alone, so a page that only writes about one is never taken for it
+  try { const p = await (await connect(S)).run({ _: ['eval', SCRIPTS['error-page'] ?? ''] }, wd, true); if (!p.isError) page = String(unjson(p.text ?? '') ?? ''); } catch { /* said in the next line */ }
+  if (page === null) return { r: { ...r, text: `${r.text}\n[this looks like Chrome's own error page, and it did not say which address failed: it may be a site on the blocked list (harbor chrome hosts), so take no other way in before you know]` }, on: '' };
+  const to = page.toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)+/g)?.find((h) => blockedHost(h));
+  if (to) blockedSite(to, `${verb} led there and nothing was loaded: it is the block, not a network fault`);
+  return { r, on: '' };   // Chrome's error page is no site
 }
 async function connectOrGone(S: string): Promise<Conn> {
   try { return await connect(S); } catch (e) { if (e instanceof Gone) return goneRefusal(S); throw e; }
@@ -1218,7 +1397,7 @@ async function reattached(S: string, lane: string, verb: string, args: string[],
   const a = await viaAgent(S, 'attach', [], lane);
   conns.get(S)?.close(); conns.delete(S);
   if (a.isError) return null;
-  const g = await hot(S, 'goto', args, tm);
+  const g = await hotLanded(S, 'goto', args, tm);
   return { text: `[the relay had closed with its last tab; re-attached with the registered token]\n${g.text}`, isError: g.isError };
 }
 
@@ -1234,7 +1413,7 @@ function stepsOf(a: Record<string, unknown>): { verb: string; args: string[] }[]
     const o = x as Record<string, unknown>;
     const v = typeof o?.verb === 'string' ? o.verb.replace(/_/g, '-') : '';
     const g = o?.args ?? [];
-    if (!STEP_VERBS.has(v)) refuse(`step ${i + 1}: '${String(o?.verb)}' cannot run inside steps (attach, detach, front, tabs, wait-signin and confirm_click run alone)`);
+    if (!STEP_VERBS.has(v)) refuse(`step ${i + 1}: '${String(o?.verb)}' cannot run inside steps (attach, detach, front, tabs, wait-signin, confirm_click and confirm_consent run alone)`);
     if (!Array.isArray(g) || !g.every((y) => typeof y === 'string')) refuse(`step ${i + 1}: args must be a list of strings`);
     return { verb: v, args: g as string[] };
   });
@@ -1245,7 +1424,7 @@ async function steps(S: string, list: { verb: string; args: string[] }[]): Promi
     const { verb, args } = list[i], t0 = performance.now(), tm: Timing = { guards: 0, rpc: 0, settle: 0 };
     const head = `[${i + 1}/${list.length}] ${verb}${args.length ? ' ' + args.join(' ') : ''}`;
     let r: Res;
-    try { r = await hot(S, verb, args, tm); } catch (e) {
+    try { r = await hotLanded(S, verb, args, tm); } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       const pre = e instanceof PrefixedRefusal ? e.prefix : '';
       r = { text: (pre ? pre + '\n' : '') + refusalText(e), isError: true };
@@ -1270,26 +1449,38 @@ const TIMINGS_MAX: number = SEAMS.timingsMax ?? 4 << 20, TIMINGS_KEEP: number = 
 // Column 9, the class of an error (harbor#1768): click and goto failed 16 % and 14 % of calls and an ok|error column could
 // not say why, so no fix could be ranked. A class, never the text: the text can carry a URL or page words.
 const ERROR_CLASSES: [string, RegExp][] = [
-  ['api-first', /\bapi first:/], ['card-refused', /\.md says the login does not survive/],
+  ['blocked-site', /\bblocked site:/], ['human-check', /\bhuman check:/], ['api-first', /\bapi first:/], ['card-refused', /\.md says the login does not survive/],
   ['usage', /too many arguments|takes exactly one|takes \[|Unknown engine|Tab \d+ not found/],
   ['wait-timeout', /^wait: not .* within \d+ ms/m], ['no-match', /no element on the page has that name/], ['no-chrome', /no Chrome is connected/], ['host-refused', /\b(host|url|loopback|client site) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
   ['signed-out', /signed out/i], ['hidden-tab', /hidden|not visible|in the background/i], ['lost-tab', /tab was lost|about:blank/i],
   ['gone', /session closed|no browser|not attached|Gone/i], ['stale-ref', /ref [^ ]+ not found|Ref not found|stale/i],
   ['ambiguous', /several|matches more than one|ambiguous/i], ['timeout', /timeout|timed out|exceeded/i],
-  ['destructive', /destructive|confirm_click|confirm_webmcp_call/], ['refused', /refused/],
+  ['consent', /\bconsent [a-z]+ refused|confirm-consent refused/], ['destructive', /destructive|confirm_click|confirm_webmcp_call/], ['refused', /refused/],
 ];
 function errorClass(text: string): string {
   const head = (text ?? '').split('\n').slice(0, 4).join(' ');
   for (const [k, re] of ERROR_CLASSES) if (re.test(head)) return k;
   return 'other';
 }
+function trimmed(file: string) {   // makes the folder, and past TIMINGS_MAX keeps the newest lines
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (!fs.existsSync(file) || fs.statSync(file).size <= TIMINGS_MAX) return;
+  const tmp = file + '.tmp';   // trimmed by rename, so a reader never sees half a file
+  fs.writeFileSync(tmp, readText(file).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, file);
+}
+// The lasting record of what agents opened (harbor#1957; access-browser-agent.sh _site_log writes the same file): time, session,
+// verb, host, what came of it (opened, live-change, blocked-site, human-check), the --ui= reason. A host, never the address or
+// page text; the session folder's own logs go with the session. One line a goto, and one where a click left the site.
+const SITES: string = path.join(HOME, '.local', 'state', 'harbor', 'chrome-sites.tsv');
+const MOVES = new Set(['goto', 'click', 'dblclick', 'press', 'keydown', 'keyup', 'type', 'fill', 'select', 'check', 'go-back', 'go-forward', 'tab-select', 'mouseup', 'dialog-accept', 'webmcp-call']);
+const lastSite = new Map<string, string>();
+function siteLog(S: string, verb: string, host: string, what: string, why: string) {
+  if (!host) return;
+  try { trimmed(SITES); fs.appendFileSync(SITES, [new Date().toISOString().slice(0, 19) + 'Z', S, verb, host, what, why.replace(/[\t\r\n]/g, ' ') || '-'].join('\t') + '\n'); } catch { /* a courtesy, like the timing: a call never fails for it */ }
+}
 function appendTiming(S: string, verb: string, total: number, tm: Timing, isError: boolean, text = '') {
   try {
-    fs.mkdirSync(path.dirname(TIMINGS), { recursive: true });
-    if (fs.existsSync(TIMINGS) && fs.statSync(TIMINGS).size > TIMINGS_MAX) {
-      const tmp = TIMINGS + '.tmp';   // trimmed by rename, so a reader never sees half a file
-      fs.writeFileSync(tmp, readText(TIMINGS).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, TIMINGS);
-    }
+    trimmed(TIMINGS);
     fs.appendFileSync(TIMINGS, [new Date().toISOString(), S, verb, total, tm.guards, tm.rpc, tm.settle].map((x) => (typeof x === 'number' ? x.toFixed(0) : x)).join('\t') +
       `\t${isError ? 'error' : 'ok'}\t${isError ? errorClass(text) : '-'}\n`);
   } catch { /* timing is a courtesy; a call never fails for it */ }
@@ -1336,11 +1527,17 @@ async function call(name: string, argsIn: unknown): Promise<Res> {
         return { text: r.text.slice(0, PRE_MAX), isError: r.isError };
       }
       if (verb === 'confirm-allow-host') { askRuleGuard(CONFIRM_HOST, true); return allowHost(args as string[]); }
+      if (verb === 'confirm-consent') {
+        askRuleGuard(CONFIRM_CONSENT, true);
+        const { ref, consent } = consentArgs(args as string[]);
+        const r = await hotLanded(S, 'click', [ref], tm, true, false, consent);   // never re-attached and retried: one yes, one click
+        return { text: r.text.slice(0, PRE_MAX), isError: r.isError };
+      }
       if (verb === 'confirm-click') askRuleGuard();
       if (verb === 'confirm-webmcp-call') askRuleGuard(CONFIRM_WEBMCP);
       const hv = verb === 'confirm-click' ? 'click' : verb === 'confirm-webmcp-call' ? 'webmcp-call' : verb;
       let r: Res;
-      try { r = await hot(S, hv, args as string[], tm, verb === 'confirm-click' || verb === 'confirm-webmcp-call'); } catch (e) {
+      try { r = await hotLanded(S, hv, args as string[], tm, verb === 'confirm-click' || verb === 'confirm-webmcp-call'); } catch (e) {
         const ra = await reattached(S, lane, hv, args as string[], tm, e);
         if (!ra) throw e;
         r = ra;

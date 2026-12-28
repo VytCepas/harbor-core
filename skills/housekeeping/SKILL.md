@@ -1,9 +1,9 @@
 ---
 name: housekeeping
 description: "Reclaim a drifted box: the measured trash classes that accumulate here, the detector for each, and — the load-bearing half — the things that LOOK like trash and are live. Every class carries a safe-to-delete predicate and what breaks if you get it wrong. `bin/housekeeping-clean.sh` decides the machine-decidable part and is --dry-run until told otherwise; the rows only a person can decide (merged branches, finished worktrees, green PRs, done issues) come to the operator as ONE batch. USE WHEN the statusline shows 🧹 or SWEEP, clean up, sweep, free disk space, the box feels cluttered, tidy the fleet, obsolete worktrees or branches, stale sessions, what is safe to delete, disk is full, prune caches, retire a PR nobody will merge, merge what is waiting, garbage collect. NOT FOR deleting one file you can already name, or a repo's own build artefacts (its justfile owns those)."
-argument-hint: [--apply] [class]
+argument-hint: '[--apply] [class]'
 disable-model-invocation: true
-owns-content: "housekeeping-clean\.sh"
+owns-content: 'housekeeping-clean\.sh'
 ---
 
 # housekeeping
@@ -40,9 +40,9 @@ twice: a *keep* lands in `~/.claude/.helm-sweep-keep` as
 `class<TAB>subject<TAB>reason`, and that row stops counting.
 
 The rows: `~/.claude/.helm-sweep.jsonl` if under an hour old, otherwise
-`sh ~/port/harbor/bin/housekeeping-clean.sh --json`. An aggregated row (`old-scratch`,
-`old-downloads`) lists its members with `sh ~/port/harbor/bin/housekeeping-clean.sh <class>`.
-Re-record with `sh ~/port/harbor/bin/housekeeping-clean.sh --record --live`.
+`sh "${PORT_ROOT:-$HOME/port}/harbor/bin/housekeeping-clean.sh" --json`. An aggregated row (`old-scratch`,
+`old-downloads`) lists its members with `sh "${PORT_ROOT:-$HOME/port}/harbor/bin/housekeeping-clean.sh" <class>`.
+Re-record with `sh "${PORT_ROOT:-$HOME/port}/harbor/bin/housekeeping-clean.sh" --record --live`.
 
 The gates, none of which a batch approval waives:
 
@@ -55,8 +55,9 @@ The gates, none of which a batch approval waives:
 - **Bundle before the first ref delete** (below). `git branch -D` on a
   squash-merged branch is only safe because the PR carried every commit, and the
   row says so only when that was proven; a row that says *unproven* gets a look.
-- **Merge through the repo's gate**: harbor's rows carry `sh bin/gate-merge-check.sh
-  --merge N --squash --delete-branch`. After a merge, diff what actually closed
+- **Merge through the repo's gate**: the rows of a repo with a `ship.config` carry
+  `<config dir>/bin/gate-merge.sh <owner/repo> <pr>`, by its full path; run it
+  alone, as the whole command. After a merge, diff what actually closed
   against what the PR claimed (memory `would-close-is-a-closing-keyword`).
 - **Deleting a GitHub branch and closing an issue are outward** — they belong to
   the batch only because the operator saw them listed. Close with a comment
@@ -128,8 +129,8 @@ cherry-picks (memory `git-cherry-misclassifies-cherry-picks`). Use
 that cannot restore is not a backup:
 
 ```sh
-git -C <repo> bundle create ~/Deliverables/<date>-cleanup/<repo>-all-refs.bundle --all
-git bundle verify ~/Deliverables/<date>-cleanup/<repo>-all-refs.bundle
+git -C <repo> bundle create <deliverable folder>/<repo>-all-refs.bundle --all
+git bundle verify <deliverable folder>/<repo>-all-refs.bundle
 ```
 
 Ten repos cost 20 MB and thirty seconds. This is the precedent set by

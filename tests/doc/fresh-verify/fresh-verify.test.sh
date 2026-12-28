@@ -84,11 +84,12 @@ printf '#!/bin/sh\nexit 0\n' > "$P/bin/test-suite-select.sh"; printf 'x.sh\n' > 
 printf 'echo LINTER-RAN >> "%s/ran"\n' "$T_TMP" > "$P/bin/lint-conventions.sh"
 ( cd "$P" && git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -qm init )
 A0="$(git -C "$P" rev-parse HEAD)"
-push() { ( cd "$P" && env -u GIT_DIR sh hooks/pre-push origin url ) < /dev/null 2>&1; }
+push() { ( cd "$P" && env -u GIT_DIR HARBOR_GATE_PREPUSH_FULL=1 sh hooks/pre-push origin url ) < /dev/null 2>&1; }
 row g.md 'exit 0' 'gen g' > "$P/contracts/fresh-checks.tsv"; : > "$P/g.md"
 out="$(push)"; rc=$?
 t_eq "a fresh tree: the hook passes" 0 "$rc"
 t_has "and says fresh-check ran" "$out" "doc-fresh-verify.sh  ok"
+t_exit "control: a fresh FULL push reaches the linter" 0 test -f "$T_TMP/ran"
 rm -f "$T_TMP/ran"
 row g.md 'echo stale; exit 1' 'sh bin/gen-g.sh --apply' > "$P/contracts/fresh-checks.tsv"
 out="$(push)"; rc=$?

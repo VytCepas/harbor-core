@@ -4,7 +4,7 @@
 #   sh bin/doc-graph-generate.sh                       write build/graph.tsv (untracked, like every build/ view)
 #   sh bin/doc-graph-generate.sh --check               exit 0 if build/graph.tsv equals a fresh build, 1 if stale or absent
 #   sh bin/doc-graph-generate.sh --stdout              print the graph and write nothing
-#   sh bin/doc-graph-generate.sh --refs <path|id>      every edge touching a node: what `harbor refs` runs
+#   sh bin/doc-graph-generate.sh --refs <path|id>      every edge touching a node: what `harbor refs` runs  (HARBOR CHECKOUT ONLY: it reads this repo's graph; elsewhere use git grep)
 #   sh bin/doc-graph-generate.sh --refs --sites <path> only the node's own-tree inbound sites, as path:line
 #   sh bin/doc-graph-generate.sh --dangling            the edges whose far end does not resolve (C2): `<installed path> TAB <site> TAB <why>`
 #                                             per row, nothing built or written; exit 1 when any. drift-reference-check.sh REF-5 folds these in

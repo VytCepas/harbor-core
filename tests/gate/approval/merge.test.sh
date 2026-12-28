@@ -72,6 +72,7 @@ ag_status() { # <sha> <state>… — the head's agent-review statuses, newest fi
 ag_agr() { ag_world; printf 'agent-review required\n' >> "$GF/contents/.agents/ship.config"; }
 ag_agr; ag_refused "an unprotected head with no agent-review status"
 t_has "...the refusal names the review route" "$OUT" "gate-review record 0"
+t_has "...in the full form the block-mode gates accept" "$OUT" "--evidence <file"
 t_eq "...ledger: refused-unreviewed" "merge-auto	$AG_R 7 $SHA_A	refused-unreviewed" "$(ag_ledger)"
 ag_agr; ag_status "$SHA_A" success; ag_run gate-merge.sh "$AG_R" 7
 t_eq "an unprotected head with agent-review success merges" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
