@@ -352,9 +352,9 @@ _blocked_host() {
 }
 # The lasting record of what agents opened (harbor#1957; the MCP server writes the same file): time, session, verb, host, what
 # came of it, the --ui= reason. A host, never the address or page text; the session folder's own logs go with the session.
-_site_log() { # <verb> <url> <opened|blocked-site|human-check|signin> [reason]
-  _slf="$HOME/.local/state/harbor/chrome-sites.tsv"
-  { mkdir -p "${_slf%/*}" && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$S" "$1" "$(_url_host "$2")" "$3" "$(printf '%s' "${4:--}" | tr '\t\r\n' '   ')" >> "$_slf"; } 2>/dev/null || :
+_site_log() { # <verb> <url> <opened|blocked-site|human-check|signed-out|signin> [reason]
+  _slf="$HOME/.local/state/harbor/chrome-sites.tsv"; _slh="$(_url_host "$2" | sed -e 's/.*@//' -e 's/:[0-9]*$//')"
+  { mkdir -p "${_slf%/*}" && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$S" "$1" "$_slh" "$3" "$(printf '%s' "${4:--}" | tr '\t\r\n' '   ')" >> "$_slf"; } 2>/dev/null || :
 }
 _blocked_refuse() { # <url> — the one answer, naming the route in the platform's own card
   _site_log "$VERB" "$1" blocked-site "${UI_WHY:-}"
@@ -1840,7 +1840,10 @@ EOF
         _pu="$(_chrome_tabs 2>/dev/null | awk -F '\t' -v o="$_own" 'NF >= 5 && index(o, " " $5 " ") > 0 { print $4 }' | while IFS= read -r _x; do
           if _signin_url "$_x"; then printf '%s\n' "$_x"; break; fi
         done)"
-        if [ -n "$_pu" ]; then _scrub < "$_o" >&2; rm -f "$_o"; _signed_out "$_pu"; fi ;;
+        if [ -n "$_pu" ]; then
+          case "$VERB" in goto|tab-new) _site_log "$VERB" "${1:-}" signed-out "$UI_WHY" ;; esac
+          _scrub < "$_o" >&2; rm -f "$_o"; _signed_out "$_pu"
+        fi ;;
       esac
     fi
     [ "$_rc" -eq 0 ] || _gone_check "$_o"
@@ -1863,8 +1866,11 @@ EOF
         _hh="$(_url_host "${_pu:-$_was}")"; [ -z "$_was" ] || _site_log "$VERB" "${_pu:-$_was}" human-check "$UI_WHY"
         _scrub < "$_o" >&2; rm -f "$_o"; _human_refuse "$_hh"
       fi
+      if [ -n "$_pu" ] && _signin_url "$_pu"; then
+        [ -z "$_was" ] || _site_log "$VERB" "$_was" signed-out "$UI_WHY"
+        _scrub < "$_o"; rm -f "$_o"; _signed_out "$_pu"
+      fi
       [ -z "$_was" ] || _site_log "$VERB" "${_pu:-$_was}" opened "$UI_WHY"
-      if [ -n "$_pu" ] && _signin_url "$_pu"; then _scrub < "$_o"; rm -f "$_o"; _signed_out "$_pu"; fi
     fi
     case "$VERB" in snapshot|find|screenshot|pdf) [ "$_rc" -ne 0 ] || _frames_note ;; esac
     _scrub < "$_o"; exit "$_rc"
