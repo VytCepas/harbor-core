@@ -7,11 +7,7 @@
 #                                              plutil or xmllint exists (default: every launchd/*.plist this tool owns)
 #   sh deploy-launchd-render.sh --list                each placeholder and the value it has on this box
 #
-# WHY A TEMPLATE. launchd does not expand $HOME or ~, so a plist has to spell the home directory it runs under, and a
-# tracked plist that spells one is a tracked file that names its author's home (lint HP1, lint-leaks home-path). The
-# repo carries the plist with a placeholder instead and this fills it, so the file a person installs is the file
-# that was reviewed, with this machine's roots written in.
-#
+# A template, because launchd expands neither $HOME nor ~, and a tracked plist must name nobody's home (harbor#630).
 # PLACEHOLDERS, and the one place each comes from:
 #   @HOME@        the BOX base: the home directory (scope-roots.sh --base BOX, which is $HOME with no trailing slash)
 #   @<VAR>@       any variable in contracts/roots.tsv, as `scope-roots.sh --get <VAR>` answers it: HARBOR_SCOPE_LOCAL_BIN is $HOME/.local/bin
@@ -20,18 +16,9 @@
 # and `launchctl list` shows it healthy. @BIN@, @SOURCES@ and @STORE@ are audit-collector-install.sh's (system daemons, filled under
 # sudo by its own render); this tool names them and leaves those plists alone.
 #
-# A TEMPLATE-ONLY BLOCK is dropped from the output. A comment that opens with `<!-- harbor:template-only` and runs to the
-# first `-->` documents the template to someone reading the repo file and is not part of what gets installed, so adding
-# or rewording one never makes an installed plist "differ" from its source. An unclosed block is an error, not a silent
-# truncation of everything after it.
-#
-# WHAT THIS DOES NOT DO, ON PURPOSE. It writes to stdout and nowhere else. A session that can stand up its own scheduled job
-# can stand up anything (the floor blocks a redirect into LaunchAgents, a cp naming it, and `launchctl load|bootstrap`), so
-# installing stays the operator's act, from a terminal:
-#   sh ~/port/harbor/bin/deploy-launchd-render.sh ~/port/harbor/launchd/com.harbor.audit.triage.plist > ~/Library/LaunchAgents/com.harbor.audit.triage.plist
-#   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.harbor.audit.triage.plist
-# Lint X9 renders the tracked plist before it compares it with the installed one, so a box whose plists were installed
-# this way reads as in sync.
+# A block opened by `<!-- harbor:template-only` is dropped, up to the first `-->`; an unclosed one is an error.
+# Writes stdout only: installing and `launchctl bootstrap` stay the operator's act, from a terminal (harbor#1149).
+# Removed notes: docs/explanation/code-cases/bin-deploy-launchd-render.md
 #
 # platform: macOS-only — a launchd plist is macOS's; `plutil -lint` runs behind `command -v` and xmllint parses it where plutil is absent (harbor#618).
 # exit 0 ok · 1 a template does not render (named, with the fix) · 2 usage or an unreadable file
