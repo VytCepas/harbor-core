@@ -210,7 +210,7 @@ STUB_SUBMIT_LABEL=Save; STUB_OWN_LABEL=
 t_eq "typing words in a field passes, though its form has a Save" "exit 0" "$(ag type 'two words')"
 t_eq "another key's keyup and a chord are not judged" "exit 0 exit 0" "$(ag keyup a) $(ag press Control+a)"
 unset STUB_SUBMIT_LABEL STUB_OWN_LABEL
-M="$T_TMP/agmut"; mkdir -p "$M/bin" "$M/contracts"; cp "$AGENT" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/access-redact.sh" "$T_ROOT/bin/admission-egress.sh" "$M/bin/"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-script.tsv" "$M/contracts/"
+M="$T_TMP/agmut"; mkdir -p "$M/bin" "$M/contracts"; cp "$AGENT" "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/access-redact.sh" "$T_ROOT/bin/admission-egress.sh" "$M/bin/"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-blocked-hosts.txt" "$T_ROOT/contracts/human-check-words.txt" "$T_ROOT/contracts/browser-script.tsv" "$M/contracts/"
 _oa="$AGENT"; AGENT="$M/bin/access-browser-agent.sh"
 t_eq "with no list the shell agent refuses an ordinary click" "exit 1" "$(ag click e3)"
 t_has "...naming the file" "$(out)" "contracts/live-change-words.txt is missing or empty"

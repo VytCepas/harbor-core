@@ -48,8 +48,8 @@ no() { # <what> <said> <arg>... — confirm_consent refuses, for the reason mean
   _nw="$1"; _ns="$2"; shift 2; t_eq "$_nw" "exit 1" "$(mcp confirm_consent "$@")"; t_has "...saying so" "$(txt)" "$_ns"
 }
 no "part of the label is another label" "e42 is 'Authorize Example App', not 'Authorize'" e42 Authorize 'Example App' accounts.google.com
-t_eq "another host is refused" "exit 1" "$(mcp confirm_consent e40 Allow 'Example App' www.facebook.com)"
-t_has "...saying where the page is" "$(txt)" "the page is on accounts.google.com, not www.facebook.com"
+t_eq "another host is refused" "exit 1" "$(mcp confirm_consent e40 Allow 'Example App' www.microsoft.com)"
+t_has "...saying where the page is" "$(txt)" "the page is on accounts.google.com, not www.microsoft.com"
 no "an account is the operator's to choose" "chooses an account" e43 jo@example.com 'Example App' accounts.google.com
 no "no app: refused" "confirm-consent takes [ref," e40 Allow accounts.google.com
 no "the refusal's own placeholder is no app" "each 1..200 characters" e40 Allow '<the app>' accounts.google.com
@@ -62,10 +62,10 @@ t_has "...and the session's record names the app and the host" "$(cat "$WD/.conf
 t_eq "a nameless button goes by the text in it" "exit 0" "$(mcp confirm_consent e44 continue 'Example App' accounts.google.com)"
 on 'https://accounts.google.com/v3/signin/oauth/accountchooser?x=1'
 no "the account chooser is the operator's page" "chooses an account" e40 Allow 'Example App' accounts.google.com
-on 'https://business.facebook.com/settings'
-no "an ordinary button on an ordinary page is no consent" "is no consent" e3 Create 'Example App' business.facebook.com
+on 'https://portal.microsoft.com/settings'
+no "an ordinary button on an ordinary page is no consent" "is no consent" e3 Create 'Example App' portal.microsoft.com
 t_eq "neither clicked" 0 "$(acted)"
-t_eq "Authorize on a page whose address says nothing is one" "exit 0" "$(mcp confirm_consent e42 'Authorize Example App' 'Example App' business.facebook.com)"
+t_eq "Authorize on a page whose address says nothing is one" "exit 0" "$(mcp confirm_consent e42 'Authorize Example App' 'Example App' portal.microsoft.com)"
 on "$OA"; : > "$CTL/fail_script"
 t_eq "a page that closed under the click is an error" "exit 1" "$(mcp confirm_consent e40 Allow 'Example App' accounts.google.com)"
 t_has "...that says not to click again" "$(txt)" "it may have run: read tab-list, and do not click again before that"
@@ -96,7 +96,7 @@ t_eq "reading passes" "exit 0" "$(mcp snapshot)"
 t_eq "an address that cannot be read refuses the click" "exit 1" "$(mcp click e3)"; t_has "...saying so" "$(txt)" "address could not be read"
 t_eq "...before it runs" 0 "$(acted)"
 rm -f "$CTL/url_fail"
-for _u in 'https://www.reddit.com/api/v1/authorize?x=1' 'https://www.facebook.com/privacy/consent/gdp/' 'https://x.example/OAuth2' 'https://x.example/authorise.php' 'https://x.example/api/%61uthorize' 'https://x.example/o/oauth%32/v2' \
+for _u in 'https://www.github.com/api/v1/authorize?x=1' 'https://www.microsoft.com/privacy/consent/gdp/' 'https://x.example/OAuth2' 'https://x.example/authorise.php' 'https://x.example/api/%61uthorize' 'https://x.example/o/oauth%32/v2' \
   'https://tenant.auth0.com/u/consent?state=x' 'https://login.microsoftonline.com/common/Consent/Set' 'https://developer.example/authentication/v2/authorize' 'https://x.example/oauth/authorize?x=](y'; do
   on "$_u"; held click e40
 done
@@ -111,7 +111,7 @@ done
 rm -f "$CTL/page_title"
 
 t_section "server: an ordinary page is unchanged"
-for _u in 'https://business.facebook.com/adsmanager?next=/oauth/authorize' 'https://console.cloud.google.com/apis/credentials/consent?project=x' 'https://business.facebook.com/docs/oauth-guide' \
+for _u in 'https://portal.microsoft.com/adsmanager?next=/oauth/authorize' 'https://console.cloud.google.com/apis/credentials/consent?project=x' 'https://portal.microsoft.com/docs/oauth-guide' \
   'https://learn.microsoft.com/en-us/security/authorization/introduction' 'https://shop.example/settings?t=](x' 'https://www.cookiebot.com/en/consent/'; do
   on "$_u"; t_eq "click passes: $_u" "exit 0" "$(mcp click e3)"
 done
@@ -119,7 +119,7 @@ done
 for _u in 'https://developers.google.com/identity/protocols/oauth2/web-server' 'https://gitlab.com/oauth/applications' 'https://shop.example/docs/apps/oauth/guide'; do
   on "$_u"; mcp click e3 >/dev/null; t_eq "click runs: $_u" 1 "$(n '^script click e3')"
 done
-on 'https://business.facebook.com/'
+on 'https://portal.microsoft.com/'
 t_eq "press Enter passes" "exit 0" "$(mcp press Enter)"
 t_eq "typing passes" "exit 0" "$(mcp type 'a b')"
 t_eq "a guide's link that mentions it passes" "exit 0" "$(mcp click e48)"
@@ -139,7 +139,7 @@ mutant() { # <name> <sed script> <tool> <arg>...
 mutant "the page check" 's/const oauth = CHANGE_VERBS.has(verb) \&\& await consentGuard(.*$/const oauth = true;/' click e40
 mutant "the key check" 's/^  await consentKeys(c, S, wd, verb, args);$//' press Enter
 mutant "the label check" 's/if (!name || !same(consent.label, name)) refuse/if (false) refuse/' confirm_consent e40 Cancel 'Example App' accounts.google.com
-mutant "the host check" 's/if (!host || host !== asciiLower(consent.host)) refuse/if (false) refuse/' confirm_consent e40 Allow 'Example App' www.facebook.com
+mutant "the host check" 's/if (!host || host !== asciiLower(consent.host)) refuse/if (false) refuse/' confirm_consent e40 Allow 'Example App' www.microsoft.com
 clean
 
 t_section "shell agent: an agent's call never commits on a consent page"
@@ -160,7 +160,7 @@ t_eq "a moving key passes" "exit 0" "$(ag press Tab)"
 t_eq "Cancel passes" "exit 0" "$(ag click e41)"
 STUB_URL='https://console.cloud.google.com/apis/credentials/consent?project=x'
 t_eq "Google Cloud's consent settings page is ordinary" "exit 0" "$(ag click e3)"
-STUB_URL='https://business.facebook.com/adsmanager?next=/oauth/authorize'
+STUB_URL='https://portal.microsoft.com/adsmanager?next=/oauth/authorize'
 t_eq "so is an address that only mentions one" "exit 0" "$(ag click e3)"
 t_eq "a guide's link that mentions it passes" "exit 0" "$(ag click e48)"
 aheld click e42; aheld click e49; aheld click e50; aheld click e51; aheld click e47 --force; aheld click e55; aheld click e53
@@ -170,7 +170,7 @@ for _u in 'https://developers.google.com/identity/protocols/oauth2/web-server' '
   'https://shop.example/docs/apps/oauth/guide' 'https://shop.example/settings?t=](x'; do
   STUB_URL="$_u"; t_eq "passes: $_u" "exit 0" "$(ag click e3)"
 done
-for _u in 'https://www.facebook.com/privacy/consent/gdp/' 'https://x.example/authorise.php' 'https://x.example/api/%61uthorize' 'https://x.example/o/oauth%32/v2' \
+for _u in 'https://www.microsoft.com/privacy/consent/gdp/' 'https://x.example/authorise.php' 'https://x.example/api/%61uthorize' 'https://x.example/o/oauth%32/v2' \
   'https://tenant.auth0.com/u/consent?state=x' 'https://login.microsoftonline.com/common/Consent/Set' 'https://developer.example/authentication/v2/authorize' 'https://x.example/oauth/authorize?x=](y'; do STUB_URL="$_u"; aheld click e40; done
 t_eq "an address that cannot be read refuses the click" "exit 1" "$(STUB_URL=; STUB_NO_URL=1; export STUB_NO_URL; ag click e3)"; t_has "...saying so" "$(out)" "address could not be read"
 STUB_URL='https://evil.example/oauth/authorize?x=](https://accounts.google.com/'; aheld click e40

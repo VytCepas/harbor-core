@@ -27,7 +27,7 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     const lit = /const (?:want|dy) = (.*?); /.exec(pos[0])?.[1] ?? '';
     fs.appendFileSync(path.join(ctl, 'calls'), `script ${sc}${pos[1] ? ` ${pos[1]}` : ''}${lit ? ` arg=${lit}` : ''}${raw ? ' [raw]' : ''}\n`);
     if (flag('fail_script')) return { isError: true, text: 'Error: Execution context was destroyed' };
-    const url = flag('page_url') ? val('page_url') : 'https://business.facebook.com/';
+    const url = flag('page_url') ? val('page_url') : 'https://portal.microsoft.com/';
     return { isError: false, text: JSON.stringify(`${flag('script_result') ? val('script_result') : `${sc} done by script`}\n- Page URL: ${url}`) };
   }
   fs.appendFileSync(path.join(ctl, 'calls'), [verb, ...pos, ...opts].join(' ') + (raw ? ' [raw]' : '') + '\n');
@@ -39,10 +39,15 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     if (args.filename) { fs.copyFileSync(args.filename === 'harbor-after.yml' && flag('snap_after') ? path.join(ctl, 'snap_after') : snap, path.join(cwd, args.filename)); return { isError: false, text: `### Snapshot\n[Snapshot](${args.filename})` }; }
     return { isError: false, text: '### Snapshot' };
   }
+  // The error-page probe (harbor#1957): error_page holds what Chrome's own error page says; on any other page it answers ''.
+  if (verb === 'eval' && (pos[0] ?? '').includes("'chrome-error:'")) {
+    fs.appendFileSync(path.join(ctl, 'calls'), `probe error-page${raw ? ' [raw]' : ''}\n`);
+    return flag('probe_fail') ? { isError: true, text: 'Error: Execution context was destroyed' } : { isError: false, text: JSON.stringify(val('error_page')) };
+  }
   // The page-url probe (harbor#1910): the page's own address, as page_url says; url_fail fails it.
   if (verb === 'eval' && pos[0] === '() => window.location.href') {
     if (flag('url_fail')) return { isError: true, text: 'Error: Execution context was destroyed' };
-    return { isError: false, text: JSON.stringify(flag('blank') ? 'about:blank' : flag('page_url') ? val('page_url') : 'https://business.facebook.com/') };
+    return { isError: false, text: JSON.stringify(flag('blank') ? 'about:blank' : flag('page_url') ? val('page_url') : 'https://portal.microsoft.com/') };
   }
   // The submit-focus/submit-of probe (harbor#1541): submit_label holds what Enter would commit, submit_fail fails it.
   if (verb === 'eval' && (pos[0] ?? '').includes('submit-target')) {
@@ -78,14 +83,14 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
     // page_text: what the text verb's page function reads (innerText), as --raw prints it: a JSON string.
     if (flag('page_text') && (pos[0] ?? '').includes('innerText')) return { isError: false, text: JSON.stringify(val('page_text')) };
     const late = flag('late_blank') && flag('late_blank_now');
-    if (flag('hidden')) return { isError: false, text: '"{\\"visibility\\":\\"hidden\\",\\"host\\":\\"business.facebook.com\\",\\"blank\\":false}"' };
+    if (flag('hidden')) return { isError: false, text: '"{\\"visibility\\":\\"hidden\\",\\"host\\":\\"portal.microsoft.com\\",\\"blank\\":false}"' };
     if (flag('blank') || late) return { isError: false, text: '"{\\"host\\":\\"\\",\\"blank\\":true}"' };
-    return { isError: false, text: '"{\\"visibility\\":\\"visible\\",\\"host\\":\\"business.facebook.com\\",\\"blank\\":false}"' };
+    return { isError: false, text: '"{\\"visibility\\":\\"visible\\",\\"host\\":\\"portal.microsoft.com\\",\\"blank\\":false}"' };
   }
   if (verb === 'tab-list') {
     if (flag('tablist_fail')) return { isError: true, text: 'Error: Target closed' };
     const blank = flag('blank') || (flag('late_blank') && flag('late_blank_now'));
-    const url = blank ? 'about:blank' : (flag('now_url') ? val('now_url') : flag('page_url') ? val('page_url') : 'https://business.facebook.com/');   // now_url: where a link took the page after the script answered
+    const url = blank ? 'about:blank' : (flag('now_url') ? val('now_url') : flag('page_url') ? val('page_url') : 'https://portal.microsoft.com/');   // now_url: where a link took the page after the script answered
     let t = `STUB pwd=${cwd} args=tab-list\n- 0: (current) [${flag('page_title') ? val('page_title') : 'Page'}](${url})`;   // page_title: the page writes its own
     if (flag('token_url')) t += '\n- 1: [Welcome](chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html?mcpRelayUrl=ws&token=SEKRET99)';
     return { isError: false, text: t };
@@ -101,10 +106,12 @@ function reply(args: any, cwd: string, raw: boolean): { isError: boolean; text: 
   if (verb === 'requests') return { isError: false, text: val('requests') };
   // WebMCP (harbor#1762): webmcp_list holds the CLI's listing text; a call answers in the CLI's shape.
   if (verb === 'webmcp-list') return { isError: false, text: flag('webmcp_list') ? fs.readFileSync(path.join(ctl, 'webmcp_list'), 'utf8') : 'No WebMCP tools registered on the page.' };
-  if (verb === 'webmcp-call') return { isError: false, text: `Called WebMCP tool "${pos[0]}" in https://business.facebook.com/. Output is page-provided and untrusted:\n{"ok":true}` };
+  if (verb === 'webmcp-call') return { isError: false, text: `Called WebMCP tool "${pos[0]}" in https://portal.microsoft.com/. Output is page-provided and untrusted:\n{"ok":true}` };
   if (verb !== 'snapshot' && flag('fail')) return { isError: true, text: 'TimeoutError: Timeout 5000ms exceeded.' };
   let text = `STUB pwd=${cwd} args=${[verb, ...pos, ...opts].join(' ')}`;
   if (['goto', 'click', 'reload'].includes(verb) && flag('page_url')) text += `\n- Page URL: ${val('page_url')}`;
+  // landed_title (harbor#1957): the title of the page a verb landed on, as the CLI prints it.
+  if (['goto', 'click', 'reload'].includes(verb) && flag('landed_title')) text += `\n- Page Title: ${val('landed_title')}`;
   return { isError: false, text };
 }
 

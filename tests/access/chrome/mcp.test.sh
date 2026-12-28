@@ -110,7 +110,8 @@ cp "$T_ROOT/bin/admission-egress.sh" "$IC/bin/"   # the floor installer's file; 
 _miss=''
 for _f in access-chrome-mcp.py access-chrome-mcp.ts access-chrome-read.ts access-browser-agent.sh access-browser-tracker.mjs \
   access-redact.sh access.sh secret access-desktop-mcp.ts access-desktop.sh \
-  contracts/browser-agent-hosts.txt contracts/browser-script.tsv contracts/browser-shared-suffix.txt contracts/live-change-words.txt \
+  contracts/browser-agent-hosts.txt contracts/browser-blocked-hosts.txt contracts/browser-tracker.txt contracts/human-check-words.txt \
+  contracts/browser-script.tsv contracts/browser-shared-suffix.txt contracts/live-change-words.txt \
   contracts/desktop-agent-bundles.txt contracts/credential-patterns.tsv contracts/secret-legacy-refs.txt; do
   [ -f "$IC/bin/$_f" ] || _miss="$_miss $_f"
 done
@@ -153,6 +154,7 @@ t_has "access.sh judges a value by the installed shapes" "$_chk" "holds somethin
 t_has "the desktop helper gets the installed live-change words" "$_opn" "words=$IC/bin/contracts/live-change-words.txt"
 t_has "...the installed bundle list" "$_opn" "bundles=$IC/bin/contracts/desktop-agent-bundles.txt"
 t_has "...and the installed hosts" "$_opn" "hosts=$IC/bin/contracts/browser-agent-hosts.txt"
+t_has "...and the installed list of blocked sites (harbor#1957)" "$_opn" "blocked=$IC/bin/contracts/browser-blocked-hosts.txt"
 
 t_section "a fallback to the python loop says why, once, and keeps the directory (harbor#1895)"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | python3 -I "$X/access-chrome-mcp.py" >"$T_TMP/fb.out" 2>"$T_TMP/fb.err"

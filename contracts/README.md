@@ -57,6 +57,7 @@ hand-kept account of direction and status; this table is what exists.
 | [bq-schema.tsv](./bq-schema.tsv) | tsv | bq-schema.tsv (harbor#1278) — every table and field harbor's logs may hold in BigQuery, as data. |
 | [bq-values.tsv](./bq-values.tsv) | tsv | bq-values.tsv (harbor#1278) — the closed value sets of contracts/bq-schema.tsv, each code an INT64 that dim_enum maps back. |
 | [browser-agent-hosts.txt](./browser-agent-hosts.txt) | txt | Hosts `harbor chrome` may navigate to (goto, tab-new): the big platforms any |
+| [browser-blocked-hosts.txt](./browser-blocked-hosts.txt) | txt | Sites no browser here opens for an agent (harbor#1957). The platform's own rules bar AI agents, bots or automated access |
 | [browser-routing.md](./browser-routing.md) | md | Which browser — the router (harbor#458) |
 | [browser-script.tsv](./browser-script.tsv) | tsv | browser-script.tsv (harbor#1507): the fixed scripts `harbor chrome` runs in a page for its script-first verbs. |
 | [browser-shared-suffix.txt](./browser-shared-suffix.txt) | txt | Domains many strangers publish under (harbor#1768): `confirm_allow_host` refuses to admit one, because an allowlist line also |
@@ -98,6 +99,7 @@ hand-kept account of direction and status; this table is what exists.
 | [host-profile.md](./host-profile.md) | md | Box-profile seam (L0 Helm → L3 Yard) — FROZEN v1 (the plan's ONLY up-pointing read) |
 | [hub-vocabulary.tsv](./hub-vocabulary.tsv) | tsv | hub-vocabulary.tsv (harbor#1278) — the closed values a member laptop may send to the board. |
 | [hub.md](./hub.md) | md | Hub and member contract (harbor#1278) |
+| [human-check-words.txt](./human-check-words.txt) | txt | What a page says when it asks whether a person is there (harbor#1957). An agent never answers: a click on it is refused, and |
 | [idle-tools.txt](./idle-tools.txt) | txt | IDLE TOOLS (harbor#466) — every bin/ script that nothing runs, and why. |
 | [injection-rule.md](./injection-rule.md) | md | Rule packs — the just-in-time governance format |
 | [isa-ledger.md](./isa-ledger.md) | md | ISA ledger — where a run lives, and what indexes it |

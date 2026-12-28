@@ -29,7 +29,7 @@ case " \$* " in *" snapshot "*) [ -z "\${STUB_SNAPSHOT:-}" ] || { printf '%s\n' 
 case " \$* " in *" tab-list "*) [ -z "\${STUB_URLS:-}" ] || { _su="\$(head -1 "\$STUB_URLS")"; [ "\$(wc -l < "\$STUB_URLS")" -le 1 ] || { sed 1d "\$STUB_URLS" > "\$STUB_URLS.n"; mv "\$STUB_URLS.n" "\$STUB_URLS"; }; printf -- '- 0: (current) [Page](%s)\n' "\$_su"; exit 0; } ;; esac
 case " \$* " in *" tab-list "*) [ -z "\${STUB_URL:-}" ] || { printf -- '- 0: (current) [Page](%s)\n' "\$STUB_URL"; exit 0; } ;; esac
 # The page-url probe (harbor#1910): the page's own address, STUB_URL or an ordinary page; STUB_NO_URL fails it.
-case " \$* " in *" eval () => window.location.href "*) [ -z "\${STUB_NO_URL:-}" ] || exit 1; printf '"%s"\n' "\${STUB_URL:-https://business.facebook.com/}"; exit 0 ;; esac
+case " \$* " in *" eval () => window.location.href "*) [ -z "\${STUB_NO_URL:-}" ] || exit 1; printf '"%s"\n' "\${STUB_URL:-https://portal.microsoft.com/}"; exit 0 ;; esac
 # STUB_LATE_BLANK: the tab goes blank 0.3 s after a fill, as the real detach did.
 case " \$* " in *" fill "*) [ -z "\${STUB_LATE_BLANK:-}" ] || ( sleep 0.3; : > "\$STUB_LATE_BLANK" ) & ;; esac
 # run-code answers the fixed intake-read row (contracts/browser-script.tsv): STUB_INTAKE is its one-line JSON answer.
@@ -44,7 +44,7 @@ case " \$* " in *" eval "*)
   # STUB_SCRIPT_RESULT is a first line to answer instead (refused: ..., unchanged: ...).
   case "\$*" in *'- Page URL: '*)
     [ -z "\${STUB_SCRIPT_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
-    printf '"%s\\\\n- Page URL: %s"\n' "\${STUB_SCRIPT_RESULT:-done by script}" "\${STUB_PAGE_URL:-https://business.facebook.com/}"; exit 0 ;;
+    printf '"%s\\\\n- Page URL: %s"\n' "\${STUB_SCRIPT_RESULT:-done by script}" "\${STUB_PAGE_URL:-https://portal.microsoft.com/}"; exit 0 ;;
   esac
   # The submit-focus/submit-of probe (harbor#1541): STUB_SUBMIT_LABEL is what Enter would commit; STUB_SUBMIT_FAIL fails it.
   case "\$*" in *submit-target*)
@@ -69,15 +69,17 @@ case " \$* " in *" eval "*)
     printf '"%s"\n' "\${STUB_TEXT-}"; exit 0 ;; esac
   # The shown-secret probe (contracts/browser-script.tsv, contracts/secret-intake.md): STUB_SHOWN is what the page shows.
   case "\$*" in *'e.type !== "password"'*) printf '"%s"\n' "\${STUB_SHOWN:-a plain page}"; exit 0 ;; esac
-  if [ -n "\${STUB_HIDDEN:-}" ] || { [ -n "\${STUB_COVERED:-}" ] && [ -e "\$STUB_COVERED" ]; }; then printf '%s\n' '"{\"visibility\":\"hidden\",\"host\":\"business.facebook.com\",\"blank\":false}"'
+  if [ -n "\${STUB_HIDDEN:-}" ] || { [ -n "\${STUB_COVERED:-}" ] && [ -e "\$STUB_COVERED" ]; }; then printf '%s\n' '"{\"visibility\":\"hidden\",\"host\":\"portal.microsoft.com\",\"blank\":false}"'
   elif [ -n "\${STUB_BLANK:-}" ] || { [ -n "\${STUB_LATE_BLANK:-}" ] && [ -e "\$STUB_LATE_BLANK" ]; }; then printf '%s\n' '"{\"host\":\"\",\"blank\":true}"'
-  else printf '%s\n' '"{\"host\":\"business.facebook.com\",\"blank\":false}"'; fi
+  else printf '%s\n' '"{\"host\":\"portal.microsoft.com\",\"blank\":false}"'; fi
   exit 0 ;;
 esac
 # STUB_UPLOAD_DENIED: Chrome refuses the file input, as it does without file-URL access.
 case " \$* " in *" upload "*) [ -z "\${STUB_UPLOAD_DENIED:-}" ] || { echo 'fileChooser.setFiles: Protocol error (DOM.setFileInputFiles): {"code":-32000,"message":"Not allowed"}'; exit 1; } ;; esac
 # STUB_PAGE_URL: where the page landed, in the CLI's own "- Page URL:" line.
 [ -z "\${STUB_PAGE_URL:-}" ] || case " \$* " in *" goto "*|*" click "*|*" tab-new "*|*" reload "*) printf -- '- Page URL: %s\n' "\$STUB_PAGE_URL" ;; esac
+# STUB_PAGE_TITLE (harbor#1957): that page's own title, on the CLI's "- Page Title:" line.
+[ -z "\${STUB_PAGE_TITLE:-}" ] || case " \$* " in *" goto "*|*" click "*|*" tab-new "*|*" reload "*) printf -- '- Page Title: %s\n' "\$STUB_PAGE_TITLE" ;; esac
 # STUB_TOKEN_URL: the CLI prints the extension's connect page, token and all, as it does after attach.
 [ -z "\${STUB_TOKEN_URL:-}" ] || printf -- '- 0: (current) [Welcome](chrome-extension://mmlmfjhmonkocbjadbfplnigmagldckm/connect.html?mcpRelayUrl=ws&token=SEKRET99)\n'
 # STUB_XERR: a goto loses the tab to another extension's frame, logged where the relay logs it.
@@ -149,5 +151,5 @@ HARBOR_ACCESS_BROWSER_OSASCRIPT="$OSA"; export HARBOR_ACCESS_BROWSER_OSASCRIPT
 ACC="$T_TMP/access"; mkdir -p "$ACC"; HARBOR_ACCESS_DIR="$ACC"; export HARBOR_ACCESS_DIR
 osa() { grep -c -- "$1" "$OSACALLS" 2>/dev/null || :; }
 # PH is the private layer's extra hosts: none unless a case writes it, so the box's own layer never decides a result.
-PH="$T_TMP/private-browser-hosts.txt"
+PH="$T_TMP/private-browser-hosts.txt"; : > "$T_TMP/browser-blocked-hosts.txt"   # a private layer says which sites it blocks, even if none (harbor#1957)
 ag() { rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS="$PH" HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc-123-def-456-789 TMPDIR="$T_TMP" sh "$AGENT" "$@"; }
