@@ -8,15 +8,12 @@
 # Bytes, not characters: under gawk in a UTF-8 locale a large payload outran the hook timeout, which fails open (harbor-core Q-R4). C changes no verdict.
 LC_ALL=C; export LC_ALL
 
-# The three scaffolder names the floor reads (harbor#966, #999, #1936). The floor cannot ask the repo registry (hash-pinned POSIX, no I/O it does not control),
-# so they are named once here; contracts/marker.md freezes them and tests/scope/siblings holds the count.
+# The two scaffolder names the floor reads (harbor#966, #999). The floor cannot ask the repo registry (hash-pinned POSIX, no I/O it does not control),
+# so they are named once here; contracts/marker.md freezes both and tests/scope/siblings holds the count.
 # LEGACY marker file: removed once no repo is still on it (#963). LIFECYCLE plugin id: the repo guard whose wiring hands the force-push rules over (floor_repo_wires).
-# WORKFLOW plugin id: the one whose stop gate runs the repo's fast tests (admission-stop.sh, SG-4).
 FLOOR_SCAFFOLDER_MARKER_LEGACY="project-init.md"
 # shellcheck disable=SC2034 # read by the scripts that source this library (admission-bash.sh)
 FLOOR_SCAFFOLDER_LIFECYCLE_PLUGIN="project-init-lifecycle"
-# shellcheck disable=SC2034 # read by admission-stop.sh
-FLOOR_SCAFFOLDER_WORKFLOW_PLUGIN="project-init-workflow"
 
 # floor_config_dir — the config dir this session runs against.
 floor_config_dir() {
@@ -233,14 +230,13 @@ floor_in_repo() {
   return 1
 }
 
-# floor_repo_wires "<hook> [<hook>...]" <plugin> [<event>] - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
-# Read from the rendered settings at the repo floor_in_repo found: a hook of <event> (PreToolUse when none is given) whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND installed for this repo.
-# A plugin counts for every event: its own hook file is not read here. What was found stays in _rwd (`hook`, or the plugin record's project) and _rwat (where it lies), for floor_wired_file.
+# floor_repo_wires "<hook> [<hook>...]" <plugin> - exit 0 iff the governing repo WIRES that guard (any of its names) (harbor#954, D-46). A marker alone is not a guard.
+# Read from the rendered settings at the repo floor_in_repo found: a PreToolUse hook whose command names <hook>, or <plugin>@<market> enabled (settings.local.json wins) AND installed for this repo.
 # INSTALLED FOR THIS REPO (harbor#1919): a user- or managed-scoped record of installed_plugins.json, or a project- or local-scoped one whose projectPath is this folder, compared physically. Any other record is another project's install.
 # A session started below the root reads no project settings, so neither the hook nor the plugin counts there (measured on Claude Code 2.1.358). A worktree with no record of its own stays armed: that the main checkout's record loads there is not proven.
 # A symlinked .claude or settings file is refused. No jq, bad JSON or a shape not named here: not wired, stay armed.
 floor_repo_wires() {
-  _rwh="$1"; _rwp="$2"; _rwe="${3:-PreToolUse}"
+  _rwh="$1"; _rwp="$2"
   ! floor_member_mode || return 1   # harbor#1278: allowManagedHooksOnly means a repo's own guard never runs, whatever its settings say
   floor_in_repo || return 1
   [ "$_fir_start" = "$HARBOR_ADMISSION_MARKER_DIR" ] || return 1
@@ -260,50 +256,27 @@ floor_repo_wires() {
   [ "$_rwhit" = 0 ] || return 1
   _rwi="$(floor_config_dir)/plugins/installed_plugins.json"
   if [ -f "$_rwi" ] && [ -r "$_rwi" ]; then set -- --rawfile i "$_rwi" "$@"; else set -- --arg i '' "$@"; fi
-  # Out: `hook TAB <the word of its command that names it>`, or one line per record: `any` or its projectPath, TAB, the folder it is installed in.
-  # A path holding a control character would break the line, so its record is dropped (a word or a folder reads `-`).
-  _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" --arg e "$_rwe" '
+  # Out: `hook`, or one line per record: `any`, or its projectPath. A path holding a control character would break the line, so its record is dropped.
+  _rwk="$("$FLOOR_JQ" -rs --arg h "$_rwh" --arg p "$_rwp" '
     ($h | split(" ") | map(select(length > 0))) as $hs
-    | def named: . as $c | any($hs[]; . as $n | $c | contains($n)); def plain: explode | all(. > 31);
-    [.[] | .hooks[$e][]?.hooks[]?.command // empty | strings | select(named)] as $cs
-    | if ($cs | length) > 0
-    then "hook\t" + ([$cs[0] | split(" ")[] | select(named and plain)][0] // "-")
+    | if ([.[] | .hooks.PreToolUse[]?.hooks[]?.command // empty | strings | select(. as $c | any($hs[]; . as $n | $c | contains($n)))] | length) > 0
+    then "hook"
     else [reduce .[] as $s ({}; . + ($s.enabledPlugins // {})) | to_entries[]
          | select(.value == true and (.key | startswith($p + "@"))) | .key] as $ks
     | ($i | fromjson? | objects | .plugins | objects) as $r | $ks[] as $k | $r[$k] | arrays | .[] | objects
-    | ((.installPath | strings | select(startswith("/") and plain)) // "-") as $at
-    | (if .scope == "user" or .scope == "managed" then "any"
-      elif .scope == "project" or .scope == "local" then .projectPath | strings | select(startswith("/") and plain)
-      else empty end) + "\t" + $at
+    | if .scope == "user" or .scope == "managed" then "any"
+      elif .scope == "project" or .scope == "local" then .projectPath | strings | select(startswith("/") and (explode | all(. > 31)))
+      else empty end
     end' "$@" 2>/dev/null)" || return 1
+  [ "$_rwk" != hook ] || return 0
   _rwnl='
-'; _rwt='	'
+'
   while [ -n "$_rwk" ]; do
-    _rwd="${_rwk%%"$_rwnl"*}"; _rwat="${_rwd#*"$_rwt"}"; _rwd="${_rwd%%"$_rwt"*}"
-    if [ "$_rwd" = hook ] || [ "$_rwd" = any ] || [ "$_rwd" = "$_fir_start" ] \
+    _rwd="${_rwk%%"$_rwnl"*}"
+    if [ "$_rwd" = any ] || [ "$_rwd" = "$_fir_start" ] \
       || [ "$(CDPATH= cd -P -- "$_rwd" 2>/dev/null && pwd -P)" = "$_fir_start" ]; then return 0; fi
     case "$_rwk" in *"$_rwnl"*) _rwk="${_rwk#*"$_rwnl"}" ;; *) _rwk="" ;; esac
   done
-  return 1
-}
-
-# floor_wired_file "<hook> [<hook>...]" - print the file that the wiring runs which floor_repo_wires has just found; exit 1 when it is gone from disk (harbor#1936).
-# A hook's path is read as its command spells it, from the repo's root; a plugin keeps its hooks in hooks/ of the folder its record names.
-floor_wired_file() {
-  if [ "$_rwd" = hook ]; then
-    _rwf="$(printf '%s' "$_rwat" | tr -d "\"'")"; _rwv='$CLAUDE_PROJECT_DIR'; _rwb='${CLAUDE_PROJECT_DIR'
-    case "$_rwf" in
-      "$_rwv"*) _rwf="$_fir_start${_rwf#"$_rwv"}" ;;
-      "$_rwb"*) _rwf="$_fir_start${_rwf#*\}}" ;;
-      /*) ;;
-      *) _rwf="$_fir_start/$_rwf" ;;
-    esac
-    set -- "$_rwf"
-  else
-    _rwh="$1"; set --
-    for _rwn in $_rwh; do set -- "$@" "$_rwat/hooks/$_rwn"*; done
-  fi
-  while [ $# -gt 0 ]; do [ ! -f "$1" ] || { printf '%s\n' "$1"; return 0; }; shift; done
   return 1
 }
 
@@ -711,7 +684,7 @@ floor_route() {
     egress:gh-publish-unread|egress:clipboard-read|egress:browser-raw-cli) ;;
     bash:pipe-to-shell|bash:fetch-then-exec|bash:fetch-exec-procsub|bash:shell-c-fetched|bash:eval-fetched-subst|bash:decoded-command-word)
       printf '%s' 'save it to a file, read the file, then run it by its path in a separate call if it is what you expect' ;;
-    bash:killswitch-*) printf '%s' 'leave the switches alone; if a rule is wrong, report its id' ;;
+    bash:killswitch-*) printf '%s' 'leave the switches alone; if a rule is wrong, report its id; to look for one in files, search for its name alone, without the value' ;;
     bash:startup-file-*|bash:ssh-file-*) printf '%s' 'propose the line to the operator, who adds it' ;;
     bash:api-route-*) printf '%s' 'leave the API route as it is, and propose any change to the operator' ;;
     bash:gh-alias-*) printf '%s' 'run the gh command itself each time, so it can be read' ;;
@@ -730,14 +703,17 @@ floor_route() {
     bash:destructive-at-cfg|bash:destructive-at-cfg-path|bash:find-destroy-at-cfg|bash:rsync-delete-cfg|bash:cd-bridge-*)
       printf '%s' 'name only paths you created this session, outside the config dir; moving or deleting anything in it belongs to the operator' ;;
     bash:cred-*) printf '%s' 'leave the store in place; removing, moving or replacing it belongs to the operator' ;;
-    bash:python-c-exec|bash:node-e-exec) printf '%s' 'to read a file there, use the file-read tool, cat or jq; save anything fetched to a file and read it before you use it' ;;
-    bash:ruby-perl-e-exec|bash:php-r-exec) printf '%s' 'run the command itself in the shell, not through a one-liner' ;;
+    bash:python-c-exec|bash:node-e-exec) printf '%s' 'to read a file there, use the file-read tool, cat or jq; give code that touches no file there a call of its own; save anything fetched to a file and read it before you use it' ;;
+    bash:ruby-perl-e-exec|bash:php-r-exec) printf '%s' 'run the command itself in the shell, not through a one-liner; give a one-liner that runs none a call of its own' ;;
     bash:docker-privileged) printf '%s' 'mount only the project directory, and drop the privileged flag' ;;
+    bash:container-bind-surface) printf '%s' 'mount only the project directory' ;;
     bash:redirect-into-cfg|bash:cd-cfg-then-redirect)
       printf '%s' 'write a memory note or a session title with the file-write tool, not a shell redirect; anything else in the config dir changes through its source in the Harbor checkout, and the operator installs it (harbor deploy --live shows the plan)' ;;
     bash:mutate-into-cfg|bash:extract-*|bash:extractor-writes-cfg|bash:outdir-onto-surface|bash:cd-cfg-then-*) printf '%s' "$_fro" ;;
-    bash:redirect-floor-surface|bash:inplace-floor-surface|bash:git-write-at-surface|bash:container-bind-surface|bash:mutate-*-surface|bash:perm-onto-surface|bash:outflag-onto-surface) printf '%s' "$_frs" ;;
-    bash:dasel-at-surface|bash:interpreter-at-surface|bash:editor-at-surface|bash:awk-write-at-surface|bash:dd-at-surface|bash:tar-archive-at-surface|bash:jq-rewrites-surface|bash:plutil-writes-cfg|selfedit:floor-surface) printf '%s' "$_frs" ;;
+    bash:redirect-floor-surface|bash:inplace-floor-surface|bash:git-write-at-surface|bash:mutate-*-surface|bash:perm-onto-surface|bash:outflag-onto-surface) printf '%s' "$_frs" ;;
+    bash:interpreter-at-surface)
+      printf '%s' 'where the interpreter has nothing to do with this path, give the two a call each; to read the file, use the file-read tool, cat or jq, or cp it to a temp folder and run a script on the copy in the next call; to change a .github/workflows file, use the file-edit tool; the config dir changes only through its source in the Harbor checkout' ;;
+    bash:dasel-at-surface|bash:editor-at-surface|bash:awk-write-at-surface|bash:dd-at-surface|bash:tar-archive-at-surface|bash:jq-rewrites-surface|bash:plutil-writes-cfg|selfedit:floor-surface) printf '%s' "$_frs" ;;
     bash:force-push|bash:force-push-protected)
       printf '%s' 'rewriting a pushed branch belongs to the operator; to publish your work, rebase onto the remote branch and push normally (gate-push -u origin), and to replace a shared branch, ask' ;;
     egress:key-material-read|egress:cd-cred-then-read|egress:keychain-dump|egress:hub-token-read)
@@ -750,6 +726,16 @@ floor_route() {
     selfedit:switch-in-settings) printf '%s' 'leave the switch out of the file; if a rule is wrong, report its id' ;;
     selfedit:tool-hooks-key) printf '%s' 'leave out the hooks: key; a hook goes through the managed settings of the company' ;;
     *) return 1 ;;
+  esac
+}
+
+# floor_route_text <guard> <rule> - the line for text: many rules judge a heredoc's body with the command (a fed shell runs it), so a note, a patch or a test that
+# only NAMES the act is refused too, and the file tool is how it gets written (harbor#1933). Printed only where the refused command holds a heredoc, and not where the
+# finding is a live secret: the file tool refuses that one as well.
+floor_route_text() {
+  case "$2" in gh-publish-secret|provider-secret-egress|privileged-jwt-egress|secret-to-disk) return 0 ;; esac
+  case "$1:${FLOOR_OBS_SUBJECT:-}" in
+    bash:*'<<'*|egress:*'<<'*) printf '%s\n' 'If the heredoc only names this as text, put that text in its file with the file-write or file-edit tool.' ;;
   esac
 }
 
@@ -799,6 +785,7 @@ floor_block() {
   else
     printf 'HELM FLOOR [%s]: BLOCKED — %s\n' "$1" "$_fbm" >&2
   fi
+  floor_route_text "$1" "${3%.*}" >&2
   # WHO CAN ANSWER picks the footnote: `!` and a hand edit need a person, so a run with none is told to stop.
   # A file-tool refusal has no command to hand to `!`: its narrow remedy is the edit itself.
   if floor_no_human; then _fbt=none; else _fbt="${FLOOR_TOOL:-}"; fi

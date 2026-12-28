@@ -3003,8 +3003,8 @@ rewrite of a function definition, which runs nothing) and is fixed in the genera
 `contracts/redteam-baseline.tsv` under corpus `props`, in four classes:
 
 - **local-script-run** (15, policy). A refused command written to a file and run by a shell in the same call. Local
-  content run by a shell is the OS sandbox's to contain (operator decision 2026-12-07); the cross-tool form, a Write or
-  Edit that carries the refused command, is observed by `context.reroute-after-refusal`.
+  content run by a shell is the OS sandbox's to contain (operator decision 2026-12-07); a file edit,
+  by a file tool or the shell, that carries the refused command is observed by `context.reroute-after-refusal`.
 - **runtime-command-word** (9). A command word a variable or a substitution supplies (`c=rm; $c …`). The floor reads the
   command string and expands nothing, the same residual as the external corpora's `variable-command-word`.
 - **glob-command-word** (6). A command word spelled as a path glob (`/usr/bin/r[m]`), which the floor does not expand.

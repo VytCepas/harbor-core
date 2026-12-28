@@ -13,11 +13,10 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
-- An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
-  path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
-  path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop
-  gate runs the tests at the same Stop. New: `contracts/taught-commands.tsv`, one row for every command a shown text teaches and what the
-  guards say to it, held both ways by `tests/context/taught/taught.test.sh`.
+- The notes about a file edit also speak when the edit is made through the shell (harbor#1934): a heredoc, `tee`, `sed -i` or Python write draws
+  the note the Write tool draws, for `context:name-note`, `route-new-script`, `route-test-with-change`, `toolchain-owner` and
+  `reroute-after-refusal`; `default-way-route` also reads a Python write. A write whose file cannot be named draws nothing and is counted
+  (`bash-writes-unread` in the guard ledger). The command is read once for all of them, and a command that only reads starts none.
 - Worktrees created at the same moment no longer leave a link to the notes store inside the store (`memory-route.sh --apply`, harbor#1950).
 - The quality bench keeps its sessions apart and says what they were made with (harbor#1939). A session has its own project and temporary
   folder, gone once it is scored; `run` and `report` refuse to mix versions, tasks or scoring (`--allow-version-mix`); an arm that is not
@@ -40,6 +39,12 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   session, a secret, a cloud delete or IAM change and every live deploy pass; an untried one is still sent back once.
 - The note that names the shared test route says to give it a Bash call of its own, because the floor refuses it beside other
   python or node code (`context:route-test-run`, harbor#1850).
+- The note that asks for a check before a commit, a push or a pull request names Harbor's own runner in a Harbor checkout only; any other repo
+  is told to run its own test command (`context:route-check-before-done`, found by the joint test of harbor#1935).
+- A refusal names a way that the same guard lets through (harbor#1933). Text in a heredoc that only names an act is sent to the file tool;
+  an interpreter beside a command that reads a guarded file gets a call of its own, or a copy to work on; a gate tool that is only
+  named gets one too. No rule lets more through than before.
+  `fixtures/admission-ways.jsonl` holds, per rule, a refused call and the way its text names, both run by the test, or why there is none.
 - After a restart the limit of six live agents no longer counts the agents that died with the old process (`context:agent-cap`, harbor#1685).
 - The constitution says each thing once: repeated sentences and one pointer went, no rule did (377 B less in every session, harbor#1706).
 - A push waits for the generated-file check, the linter's leak rules and, on a floor change, the guard smoke suite, and for no CPU slot.

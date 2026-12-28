@@ -55,9 +55,8 @@ The gates, none of which a batch approval waives:
 - **Bundle before the first ref delete** (below). `git branch -D` on a
   squash-merged branch is only safe because the PR carried every commit, and the
   row says so only when that was proven; a row that says *unproven* gets a look.
-- **Merge through the repo's gate**: the rows of a repo with a `ship.config` carry
-  `<config dir>/bin/gate-merge.sh <owner/repo> <pr>`, by its full path; run it
-  alone, as the whole command. After a merge, diff what actually closed
+- **Merge through the repo's gate**: harbor's rows carry `sh bin/gate-merge-check.sh
+  --merge N --squash --delete-branch`. After a merge, diff what actually closed
   against what the PR claimed (memory `would-close-is-a-closing-keyword`).
 - **Deleting a GitHub branch and closing an issue are outward** — they belong to
   the batch only because the operator saw them listed. Close with a comment

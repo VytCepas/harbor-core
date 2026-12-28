@@ -249,10 +249,8 @@ WHY `deny` AND NOT `ask`. An `ask` prompts the operator, and an operator who
 wants this merge will approve it — leaving no record anywhere that a red PR was
 merged deliberately. `gate-merge-check.sh --merge --force` writes that decision into
 the merge commit, which is the one place it survives the scrollback, so the
-deny's job is to name it rather than to substitute for it. It is the operator's
-own way, from a terminal: the floor refuses it to a session, whose route is
-`gate-merge.sh` once the PR is mended (harbor#1936). A deny also survives a
-subagent, where an `ask` with no human attached is toothless.
+deny's job is to route to it rather than to substitute for it. It also survives
+a subagent, where an `ask` with no human attached is toothless.
 
 ── AND IT HAS TO SURVIVE THE ROUTE THE OPERATOR ACTUALLY RUNS ───────────────
 Found by review, not by this file's suite, and it is §2.6 exactly: the suite

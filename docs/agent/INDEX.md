@@ -20,9 +20,9 @@ Anything not here: the `skill-catalog` skill (`grep -i '<the job, in its own wor
 | work in a repo you do not know yet | `harbor find <term>` (Harbor checkout only) | read the repo's AGENTS.md, CLAUDE.md, README and justfile, Makefile or package.json before the code |
 | run the tests of any repo | `test-suite-run --select [<suite-or-path>...]` | the repo's own test command, with a timeout; say what you ran |
 | fetch a client site or a live page | `harbor browser probe <url>` | `curl`, and say the claim saw the server's HTML only |
-| wait for a PR's CI | `ci-wait <owner/repo>#<n> --timeout 1800` | the repo's own watch script, else one `gh pr checks <n> --watch`, in the background; never a sleep loop |
+| wait for a PR's CI | `ci-wait <owner/repo>#<n> --timeout 1800` | one `gh pr checks <n> --watch` in the background; never a sleep loop |
 | wait for anything else: a port, a build, a sync, a deploy | `wait-for -t 900 -i 30 -n <label> -- <predicate command>` | your own background job or agent: no wait, the harness wakes you |
-| push a branch (no operator question needed) | `gate-push -u <remote> <branch>` | it says "not wired": the repo's own push script, else `git push -u <remote> <branch>` |
+| push a branch (no operator question needed) | `gate-push -u <remote> <branch>` | it says "not wired": `git push -u <remote> <branch>` |
 | open a PR: judge its title, body and branch first (`<l>` is `git diff --name-only origin/main...HEAD` in a file) | `lint-pr --title <t> --body-file <f> --branch <b> --files <l>` | the repo's PR template; a short labelled body; no AI-attribution trailer |
 | ask whether a PR may merge | `gate-merge-check <pr>` | `gh pr checks <pr>` once, and say the gate was not run |
 | merge a PR (run alone as the whole command, sandbox off) | `<config dir>/bin/gate-merge.sh <owner/repo> <pr>` | never `gh pr merge`; leave the PR open and say the merge gate did not resolve here |

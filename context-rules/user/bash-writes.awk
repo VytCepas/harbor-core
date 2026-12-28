@@ -2,7 +2,8 @@
 #
 #   printf '%s\n' "$cmd" | BW_CWD=<cwd> BW_DIR=<dir> awk -f bash-writes.awk
 # One line a file, <n> TAB <absolute path>, and the text the call adds in <dir>/<n> (absent: not readable, or BW_DIR is empty). A bound
-# that was hit is a first line, 0 TAB <why>; what was read before it still counts.
+# that was hit is a first line, 0 TAB <why>; what was read before it still counts. A write whose file it cannot name is one line,
+# ? TAB <why>, never the command's text: the engine counts it (harbor#1934).
 #
 # Reads: a heredoc, echo or printf into `>`, `>>` or tee; `sed -i`; Python (`python - <<E`, `python -c`) that writes a path it
 # names as a literal. Counted in 613 bench calls: 114 heredoc redirects, 63 Python heredocs, 13 sed -i, 2 printf.
@@ -97,19 +98,20 @@ function resolve(p) {
   while (match(p, /\/[^\/]+\/[.][.](\/|$)/)) p = substr(p, 1, RSTART) substr(p, RSTART + RLENGTH)
   return (p ~ /^\/dev\// && p !~ /^\/dev\/shm\//) ? "" : p   # a device; /dev/shm holds plain files
 }
-function emit(p, append, text, known,   n) {
-  p = resolve(p); if (p == "") return
+function emit(p, append, text, known,   n, raw) {
+  raw = p; p = resolve(p)
+  if (p == "") { if (raw != "" && raw !~ /^\/dev\//) miss = "a path with a variable or a glob, or in an unknown folder"; return }
   if (!(p in PN)) { PN[p] = ++pn; PP[pn] = p }
   n = PN[p]
   if (!append) { PT[n] = ""; PK[n] = 0 }
   if (known) { PT[n] = PT[n] text; PK[n] = 1; if (text !~ /\n$/) PT[n] = PT[n] "\n" }
 }
-function unesc(s,   o, k, c) {
+function unesc(s, more,   o, k, c) {   # more: what else a backslash protects here
   o = ""
   while ((k = index(s, "\\")) > 0) {
     c = substr(s, k + 1, 1); o = o substr(s, 1, k - 1); s = substr(s, k + 2)
     if (c == "n") o = o "\n"; else if (c == "t") o = o "\t"; else if (c == "\n") o = o ""
-    else if (c == "\\" || c == "\047" || c == "\"" || c == "/") o = o c; else o = o "\\" c
+    else if (c == "\\" || c == "\047" || c == "\"" || c == "/" || (more != "" && index(more, c))) o = o c; else o = o "\\" c
   }
   return o s
 }
@@ -129,7 +131,7 @@ function sedtext(s,   o, c, a, b, dl, t) {
     if (c == "s" || c == "y") {
       dl = substr(s, 2, 1); a = field(s, 3, dl); if (!a) return o
       b = field(s, a + 1, dl); if (!b) return o
-      if (c == "s") o = o unesc(substr(s, a + 1, b - a - 1)) "\n"
+      if (c == "s") o = o unesc(substr(s, a + 1, b - a - 1), dl "&") "\n"
       s = substr(s, b + 1); sub(/^[gpIiMme0-9]+/, "", s); continue
     }
     if (c == "a" || c == "i" || c == "c") { t = substr(s, 2); sub(/^[ \t]*\\?\n?/, "", t); return o unesc(t) "\n" }
@@ -148,7 +150,11 @@ function sed(c, h,   i, a, inp, script, has, nf, F) {
     if (!has) { script = a; has = 1; continue }
     F[++nf] = a
   }
-  if (inp) for (i = 1; i <= nf; i++) emit(F[i], 1, sedtext(script), 1)
+  if (inp) for (i = 1; i <= nf; i++) if (there(F[i])) emit(F[i], 1, sedtext(script), 1)
+}
+function there(p,   l, r) {   # sed -i creates nothing: a file on disk, one this command wrote before, or a path emit cannot name
+  p = resolve(p); if (p == "" || (p in PN)) return 1
+  r = (getline l < p); close(p); return r >= 0
 }
 
 # Python, by its string literals: the skeleton is the code with literal k replaced by \001k\001.
@@ -185,18 +191,18 @@ function wmode(s, pre,   k) {
   while (match(s, pre "\001[0-9]+\001")) {
     k = substr(s, RSTART, RLENGTH); match(k, /\001[0-9]+\001$/); k = lit(substr(k, RSTART))
     ism[k] = 1
-    if (S[k] ~ /^[wax]/) return 1
+    if (S[k] ~ /^[wax][bt+]*$/) return 1
     match(s, pre "\001[0-9]+\001"); s = substr(s, RSTART + RLENGTH)
   }
   return 0
 }
-function python(code,   sk, L, n, i, j, l, v, k, f, ind, x, at, fn, P1, wr, WA, own, body, disk, t, amb, pre, y) {
+function python(code,   all, sk, L, n, i, j, l, v, k, f, ind, x, at, fn, P1, wr, WA, own, body, disk, t, amb, pre, y) {
   if (code !~ /write_text|write_bytes|open[(]/) return
   if (length(code) > 65536) { over = "a Python program past 64 KB"; return }   # a second of CPU
   sk = pylex(code); if (sk == "") return
   split("", isp); split("", ism); split("", np); nq = ns = 0; amb = 0
   gsub(/[ \t]*=[ \t]*/, "=", sk); gsub(/pathlib[.]/, "", sk)
-  n = split(sk, L, "\n")
+  all = sk; n = split(sk, L, "\n")
   # A helper that writes the path it is given: def sub(f, old, new): … Path(f) … write_text. Its calls name the path.
   for (i = 1; i <= n; i++) if (match(L[i], /^def [A-Za-z_][A-Za-z0-9_]*[(][ ]*[A-Za-z_][A-Za-z0-9_]*/)) {
     x = substr(L[i], 5, RLENGTH - 4); f = x; sub(/[(].*/, "", f); sub(/^.*[(][ ]*/, "", x)
@@ -226,6 +232,8 @@ function python(code,   sk, L, n, i, j, l, v, k, f, ind, x, at, fn, P1, wr, WA, 
     for (v in P1) if (writes(l, v)) { wr[S[P1[v]]] = 1; WA[S[P1[v]], at] = 1 }
     if (t != "" && (t in P1)) delete P1[t]          # the name now holds something else
   }
+  for (j = 1; j <= nq; j++) if (paths[j] in wr) break
+  if (j > nq) { if (all ~ /[.]write_(text|bytes)[(]/ || wmode(all, "open[(][^\n]*,[ ]*(mode=)?") || wmode(all, "[.]open[(][ ]*(mode=)?")) miss = "a path Python computes"; return }
   # A literal belongs to the path named last before it. Files read together and written later are interleaved: whose text is
   # whose is then unknown, so every path is reported without its text.
   if (nq > 1) {
@@ -278,7 +286,8 @@ function judge(c,   h, b, i, a, T, known, code) {
   else if (b == "echo" || b == "printf") {
     for (i = h + 1; i <= cw[c]; i++) {
       a = CW[c, i]; if (a ~ /^-[neE]+$/ || a == "--") continue
-      if (b == "printf") { if (T == "" && !known && i < cw[c] && a ~ /%/) { known = 1; continue } T = T unesc(a) "\n" }
+      if (b == "printf") { if (T == "" && !known && i < cw[c] && a ~ /%/) {   # a format: its own words are written too
+          known = 1; gsub(/%[-+ #0-9.*]*[A-Za-z%]/, "", a); a = unesc(a); if (a ~ /[^ \t\n]/) T = a "\n"; continue } T = T unesc(a) "\n" }
       else T = T (known ? " " : "") a
       known = 1
     }
@@ -321,9 +330,10 @@ hr < hn {   # in the bodies of the heredocs opened on the line above
   if (hr == hn) { for (jc = jd + 1; jc <= cn; jc++) judge(jc); jd = cn }
 }
 END {
-  if (over == "") { if (q != "" || d > 0) exit; finish(0) }
+  if (over == "") { if (q != "" || d > 0) { print "?\tquotes or brackets that do not close"; exit } finish(0) }
   if (over == "" || hr == hn) for (jc = jd + 1; jc <= cn; jc++) judge(jc)
   if (over != "") print "0\t" over
+  if (miss != "") print "?\t" miss
   for (n = 1; n <= pn; n++) {
     print n "\t" PP[n]
     if (PK[n] && ENVIRON["BW_DIR"] != "") { t = PT[n]; sub(/\n$/, "", t); print t > (ENVIRON["BW_DIR"] "/" n); close(ENVIRON["BW_DIR"] "/" n) }
