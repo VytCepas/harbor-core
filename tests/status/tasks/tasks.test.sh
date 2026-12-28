@@ -14,6 +14,7 @@ plan() { # <dir> <session> <status> <done> <todo> [title] — a hand-written pla
   { printf -- '---\nkind: task-plan\ntitle: %s\nstatus: %s\nsession: %s\n---\n\n## Checklist\n' "${6:-Plan $1}" "$3" "$2"
     _i=0; while [ "$_i" -lt "$4" ]; do printf -- '- [x] done %s\n' "$_i"; _i=$((_i + 1)); done
     _i=0; while [ "$_i" -lt "$5" ]; do printf -- '- [ ] todo %s\n' "$_i"; _i=$((_i + 1)); done
+    printf -- '\n## Validation\n- `sh bin/x.test.sh` → x: 3 passed, 0 failed\n'
   } > "$ROOT/$1/PLAN.md"
 }
 
@@ -63,6 +64,26 @@ printf -- '---\nkind: task-plan\ntitle: Empty\nstatus: active\n---\n' > "$ROOT/2
 t_has "a plan with no checklist items is malformed" "$(run list)" "MALFORMED: no checklist items"
 rm -rf "$ROOT"
 
+t_section "validation: rows of command -> expected outcome, written at scope time (harbor#1833, D-104)"
+P="$(CLAUDE_CODE_SESSION_ID=abc-123 HARBOR_STATUS_TASKS_ROOT="$ROOT" HARBOR_TEST_NOW=1798372800 sh "$TOOL" new val-new "Fresh plan")"  # 2026-12-27, after the cut
+t_has "new writes a Validation block" "$(cat "$P")" "## Validation"
+t_has "...malformed until its rows are written" "$(run list)" "MALFORMED: no Validation rows"
+sed 's/^- `<command>` → <expected outcome>$/- `sh bin\/y.test.sh` → y: 0 failed/' "$P" > "$P.t" && mv "$P.t" "$P"
+t_hasnt "a filled row makes it well formed" "$(run list)" "MALFORMED"
+t_eq "validation prints each row as command TAB expected" "sh bin/y.test.sh	y: 0 failed" "$(run validation "$P")"
+rm -rf "$ROOT"
+plan 2026-12-22-noval s5 active 1 1
+_f="$ROOT/2026-12-22-noval/PLAN.md"; sed '/^## Validation/,$d' "$_f" > "$_f.t" && mv "$_f.t" "$_f"
+t_has "a plan with no Validation block is malformed" "$(run list)" "MALFORMED: no Validation rows"
+t_eq "...and validation exits 1 on it" 1 "$(EXIT validation "$_f")"
+printf -- '\n## Validation\n- run the tests and see\n' >> "$_f"
+t_has "a row with no backticked command and arrow does not count" "$(run list)" "MALFORMED: no Validation rows"
+rm -rf "$ROOT"; mkdir -p "$ROOT/2026-12-01-old"
+printf -- '---\nkind: task-plan\ntitle: Old\nstatus: active\ncreated: 2026-12-01\n---\n\n## Checklist\n- [ ] a\n' > "$ROOT/2026-12-01-old/PLAN.md"
+t_hasnt "a plan created before the contract (2026-12-21) is not refused for it" "$(run list)" "MALFORMED"
+t_exit "validation of a missing file is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" validation "$ROOT/nope.md"
+rm -rf "$ROOT"
+
 t_section "token: only this session's newest active plan"
 plan 2026-11-06-mine s-me active 4 7
 plan 2026-11-07-theirs s-other active 1 1
@@ -74,6 +95,13 @@ t_eq "a session id with a shell character gets nothing" "" "$(runs 'x' token 'x;
 plan 2026-11-09-a-very-long-slug-for-the-statusline-cap s-long active 0 1
 t_eq "a long slug is capped at 24 columns" "task a-very-long-slug-for-th… 0/1" "$(runs s-long token s-long)"
 t_exit "token with no argument is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" token
+
+t_section "plan: the path of this session's newest active plan, for gate-review's plan check"
+t_eq "this session's active plan path" "$ROOT/2026-11-06-mine/PLAN.md" "$(runs s-me plan s-me)"
+t_eq "another session's plan is not mine" "$ROOT/2026-11-07-theirs/PLAN.md" "$(runs s-other plan s-other)"
+t_eq "a session with no plan gets nothing" "" "$(runs s-none plan s-none)"
+t_eq "a session id with a shell character gets nothing" "" "$(runs 'x' plan 'x;rm')"
+t_exit "plan with no argument is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" plan
 t_exit "an unknown command is a usage error" 2 env HARBOR_STATUS_TASKS_ROOT="$ROOT" sh "$TOOL" frobnicate
 
 t_done

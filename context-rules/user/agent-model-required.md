@@ -1,8 +1,9 @@
 ---
 order: 97
-description: An Agent call with no model inherits the parent model, so one is required
+description: An Agent call, or a Workflow agent() call, with no model inherits the parent model, so one is required
+class: route
 event: PreToolUse
-tool: Agent|Task
+tool: Agent|Task|Workflow
 when: always
 once: never
 run: agent-model.sh
@@ -21,6 +22,11 @@ first one would let the second through.
 A DENY, NOT A NOTE. A PreToolUse note arrives beside a call that has already
 launched the agent on the wrong tier, so it can only help the next call. The deny
 costs one retry, and the reason says exactly which parameter to add.
+
+WORKFLOW (2026-12-13): a Workflow script's agent() calls launch agents this hook never saw, and one
+session ran a whole fan-out on one tier with no effort after this deny had taught it the table. The
+script half denies an agent() whose inline options set no `model`; whether the tier was RIGHT is
+99-skill-on-first-use's job, which names agent-routing (and inlines its table) at a Workflow call.
 
 It checks that a tier was CHOSEN, not that it was the right one. #818's usage
 report is what measures the mix.

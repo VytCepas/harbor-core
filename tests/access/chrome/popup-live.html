@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- popup-live.html — the page tests/access/chrome/popup-live.sh drives (harbor#1902): a button whose click opens a popup, as a
+     vendor's "Get token" does, and a fake Meta App Token as page text. With ?popup it is the popup, with a button of its own. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>popup live probe</title></head>
+<body>
+<button id="open" type="button">Open consent</button>
+<p id="token"></p>
+<script>
+if (location.search === '?popup') {
+  document.title = 'consent popup';
+  document.getElementById('open').textContent = 'Approve fixture';
+} else {
+  // joined here, so this file carries no token shape
+  document.getElementById('token').textContent = 'App Token ' + ['1234567890123456', 'abcDEF_123-xyzABCdef4567'].join('|') + ' end';
+  document.getElementById('open').onclick = () => { window.open('/popup-live.html?popup', 'p', 'width=500,height=600'); };
+}
+</script>
+</body>
+</html>

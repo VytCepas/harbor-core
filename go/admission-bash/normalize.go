@@ -383,8 +383,7 @@ func stripComments(s string) string {
 	return out.String()
 }
 
-func isredir(w string) bool   { return reIsredir.MatchString(w) }
-func isredirop(w string) bool { return reIsredirop.MatchString(w) }
+func isredir(w string) bool { return reIsredir.MatchString(w) }
 
 // ansi_c_decode(s)
 func (z *normalizer) ansiCDecode(s string) string {
