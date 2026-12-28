@@ -8,18 +8,13 @@
 #   sh deploy-launchd-sync.sh verify             read-only: a job still running a script older than its installed copy is red;
 #                                                an enabled job launchd does not have is red, one the operator disabled is a note
 #
-# WHY. A deploy replaced event-dispatch.sh and never restarted the follower, which ran a week-old copy and then refused
-# every reaction (2026-10-25..11-02, check id event.dispatch). A job is "installed" when ~/Library/LaunchAgents holds a
-# com.harbor.*.plist; its program is the ProgramArguments entries that are files. A plist in launchd/ carrying
-# `harbor:deploy-installs` is installed by this tool when missing or different from its rendering (bin/deploy-launchd-render.sh),
-# so a deploy is the one act that turns scheduled machinery on. An interval job is not restarted: its next tick runs the new
-# bytes. verify reads the process start time against the file's mtime; a job whose bytes are unchanged since the last
-# sync (the ledger below) is current even when a re-copy touched the mtime.
-# This runs from the operator's terminal under deploy; a Claude session never runs it (deploy and launchctl are refused).
-#
+# WHY. A deploy once left the event follower on a week-old script, so a running job whose program bytes changed is restarted;
+# an interval job is not, its next tick runs them. A launchd/ plist marked `harbor:deploy-installs` is installed when missing
+# or different from its rendering. The operator's terminal only, never a session (harbor#1437).
 # State: ~/.local/state/harbor/launchd-run.tsv  label <TAB> pid <TAB> start-epoch <TAB> bytes-checksum, written by apply.
 # Exit 0 ok, 1 a job is stale or a step failed, 2 usage. macOS only (launchd): elsewhere it is a note and exit 0.
 # platform: macOS-only — launchd; with no launchctl on PATH every mode logs a skip.
+# Removed notes: docs/explanation/code-cases/bin-deploy-launchd-sync.md
 set -u
 case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
 HERE="$(CDPATH='' cd -- "$HERE" && pwd)"

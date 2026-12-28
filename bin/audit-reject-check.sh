@@ -207,7 +207,9 @@ kill_tree() { # <signal> <pid> [more pids…]: the pid's process group where the
 bounded() { # <seconds> <output file> <cmd> [args…] → the command's exit, 124 on the limit
   _bs="$1"; _bo="$2"; shift 2
   rm -f "$_bo.timeout"
-  { set -m; } 2>/dev/null   # its own process group where the shell can; a no-tty dash cannot, and says so
+  # Its own process group where the shell is bash. dash in the background of a terminal answers `set -m` by stopping its
+  # whole group (harbor#768), so there the limit takes the tree instead.
+  [ -z "${BASH_VERSION:-}" ] || { set -m; } 2>/dev/null
   "$@" > "$_bo" 2>&1 < /dev/null &
   _bp=$!
   # shellcheck disable=SC2046,SC2086 # lists of pids by design

@@ -28,6 +28,8 @@ case " \$* " in *" snapshot "*) [ -z "\${STUB_SNAPSHOT:-}" ] || { printf '%s\n' 
 # STUB_URLS: a file of addresses, one a call, the last kept: a sign-in window moving on.
 case " \$* " in *" tab-list "*) [ -z "\${STUB_URLS:-}" ] || { _su="\$(head -1 "\$STUB_URLS")"; [ "\$(wc -l < "\$STUB_URLS")" -le 1 ] || { sed 1d "\$STUB_URLS" > "\$STUB_URLS.n"; mv "\$STUB_URLS.n" "\$STUB_URLS"; }; printf -- '- 0: (current) [Page](%s)\n' "\$_su"; exit 0; } ;; esac
 case " \$* " in *" tab-list "*) [ -z "\${STUB_URL:-}" ] || { printf -- '- 0: (current) [Page](%s)\n' "\$STUB_URL"; exit 0; } ;; esac
+# The page-url probe (harbor#1910): the page's own address, STUB_URL or an ordinary page; STUB_NO_URL fails it.
+case " \$* " in *" eval () => window.location.href "*) [ -z "\${STUB_NO_URL:-}" ] || exit 1; printf '"%s"\n' "\${STUB_URL:-https://business.facebook.com/}"; exit 0 ;; esac
 # STUB_LATE_BLANK: the tab goes blank 0.3 s after a fill, as the real detach did.
 case " \$* " in *" fill "*) [ -z "\${STUB_LATE_BLANK:-}" ] || ( sleep 0.3; : > "\$STUB_LATE_BLANK" ) & ;; esac
 # run-code answers the fixed intake-read row (contracts/browser-script.tsv): STUB_INTAKE is its one-line JSON answer.
@@ -48,6 +50,11 @@ case " \$* " in *" eval "*)
   case "\$*" in *submit-target*)
     [ -z "\${STUB_SUBMIT_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
     printf '"%s"\n' "\${STUB_SUBMIT_LABEL:-}"; exit 0 ;;
+  esac
+  # The space-focus probe (harbor#1913): STUB_OWN_LABEL is the focused control's own label.
+  case "\$*" in *space-target*)
+    [ -z "\${STUB_SUBMIT_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
+    printf '"%s"\n' "\${STUB_OWN_LABEL:-}"; exit 0 ;;
   esac
   [ -z "\${STUB_EVAL_FAIL:-}" ] || { echo "Error: Execution context was destroyed"; exit 1; }
   # The frames probe (browser-script.tsv, row frames): none while the page reads hidden; STUB_FRAMES answers instead.

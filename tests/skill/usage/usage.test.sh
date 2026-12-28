@@ -106,6 +106,23 @@ t_has "a typed command still counts" "$OUT_Q" "typed-real"
 t_has "a typed command led by <command-message> still counts" "$OUT_Q" "msg-first"
 t_has "a system/local_command record still counts" "$OUT_Q" "local-real"
 
+t_section "a hidden skill is used by reading its installed SKILL.md: that read counts (harbor#1809)"
+CFG6="$TMP/su-read"; mkdir -p "$CFG6/projects/-fixture" "$CFG6/skills/read-hidden" "$CFG6/skills/repo-only"
+skill "$CFG6/skills/read-hidden" "a hidden skill the moment index routes to by a Read" hidden
+skill "$CFG6/skills/repo-only" "a hidden skill read only from a checkout" hidden
+printf '%s\n' '{"type":"assistant","timestamp":"2026-08-16T09:00:00Z","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"'"$CFG6"'/skills/read-hidden/SKILL.md"}}]}}' > "$CFG6/projects/-fixture/r1.jsonl"
+printf '%s\n' '{"type":"assistant","timestamp":"2026-08-16T09:00:00Z","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/src/harbor/skills/repo-only/SKILL.md"}}]}}' > "$CFG6/projects/-fixture/r2.jsonl"
+printf '%s\n' '{"type":"assistant","timestamp":"2026-08-16T09:00:00Z","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"'"$CFG6"'/skills/repo-only/references/x.md"}}]}}' > "$CFG6/projects/-fixture/r3.jsonl"
+mkdir -p "$CFG6/skills/beside-bad-read"; skill "$CFG6/skills/beside-bad-read" "a skill invoked in the same record as a Read with no path"
+printf '%s\n' '{"type":"assistant","timestamp":"2026-08-16T09:00:00Z","message":{"content":[{"type":"tool_use","name":"Read"},{"type":"tool_use","name":"Skill","input":{"skill":"beside-bad-read"}}]}}' > "$CFG6/projects/-fixture/r4.jsonl"
+touch -t 202608160000 "$CFG6"/projects/-fixture/*.jsonl
+OUT_R="$(CLAUDE_CONFIG_DIR="$CFG6" sh "$TOOL" 2>&1)"; OUT_RU="$(CLAUDE_CONFIG_DIR="$CFG6" sh "$TOOL" --unused 2>&1)"
+t_has "a Read of the installed SKILL.md counts as a use" "$(row "$OUT_R" read-hidden)" "read-hidden"
+t_hasnt "so that skill is not reported unused" "$OUT_RU" "read-hidden"
+t_has "a Read of a checkout copy is not a use" "$(row "$OUT_RU" repo-only)" "DORMANT"
+t_hasnt "nor is a Read of another file under the skill" "$OUT_R" "repo-only"
+t_hasnt "a Read with no path does not drop the Skill call beside it" "$OUT_RU" "beside-bad-read"
+
 t_section "an empty store is refused with a message, not a false zero"
 CFG2="$TMP/cfg-nostore"; mkdir -p "$CFG2/skills"
 t_exit "a missing store" 1 env CLAUDE_CONFIG_DIR="$CFG2" sh "$TOOL" --unused

@@ -54,7 +54,7 @@ Prose between entries is free. An indented `name:` line must sit inside an entry
 Secret values stay in the Keychain (macOS) or `secret-tool` (Linux, WSL2), behind the one seam, `bin/secret`. "One place"
 means one register that points to the store, not one file that holds values: a plaintext store would undo the floor's
 egress and leak guards. `harbor access check` is red on any line shaped like a credential
-(`contracts/credential-patterns.tsv`), and `add` refuses a field shaped like one.
+(`contracts/credential-patterns.tsv`), and `add` refuses a field shaped like one. With that file missing or without rows, `check` is red and `add` refuses (harbor#1895).
 
 ## Names: enforced at birth (harbor#978)
 
