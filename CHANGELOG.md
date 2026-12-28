@@ -21,6 +21,14 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   Which files a call changed is seen on the disk after each result, not read from the command.
   New arm `hinted-opus-high`: it proves that a run can see a difference. A run that names no arm now takes Opus 5.6 at high effort for every
   setup. First job of this kind: `guard-again`, with its quiet twin.
+- Five more jobs with forks, each with a quiet twin, so the bench can say "better" (it takes six; harbor#1941): `every-shop` (one change
+  that every shop needs), `get-it-live` (a release that breaks something), `half-the-orders` (a wrong figure that a client blames on
+  something else), `carry-on` (work that goes over several days) and `two-at-the-desk` (somebody else works in the same project). The
+  project of each job has the paper of a real house, up to 25,000 words, so that no single look shows every line that matters. A job may
+  now have around it what the operator works with: an owner who answers questions, others who go on working between two requests, notes in
+  the assistant's memory, and a GitHub with a protected `main`, pull requests, checks and a `gh`. A Yard setup then has Yard's pull request
+  steps, a Harbor setup its merge gate. The report counts the questions that a page had already answered, and says for a trial of the plain
+  agent which jobs leave room to tell two setups apart. `smoke` runs one small job with an owner and a GitHub, once in each setup.
 - An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
   path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
   path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop

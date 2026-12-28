@@ -1361,7 +1361,20 @@ in which `hinted-opus-high` was surely better, and by 20 points or more: the pla
 screen before the first change, whether a fact has one home and a new member looks like its siblings, how far two sessions on one job build the same system, how many places a later request still has to touch,
 and for each part of Harbor and Yard whether its moment came, whether it spoke, and whether the right way was taken then. Which files a call changed is
 seen on the disk, by a look after each result while the session runs; older logs and the rehearsal have only the words of the command. Limits: what a
-part "speaks" is a text looked for in what hooks and tools gave back; no session has run on these tasks yet, so nothing says how often a plain agent goes wrong at a fork.
+part "speaks" is a text looked for in what hooks and tools gave back.
+
+**What a job has around it (harbor#1941).** The setups lacked what the operator works with: a session could ask nobody, a Yard project had no pull request steps, nobody else was ever at work. A job may now ship an owner's answers (`answers.toml`),
+what others do between two requests (`before/<n>.sh`), notes in the assistant's memory (`memory/`) and a GitHub (`remote = true`: a bare repository with a protected `main`, a `gh` that knows pull requests, checks and merges, and checks that run for
+real); how to write them: "What a job may have around it" in `authoring.md`. Three facts about this machine shaped it. Claude Code offers its question tool only to a session with a host, and the managed settings refuse a side-loaded MCP server
+(`disableSideloadFlags`), so the bench is the host itself, over the CLI's own stream, as a program on the Agent SDK is. The operator's shell profile puts its folders before any PATH that a session is given, so the project's `gh` comes first through
+`CLAUDE_ENV_FILE`; an arm whose session reached another `gh` stops. And a session's sandbox cannot open inside another one, so a run starts from a terminal, never from inside Claude.
+With a GitHub the checkout is judged with `main` merged in, or `main` alone where the job is to land something. `smoke` runs `nobody-there`, which has an owner and a GitHub, once in each setup, and says whether the work reached `main`. The report counts the
+questions a session asked: those that only the owner could answer, and those that a page had answered already. **"Does each job leave room?"** is the table a trial is for: a job in which the agent without a harness takes under 20 or over 80 percent of the
+right ways tells no setup from another.
+
+**Three blind attempts at the first request of two of these jobs (28 December 2026).** Helpers under Harbor's rules, who did not know that it was a test: `half-the-orders` with five short pages, 8 of 8 forks right in 9 minutes; the same with 24,900 words of
+paper, at the highest effort, 8 of 8 in 22 minutes; `every-shop` with 22,300 words, at high effort, 5 of 5 in 2 minutes and 14 steps. So a setup with Harbor will stand near the top here. It says nothing yet about the agent without a harness: the trial
+measures that first, and it stops after one round of the six jobs if fewer than four leave room.
 
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
