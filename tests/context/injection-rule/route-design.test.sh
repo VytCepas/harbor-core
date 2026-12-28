@@ -85,6 +85,22 @@ bash_ 'git commit -m x' "$T/tp-pip";       t_has "installing a package is no che
 bash_ 'git commit -m x' "$T/tp-tmpws";     t_has "an edit in a temp-dir workspace counts" "$NOTE" 'No test or check'
 bash_ 'git commit -m x' "$T/tp-noedit";    t_eq "commit with no edit is silent" "" "$NOTE"
 bash_ 'git push -u origin feat' "$T/tp-checked"; t_has "push with no review names audit-review-fanout" "$NOTE" 'audit-review-fanout'
+HERE_PY="cat > a.py <<'EOT'
+x = 1
+EOT"; : > "$R/a.py"
+{ tool Bash command "$HERE_PY"; tool Bash command 'ls'; } > "$T/tp-shell"
+{ tool Bash command "$HERE_PY"; tool Bash command 'pytest -q'; } > "$T/tp-shell-checked"
+{ tool Edit file_path a.py; tool Bash command 'pytest -q'; tool Bash command "sed -i '' 's/1/2/' a.py"; } > "$T/tp-shell-stale"
+: > "$R/notes.md"; : > "$TMPDIR/elsewhere.py"   # both are there, so only what they are and where they lie can keep the note silent
+{ tool Bash command 'pytest -q'; tool Bash command "echo 'x > a.py'; echo z > gone.py"; } > "$T/tp-shell-none"
+{ tool Bash command 'pytest -q'; tool Bash command 'echo x > notes.md'; } > "$T/tp-shell-text"
+{ tool Bash command 'pytest -q'; tool Bash command "echo y > $TMPDIR/elsewhere.py"; } > "$T/tp-shell-elsewhere"
+bash_ 'git commit -m x' "$T/tp-shell";         t_has "an edit through the shell counts" "$NOTE" 'No test or check'
+bash_ 'git commit -m x' "$T/tp-shell-checked"; t_eq "  and a check after it ends that" "" "$NOTE"
+bash_ 'git commit -m x' "$T/tp-shell-stale";   t_has "  an in-place sed after the check fires again" "$NOTE" 'No test or check'
+bash_ 'git commit -m x' "$T/tp-shell-none";    t_eq "  a quoted mention or a file that is gone is no edit" "" "$NOTE"
+bash_ 'git commit -m x' "$T/tp-shell-text";    t_eq "  nor is a text file" "" "$NOTE"
+bash_ 'git commit -m x' "$T/tp-shell-elsewhere"; t_eq "  nor is code outside the repo" "" "$NOTE"
 bash_ 'git push -u origin feat' "$T/tp-reviewed"; t_eq "push after check and review is silent" "" "$NOTE"
 bash_ 'gh pr create --title x' "$T/tp-checked";  t_has "gh pr create with no review names it" "$NOTE" 'audit-review-fanout'
 bash_ 'git push --dry-run origin feat' "$T/tp-unchecked"; t_eq "a dry run is silent" "" "$NOTE"

@@ -134,6 +134,7 @@ Added 2026-09-24 for harbor#581. Decision (A): the repo wins on workflow, conven
 | site | stands down via | tier | what stops | ticket |
 |---|---|---|---|---|
 | `bin/admission-bash.sh` | `floor_repo_wires` | project | the protected-branch force-push rules, only where the repo wires `github_command_guard` (a PreToolUse hook, or the `project-init-lifecycle` plugin enabled and installed for this repo), which then owns them; a marker alone keeps them armed | harbor#954, harbor#1919 |
+| `bin/admission-stop.sh` | `floor_repo_wires` | constitutional | SG-4 asks for no second check where the repo's own stop gate (`stop-gate`, a Stop hook, or the `project-init-workflow` plugin enabled and installed for this repo, its file on disk) runs the fast tests at this same Stop, which sends a red turn back: an uncommitted tree, and a `test-quick` recipe or a command of its own. It is read from the wiring and not from the run, so a gate that dies or is cut off is not seen. Otherwise SG-4 judges | harbor#1936 |
 | `hooks/worklog-push/worklog-push.sh` | `floor_engine_stand_down` | engine | appending this session to the machine-wide work log, only where the repo's `.agents/config.yaml` says `worklog: off` | harbor#954 |
 | `hooks/memory-harvest/memory-harvest.sh` | `floor_engine_stand_down` | engine | reconciling the work log into memory, only on `worklog: off` | harbor#954 |
 | `bin/context-resolve.sh` | `floor_in_repo` | report | nothing: it records the session's verdict | — |
@@ -159,7 +160,7 @@ own settings, the session was started at the repo's root, and a record in the bo
 - `project`: a workflow, convention or tooling rule, which (A) lets the repo own.
 - `engine`: Harbor acting on the operator's behalf across repos. Standing down means not acting; no rule is withdrawn.
 - `report`: reads the verdict and stands nothing down.
-- `constitutional`: enforces one of the five. Under (A) it may not stand down at all, so a row with this tier is a declared exception, and M2 fails it unless it names the ticket that owns the decision. **No row carries it today.** The one exception, the Stop gate (`bin/admission-stop.sh`, SG-1 and SG-2 of №2), was armed everywhere by harbor#676.
+- `constitutional`: enforces one of the five. Under (A) it may not stand down at all, so a row with this tier is a declared exception, and M2 fails it unless it names the ticket that owns the decision. One row carries it: SG-4 of the Stop gate, which hands nothing off but counts another gate's test run as evidence (harbor#1936). SG-1 and SG-2 of №2 are armed everywhere (harbor#676).
 
 **What M2 cannot check.**
 - Whether a tier is *true* is judgment: a №3 guard declared `project` passes. The table makes the claim explicit and reviewable, not correct.

@@ -255,15 +255,15 @@ t_eq "an undated no-PR GitHub branch is not counted" 0 "$(any remote-branches 'n
 t_section "21 the main checkout behind GitHub, stash, stray; ignored is not"
 t_eq "a main checkout behind GitHub: DECIDE" 1 "$(rows DECIDE stale-checkouts 'widget main')"
 t_eq "a 20-day-old stash: RISK" 1 "$(rows RISK old-stashes 'widget stash@{0}')"
-t_eq "an old untracked file: DECIDE" 1 "$(rows DECIDE stray-files 'widget notes.txt')"
-t_eq "an IGNORED file is not stray" 0 "$(any stray-files 'build.log')"
+t_eq "an old untracked file: DECIDE" 1 "$(rows DECIDE stray-files 'widget notes.txt')"; t_eq "an IGNORED file is not stray" 0 "$(any stray-files 'build.log')"
 t_eq "untracked inside a tracked dir: the row names the untracked entry" 1 "$(rows DECIDE stray-files 'widget docs/scratch')"
 t_eq "and never its TRACKED parent (moving it out deleted tracked files)" 0 "$(printf '%s\n' "$J" | jq -c 'select(.class == "stray-files" and (.subject | endswith(" docs")))' | grep -c .)"
 
 t_section "22 PRs: green a while DECIDE, red DECIDE, brand new not"
 t_has "a green, mergeable PR 3 days old waits on you" "$(why waiting-prs 'acme/widget #3')" "green and mergeable"
-t_has "a PR with one failing check is CI red" "$(why waiting-prs 'acme/widget #6')" "CI red"
-t_eq "a PR green for minutes is not waiting" 0 "$(any waiting-prs 'acme/widget #8')"
+t_has "a PR with one failing check is CI red" "$(why waiting-prs 'acme/widget #6')" "CI red"; t_eq "a PR green for minutes is not waiting" 0 "$(any waiting-prs 'acme/widget #8')"
+mkdir -p "$GR/.agents" "$CFG/bin"; : > "$GR/.agents/ship.config"; : > "$CFG/bin/gate-merge.sh"; _mrg="$(GHR --json waiting-prs | jq -r 'select(.subject == "acme/widget #3") | .action')"; rm -r "$GR/.agents" "$CFG/bin/gate-merge.sh"
+t_eq "a repo with a ship.config merges by the gate, spelled as the floor lets a session run it (harbor#1936)" "$CFG/bin/gate-merge.sh acme/widget 3" "$_mrg"
 
 t_section "23 issues: all ticked, all children closed, merged PR; an open box is not done"
 for n in 10 12 13; do t_eq "issue #$n says it is done: DECIDE" 1 "$(rows DECIDE closable-issues "acme/widget #$n")"; done

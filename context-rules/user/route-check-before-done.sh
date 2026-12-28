@@ -21,12 +21,30 @@ hl_more
 command -v jq >/dev/null 2>&1 || exit 0
 
 # The session's tool calls, in order: when the last edit came, when the last test or check ran, and whether a review ran.
+# Below that line, the Bash calls since the last check that may write code: an edit made through the shell counts too (harbor#1934).
 STATE="$(tail -n 4000 "$HL_TP" | jq -rs '
   [ .[] | (.message? // empty) | select(type == "object") | (.content? // empty) | select(type == "array") | .[] | select(.type == "tool_use") ] as $c
   | ($c | to_entries | map(select((.value.name | test("^(Write|Edit|MultiEdit|NotebookEdit)$")) and ((.value.input.file_path // "") | test("scratchpad|\\.(md|txt|json)$") | not)) | .key) | last // -1) as $e
   | ($c | to_entries | map(select(.value.name == "Bash" and ((.value.input.command // "") | test("pytest|unittest|\\b(ruff|mypy|pyright|flake8|tox|nox)\\b|test-suite-run|(npm|yarn|pnpm|bun) (run )?test|cargo test|go test|(make|just) test|\\.test\\.sh|vitest|jest|playwright|bats|lint|ci-wait|terraform (plan|validate)|python3? +(-m +(pytest|unittest|doctest|mypy|ruff|pyflakes|compileall)|-c|[^ ]+\\.py)"))) | .key) | last // -1) as $k
   | ($c | map(select((.input | tostring) | test("audit-review-fanout|gate-review"))) | length) as $r
-  | "\(if $e > $k then "unchecked" else "ok" end) \(if $r > 0 then "reviewed" else "unreviewed" end)"' 2>/dev/null)" || exit 0
+  | "\(if $e > $k then "unchecked" else "ok" end) \(if $r > 0 then "reviewed" else "unreviewed" end)",
+    (if $e > $k then empty else $c[$k + 1:][] | select(.name == "Bash") | .input.command // "" | strings
+      | select(test("(^|[;&\\n ])cd |(>|\\btee\\b|\\bsed\\b|open\\(|write)[\\s\\S]*\\.[a-z]+")) end)' 2>/dev/null)" || exit 0
+CALLS="${STATE#*
+}"; [ "$CALLS" != "$STATE" ] || CALLS=''
+STATE="${STATE%%
+*}"
+shell_edit() { # 0 iff those calls wrote a code file of this repo that is there
+  [ -n "$CALLS" ] || return 1
+  _top="$(git -C "${HL_CWD:-.}" rev-parse --show-toplevel 2>/dev/null)" || _top=''
+  # shellcheck disable=SC2034 # both are read by hl_writes
+  (HL_CMD="$CALLS"; HARBOR_CONTEXT_WRITES=''; hl_writes '' 2>/dev/null) | cut -f2- | while IFS= read -r _f; do
+    case "$_f" in *scratchpad*) continue ;; "${HL_CWD:-$PWD}"/*) ;; *) [ -n "$_top" ] || continue; case "$_f" in "$_top"/*) ;; *) continue ;; esac ;; esac
+    case "$_f" in *.sh|*.bash|*.zsh|*.py|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.go|*.rs|*.rb|*.java|*.kt|*.swift|*.c|*.cc|*.cpp|*.h|*.hpp|*.cs|*.php|*.awk|*.lua|*.pl|*.sql) ;; *) continue ;; esac
+    [ ! -f "$_f" ] || { echo hit; break; }
+  done | grep -q hit
+}
+case "$STATE" in ok*) ! shell_edit || STATE="unchecked${STATE#ok}" ;; esac
 MSG=''
 case "$STATE" in
   unchecked*) R="this repo's own test command"; ! hl_harbor_tree || R='`test-suite-run --select <paths>`, or the script itself'
