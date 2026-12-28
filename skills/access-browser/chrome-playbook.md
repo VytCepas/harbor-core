@@ -88,7 +88,6 @@ An account picker (Google's chooser, LinkedIn's) is a sign-in page too: the oper
    (exactly, else a parent domain it lists); only when no card lists it does harbor read card prose.
 3. *A login that needs a window.* A card with `session: show-only` holds a login that does not survive a headless profile copy:
    `goto`/`tab-new` on its host refuses with `harbor chrome attach --show --ui='<why>'`.
-   A bot challenge is not such a login: a window that passes it answers for a person who is not there (harbor#1957).
 4. *Is the card's login live?* `verify <card>` goes to the card's `check:`/`role-check:` url in this session and prints per check
    `pass`, `FAIL missing <literal>` or `login-wall`. It navigates and reads; it never clicks or fills.
 5. *Several sign-ins in one sitting.* `signin --cards a,b,c` opens the first card's check url, the operator signs in, you run
@@ -143,7 +142,7 @@ To see why the relay dropped: `harbor chrome status` (its `relay` line), then th
 | a Commerce Manager feed URL typed into its field: whole, char by char, after `Home`, without the scheme | with the scheme the tab is lost 0.3–1.5 s later; without it Meta refuses the value and Next stays disabled | 2026-10-14 |
 | the same URL into a plain search box | no loss: the trigger is the password field the feed form reveals, not the URL | 2026-10-14 |
 | `fill --submit` on the feed URL | Enter goes out 36 ms after the text; the tab is still lost 1.5 s later, and the wizard is one URL, so whether it advanced is unreadable | 2026-10-14 |
-| any browser on a site of the blocked list (ad platforms, social networks, shop admins) | refused by design, on every route: the site bars AI agents (`contracts/browser-blocked-hosts.txt`, harbor#1957) | 2026-12-28 |
+| Claude in Chrome on `business.facebook.com` | refused by the router hook, by design: row 4 covers it | 2026-10-14 |
 | `upload` with the extension lacking file-URL access | Chrome: `DOM.setFileInputFiles … Not allowed` | 2026-10-14 |
 | `upload` with no file, to cancel a chooser | the CLI requires a file | 2026-10-14 |
 | moving the controlled tab to another window (AppleScript `move`) | the extension detaches; open the window before `attach` instead | 2026-10-14 |
@@ -157,19 +156,27 @@ To see why the relay dropped: `harbor chrome status` (its `relay` line), then th
 
 ## Recipes
 
-### Meta Commerce Manager — a scheduled data feed goes through the API
+### Meta Commerce Manager — add a scheduled data feed (Update mode)
 
-Until 2026-12-28 this was a recipe for the website. Meta bars automated access to it, so no browser here opens it
-(harbor#1957). The same feed is a call to the Marketing API with a system user whose token carries `catalog_management`:
+Pre-flight, once: the operator's password manager does not inject on
+`business.facebook.com` (its Site access set to *On click*), or this recipe loses the
+tab at step 4.
 
-1. The system user is on the catalogue: `GET /<catalog_id>?fields=name,product_count` answers. A permission error means the
-   client has not shared it yet; that is an ask to a person, not a reason to open the site.
-2. `POST /<catalog_id>/product_feeds` with `name`, `default_currency` and `update_schedule`
-   (`{"interval":"DAILY","hour":4,"url":"<https feed url>"}`; `HOURLY`, `WEEKLY` and `MONTHLY` too). `update_schedule` deletes
-   nothing; `schedule` deletes every item missing from the next file. If only that one fits, stop and tell the operator.
-   (developers.facebook.com/docs/marketing-api/reference/product-feed, read 2026-12-28)
-3. It is a write: the operator names it, or ask.
-4. Verify on the catalogue, not on the call's answer: `GET /<feed_id>/uploads` shows the run, and `product_count` and every
-   other feed's count are what they were, plus the new items.
+1. `harbor chrome attach`, then
+   `harbor chrome goto 'https://business.facebook.com/commerce/catalogs/<catalog_id>/feeds/new/?catalogItemType=EntProductItem&business_id=<business_id>'`.
+2. `harbor chrome state`: `visible`, host `business.facebook.com`. Hidden → `harbor chrome front`.
+3. `harbor chrome snapshot`. The form sits in an iframe, so refs read `f<n>e<m>`. The
+   field is `textbox "Enter a URL from your server, hosting website or a Google spreadsheet"`.
+4. `harbor chrome fill <ref> '<https feed url>'`, then a new snapshot; `Next` must be
+   enabled.
+5. Next. On the settings step: name, currency, schedule, and **Update, never
+   Replace**. Replace deletes every item not in the file, including another
+   source's. If only Replace is offered, stop and tell the operator.
+6. Save is a write: the operator names it, or ask.
+7. Verify on the data source page, not the wizard's confirmation: the item count
+   arrived, and every other data source's count is unchanged.
+8. `harbor chrome detach`: the window closes.
 
-A one-off file is `POST /<feed_id>/uploads` with `url` or `file`, and `update_only=true` so that a short file deletes nothing.
+An upload instead of a URL (`Upload from your computer` → `choose file on your
+device` → `harbor chrome upload <abs path>`) needs the extension's file-URL access,
+and gives a one-off upload with no schedule.

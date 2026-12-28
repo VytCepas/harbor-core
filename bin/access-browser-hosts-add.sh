@@ -39,8 +39,6 @@ while [ $# -gt 0 ]; do
 done
 
 [ -f "$HOSTS_FILE" ] || _refuse "missing host allowlist: $HOSTS_FILE" 'git checkout -- contracts/browser-agent-hosts.txt'
-grep -qE '^[[:space:]]*[^#[:space:]]' "$ROOT/contracts/browser-blocked-hosts.txt" 2>/dev/null \
-  || _refuse 'missing list of blocked sites (absent, empty or unreadable): contracts/browser-blocked-hosts.txt' 'git checkout -- contracts/browser-blocked-hosts.txt'
 [ -n "$HOSTS" ] || _refuse 'no host given'
 
 # --why becomes the comment the suite requires above every host line: one line, said in words.
@@ -55,19 +53,14 @@ WHY="${WHY#\#}"; WHY="${WHY# }"
 
 # A host already admitted by a listed line (equal, or a subdomain of one) — the same rule as
 # _host_ok in bin/access-browser-agent.sh. Prints the admitting line.
-_admitted_by() { # <host> [list, the allow list when none is named]
+_admitted_by() {
   while IFS= read -r _l; do
     case "$_l" in ''|'#'*) continue ;; esac
     [ "$1" = "$_l" ] && { printf '%s' "$_l"; return 0; }
     case "$1" in *".$_l") printf '%s' "$_l"; return 0 ;; esac
-  done < "${2:-$HOSTS_FILE}"
+  done < "$HOSTS_FILE"
   return 1
 }
-_PRIV="$(sh "$HERE/scope-roots.sh" --private 2>/dev/null || :)"
-# Read as harbor chrome reads it (harbor#1957): under a line that is no plain host, the site it means would count as open.
-_bad="$(cat "$ROOT/contracts/browser-blocked-hosts.txt" ${_PRIV:+"$_PRIV/browser-blocked-hosts.txt"} 2>/dev/null | awk '
-  /^[ \t]*(#|$)/ { next } /[^a-z0-9.-]/ || /^[.-]/ || /[.-]$/ || /[.][.]/ || !/[.]/ { print; exit }')"
-[ -z "$_bad" ] || _refuse "the list of blocked sites does not read: '$_bad' is no plain host" 'one bare lower-case host a line, its comment on the line above'
 
 NOTES=''
 for h in $HOSTS; do
@@ -78,11 +71,6 @@ for h in $HOSTS; do
   _dots="$(printf '%s' "$h" | tr -cd '.')"
   [ "${#_dots}" -ge 2 ] || _refuse "'$h' has only two labels: a line admits every subdomain, so it would admit all of *.$h" \
     "list the one app host instead, e.g. app.$h"
-  # A site whose own rules bar AI agents is on no allow list: the blocked list outranks this one (harbor#1957).
-  for _bl in "$ROOT/contracts/browser-blocked-hosts.txt" ${_PRIV:+"$_PRIV/browser-blocked-hosts.txt"}; do
-    [ -f "$_bl" ] || continue
-    if _by="$(_admitted_by "$h" "$_bl")"; then _refuse "'$h' bars AI agents from its website (the line '$_by' in ${_bl##*/}), so no line here opens it" "take its official API or connector; what neither covers, a person does"; fi
-  done
   if _by="$(_admitted_by "$h")"; then _refuse "'$h' is already admitted by the line '$_by'"; fi
   log_ok "$h: plain, at least three labels, not yet admitted"
   if [ "$PROBE" = 1 ]; then

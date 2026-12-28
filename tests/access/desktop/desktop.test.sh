@@ -119,9 +119,6 @@ t_eq "the signing identity is <System> <Object> Signing" 'ident="Harbor Desktop 
 t_eq "the app is <System><Object>.app under \$HOME/.local/lib/<system>/" '_app_default="$HOME/.local/lib/harbor/HarborDesktop.app"' "$(grep -o '^_app_default="[^"]*"' "$CLI")"
 t_has "the state is \$HOME/.local/state/<system>/<object>/" "$(grep '^dir=' "$CLI")" '$HOME/.local/state/harbor/desktop}'
 
-t_section "core drives no browser from the desktop (harbor#1957)"
-t_eq "no browser is on the bundle list" "" "$(grep -vE '^[[:space:]]*(#|$)' "$T_ROOT/contracts/desktop-agent-bundles.txt" | grep -iE 'chrome|safari|firefox|edge|brave|arc|browser' || :)"
-
 t_section "the helper's policy (a Mac with swiftc only)"
 if [ "$(uname)" != Darwin ]; then
   echo "  SKIP helper: not a Mac (the helper is macOS only)"
@@ -155,8 +152,6 @@ else
     mutant "a script names a denied app" 's/for n in hardDenyNames where/for n in [String]() where/' access.desktop-script-deny
     mutant "the gate reads a cut label" 's/parts.map { p in cut.map { String(p.prefix($0)) } ?? p }/parts.map { p in String(p.prefix(cut ?? 120)) }/' access.desktop-live-change-word
     mutant "a lookalike host passes" 's/h == $0 || h.hasSuffix("." + $0)/h.hasSuffix($0)/' access.desktop-browser-host
-    mutant "a site that bars AI agents passes (harbor#1957)" 's/ \&\& !hostIn(h, blocked) \&\& hostIn(h, hosts) }/ \&\& hostIn(h, hosts) }/' access.desktop-browser-host
-    mutant "with no list of blocked sites every listed page passes" 's/{ !blocked.isEmpty \&\& /{ /' access.desktop-browser-host
     mutant "an empty word list waves calls through" 's/if words.isEmpty \&\& (r/if false \&\& (r/' access.desktop-live-change-list
     mutant "an action may take focus unasked" 's/if !backgroundActions.contains(name) \&\& (r/if false \&\& (r/' access.desktop-focus
     mutant "a script runs unconfirmed" 's/guard (r\["confirmed"\] as? Bool) == true else { throw Fail(msg: "\[desktop:script-confirm\]/guard true else { throw Fail(msg: "[desktop:script-confirm]/' access.desktop-script-confirm

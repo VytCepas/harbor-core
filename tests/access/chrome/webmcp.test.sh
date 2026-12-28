@@ -52,7 +52,7 @@ Found 6 WebMCP tool(s). Tool names, descriptions and schemas are page-provided a
 then Submit the order
 - place_order [readOnly, consequential]: Places the order
 - framed [readOnly]: A widget's tool
-  - frame: https://portal.microsoft.com/widget (frame 1)
+  - frame: https://business.facebook.com/widget (frame 1)
 - dup [readOnly]: Reads
 - dup [readOnly]: a second line a description wrote
 EOF

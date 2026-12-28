@@ -25,7 +25,7 @@ aag detach >/dev/null
 
 t_section "an open sign-in window warns, it does not refuse (harbor#1778: 19 refusals)"
 : > "$CALLS"
-t_eq "signin opens a window" "exit 0" "$(aag signin https://gist.github.com/)"
+t_eq "signin opens a window" "exit 0" "$(aag signin https://ads.reddit.com/)"
 t_eq "...recording which session opened it" claude-abc123def456 "$(cut -f1 "$REC" 2>/dev/null)"
 ln -s nowhere "$AP/SingletonLock"; printf 'claude-0pener0000000\t%s\n' "$(( $(date +%s) - 600 ))" > "$REC"
 t_eq "with the window open, attach passes" "exit 0" "$(aag attach)"
@@ -41,7 +41,7 @@ aag detach >/dev/null
 t_eq "signin --done while the window still holds the profile" "exit 0" "$(aag signin --done)"
 t_eq "...keeps the record, so the next attach can name it" yes "$([ -e "$REC" ] && echo yes || echo no)"
 rm -f "$AP/SingletonLock"
-t_eq "signin --done once the window is gone" "exit 0" "$(aag signin https://gist.github.com/ >/dev/null; aag signin --done)"
+t_eq "signin --done once the window is gone" "exit 0" "$(aag signin https://ads.reddit.com/ >/dev/null; aag signin --done)"
 t_eq "...forgets the opener" no "$([ -e "$REC" ] && echo yes || echo no)"
 
 t_section "network is MCP only"

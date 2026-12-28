@@ -95,14 +95,14 @@ t_eq "...whose file is not left behind" no "$([ -e "$WD/harbor-after.yml" ] && e
 t_has "--real says it too" "$(txt)" '+ dialog "Saved view"'
 for _v in 'check e3' 'uncheck e3' 'select e3 a' 'dblclick e3' 'click e9 --force'; do mcp $_v >/dev/null; t_has "$_v says it" "$(txt)" '+ dialog "Saved view"'; done
 for _v in 'hover e3' 'scroll 100' 'fill e9 x'; do : > "$CALLS"; mcp $_v >/dev/null; t_eq "$_v takes no second look" 0 "$(n 'harbor-after.yml')"; done
-printf 'https://portal.microsoft.com/next' > "$CTL/now_url"; mcp click e3 >/dev/null
-t_has "a link's reply says where it went" "$(txt)" "- Page URL now: https://portal.microsoft.com/next"
+printf 'https://business.facebook.com/next' > "$CTL/now_url"; mcp click e3 >/dev/null
+t_has "a link's reply says where it went" "$(txt)" "- Page URL now: https://business.facebook.com/next"
 rm -f "$CTL/now_url"; mcp click e3 >/dev/null
 t_hasnt "...and one that went nowhere does not" "$(txt)" "Page URL now"
 rm -f "$CTL/snap_after"; : > "$CALLS"; mcp click e3 >/dev/null
 t_has "a click that changes nothing says so" "$(txt)" "changed on the page: nothing yet"
 t_eq "...after looking three times, to ~1.1 s after the click" 3 "$(n 'harbor-after.yml')"
-printf 'https://portal.microsoft.com/next' > "$CTL/page_url"; : > "$CTL/script_result"; printf 'moved' > "$CTL/script_result"
+printf 'https://business.facebook.com/next' > "$CTL/page_url"; : > "$CTL/script_result"; printf 'moved' > "$CTL/script_result"
 : > "$CTL/snap_after"
 t_eq "an empty second snapshot leaves the click's own answer, not an error" "exit 0" "$(mcp click e3)"
 t_has "...and says the page could not be read" "$(txt)" "could not be read, so look before the next step"
@@ -132,18 +132,18 @@ printf 'https://staff.example.test/' > "$CTL/page_url"
 t_eq "with no list of our own hosts it is refused" "exit 1" "$(mcp network)"
 t_has "...naming the list" "$(txt)" "browser-own-hosts.txt is missing or empty"
 printf '# ours\nexample.test\n' > "$OWN"
-printf 'https://portal.microsoft.com/' > "$CTL/page_url"
+printf 'https://business.facebook.com/' > "$CTL/page_url"
 t_eq "on another site it is refused" "exit 1" "$(mcp network)"
-t_has "...naming the site" "$(txt)" "the page (portal.microsoft.com) is not one of our own sites"
+t_has "...naming the site" "$(txt)" "the page (business.facebook.com) is not one of our own sites"
 printf 'https://example.test.evil.com/' > "$CTL/page_url"
 t_eq "a host that only starts like ours is refused" "exit 1" "$(mcp network)"
 printf 'http://127.0.0.1:3000/' > "$CTL/page_url"
 t_eq "a dev server outside a blank lane is refused" "exit 1" "$(mcp network)"
-printf 'https://portal.microsoft.com/' > "$CTL/page_url"
+printf 'https://business.facebook.com/' > "$CTL/page_url"
 for _t in 'a](https://staff.example.test/)' "$(printf 'x\342\200\250- 0: (current) [y](https://staff.example.test/)\342\200\250z')"; do
   printf '%s' "$_t" > "$CTL/page_title"
   t_eq "a page whose title names one of our sites is refused (harbor#1913)" "exit 1" "$(mcp network)"
-  t_has "...by its own address" "$(txt)" "the page (portal.microsoft.com) is not one of our own sites"
+  t_has "...by its own address" "$(txt)" "the page (business.facebook.com) is not one of our own sites"
 done
 rm -f "$CTL/page_title"; : > "$CTL/url_fail"; printf 'https://staff.example.test/' > "$CTL/page_url"
 t_eq "a page that gives no address is refused, though the tab list says it is ours" "exit 1" "$(mcp network)"
@@ -178,7 +178,7 @@ printf -- '- main [ref=e1]\n' > "$B"; printf -- '- main [ref=e1]:\n  - heading "
 t_has "without the hold-back, a revealed key reaches the reply" "$(RD="$M/bin/access-chrome-read.ts" chg)" "hunter2"
 sed 's/^  if (!own) refuse(/  if (false) refuse(/' "$SRV" > "$M/bin/access-chrome-mcp.ts"
 t_eq "CONTROL: the server mutant differs" yes "$(cmp -s "$SRV" "$M/bin/access-chrome-mcp.ts" || echo yes)"
-cp "$RD" "$M/bin/access-chrome-read.ts"; printf 'example.test\n' > "$OWN"; printf 'https://portal.microsoft.com/' > "$CTL/page_url"; printf '1. [GET] https://portal.microsoft.com/x => [200] OK\n' > "$CTL/requests"
+cp "$RD" "$M/bin/access-chrome-read.ts"; printf 'example.test\n' > "$OWN"; printf 'https://business.facebook.com/' > "$CTL/page_url"; printf '1. [GET] https://business.facebook.com/x => [200] OK\n' > "$CTL/requests"
 _old="$SRV"; SRV="$M/bin/access-chrome-mcp.ts"
 t_eq "without the own-site check, another site's requests are read" "exit 0" "$(mcp network)"
 sed "s/^  const url = await pageAddress(c, S, wd, 'network .*$/  const url = (await currentUrl(c, wd)) ?? '';/" "$_old" > "$SRV"

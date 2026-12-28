@@ -52,7 +52,7 @@ HAVE_NODE=0; ! command -v node >/dev/null 2>&1 || HAVE_NODE=1
 if [ "$HAVE_NODE" = 1 ]; then
   P="$T_TMP/probe"; mkdir -p "$P/node_modules/playwright" "$T_TMP/empty"
   printf '%s\n' "export const chromium = { launch: async () => { throw new Error('stub'); } };" > "$P/node_modules/playwright/index.mjs"
-  t_eq "it passes" "exit 0" "$(run env HARBOR_SCOPE_PRIVATE="$T_TMP/nopriv" HARBOR_ACCESS_PROBE_DIR="$P" sh "$BROWSER" --self-test)"   # never this box's own layer
+  t_eq "it passes" "exit 0" "$(run env HARBOR_ACCESS_PROBE_DIR="$P" sh "$BROWSER" --self-test)"
   t_has "the header is the library's" "$(OUT)" "── browser · self-test"
   t_has "a case is an ok line" "$(OUT)" "  ok: route prints the contract (exit 0)"
   t_eq "the summary is the last stdout line" 1 "$(OUT | tail -1 | grep -c '^browser: [0-9][0-9]* ok, 0 failed, 0 warnings$')"

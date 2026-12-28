@@ -147,21 +147,21 @@ AGENT="$T_ROOT/bin/access-browser-agent.sh"; unset HARBOR_ACCESS_CHROME HARBOR_A
 HARBOR_ACCESS_BROWSER_SETTLE=0; export HARBOR_ACCESS_BROWSER_SETTLE
 . "$(dirname "$0")/../../cli/browser/agent-stub.sh"
 t_section "the shell route: every byte it prints is filtered, and its exit is kept"
-SURL="https://portal.microsoft.com/cb?access_token=$TOK"
-t_eq "a goto that lands on a token URL passes" "exit 0" "$(STUB_PAGE_URL="$SURL" ag goto https://portal.microsoft.com/)"
+SURL="https://business.facebook.com/cb?access_token=$TOK"
+t_eq "a goto that lands on a token URL passes" "exit 0" "$(STUB_PAGE_URL="$SURL" ag goto https://business.facebook.com/)"
 t_eq "the token is not in what it printed" 0 "$(out | grep -c "$TOK")"
 t_has "the URL is, masked" "$(out)" "access_token=[REDACTED]"
 t_eq "a refusal keeps its exit through the filter" "exit 1" "$(ag no-such-verb)"
 t_has "and its words" "$(out)" "verb refused: no-such-verb"
 W="$T_TMP/wm"; mkdir -p "$W/bin" "$W/contracts"; cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$T_ROOT/bin/admission-egress.sh" "$W/bin/"
-cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-blocked-hosts.txt" "$T_ROOT/contracts/human-check-words.txt" "$T_ROOT/contracts/browser-script.tsv" "$T_ROOT/contracts/live-change-words.txt" "$W/contracts/"
+cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-script.tsv" "$T_ROOT/contracts/live-change-words.txt" "$W/contracts/"
 cp "$AGENT" "$W/bin/access-browser-agent.sh"
 t_eq "with the filter missing the agent withholds, exit 3" "exit 3" "$(AGENT="$W/bin/access-browser-agent.sh" ag state)"
 t_has "naming the missing file, not a silent SIGPIPE" "$(out)" "access-redact.sh is missing"
 cp "$RED" "$W/bin/"
 sed '/^if \[ "${HARBOR_ACCESS_REDACTED:-}" != 1 \]; then$/,/^fi$/d' "$AGENT" > "$W/bin/access-browser-agent.sh"
 t_eq "the wrapper mutant differs" yes "$(cmp -s "$AGENT" "$W/bin/access-browser-agent.sh" || echo yes)"
-( STUB_PAGE_URL="$SURL" AGENT="$W/bin/access-browser-agent.sh" ag goto https://portal.microsoft.com/ >/dev/null )   # a prefix on a function persists in sh
+( STUB_PAGE_URL="$SURL" AGENT="$W/bin/access-browser-agent.sh" ag goto https://business.facebook.com/ >/dev/null )   # a prefix on a function persists in sh
 t_eq "without the wrapper the token comes back" 1 "$(out | grep -c "$TOK")"
 
 t_section "the shell route: a screenshot or pdf of a page that shows a credential is refused"
@@ -182,20 +182,20 @@ t_eq "without the guard the screenshot goes through" "exit 0" "$(STUB_SHOWN="her
 . "$(dirname "$0")/server-env.sh"
 t_section "the MCP route: every reply is filtered"
 # The fake daemon's snapshot carries no page body; its goto reply carries the landing URL, so the secret rides in that.
-printf 'https://portal.microsoft.com/x/%s?state=1&api_key=%s' "$K_OAI" "$TOK" > "$CTL/page_url"
-t_eq "a goto passes" "exit 0" "$(mcp goto https://portal.microsoft.com/)"
+printf 'https://business.facebook.com/x/%s?state=1&api_key=%s' "$K_OAI" "$TOK" > "$CTL/page_url"
+t_eq "a goto passes" "exit 0" "$(mcp goto https://business.facebook.com/)"
 t_eq "the key in the path is not in the reply" 0 "$(txt | grep -c "$K_OAI")"
 t_eq "nor the api_key value" 0 "$(txt | grep -c "$TOK")"
 t_has "the parameter is masked in place" "$(txt)" "?state=1&api_key=[REDACTED]"
 sed 's/const text = redacted(r.text);/const text = r.text;/' "$T_ROOT/bin/access-chrome-mcp.ts" > "$X/bin/access-chrome-mcp.ts"
 t_eq "the reply mutant differs" yes "$(cmp -s "$T_ROOT/bin/access-chrome-mcp.ts" "$X/bin/access-chrome-mcp.ts" || echo yes)"
-mcp goto https://portal.microsoft.com/ >/dev/null
+mcp goto https://business.facebook.com/ >/dev/null
 t_eq "without the filter the key comes back" 1 "$(txt | grep -c "$K_OAI")"
 cp "$T_ROOT/bin/access-chrome-mcp.ts" "$X/bin/"
 mv "$X/bin/access-redact.sh" "$X/bin/access-redact.keep"
-t_eq "with the filter missing the reply is withheld, as an error" "exit 1" "$(mcp goto https://portal.microsoft.com/)"
+t_eq "with the filter missing the reply is withheld, as an error" "exit 1" "$(mcp goto https://business.facebook.com/)"
 t_has "saying so" "$(txt)" "output withheld, the credential redactor failed"
-t_eq "and none of the page" 0 "$(txt | grep -c portal.microsoft.com)"
+t_eq "and none of the page" 0 "$(txt | grep -c business.facebook.com)"
 mv "$X/bin/access-redact.keep" "$X/bin/access-redact.sh"; rm -f "$CTL/page_url"
 
 t_section "the MCP route: an App Token in the page's text is masked (harbor#1902)"

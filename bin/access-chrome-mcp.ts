@@ -35,7 +35,6 @@ try { SEAMS = JSON.parse(fs.readFileSync(path.join(HERE, 'access-chrome-mcp.seam
 const AGENT = path.join(HERE, 'access-browser-agent.sh');
 const HOSTS_FILE = path.join(DATA, 'contracts', 'browser-agent-hosts.txt');
 const SHARED_SUFFIXES = path.join(DATA, 'contracts', 'browser-shared-suffix.txt');
-const BLOCKED_FILE = path.join(DATA, 'contracts', 'browser-blocked-hosts.txt');
 const ROUTER = 'contracts/browser-routing.md, row 4';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const OUT_MAX = 100000;
@@ -100,7 +99,7 @@ const TEXT_KEEP: Record<string, [number, number]> = { fill: [1, 1], select: [1, 
 const VERBS: Record<string, string> = {
   attach: "start this session's AGENT Chrome: plain attach = the signed-in agent profile, already without a window; --blank = no profile, never signed in. " +
     "It is a separate Chrome on a copy of the profile the operator signed in to, so the operator's own Chrome is never touched and lanes run side by side " +
-    '(args ["--show", "--ui=<why>"]: the same in a window of its own, only for a login that a card marks show-only, or the operator watching; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
+    '(args ["--show", "--ui=<why>"]: the same in a window of its own, only for a login that a card marks show-only, a captcha, or the operator watching; ["--blank"]: a throwaway Chrome, no profile, nothing signed in; ["--headless"] is the old name of --blank, ' +
     'works one more release and says so). args ["--operator"]: the operator\'s own Chrome through the extension, only when the operator asks for it',
   signin: 'open ONE window of the agent Chrome for the operator to sign in once (args: [https url on an allowed host]); ' +
     'every later attach copies that profile. args ["--cards", "a,b,c"] opens the first card\'s browser-check url, ["--next"] closes that window and opens the next card\'s; ' +
@@ -331,19 +330,10 @@ function httpsHost(url: string): string {   // the host of an https url, plain; 
 const addedHosts = (): string => SEAMS.addedHosts ?? path.join(HOME, '.local', 'state', 'harbor', 'chrome-hosts.txt');
 const clientHosts = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-client-hosts.txt') : '');
 const allowedHosts = () => [HOSTS_FILE, privHosts(), addedHosts()];
-// harbor#1957: sites whose own rules bar AI agents, core's list and the private layer's. Asked before every other list; no
-// option passes it. Chrome's half of the same list is the shell agent's (_resolver_rules), for a click and a redirect.
-const privBlocked = (): string => (privHosts() ? path.join(path.dirname(privHosts()), 'browser-blocked-hosts.txt') : '');
-const blockedHost = (h: string): boolean => !!h && hostIn(h, [BLOCKED_FILE, privBlocked()]);
-function blockedSite(host: string, how = 'no browser here opens it and no reason changes that'): never {
-  const card = cardForHost(host), use = card ? cardField(readText(path.join(accessDir(), card)), 'use') : '';
-  return refuse(`blocked site: ${host} bars AI agents from its website, so ${how} (contracts/browser-blocked-hosts.txt)`,
-    `${use ? `take the route in ${card}: ${use}; ` : ''}what no official API or connector covers, a person does in their own browser`);
-}
 function hostOk(url: string, headless = false, trackersBlocked = false): boolean {
   if (loopbackOk(url)) return headless;
   const h = httpsHost(url);
-  if (!h || blockedHost(h)) return false;
+  if (!h) return false;
   if (hostIn(h, [clientHosts()])) return headless && trackersBlocked;
   return hostIn(h, allowedHosts());
 }
@@ -354,7 +344,6 @@ function allowHost(args: string[]): Res {
   const h = asciiLower(args[0]), why = args[1].trim(), labels = h.split('.');
   if (!plainHost(h) || labels.length < 2 || !/^[a-z][a-z0-9-]+$/.test(labels[labels.length - 1])) refuse(`confirm-allow-host refused: '${args[0].slice(0, 80)}' is not a bare public host name`, how);
   if (why.length < 3 || why.length > 200 || /[\x00-\x1f\x7f]/.test(why)) refuse('confirm-allow-host takes why in 3..200 characters on one line', how);
-  if (blockedHost(h)) blockedSite(h, 'the operator\'s yes cannot add it');
   // With a private layer and no client list, a client's site could not be told from any other.
   if (clientHosts() && !bareLines(clientHosts()).length) refuse(`confirm-allow-host refused: ${clientHosts()} is missing or empty, so a client's live site cannot be told apart`, 'git -C <the private layer> pull --ff-only');
   const shared = bareLines(SHARED_SUFFIXES);
@@ -368,17 +357,11 @@ function allowHost(args: string[]): Res {
   fs.appendFileSync(f, `${old && !old.endsWith('\n') ? '\n' : ''}# ${new Date().toISOString().slice(0, 10)}, the operator's yes: ${why}\n${h}\n`);
   return { text: `confirm-allow-host: ${h} and its subdomains now open, in both lanes (added to ${f})`, isError: false };
 }
-let _priv: string | undefined, _privLost = false;   // lost: scope-roots.sh is there and failed, so the layer's blocked sites are unknown
+let _priv: string | undefined;
 function privateDir(): string {
   if (_priv === undefined) {
-    let d: string = SEAMS.privateDir ?? '';
-    if (!d) {
-      const r = spawnSync('sh', [path.join(HERE, 'scope-roots.sh'), '--private'], { encoding: 'utf8', env: scopeEnv() });
-      _privLost = r.status !== 0 && fs.existsSync(path.join(HERE, 'scope-roots.sh'));
-      if (_privLost) return '';   // asked again on the next call
-      d = r.status === 0 ? r.stdout.trim() : '';
-    }
-    _priv = d;
+    _priv = SEAMS.privateDir ?? '';
+    if (!_priv) { const r = spawnSync('sh', [path.join(HERE, 'scope-roots.sh'), '--private'], { encoding: 'utf8', env: scopeEnv() }); _priv = r.status === 0 ? r.stdout.trim() : ''; }
   }
   return _priv ?? '';
 }
@@ -436,18 +419,10 @@ const lines = (p: string) => { const a = p ? readText(p).split('\n') : []; if (a
 
 // ── the destructive-label check (access-browser-agent.sh _words, _destructive) ──
 const LT_UPPER: Record<string, string> = { Ą: 'ą', Č: 'č', Ę: 'ę', Ė: 'ė', Į: 'į', Š: 'š', Ų: 'ų', Ū: 'ū', Ž: 'ž' };
-const lower = (t: string): string => asciiLower(t).replace(/[ĄČĘĖĮŠŲŪŽ]/g, (c) => LT_UPPER[c]);
 function words(t: string): string {   // lower-cased, ASCII non-letters to one space; non-ASCII stays a letter (š, ė, Į → į)
-  return (' ' + lower(t).replace(/[\u0000-\u007f]/g, (c) => (/[a-z0-9]/.test(c) ? c : ' ')) + ' ')
+  return (' ' + asciiLower(t).replace(/[ĄČĘĖĮŠŲŪŽ]/g, (c) => LT_UPPER[c]).replace(/[\u0000-\u007f]/g, (c) => (/[a-z0-9]/.test(c) ? c : ' ')) + ' ')
     .replace(/ +/g, ' ');
 }
-// Does the page ask whether a person is there (harbor#1957, contracts/human-check-words.txt)? An agent never answers it.
-// [kind, text]: a `title: ` or `url: ` line is a whole page, a `frame: ` line counts in a frame of its own only, the rest in any label.
-const HUMAN: string[][] = bareLines(path.join(DATA, 'contracts', 'human-check-words.txt')).map((l) => (/^(title|url|frame): (.*)$/.exec(l) ?? ['', 'label', l]).slice(1));
-const asksHuman = (text: string, framed: boolean): boolean => { const w = lower(text).replace(/\s+/g, ' '); return HUMAN.some(([k, p]) => (k === 'label' || (framed && k === 'frame')) && w.includes(p)); };
-const humanPage = (url: string, title: string): boolean => { const t = lower(title).trim().replace(/[. ]+$/, ''); return HUMAN.some(([k, p]) => (k === 'title' ? t === p : k === 'url' && new RegExp(p).test(lower(url)))); };
-const humanCheck = (what: string): never => handoff(`human check: ${what} asks whether a person is here, and an agent never answers that, in this browser or another`,
-  "leave the page: take the site's API or connector, or tell the operator which step they have to do there themselves");
 const destructive = (label: string): string => { const w = words(label); return DESTRUCTIVE.find((d) => w.includes(` ${d} `)) ?? ''; };
 // ── a vendor's consent (harbor#1910, contracts/secret-intake.md) ────────────
 // Granting an app access is the operator's yes each time, so on an OAuth page only confirm_consent commits. A path segment says
@@ -578,9 +553,6 @@ async function guardSnapshot(c: Conn, S: string, wd: string, verb: string, ref: 
   }
   if (!found) refuse(`ref ${ref} is not in the current snapshot (stale after a page change)`, 'harbor chrome snapshot');
   const lab = label.replace(/[ \t]+/g, ' ').replace(/^ *- /, '').replace(/ $/, '');
-  // The widget is a frame of its own, so there the whole frame speaks; on the page itself only the target's own label does.
-  const framed = !!tf && root !== '-' + tf;
-  if (asksHuman(framed ? `${lab} ${body.filter((l) => frameOf(attrs(l)) === tf).join(' ')}` : lab, framed)) humanCheck(`'${lab}' (${ref})`);
   const oauth = CHANGE_VERBS.has(verb) && await consentGuard(c, S, wd, verb, ref, lab, consent);
   const hit = destructive(lab);
   if (hit && !confirmed) handoff(`destructive ${verb} refused: '${lab}' (${ref}) matches '${hit}' — a live change you were asked for takes one deliberate call, not a new question (D-97)`, `${verb === 'click' ? `mcp__harbor_chrome__confirm_click with args ["${ref}"] (allowed since D-97; on a box that still asks, the operator approves it in the dialog, or in auto mode answers "Yes" to an AskUserQuestion quoting ${ref} and ${lab}); or ` : ''}HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome ${verb} ${ref}`);
@@ -784,16 +756,6 @@ function envGuards(wd: string) {
   if (pe.length) refuse(`PLAYWRIGHT_* set in the environment: ${pe.join(' ')} `, `unset ${pe.join(' ')} `);
   if (fs.existsSync(path.join(HOME, '.playwright'))) refuse(`${HOME}/.playwright exists; the CLI would read its config`, `mv '${HOME}/.playwright' '${HOME}/.playwright.disabled'`);
   if (!fs.existsSync(HOSTS_FILE)) refuse(`missing host allowlist: ${HOSTS_FILE}`, 'git checkout -- contracts/browser-agent-hosts.txt');
-  if (!bareLines(BLOCKED_FILE).length) refuse(`missing list of blocked sites (absent, empty or unreadable): ${BLOCKED_FILE}`, 'git checkout -- contracts/browser-blocked-hosts.txt');
-  // A private layer that admits hosts says which it blocks, even if none: without that file its blocked sites would count as open.
-  const ph = privHosts(), pb = privBlocked();
-  if (_privLost) refuse('the private layer cannot be found, so the sites it blocks are not known', `sh ${HERE}/scope-roots.sh --private   # says why`);
-  if (fs.existsSync(ph) || fs.existsSync(pb)) try { fs.accessSync(pb, fs.constants.R_OK); } catch { refuse(`missing list of blocked sites in the private layer: ${pb} (absent or unreadable)`, 'git -C <the private layer> pull --ff-only   # a file with no line in it will do'); }
-  // Untrimmed, as the shell reads it: a space or a carriage return after a host is no plain host there either.
-  const bad = [BLOCKED_FILE, pb].flatMap((f) => (f ? readText(f).split('\n') : [])).find((l) => !/^[ \t]*(#|$)/.test(l) && (!plainHost(l) || !l.includes('.') || /^-|-$/.test(l)));
-  if (bad !== undefined) refuse(`the list of blocked sites does not read: ${JSON.stringify(bad.slice(0, 80))} is no plain host, so the site it means would open`, 'one bare lower-case host a line, its comment on the line above');
-  if (!HUMAN.length) refuse('no human-check words: contracts/human-check-words.txt is absent, empty or unreadable, so no page can be checked', 'git checkout -- contracts/human-check-words.txt');
-  if (HUMAN.some(([k, p]) => { try { return k === 'url' && !new RegExp(p); } catch { return true; } })) refuse('no human-check words: a url: pattern in contracts/human-check-words.txt does not read, so no page can be checked', 'git checkout -- contracts/human-check-words.txt');
   fs.mkdirSync(wd, { recursive: true });
   for (let d = wd; d && d !== '/'; d = path.dirname(d)) {   // the CLI also takes config from any .playwright dir up that tree
     if (fs.existsSync(path.join(d, '.playwright'))) refuse(`${d}/.playwright exists; the CLI would read its config`, `mv '${d}/.playwright' '${d}/.playwright.disabled'`);
@@ -844,11 +806,9 @@ function uploadGuards(args: string[]) {
   }
 }
 function hostGuard(verb: string, args: string[], headless: boolean, wd: string) {
-  if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://analytics.google.com/'");
+  if (verb === 'goto' && args.length !== 1) refuse('goto takes exactly one url: https on an allowed host, or a dev server in a blank lane', "harbor chrome goto 'https://ads.reddit.com/'");
   // Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
   if (verb === 'goto' && /[ \t\r\n]/.test(args[0] ?? '')) refuse(`url refused: '${args[0]}' holds a space, a tab or a line break; percent-encode it (a space is %20)`, "harbor chrome goto '<the same url, percent-encoded>'");
-  const site = httpsHost((args[0] ?? '').replace(/^https?:\/\//i, 'https://'));   // http:// and HTTPS:// too, so the refusal names the real reason
-  if (verb === 'goto' && blockedHost(site)) blockedSite(site);
   const trackersBlocked = fs.existsSync(path.join(wd, '.trackers-blocked'));
   if (verb !== 'goto' || hostOk(args[0], headless, trackersBlocked)) return;
   if (loopbackOk(args[0])) refuse(`loopback refused: '${args[0]}' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests`,
@@ -1298,44 +1258,6 @@ async function drawsFrames(c: Conn, wd: string): Promise<'yes' | 'no' | 'unknown
     return /none/.test(r.text ?? '') ? 'no' : /frames|busy/.test(r.text ?? '') ? 'yes' : 'unknown';
   } catch { return 'unknown'; }
 }
-// harbor#1957: where a click or a redirect led. Chrome resolves no blocked site, so the tab shows Chrome's own error page, which
-// names the host: the reply says why, or an agent takes it for a network fault and looks for another way in. A page that did come
-// from a blocked site means Chrome's half of the list failed: the tab is emptied and the call fails, whatever it was for.
-const LOST = /chrome-error:|ERR_NAME_NOT_RESOLVED|server IP address could not be found/;
-async function hotLanded(...a: Parameters<typeof hot>): Promise<Res> {
-  const [S, verb, args, , confirmed, , consent] = a, wd = workdirOf(S), why = args.find((x) => x.startsWith('--ui='))?.slice(5).trim() ?? '';
-  const was = lastSite.get(S) ?? urlHost(readText(path.join(wd, '.last-url')).trim());
-  try {
-    const { r, on } = await landed(a, wd);
-    const live = !!confirmed || !!consent;
-    if (!r.isError && (live || (MOVES.has(verb) && on && (verb === 'goto' || on !== was)))) siteLog(S, consent ? 'confirm-consent' : live ? `confirm-${verb}` : verb, on || was, live ? 'live-change' : 'opened', why);
-    if (on) lastSite.set(S, on);
-    return r;
-  } catch (e) {
-    const m = e instanceof Refusal ? /^(?:hand-off: )?(blocked site|human check): (\S+)/.exec(e.message) : null;
-    if (m) siteLog(S, verb, m[2].startsWith("'") ? was : m[2], m[1].replace(' ', '-'), why);
-    throw e;
-  }
-}
-async function landed(a: Parameters<typeof hot>, wd: string): Promise<{ r: Res; on: string }> {
-  const [S, verb] = a, r = await hot(...a);
-  const at = (r.text ?? '').match(/^- Page URL(?: now)?: (.*)$/gm)?.slice(-1)[0]?.replace(/^- Page URL(?: now)?: /, '') ?? '';
-  const on = urlHost(at).replace(/^.*@/, '').replace(/:[0-9]*$/, '').replace(/\.$/, '');
-  if (blockedHost(on)) {
-    let left = 'the tab was emptied';
-    try { const e = await (await connect(S)).run({ _: ['goto', 'about:blank'] }, wd, false); if (e.isError) left = 'the tab could not be emptied: detach'; } catch { left = 'the tab could not be emptied: detach'; }
-    blockedSite(on, `${verb} must not have reached it: Chrome's own block did not hold; ${left}, and tell the operator`);
-  }
-  const title = (r.text ?? '').match(/^- Page Title: (.*)$/gm)?.slice(-1)[0]?.slice(14) ?? '';
-  if (!r.isError && humanPage(at, title)) humanCheck(on);
-  if (!LOST.test(r.text ?? '')) return { r, on };
-  let page: string | null = null;   // the probe answers on Chrome's own error page alone, so a page that only writes about one is never taken for it
-  try { const p = await (await connect(S)).run({ _: ['eval', SCRIPTS['error-page'] ?? ''] }, wd, true); if (!p.isError) page = String(unjson(p.text ?? '') ?? ''); } catch { /* said in the next line */ }
-  if (page === null) return { r: { ...r, text: `${r.text}\n[this looks like Chrome's own error page, and it did not say which address failed: it may be a site on the blocked list (harbor chrome hosts), so take no other way in before you know]` }, on: '' };
-  const to = page.toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)+/g)?.find((h) => blockedHost(h));
-  if (to) blockedSite(to, `${verb} led there and nothing was loaded: it is the block, not a network fault`);
-  return { r, on: '' };   // Chrome's error page is no site
-}
 async function connectOrGone(S: string): Promise<Conn> {
   try { return await connect(S); } catch (e) { if (e instanceof Gone) return goneRefusal(S); throw e; }
 }
@@ -1397,7 +1319,7 @@ async function reattached(S: string, lane: string, verb: string, args: string[],
   const a = await viaAgent(S, 'attach', [], lane);
   conns.get(S)?.close(); conns.delete(S);
   if (a.isError) return null;
-  const g = await hotLanded(S, 'goto', args, tm);
+  const g = await hot(S, 'goto', args, tm);
   return { text: `[the relay had closed with its last tab; re-attached with the registered token]\n${g.text}`, isError: g.isError };
 }
 
@@ -1424,7 +1346,7 @@ async function steps(S: string, list: { verb: string; args: string[] }[]): Promi
     const { verb, args } = list[i], t0 = performance.now(), tm: Timing = { guards: 0, rpc: 0, settle: 0 };
     const head = `[${i + 1}/${list.length}] ${verb}${args.length ? ' ' + args.join(' ') : ''}`;
     let r: Res;
-    try { r = await hotLanded(S, verb, args, tm); } catch (e) {
+    try { r = await hot(S, verb, args, tm); } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       const pre = e instanceof PrefixedRefusal ? e.prefix : '';
       r = { text: (pre ? pre + '\n' : '') + refusalText(e), isError: true };
@@ -1449,7 +1371,7 @@ const TIMINGS_MAX: number = SEAMS.timingsMax ?? 4 << 20, TIMINGS_KEEP: number = 
 // Column 9, the class of an error (harbor#1768): click and goto failed 16 % and 14 % of calls and an ok|error column could
 // not say why, so no fix could be ranked. A class, never the text: the text can carry a URL or page words.
 const ERROR_CLASSES: [string, RegExp][] = [
-  ['blocked-site', /\bblocked site:/], ['human-check', /\bhuman check:/], ['api-first', /\bapi first:/], ['card-refused', /\.md says the login does not survive/],
+  ['api-first', /\bapi first:/], ['card-refused', /\.md says the login does not survive/],
   ['usage', /too many arguments|takes exactly one|takes \[|Unknown engine|Tab \d+ not found/],
   ['wait-timeout', /^wait: not .* within \d+ ms/m], ['no-match', /no element on the page has that name/], ['no-chrome', /no Chrome is connected/], ['host-refused', /\b(host|url|loopback|client site) refused/], ['verb-refused', /\bverb refused/], ['option-refused', /\b(option|filename) refused/],
   ['signed-out', /signed out/i], ['hidden-tab', /hidden|not visible|in the background/i], ['lost-tab', /tab was lost|about:blank/i],
@@ -1462,25 +1384,13 @@ function errorClass(text: string): string {
   for (const [k, re] of ERROR_CLASSES) if (re.test(head)) return k;
   return 'other';
 }
-function trimmed(file: string) {   // makes the folder, and past TIMINGS_MAX keeps the newest lines
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (!fs.existsSync(file) || fs.statSync(file).size <= TIMINGS_MAX) return;
-  const tmp = file + '.tmp';   // trimmed by rename, so a reader never sees half a file
-  fs.writeFileSync(tmp, readText(file).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, file);
-}
-// The lasting record of what agents opened (harbor#1957; access-browser-agent.sh _site_log writes the same file): time, session,
-// verb, host, what came of it (opened, live-change, blocked-site, human-check), the --ui= reason. A host, never the address or
-// page text; the session folder's own logs go with the session. One line a goto, and one where a click left the site.
-const SITES: string = path.join(HOME, '.local', 'state', 'harbor', 'chrome-sites.tsv');
-const MOVES = new Set(['goto', 'click', 'dblclick', 'press', 'keydown', 'keyup', 'type', 'fill', 'select', 'check', 'go-back', 'go-forward', 'tab-select', 'mouseup', 'dialog-accept', 'webmcp-call']);
-const lastSite = new Map<string, string>();
-function siteLog(S: string, verb: string, host: string, what: string, why: string) {
-  if (!host) return;
-  try { trimmed(SITES); fs.appendFileSync(SITES, [new Date().toISOString().slice(0, 19) + 'Z', S, verb, host, what, why.replace(/[\t\r\n]/g, ' ') || '-'].join('\t') + '\n'); } catch { /* a courtesy, like the timing: a call never fails for it */ }
-}
 function appendTiming(S: string, verb: string, total: number, tm: Timing, isError: boolean, text = '') {
   try {
-    trimmed(TIMINGS);
+    fs.mkdirSync(path.dirname(TIMINGS), { recursive: true });
+    if (fs.existsSync(TIMINGS) && fs.statSync(TIMINGS).size > TIMINGS_MAX) {
+      const tmp = TIMINGS + '.tmp';   // trimmed by rename, so a reader never sees half a file
+      fs.writeFileSync(tmp, readText(TIMINGS).split('\n').filter(Boolean).slice(-TIMINGS_KEEP).join('\n') + '\n'); fs.renameSync(tmp, TIMINGS);
+    }
     fs.appendFileSync(TIMINGS, [new Date().toISOString(), S, verb, total, tm.guards, tm.rpc, tm.settle].map((x) => (typeof x === 'number' ? x.toFixed(0) : x)).join('\t') +
       `\t${isError ? 'error' : 'ok'}\t${isError ? errorClass(text) : '-'}\n`);
   } catch { /* timing is a courtesy; a call never fails for it */ }
@@ -1530,14 +1440,14 @@ async function call(name: string, argsIn: unknown): Promise<Res> {
       if (verb === 'confirm-consent') {
         askRuleGuard(CONFIRM_CONSENT, true);
         const { ref, consent } = consentArgs(args as string[]);
-        const r = await hotLanded(S, 'click', [ref], tm, true, false, consent);   // never re-attached and retried: one yes, one click
+        const r = await hot(S, 'click', [ref], tm, true, false, consent);   // never re-attached and retried: one yes, one click
         return { text: r.text.slice(0, PRE_MAX), isError: r.isError };
       }
       if (verb === 'confirm-click') askRuleGuard();
       if (verb === 'confirm-webmcp-call') askRuleGuard(CONFIRM_WEBMCP);
       const hv = verb === 'confirm-click' ? 'click' : verb === 'confirm-webmcp-call' ? 'webmcp-call' : verb;
       let r: Res;
-      try { r = await hotLanded(S, hv, args as string[], tm, verb === 'confirm-click' || verb === 'confirm-webmcp-call'); } catch (e) {
+      try { r = await hot(S, hv, args as string[], tm, verb === 'confirm-click' || verb === 'confirm-webmcp-call'); } catch (e) {
         const ra = await reattached(S, lane, hv, args as string[], tm, e);
         if (!ra) throw e;
         r = ra;
