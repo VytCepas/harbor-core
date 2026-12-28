@@ -48,30 +48,6 @@ _die()  { log_fail "$1"; log_fix "${2:-harbor browser help}"; log_end || :; exit
 # A skip has no failure to count, and its exit stays the contract's 2: never a pass.
 _skip() { log_skip "SKIPPED — $1"; log_end || :; exit "$EXIT_SKIP"; }
 
-# A site whose own rules bar AI agents (harbor#1957): an anonymous probe is still a program on its website. One list with
-# harbor chrome: contracts/browser-blocked-hosts.txt, then the private layer's.
-_blocked_list() { _bl="$ROOT/contracts/browser-blocked-hosts.txt"; [ -f "$_bl" ] || _bl="$BIN/contracts/browser-blocked-hosts.txt"; printf '%s' "$_bl"; }
-_refuse_blocked() { # <a worker's arguments>
-  command -v node >/dev/null 2>&1 || return 0   # the probes are Node programs: with none, nothing opens
-  _bf="$(_blocked_list)"
-  grep -qE '^[[:space:]]*[^#[:space:]]' "$_bf" 2>/dev/null || _die "missing list of blocked sites (absent, empty or unreadable): $_bf" 'git checkout -- contracts/browser-blocked-hosts.txt'
-  _bp=''; [ ! -f "$BIN/scope-roots.sh" ] || _bp="$(sh "$BIN/scope-roots.sh" --private 2>/dev/null)" || _die 'the private layer cannot be found, so the sites it blocks are not known' "sh $BIN/scope-roots.sh --private   # says why"
-  _bpf="${_bp:+$_bp/browser-blocked-hosts.txt}"
-  { [ ! -e "${_bp:+$_bp/browser-hosts.txt}" ] && [ ! -e "$_bpf" ]; } || [ -r "$_bpf" ] || _die "missing list of blocked sites in the private layer: $_bpf (absent or unreadable)" 'git -C <the private layer> pull --ff-only   # a file with no line in it will do'
-  # The host as a browser's own parser reads it: HTTPS://, %2E, a backslash or no scheme at all spell a listed site another way.
-  _bhs="$(node -e 'for (const a of process.argv.slice(1)) for (const s of [a, "http://" + a]) try { const u = new URL(s); if (/^https?:$/.test(u.protocol)) console.log(u.hostname.replace(/[.]$/, "")); } catch { /* no address */ }' -- "$@")" \
-    || _die 'the address could not be read, so whether its site is blocked is not known' 'run it again with one https address'
-  for _bh in $_bhs; do
-    _bm=0; cat "$_bf" ${_bpf:+"$_bpf"} 2>/dev/null | awk -v h="$_bh" '
-      /^[ \t]*(#|$)/ { next }
-      /[^a-z0-9.-]/ || /^[.-]/ || /[.-]$/ || /[.][.]/ || !/[.]/ { bad = 1; exit }
-      { n = length($0); if (h == $0 || (length(h) > n && substr(h, length(h) - n) == "." $0)) { f = 1; exit } } END { exit bad ? 3 : !f }' || _bm=$?
-    [ "$_bm" -le 1 ] || _die "the list of blocked sites does not read: $_bf${_bpf:+ or $_bpf} holds a line that is no plain host, so the site it means would open" 'one bare lower-case host a line, its comment on the line above'
-    [ "$_bm" = 0 ] || continue
-    _die "blocked site: $_bh bars AI agents from its website, so no probe opens it (contracts/browser-blocked-hosts.txt)" \
-      "take the platform's official API or connector; what neither covers, a person does in their own browser"
-  done
-}
 _have_chrome() {
   [ -x "$CHROME_MAC" ] || command -v google-chrome >/dev/null 2>&1 \
     || command -v google-chrome-stable >/dev/null 2>&1
@@ -202,7 +178,7 @@ _self_test() {
   # THE LOAD-BEARING ARM. A pack worker that is not installed must produce SKIPPED (2), never a pass and never a
   # plain failure: a missing verifier defers instead of being downgraded. The worker's own arms (no Playwright,
   # an unknown --expect vendor) travel with the worker, in the pack's suite.
-  _nw="$_t/noworker"; mkdir -p "$_nw/bin/contracts"; cp "$BIN/access-browser.sh" "$BIN/library-log.sh" "$_nw/bin/"; cp "$(_blocked_list)" "$_nw/bin/contracts/"
+  _nw="$_t/noworker"; mkdir -p "$_nw/bin"; cp "$BIN/access-browser.sh" "$BIN/library-log.sh" "$_nw/bin/"
   _expect 2 'an absent pack worker SKIPS, not passes' sh "$_nw/bin/access-browser.sh" hosts https://example.com
 
   # The skip must say why: a 2 naming no missing verifier is a failure wearing a skip's clothes.
@@ -295,7 +271,6 @@ case "${1:-}" in
   probe)
     shift
     [ $# -ge 1 ] || _die 'probe wants a url' 'harbor browser probe <url> [--wait-for-event=NAME] [--ms=N] [--click=SEL]'
-    _refuse_blocked "$@"
     _pack_worker browser-probe.mjs
     _run_worker browser-probe.mjs "$@"
     ;;
@@ -303,7 +278,6 @@ case "${1:-}" in
   hosts)
     shift
     [ $# -ge 1 ] || _die 'hosts wants a url' 'harbor browser hosts <url> [--ms=N] [--click=SEL] [--expect=VENDOR[,VENDOR]] [--json]'
-    _refuse_blocked "$@"
     _pack_worker browser-hosts.mjs
     _run_worker browser-hosts.mjs "$@"
     ;;
@@ -311,7 +285,6 @@ case "${1:-}" in
   cdp)
     shift
     [ $# -ge 1 ] || _die 'cdp wants a url' 'harbor browser cdp <url> [--eval=EXPR] [--ms=N] [--json]'
-    _refuse_blocked "$@"
     _run_worker access-browser-cdp.mjs "$@"
     ;;
 

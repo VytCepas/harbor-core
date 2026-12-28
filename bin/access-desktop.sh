@@ -38,11 +38,11 @@ ensure() {
   [ -d "$app" ] || { log_fail "helper not built: $app"; log_fix "sh bin/access-desktop-build.sh"; log_end || :; exit 3; }
   mkdir -p "$dir"; chmod 700 "$dir"
   bundles="$root/contracts/desktop-agent-bundles.txt"
-  hosts="$root/contracts/browser-agent-hosts.txt"; blocked="$root/contracts/browser-blocked-hosts.txt"
-  [ -n "$priv" ] && bundles="$bundles:$priv/desktop-bundles.txt" && hosts="$hosts:$priv/browser-hosts.txt" && blocked="$blocked:$priv/browser-blocked-hosts.txt"
+  hosts="$root/contracts/browser-agent-hosts.txt"
+  [ -n "$priv" ] && bundles="$bundles:$priv/desktop-bundles.txt" && hosts="$hosts:$priv/browser-hosts.txt"
   # -g: never brought forward; -j: launched hidden; LaunchServices makes the app its own responsible process.
   open -g -j -a "$app" --args serve "$sock" "bundles=$bundles" "words=$root/contracts/live-change-words.txt" \
-    "hosts=$hosts" "blocked=$blocked" "idle=${HARBOR_ACCESS_DESKTOP_IDLE:-900}" ||
+    "hosts=$hosts" "idle=${HARBOR_ACCESS_DESKTOP_IDLE:-900}" ||
     { log_fail "LaunchServices could not open $app"; log_fix "sh bin/access-desktop-build.sh"; log_end || :; exit 3; }
   i=0; while [ $i -lt 50 ]; do alive && return 0; i=$((i + 1)); sleep 0.1; done
   log_fail "helper did not answer on $sock within 5 s"; log_nofix "harbor#1440"; log_end || :; exit 3

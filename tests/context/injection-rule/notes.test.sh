@@ -40,9 +40,9 @@ while IFS="$(printf '\t')" read -r _rn _rp _rest; do
   case "$_rn" in ''|'#'*) continue ;; esac
   case "$_rp" in '~/'*) mkdir -p "$HOME/${_rp#'~/'}" ;; esac
 done < "$BOXD/projects.tsv"
-# browser-route-platform-chrome reads the host allowlist and the blocked list from the registered harbor checkout.
+# browser-route-platform-chrome reads the host allowlist from the registered harbor checkout.
 _hr="$(awk -F'\t' '$1 == "harbor" { sub(/^~\//, "", $2); print $2; exit }' "$BOXD/projects.tsv")"
-mkdir -p "$HOME/$_hr/contracts"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-blocked-hosts.txt" "$HOME/$_hr/contracts/"
+mkdir -p "$HOME/$_hr/contracts"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$HOME/$_hr/contracts/"
 
 # skill-on-first-use reads the installed skills, the floor's parser beside the pack, and a transcript.
 mkdir -p "$T/cfg/skills/agent-routing" "$T/cfg/bin"; cp "$T_ROOT/skills/agent-routing/SKILL.md" "$T/cfg/skills/agent-routing/"

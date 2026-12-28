@@ -35,8 +35,8 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | skill | skills/ | component | source | living | 81 |
 | fixture | fixtures/ | element | source | living | 515 |
 | template | templates/ | component | source | living | 16 |
-| registry | registries/ | component | source | versioned | 97 |
-| test | tests/ | component | source | living | 810 |
+| registry | registries/ | component | source | versioned | 95 |
+| test | tests/ | component | source | living | 808 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -59,7 +59,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `bin/` | 337 | 32 | 2 |
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 121 | 9 | 1 |
-| `contracts/` | 148 | 16 | 2 |
+| `contracts/` | 146 | 16 | 2 |
 | `docs/` | 386 | 27 | 9 |
 | `fixtures/` | 515 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 810 | 30 | 1 |
+| `tests/` | 808 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -84,7 +84,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 
 | Family | Subsystem | Scripts | Tests | Docs | Other files | Checks | Controls |
 |---|---|---|---|---|---|---|---|
-| access | control-plane | 21 | 63 | 3 | 6 | 0 | 13 |
+| access | control-plane | 21 | 61 | 3 | 6 | 0 | 13 |
 | admission | control-plane | 28 | 108 | 0 | 8 | 0 | 187 |
 | agent | control-plane | 1 | 2 | 0 | 16 | 0 | 0 |
 | alert | observability | 3 | 4 | 0 | 3 | 0 | 0 |
@@ -945,7 +945,7 @@ Files whose family the registry cannot name yet (`build/catalog-findings.tsv` li
 | `bin/` | 12 |
 | `commands/` | 2 |
 | `context-rules/` | 98 |
-| `contracts/` | 112 |
+| `contracts/` | 110 |
 | `docs/` | 147 |
 | `fixtures/` | 274 |
 | `go/` | 23 |

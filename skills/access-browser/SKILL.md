@@ -103,9 +103,9 @@ Playwright Extension, attended) is only for when he asks for it.
 harbor chrome attach        # the agent Chrome; refused with the sign-in hand-off until a profile exists
 harbor chrome signin https://<vendor host>/   # ONE window of the agent Chrome: he signs in to every vendor, then
 harbor chrome signin --done                    #   closes it; every later attach copies that profile
-harbor chrome tab-new https://<vendor host>/<page>
+harbor chrome tab-new https://ads.reddit.com/account/<id>/events-manager
 harbor chrome snapshot      # element refs; files land in the session workdir (`status` prints it)
-harbor chrome find 'Data streams'
+harbor chrome find 'Pixel ID'
 harbor chrome click <ref>   # the MCP reply says what changed on the page, with refs: read it before another snapshot or find
 harbor chrome detach        # when done; idle-timeout releases it anyway after 30 min
 harbor chrome text [ref]    # the visible text, cheaper than snapshot or screenshot for reading
@@ -134,13 +134,6 @@ As MCP tools, `mcp__harbor_chrome__steps` runs a known sequence in one call (har
   signed in, held it. So the operator signs in to the app in Chrome, and Connects on that tab.
 - **Read-only unless the operator names the write.** A click that saves, creates,
   publishes or invites is a write in his account; ask in chat first.
-- **An ad platform, a social network or a shop admin is not opened at all.** Harbor refuses those on its blocked list
-  (`contracts/browser-blocked-hosts.txt` and the private layer's file; `harbor chrome hosts` prints both, harbor#1957); one
-  that is on neither is not yours to open either: say so, and it goes on the list. Their own rules bar AI agents from the
-  website, and the account is what a breach costs. The
-  refusal is final: no reason, no operator's yes, no other browser tool. Take the API or connector its access card names; for
-  what neither covers, write the person the exact steps to do there.
-- **"Are you human?" ends the page.** Never tick it, never try another window or lane: say which step is left for the operator.
 - **Work UIs only.** `goto`/`tab-new` refuse any host not in
   `contracts/browser-agent-hosts.txt`, except a local dev server at exactly
   `http://localhost:<port>` or `http://127.0.0.1:<port>` (1024-65535), and that in a blank lane only

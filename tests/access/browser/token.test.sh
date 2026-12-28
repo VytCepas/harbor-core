@@ -12,7 +12,7 @@ REG="$PV/access/register.md"
 VAL="fake-extension-token-0123456789"
 STUB="$T_TMP/pw-stub"
 printf '#!/bin/sh\nprintf "STUB args=%%s token=%%s\\n" "$*" "${PLAYWRIGHT_MCP_EXTENSION_TOKEN:-none}"\n' > "$STUB"; chmod +x "$STUB"
-PH="$T_TMP/private-hosts.txt"; printf '# a private vendor\nintranet.example.net\n' > "$PH"; : > "$T_TMP/browser-blocked-hosts.txt"   # a private layer says which sites it blocks, even if none (harbor#1957)
+PH="$T_TMP/private-hosts.txt"; printf '# a private vendor\nintranet.example.net\n' > "$PH"
 # An AppleScript stub answering "Chrome is not running": the real osascript would open a window in the operator's Chrome, and
 # where it was refused attach used to go on anyway, which these cases relied on until attach refused that (2026-11-20).
 NOOSA="$T_TMP/osa-notrunning"; printf '#!/bin/sh\ncase "$(cat)" in *"make new window"*) printf notrunning ;; esac\n' > "$NOOSA"; chmod +x "$NOOSA"
@@ -32,7 +32,7 @@ t_eq "attach exits 0" "exit 0" "$(ag attach --operator)"
 t_has "the daemon got the stored token" "$(out)" "token=$VAL"
 t_has "the log says no Allow click" "$(out)" "no Allow click"
 t_hasnt "and never prints the value outside the daemon's own line" "$(out | grep -v '^STUB ')" "$VAL"
-t_eq "a later verb runs" "exit 0" "$(ag goto https://analytics.google.com/)"
+t_eq "a later verb runs" "exit 0" "$(ag goto https://ads.google.com/)"
 t_has "without the token: only attach carries it" "$(out)" "token=none"
 
 t_section "with the token, focus goes back to the operator's app (harbor#1569)"

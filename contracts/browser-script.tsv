@@ -24,10 +24,6 @@
 # `another origin`, never a third party's URL), the five slowest interactions (40 ms and over, interactionId set), and now.
 # A type the browser does not buffer reads null, as does blocking time with no first paint.
 #
-#
-# `error-page` (harbor#1957) is a probe, not a verb: what Chrome's own error page says, and nothing on any other page. The
-# server asks it when an address did not resolve, to tell a click that led to a blocked site from a network fault.
-#
 # `submit-focus` and `submit-of` (harbor#1541) are read-only probes, not verbs: what Enter or Space would commit. For the
 # focused element (press, keydown, keyup, a typed line break, type --submit) or a ref (fill --submit) they return the label of the control itself
 # when it is a button, link or menu item, plus the label of every submit button of its form, as one line. The server
@@ -83,5 +79,4 @@ intake-read	async (page) => { const o = { intake: 1, clip: '', field: null }; tr
 wait	async () => { const a = __ARG__; const t0 = performance.now(); const busy = () => document.querySelectorAll('[aria-busy="true"], [data-state="loading"], div[hidden][id^="S:"]').length; const met = () => { if (a.kind === 'ready') return document.readyState === 'complete' && busy() === 0; const t = (document.body && document.body.innerText) || ''; return a.kind === 'text' ? t.includes(a.value) : !t.includes(a.value); }; while (!met()) { if (performance.now() - t0 >= a.timeout) return { met: false, waited: Math.round(performance.now() - t0), busy: busy() }; await new Promise((r) => setTimeout(r, 100)); } return { met: true, waited: Math.round(performance.now() - t0), busy: 0 }; }
 text-el	(el) => { const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim(); const out = []; const say = (s) => { s = tidy(s); if (s && out[out.length - 1] !== s) out.push(s); }; if (el instanceof SVGElement) { say(el.getAttribute('aria-label')); for (const n of el.querySelectorAll('title, desc, text, foreignObject, [aria-label]')) say(n.matches('title, desc, text, foreignObject') ? n.textContent : n.getAttribute('aria-label')); return out.length ? out.join('\n') : (el.textContent ?? ''); } const body = el.innerText ?? el.textContent ?? ''; const seen = tidy(body); for (const v of el.querySelectorAll('svg')) { const r = v.getBoundingClientRect(); if (r.width < 64 || r.height < 32) continue; for (const n of [v, ...v.querySelectorAll('title, desc, [aria-label]')]) { const s = tidy(n.matches('title, desc') ? n.textContent : n.getAttribute('aria-label')); if (s && !seen.includes(s) && out.length < 200) say(s); } } return out.length ? body + '\n[in its charts, not drawn as text]\n' + out.join('\n') : body; }
 page-url	() => window.location.href
-error-page	() => location.protocol === 'chrome-error:' ? document.title + ' ' + (document.body ? document.body.innerText.slice(0, 400) : '') : ''
 frames	async () => { const tag = 'harbor-frames'; return await new Promise((done) => { requestAnimationFrame(() => done('frames')); setTimeout(() => done(document.visibilityState === 'hidden' ? 'none' : 'busy'), 250); }); }
