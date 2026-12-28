@@ -6,22 +6,32 @@ set -u
 case "$0" in */*) _H="${0%/*}" ;; *) _H=. ;; esac
 . "$_H/route-lib.sh" 2>/dev/null || exit 0
 hl_init
-[ "${HL_TOOL:-}" = Write ] || exit 0
-hl_more
-F="${HL_FP:-}"
-[ -n "$F" ] && [ ! -e "$F" ] || exit 0
-# Scratch is a temp path outside any git work tree: a repo checked out under /tmp is still a repo.
-case "$F" in "${TMPDIR:-/nonexistent}"*|/tmp/*|/private/tmp/*|*/scratchpad/*)
-  d="${F%/*}"; G=''
-  while [ -n "$d" ] && [ "$d" != / ]; do if [ -e "$d/.git" ]; then G=1; break; fi; d="${d%/*}"; done
-  [ -n "$G" ] || exit 0 ;;
-esac
-B="${F##*/}"
-case "$B" in *test*|*spec*) exit 0 ;; esac
-case "$B" in
-  *.sh|*.bash|*.py|*.js|*.mjs|*.ts|*.rb|*.pl) ;;
-  *.*) exit 0 ;;
-  *) case "$F" in */bin/*|*/scripts/*) ;; *) exit 0 ;; esac ;;
+new_script() { # <path>: a script that does not exist yet, no test and no scratch
+  F="$1"
+  [ -n "$F" ] && [ ! -e "$F" ] || return 1
+  # Scratch is a temp path outside any git work tree: a repo checked out under /tmp is still a repo.
+  case "$F" in "${TMPDIR:-/nonexistent}"*|/tmp/*|/private/tmp/*|*/scratchpad/*)
+    d="${F%/*}"; G=''
+    while [ -n "$d" ] && [ "$d" != / ]; do if [ -e "$d/.git" ]; then G=1; break; fi; d="${d%/*}"; done
+    [ -n "$G" ] || return 1 ;;
+  esac
+  B="${F##*/}"
+  case "$B" in *test*|*spec*) return 1 ;; esac
+  case "$B" in
+    *.sh|*.bash|*.py|*.js|*.mjs|*.ts|*.rb|*.pl) ;;
+    *.*) return 1 ;;
+    *) case "$F" in */bin/*|*/scripts/*) ;; *) return 1 ;; esac ;;
+  esac
+}
+case "${HL_TOOL:-}" in
+  Write) hl_more; new_script "${HL_FP:-}" || exit 0 ;;
+  Bash)
+    _new=''
+    while IFS="$(printf '\t')" read -r _n _p; do if new_script "$_p"; then _new=1; break; fi; done <<PATHS
+$(hl_writes '')
+PATHS
+    [ -n "$_new" ] || exit 0 ;;
+  *) exit 0 ;;
 esac
 CAT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/skill-catalog/SKILL.md"
 [ -f "$CAT" ] || exit 0

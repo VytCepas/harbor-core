@@ -14,6 +14,8 @@ harbor#1397, the deny half. default-way-route.md only notes; this pack decides, 
 writes: the Write and Edit tools on the config dir's skills, bin and hooks folders and the hooks block of
 settings.json. A deploy installs those by copy, never through Write or Edit, so the call is a hand edit of a copy the
 next deploy overwrites. A Bash write stays a note (default-way-route), because a command may be an installer.
+The shell half needs no deny here (harbor#1934): the floor refuses a heredoc, tee, `sed -i` or Python write to the installed bin/, hooks/ and settings
+files, and a redirect into skills/ (admission-bash.sh). A tee, `sed -i` or Python write into skills/ draws default-way-route's note.
 
 THE ROWS ARE DATA. default-way-route.tsv beside this file: a row's `deny` cell names the tools it denies, and
 default-way-route.sh --deny answers for them. A kind that becomes a deny is a cell, not a code change. The message

@@ -911,7 +911,38 @@ log_rule() { # <advise|deny|shadow> <pack id or row token>
     # shellcheck disable=SC2034 # FLOOR_TOOL: read by library-admission.sh
     FLOOR_TOOL="$TOOL"
     # shellcheck disable=SC2034 # FLOOR_IN: read by library-admission.sh
-    FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "$2.meta" ) >/dev/null 2>&1 || :
+    FLOOR_IN="{\"session_id\":\"$SID\""; floor_log_decision inject "$1" "${2%.meta}.meta" ) >/dev/null 2>&1 || :
+}
+# WHAT A BASH CALL WRITES, READ ONCE (harbor#1934): bash-writes.awk, beside the packs, runs when the first `writes-file` pack's script is about to
+# start. Its lines (`paths`) and texts go to a private folder that lives as long as this call, and hl_writes hands them to every pack that asks.
+# A write whose file it cannot name is one ledger record, bash-writes-unread: that it happened, never the command or the reason (--explain says that).
+_WL=''; HARBOR_CONTEXT_WRITES=''; export HARBOR_CONTEXT_WRITES
+writes_load() { # <pack folder> -> _WL: 1 a file is named, 0 none is, 2 not read here (a pack then reads it itself, or says it cannot)
+  [ -z "$_WL" ] || return 0
+  _WL=2; _wu=''
+  [ -f "$1/bash-writes.awk" ] || return 0
+  if [ "${#CMD}" -gt 262144 ]; then writes_unread 'a command past 256 KB'; return 0; fi
+  _wd="$(mktemp -d "${TMPDIR:-/tmp}/injection-rule.XXXXXX" 2>/dev/null)" || { writes_unread 'no private folder could be made'; return 0; }
+  trap 'rm -rf "$_wd"' EXIT; trap 'exit 143' INT TERM   # a killed hook leaves no text of the command behind
+  printf '%s\n' "$CMD" | LC_ALL=C BW_CWD="${CWDP:-$REPO}" BW_DIR="$_wd" awk -f "$1/bash-writes.awk" > "$_wd/paths" 2>/dev/null || { writes_unread 'the reader failed'; return 0; }
+  _WL=0; HARBOR_CONTEXT_WRITES="$_wd"
+  while IFS= read -r _wl; do case "$_wl" in '?'*|0"$TAB"*) _wu="${_wl#*"$TAB"}" ;; *) _WL=1 ;; esac; done < "$_wd/paths"
+  [ -z "$_wu" ] || writes_unread "$_wu"
+}
+# A box pack's word gate, asked again of the files the command writes and the text it puts there: `python3 a.py > /tmp/log` names a .py and writes none,
+# and it is a log redirect, not an edit, that most often got past the first asking. Box tier only: those packs judge nothing else of the call.
+_WT=''
+writes_gate() { # <the pack's when: lines>
+  [ -n "$_WT" ] || _WT="$(cat "$HARBOR_CONTEXT_WRITES"/* 2>/dev/null || true)"
+  _gsave="$GTEXT"; GTEXT="$_WT"; _gok=0
+  while IFS= read -r _gl; do case "$_gl" in 'payload-contains '*) pred "$_gl" || _gok=1 ;; esac; done <<WG
+$1
+WG
+  GTEXT="$_gsave"; return "$_gok"
+}
+writes_unread() { # <why>
+  explain "bash-writes: a write it cannot name ($1)"
+  [ "$MODE" != hook ] || log_rule shadow bash-writes-unread.meta
 }
 # A sentinel the pack got wrong: <pack id>--<defect>, which no row token can equal (a row id never starts with `-`). Once a session,
 # or a bad table row writes a record on every tool call. d=shadow: recorded, not spoken.
@@ -1239,6 +1270,11 @@ WHEN
     if [ -n "$_run" ]; then
       case "$_run" in /*|*..*) explain "skip $_id: run: must be a plain filename beside the pack"; continue ;; esac
       if [ ! -f "$_dir/$_run" ]; then explain "skip $_id: run: $_run not found in $_dir"; continue; fi
+      if [ "$TOOL" = Bash ]; then case "$NL$_whens$NL" in *"${NL}writes-file$NL"*)
+        writes_load "$_dir"
+        [ "$_WL" != 0 ] || { explain "skip $_id: the command writes no file that can be named"; continue; }
+        if [ "$_WL" = 1 ] && [ "$_dir" = "$CFG/context-rules/user" ] && ! writes_gate "$_whens"; then explain "skip $_id: no file it writes, nor the text, holds a gate word"; continue; fi ;;
+      esac; fi
       no_human_load; HARBOR_CONTEXT_MODE="$_cmode"; export HARBOR_CONTEXT_MODE
       _note="$(printf '%s' "$PAYLOAD" | (cd "${RT:-$REPO}" 2>/dev/null && sh "$_dir/$_run") 2>&9 || true)"   # fd 9: /dev/null, stderr under --explain
       # -- a `run:` pack may return a decision (harbor#254) --

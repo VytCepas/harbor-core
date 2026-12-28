@@ -2,9 +2,12 @@
 # [admission.refusal-route] every refusal of the floor names what to do instead, in the sh guard and in its Go twin, and the
 # footnote offers `!` only where a person can type it. The rule set is read from the floor_block calls, so a new rule with
 # no clause in floor_route (bin/library-admission.sh) fails here.
+# ways.jsonl holds the clauses to their word (harbor#1933): per rule one refused call, the words that name the way, and that way,
+# which the same guard lets through (`never`: words its text must not hold); or `act`, why no form of it passes. Rows of the bash guard are compared with its Go twin.
 # Off: set the mode of the admission.refusal-route row in standards/naming/controls.tsv to shadow; gaps are then printed only.
 set -u
 . "$(dirname "$0")/../../lib/core.sh"
+. "$(dirname "$0")/../../lib/table.sh"
 t_init
 . "$T_ROOT/tests/admission/bash/fixture.sh"
 . "$T_ROOT/tests/admission/helper/lib.sh"
@@ -66,6 +69,46 @@ twin_gaps() { # <route.go>
 t_eq "every bash clause is in route.go" "" "$(twin_gaps "$TWIN")"
 sed 's/xargs -P 4/xargs -P 5/' "$TWIN" > "$T_TMP/route.go"
 t_eq "RED-PROOF: a clause reworded on one side is seen" fork-bomb "$(twin_gaps "$T_TMP/route.go")"
+
+t_section "every rule has a row in ways.jsonl"
+WAYS="$T_ROOT/tests/admission/refusal/ways.jsonl"
+jq -r .refusal "$WAYS" | sort -u > "$T_TMP/ways.rules"
+printf '%s\n' "$S" | awk -F'\t' '{ print $1 ":" $2 }' | sort -u > "$T_TMP/rules"
+unmatched() { # <list> <rules> <list|rules> — the rules no row (a glob) covers, or the rows that cover no rule
+  awk -v want="$3" 'function re(p) { gsub(/[.]/, "[.]", p); gsub(/[*]/, ".*", p); return "^" p "$" }
+    NR == FNR { p[$0] = re($0); next }
+    { hit = 0; for (k in p) if ($0 ~ p[k]) { hit = 1; used[k] = 1 }; if (!hit && want == "rules") print }
+    END { if (want == "list") for (k in p) if (!(k in used)) print k }' "$1" "$2" | sort
+}
+t_eq "no rule without a way or a reason" "" "$(unmatched "$T_TMP/ways.rules" "$T_TMP/rules" rules)"
+echo bash:brand-new-rule >> "$T_TMP/rules"
+t_eq "RED-PROOF: a new rule is seen" "bash:brand-new-rule" "$(unmatched "$T_TMP/ways.rules" "$T_TMP/rules" rules)"
+t_eq "no row for a rule that is gone" "" "$(unmatched "$T_TMP/ways.rules" "$T_TMP/rules" list)"
+t_eq "each row holds a refused call, its words and a way, or a reason" "" \
+  "$(jq -r 'select((has("act") or (has("no") and has("says") and (.way | length > 0))) | not) | .refusal' "$WAYS")"
+
+for i in 1 2 3 4 5; do yes 'a plain line' | head -c 1048576 > "$T_TMP/big$i.md"; done; echo small > "$T_TMP/small.md"   # gh-publish-unread reads 4 MiB
+said() { # after t_table: each refused row names its rule and the words that name its way
+  for _ti in "$_tw"/in/*; do
+    eval "$(jq -r --arg cfg "$CLAUDE_CONFIG_DIR" '@sh "_id=\(.id) _rule=\(.rule) _says=\(.says | gsub("\\{cfg\\}"; $cfg)) _never=\(.never // "")"' "$_ti")"
+    _txt="$(sed 1d "$_tw/out/${_ti##*/}" 2>/dev/null)"
+    t_has "$_id: by its own rule" "$_txt" ":$_rule]: BLOCKED"; t_has "$_id: names the way" "$_txt" "$_says"
+    [ -z "$_never" ] || t_hasnt "$_id: and not a way that is refused too" "$_txt" "$_never"
+  done
+}
+for g in bash egress selfedit; do
+  _gf="$BIN/admission-$g.sh"; [ "$g" != selfedit ] || _gf="$BIN/admission-self-edit.sh"
+  jq -c -s --arg g "$g:" 'to_entries[] | .key as $n | .value | select(has("no") and (.refusal | startswith($g))) | (.refusal | ltrimstr($g)) as $rule
+    | {id: "\($rule)-\($n + 1)", rule: $rule, says, want: "block"} + (if .no | type == "string" then {cmd: .no} else .no end)
+      + with_entries(select(.key == "pad" or .key == "ctx" or .key == "never"))' "$WAYS" > "$T_TMP/no-$g.jsonl"
+  t_table "$_gf" "$T_TMP/no-$g.jsonl" "$g: refused, with the way in the text"
+  said
+  jq -c -s --arg g "$g:" '[.[] | select(.refusal | startswith($g)) | .way[]? | strings] | unique | to_entries[] | {id: "way: \(.value)", want: "allow", cmd: .value}' \
+    "$WAYS" > "$T_TMP/way-$g.jsonl"
+  [ ! -s "$T_TMP/way-$g.jsonl" ] || t_table "$_gf" "$T_TMP/way-$g.jsonl" "$g: the way passes"
+done
+jq -c -s '[.[] | .way[]? | objects] | unique | to_entries[] | {id: "way: \(.value.tool) \(.value.input.file_path) (\(.key))", want: "allow"} + .value' "$WAYS" > "$T_TMP/way-files.jsonl"
+for g in self-edit egress; do t_table "$BIN/admission-$g.sh" "$T_TMP/way-files.jsonl" "$g: the file tool passes"; done
 
 t_section "a route passes the guard that names it"
 for c in 'nc -z localhost 80' 'harbor event wait x.y' 'gate-push -u origin' 'harbor deploy --live' "cat $CLAUDE_CONFIG_DIR/settings.json" \

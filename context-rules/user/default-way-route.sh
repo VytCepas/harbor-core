@@ -43,6 +43,7 @@ fi
 CFGP="$(CDPATH= cd -- "$CFG" 2>/dev/null && pwd -P)" || CFGP="$CFG"
 HOMEP="$(CDPATH= cd -- "$HOME" 2>/dev/null && pwd -P)" || HOMEP="$HOME"
 
+PYT=''
 case "$TOOL" in
   Write|Edit)
     [ -n "$P" ] || P="$(cat)"
@@ -75,6 +76,10 @@ case "$TOOL" in
       skip { s = $0; gsub(/^[ \t]+|[ \t]+$/, "", s); if (s == term) skip = 0; next }
       { print }' | head -c 16384)"
     fi
+    # A Python write names its file inside the program: bash-writes.awk reads it (harbor#1934), `targets` below reads every other form.
+    case "$BODY" in *.write*|*'open('*)
+      PYT="$(HL_CMD="$BODY"; HL_DIR="$HERE"; HL_CWD="${HARBOR_CONTEXT_CWD:-}"; . "$HERE/route-lib.sh" 2>/dev/null && hl_writes '' 2>/dev/null | cut -f2-)" ;;
+    esac
     TARGET='' ;;
   *) exit 0 ;;
 esac
@@ -84,7 +89,7 @@ esac
 BODYF="$(printf '%s' "$BODY" | tr '\n' '\001')"
 
 # The first matching row, as kind<TAB>home<TAB>install<TAB>reason<TAB>shown path<TAB>name; nothing when none matches.
-HIT="$(TOOL="$TOOL" TARGET="$TARGET" CMD="$CMD" BODY="$BODYF" VERDICT="$VERDICT" CFG="$CFG" CFGP="$CFGP" H="$HOME" HP="$HOMEP" awk -F'\t' '
+HIT="$(PYT="$PYT" TOOL="$TOOL" TARGET="$TARGET" CMD="$CMD" BODY="$BODYF" VERDICT="$VERDICT" CFG="$CFG" CFGP="$CFGP" H="$HOME" HP="$HOMEP" awk -F'\t' '
   function esc(s,   o, c, i) { o = ""; for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (index("\\^$.[]|()*+?{}", c)) o = o "\\" c; else o = o c }; return o }
   # A glob as an anchored ERE: `*` is part of one segment, and anything below the match counts.
   function globre(g,   o, c, i) { o = ""; for (i = 1; i <= length(g); i++) { c = substr(g, i, 1); if (c == "*") o = o "[^/]*"; else o = o esc(c) }; return o }
@@ -154,7 +159,7 @@ HIT="$(TOOL="$TOOL" TARGET="$TARGET" CMD="$CMD" BODY="$BODYF" VERDICT="$VERDICT"
     if ($3 ~ /^cmd:/) { if (BASHMODE) { c = mask(ENVIRON["CMD"]); gsub(/&&|\|\||;|\|/, "\n", c); n = split(c, cs, "\n")
         for (k = 1; k <= n && !hit; k++) if (cs[k] ~ substr($3, 5)) { hit = 1; SHOWN = verb(cs[k]) } } }
     else if (!BASHMODE) hit = judge(ENVIRON["TARGET"], $3)
-    else { if (!DONE) { targets(ENVIRON["CMD"]); DONE = 1 }; for (k = 1; k <= NT && !hit; k++) hit = judge(TG[k], $3) }
+    else { if (!DONE) { targets(ENVIRON["CMD"]); npy = split(ENVIRON["PYT"], py, "\n"); for (k = 1; k <= npy; k++) TG[++NT] = py[k]; DONE = 1 }; for (k = 1; k <= NT && !hit; k++) hit = judge(TG[k], $3) }
     if (!hit) next
     # {name}: the segment the first `*` matched (`skills/*` and `skills/foo/SKILL.md` give foo).
     g = $3; sub(/^[a-z]+:/, "", g); ng = split(g, gs, "/"); ix = 0; for (k = 1; k <= ng && !ix; k++) if (index(gs[k], "*")) ix = k
