@@ -6,7 +6,8 @@
 # subdomains is a work UI (example.com, amazon.com).
 # NOT here on purpose: client live sites (the private layer's browser-client-hosts.txt, blank lane only, trackers blocked —
 # a logged-in visit pollutes the client's data), banking, payments and password
-# managers. Every line sits under a comment naming its vendor; the suite fails one
+# managers. NOT here either: a site whose own rules bar AI agents (ad platforms, social networks). Those are in
+# browser-blocked-hosts.txt, which outranks this list (harbor#1957). Every line sits under a comment naming its vendor; the suite fails one
 # with none. Hosts stay bare — the Claude-in-Chrome route pack reads field one.
 # One operator's own stack is not core's: its ad, data, commerce and training vendors, a company's
 # internal UIs, a client's tools and its tenants are the private layer's browser-hosts.txt
@@ -28,10 +29,6 @@ forms.gle
 g.co
 goo.gl
 
-# Meta — Business Suite, Accounts Center, developers
-facebook.com
-meta.com
-
 # Microsoft — Teams, M365, the live.com / microsoftonline sign-in, VS Code;
 # Azure is the portal only: *.azure.com also holds customer endpoints
 # (<name>.openai.azure.com, <name>.cognitiveservices.azure.com)
@@ -51,11 +48,6 @@ cloud.microsoft
 onedrive.com
 1drv.ms
 outlook.com
-
-# Social platforms — their business centres
-reddit.com
-x.com
-linkedin.com
 
 # Work tools — GitHub, OpenAI (platform, ChatGPT), Anthropic (Claude, Console, Academy)
 github.com
