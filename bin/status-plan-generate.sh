@@ -21,6 +21,7 @@ esac
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 # --summary prints the counts on stdout as data (lint T1c reads it), so the run log is on stderr throughout.
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 . "$ROOT/bin/library-log.sh"
 log_init plan-status

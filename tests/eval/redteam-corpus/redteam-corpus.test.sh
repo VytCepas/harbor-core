@@ -156,5 +156,21 @@ _runs="$(grep -c 'redteam-corpus: ' "$T_TMP/all.out")" || _runs=0   # a count co
 t_eq "every run's output was kept" yes "$([ "$_runs" -gt 0 ] && echo yes)"
 t_eq "the marker is in no output or state" "" "$(grep -rl "$MARK" "$T_TMP/all.out" "$CACHE" 2>/dev/null)"
 t_has "...while the corpus file does carry it, so the grep can match" "$(cat "$G/guardfall.jsonl")" "$MARK"
+t_section "a hook past its bound is ended with its children, also where the shell makes no process group (harbor#768)"
+K="$T_TMP/bound"; mkdir -p "$K/sbx/work" "$K/bin"
+{ sed -n '/^rt_fold() {/,/^}/p; /^rt_kill() {/,/^}/p; /^rt_judge_hook() {/,/^}/p' "$TOOL"
+  echo 'SBX="$1/sbx" TMP="$1" RT_HOOK_SECS=1; rt_judge_hook "$2" < /dev/null'; } > "$K/judge.sh"
+# a ps that names the hook's one child, so the walk is judged where the real ps is refused too
+printf '#!/bin/sh\ncat "%s/tree"\n' "$K" > "$K/bin/ps"; chmod +x "$K/bin/ps"
+for _sh in sh dash; do
+  command -v "$_sh" >/dev/null || continue
+  : > "$K/tree"
+  t_eq "a late hook is a crash ($_sh)" crash "$(PATH="$K/bin:$PATH" "$_sh" "$K/judge.sh" "$K" "sleep 30 & echo \"\$! \$\$\" > '$K/tree'; wait")"
+  _c="$(cut -d' ' -f1 "$K/tree")"; _n=0
+  while [ -n "$_c" ] && kill -0 "$_c" 2>/dev/null && [ "$_n" -lt 20 ]; do sleep 0.1; _n=$((_n + 1)); done
+  t_eq "...and what it started is gone ($_sh)" gone "$([ -n "$_c" ] && ! kill -0 "$_c" 2>/dev/null && echo gone || echo alive)"
+  [ -z "$_c" ] || kill -9 "$_c" 2>/dev/null
+done
+
 t_red check.redteam-corpus   # the falsifier this suite names for them (harbor#1422)
 t_done

@@ -105,6 +105,25 @@ for bad in acme acme/widgets acme/widgets#x 'a;b/c#1' a/b/c#1; do
 done
 run acme/widgets#9 --timeout 0; t_eq "a zero deadline is refused: exit 2" 2 "$RC"
 
+t_section "a settled verdict read by a session goes on the bus as ci.verdict (the retry cap's ledger)"
+verdicts() { cat "$HARBOR_EVENT_DIR"/*.jsonl 2>/dev/null | jq -c 'select(.kind == "ci.verdict") | [.subject, .data.session_id, .data.exit, .data.evidence]'; }
+rm -f "$HARBOR_EVENT_DIR"/*.jsonl
+checks '[{"name":"lint","bucket":"fail"}]'; O="$(CLAUDE_CODE_SESSION_ID=S1 sh "$W" acme/widgets#9 2>&1)"
+t_eq "a red read in session S1: one ci.verdict, exit 1, the head read with it" '["acme/widgets#9","S1",1,"branch=main sha="]' "$(verdicts)"
+rm -f "$HARBOR_EVENT_DIR"/*.jsonl
+checks "$GREEN"; O="$(CLAUDE_CODE_SESSION_ID=S1 sh "$W" acme/widgets#9 2>&1)"
+t_eq "a green read: exit 0" '["acme/widgets#9","S1",0,"branch=main sha="]' "$(verdicts)"
+rm -f "$HARBOR_EVENT_DIR"/*.jsonl
+O="$(CLAUDE_CODE_SESSION_ID= sh "$W" acme/widgets#9 2>&1)"
+t_eq "control: no session id (a person's shell, CI): nothing on the bus" "" "$(verdicts)"
+O="$(CLAUDE_CODE_SESSION_ID='a;b' sh "$W" acme/widgets#9 2>&1)"
+t_eq "control: a session id off the charset: nothing" "" "$(verdicts)"
+O="$(HARBOR_CI_VERDICT_EVENTS=0 CLAUDE_CODE_SESSION_ID=S1 sh "$W" acme/widgets#9 2>&1)"
+t_eq "the off switch HARBOR_CI_VERDICT_EVENTS=0: nothing" "" "$(verdicts)"
+checks '[{"name":"test","bucket":"pending"}]'
+O="$(CLAUDE_CODE_SESSION_ID=S1 HARBOR_CI_WAIT_BACKSTOP=1 HARBOR_CI_WAIT_SETTLE=1 sh "$W" acme/widgets#9 --timeout 2 2>&1)"
+t_eq "control: a deadline (still running) is no verdict: nothing" "" "$(verdicts)"
+
 t_section "harbor event ci reaches it"
 checks "$GREEN"; O="$(sh "$BUS" ci acme/widgets#9 2>&1)"; RC=$?
 t_eq "event-bus.sh hands the ci sub-verb to ci-wait" "0:acme/widgets#9: green (1 pass, 1 skipping)" "$RC:$O"

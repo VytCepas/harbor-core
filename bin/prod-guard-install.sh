@@ -27,9 +27,9 @@ PI_SRC="${PROJECT_INIT_SRC:-$(sh "$SRC/scope-roots.sh" --get HARBOR_SCOPE_SCAFFO
 # The mirror is the TARGET's own marketplace clone, never one CLAUDE_CONFIG_DIR points at.
 # yard's marketplace and plugin names are its interface, read from contracts/scaffolder-plugins.tsv (harbor#999).
 _spl() { awk -F'\t' -v k="$1" '$1 == k { print $2; exit }' "$SRC/../contracts/scaffolder-plugins.tsv" 2>/dev/null; }
-PI_MKT="$(_spl marketplace)"; PI_WF="$(_spl workflow)"
-[ -n "$PI_MKT" ] && [ -n "$PI_WF" ] || { log_fail "no yard plugin names at $SRC/../contracts/scaffolder-plugins.tsv"
-  log_nofix "harbor#999: the marketplace and workflow rows name yard's plugin"; log_end; exit 1; }
+PI_MKT="$(_spl marketplace)"; PI_WF="$(_spl workflow)"; PI_LC="$(_spl lifecycle)"
+[ -n "$PI_MKT" ] && [ -n "$PI_WF" ] && [ -n "$PI_LC" ] || { log_fail "no yard plugin names at $SRC/../contracts/scaffolder-plugins.tsv"
+  log_nofix "harbor#999: the marketplace, workflow and lifecycle rows name yard's plugins"; log_end; exit 1; }
 PLUGIN_MIRROR="$DIR/plugins/marketplaces/$PI_MKT/plugins/$PI_WF/hooks/prod_guard.py"
 if [ -f "$PI_SRC" ]; then PLUGIN="$PI_SRC"; SRC_KIND="upstream source repo"
 else PLUGIN="$PLUGIN_MIRROR"; SRC_KIND="marketplace mirror (source repo absent)"; fi
@@ -71,32 +71,75 @@ if [ "$IL_APPLY" -eq 0 ]; then
   log_note "guard: would copy $PLUGIN to $G_DST"
   log_note "shim: would copy $SRC/prod-guard-ambient.sh to $S_DST"
 fi
-# Name the mirror's staleness: it is what made the refusal above necessary. Anything SCAFFOLDED from the mirror is still exposed.
+# Name the mirror's staleness: it is what made the refusal above necessary. A plugin update or a scaffold from the mirror gets the guard it holds.
 if [ -f "$PI_SRC" ] && [ -f "$PLUGIN_MIRROR" ] && ! cmp -s "$PI_SRC" "$PLUGIN_MIRROR"; then
-  log_warn "the marketplace mirror differs from the source repo, so a plugin update would install a stale guard — anything SCAFFOLDED from it is still vulnerable"
-  log_nofix "yard#904: update the yard marketplace plugin"
+  log_warn "the marketplace mirror differs from the source repo, so a plugin update or a scaffold from it gets another guard than this box runs"
+  log_fix "claude plugin marketplace update $PI_MKT"
 fi
 # The mirror is what an update WOULD install; the loaded copy is the installed one, and a current mirror over a stale install read green (harbor#925).
 INSTALLED="$DIR/plugins/installed_plugins.json"
 if [ -f "$PI_SRC" ] && [ -f "$INSTALLED" ]; then
+  # A project-scope record whose folder is gone is loaded by no session (harbor#709): named, never compared (harbor#1923).
+  _gone=''; _nl='
+'
+  while IFS= read -r _gp; do
+    if [ -z "$_gp" ] || [ -d "$_gp" ]; then continue; fi
+    _gone="$_gone$_gp$_nl"
+    log_note "an install record of $PI_WF names a folder that is gone, so no session loads it: $(printf '%s' "$_gp" | LC_ALL=C tr '[:cntrl:]' '?') (harbor#709)"
+  done <<EOF
+$(jq -r --arg id "$PI_WF@$PI_MKT" '[.plugins[$id][]? | select((.installPath // "") != "") | .projectPath // empty] | unique[]' "$INSTALLED" 2>/dev/null)
+EOF
   # Fields split on \037, never a tab: IFS merges empty tab fields and @tsv escapes a tab in a path (review #932).
-  _ins="$(jq -r --arg id "$PI_WF@$PI_MKT" 'def f: if . == null or . == "" then "?" else tostring end;
-      [.plugins[$id][]? | select((.installPath // "") != "")]
+  _ins="$(jq -r --arg id "$PI_WF@$PI_MKT" --arg gone "$_gone" 'def f: if . == null or . == "" then "?" else tostring | gsub("[[:cntrl:]]"; "?") end;
+      # One command per record, or none: a scope outside the four is no shell text, and a project record with no folder, or one no terminal can take, names no place to run it.
+      def up: (.scope // "") as $s | (.projectPath // "") as $p
+        | if (["", "user", "project", "local", "managed"] | index($s) | not) or ($p == "" and ($s == "project" or $s == "local")) or ($p | test("[[:cntrl:]]")) then empty
+          else ("claude plugin update " + $id + (if $s == "" then "" else " --scope " + $s end)) as $c
+            | if $p == "" then $c else "(cd \($p | @sh) && \($c))" end end;
+      ($gone | split("\n") | map(select(. != ""))) as $g
+      | [.plugins[$id][]? | select((.installPath // "") != "") | select((.projectPath // "") as $p | $g | index($p) | not)]
       | group_by(.installPath)[]
-      | [(.[0].installPath | tostring), (.[0].version | f), ([.[] | "\(.scope | f):\(.projectPath // "-")"] | join(", "))]
+      | [(.[0].installPath | tostring), (.[0].version | f), ([.[] | "\(.scope | f):\(if (.projectPath // "") == "" then "-" else .projectPath | f end)"] | join(", ")),
+         ([.[] | up] | unique | join("; "))]
       | join("\u001f")' "$INSTALLED" 2>/dev/null)" \
     || { _ins=""; log_warn "could not read $INSTALLED, so the installed plugin was not compared with the source repo"; }
   _us="$(printf '\037')"
-  while IFS="$_us" read -r _ip _iv _iw; do
+  while IFS="$_us" read -r _ip _iv _iw _iu; do
     [ -n "$_ip" ] || continue
     if [ -f "$_ip/hooks/prod_guard.py" ] && cmp -s "$PI_SRC" "$_ip/hooks/prod_guard.py"; then
       log_ok "installed $PI_WF $_iv matches the source repo ($_iw)"; continue
     fi
     if [ -f "$_ip/hooks/prod_guard.py" ]; then _how="differs from the source repo"; else _how="has no hooks/prod_guard.py at $_ip"; fi
     log_warn "the INSTALLED $PI_WF $_iv $_how, and it is the copy Claude Code loads ($_iw)"
-    log_fix "claude plugin update $PI_WF@$PI_MKT --scope <scope>, run in each project named; a project path that no longer exists is harbor#709"
+    if [ -n "$_iu" ]; then log_fix "$_iu"
+    else log_nofix "its record in $INSTALLED, which names no project folder or no known scope to aim an update at (harbor#709)"; fi
   done <<EOF
 $_ins
+EOF
+fi
+# Enabled is not installed: with no record for its folder, a repo that names the plugin loads nothing and says nothing (a move or a
+# rename leaves the record behind). harbor#709: fleet, zarija and client-dashboards were found so. A user-scope record serves every folder.
+_recs="$(if [ -f "$INSTALLED" ]; then jq -c '.plugins | objects' "$INSTALLED" 2>/dev/null; else echo '{}'; fi || :)"   # no file yet: no record
+_repos="$(sh "$SRC/scope-roots.sh" --repos 2>/dev/null || :)"
+if [ -z "$_recs" ] || [ -z "$_repos" ]; then
+  if [ -z "$_recs" ]; then _how="could not read $INSTALLED"; else _how="scope-roots.sh --repos named no repo"; fi
+  log_warn "$_how, so no repo was checked for a plugin it enables without an install record (harbor#709)"
+else
+  _tab="$(printf '\t')"
+  while IFS="$_tab" read -r _rn _rp; do
+    [ -d "$_rp/.claude" ] || continue
+    _rs="$_rp/.claude/settings.json"; [ -f "$_rs" ] || _rs=/dev/null
+    _rl="$_rp/.claude/settings.local.json"; [ -f "$_rl" ] || _rl=/dev/null   # the local file wins: its false turns the plugin off here
+    _rr="$(CDPATH='' cd -- "$_rp" && pwd -P)"
+    for _pl in "$PI_WF" "$PI_LC"; do
+      jq -es --arg id "$_pl@$PI_MKT" 'map(.enabledPlugins // {}) | add | .[$id] == true' "$_rs" "$_rl" >/dev/null 2>&1 || continue
+      printf '%s' "$_recs" | jq -e --arg id "$_pl@$PI_MKT" --arg p "$_rp" --arg r "$_rr" 'any(.[$id][]?; (.installPath // "") != "" and ((.projectPath // "") as $q | $q == "" or $q == $p or $q == $r))' >/dev/null 2>&1 && continue
+      log_warn "$_rn enables $_pl, but no install record names its folder, so no session there loads it (harbor#709)"
+      _sc=local; if jq -e --arg id "$_pl@$PI_MKT" '.enabledPlugins[$id] == true' "$_rs" >/dev/null 2>&1; then _sc=project; fi
+      log_fix "(cd $(jq -rn --arg p "$_rp" '$p | @sh') && claude plugin install $_pl@$PI_MKT --scope $_sc)"
+    done
+  done <<EOF
+$_repos
 EOF
 fi
 if [ "$(jq -r --arg c "$CMD" '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[]?.command] | index($c) != null' "$S")" = true ]; then
@@ -136,7 +179,7 @@ il_write_json "$NEW" "$S" || { log_end; exit 1; }
 log_ok "settings.json: PreToolUse Bash wired to the shim"
 log_note "backup: $IL_BK"
 
-# RE-PIN (as deploy-runtime-install.sh:139): this run just wrote settings.json, so the teeth pin is stale by our own
+# RE-PIN (as deploy-runtime-install.sh does): this run just wrote settings.json, so the teeth pin is stale by our own
 # hand and would raise a drift alarm (and block B6). --repin adds no deny entry, so a withdrawn entry stays withdrawn.
 if [ -f "$DIR/.helm-floor-teeth" ] || [ -f "$DIR/.sec0-baseline.sha256" ]; then
   # floor-deny takes this run's own target, --live or --dir (the install standard, harbor#800).
