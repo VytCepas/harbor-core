@@ -139,6 +139,7 @@ t_eq "nor a form with a password field: Commerce Manager's feed" "exit 0" "$(STU
 t_eq "a click that lands on sign-in is refused too" "exit 1" "$(STUB_PAGE_URL='https://login.example.net/'; export STUB_PAGE_URL; ag click e2)"
 printf '601\n' > "$OWN"; printf '%s\n' "9${TAB}1${TAB}true${TAB}https://login.example.net/${TAB}601" "7${TAB}1${TAB}true${TAB}https://accounts.google.com/x${TAB}11" > "$OSA_TABS"
 t_eq "a failed goto whose tab Chrome shows on sign-in is refused as signed out" "exit 1" "$(STUB_FAIL=1; export STUB_FAIL; ag goto https://gist.github.com/x)"
+t_eq "...with a row that names the site asked for (harbor#1957)" "goto${TAB}gist.github.com${TAB}signed-out${TAB}-" "$(tail -n 1 "$HOME/.local/state/harbor/chrome-sites.tsv" | cut -f3-)"
 t_has "naming the account" "$(out)" " as tools@example.lt (github.md)"
 printf '%s\n' "9${TAB}1${TAB}true${TAB}https://gist.github.com/x${TAB}601" "7${TAB}1${TAB}true${TAB}https://accounts.google.com/x${TAB}11" > "$OSA_TABS"
 t_eq "a failed goto with only someone else's tab on sign-in stays a plain failure" "exit 1" "$(STUB_FAIL=1; export STUB_FAIL; ag goto https://gist.github.com/x)"
