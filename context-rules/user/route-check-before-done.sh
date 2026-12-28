@@ -29,7 +29,8 @@ STATE="$(tail -n 4000 "$HL_TP" | jq -rs '
   | "\(if $e > $k then "unchecked" else "ok" end) \(if $r > 0 then "reviewed" else "unreviewed" end)"' 2>/dev/null)" || exit 0
 MSG=''
 case "$STATE" in
-  unchecked*) MSG="No test or check has run since your last edit: run it now (\`test-suite-run --select <paths>\`, or the script itself) and say what ran. Anything this session reports as done, a number or an exists-or-absent goes through the audit-claims skill first." ;;
+  unchecked*) R="this repo's own test command"; ! hl_harbor_tree || R='`test-suite-run --select <paths>`, or the script itself'
+    MSG="No test or check has run since your last edit: run it now ($R) and say what ran. Anything this session reports as done, a number or an exists-or-absent goes through the audit-claims skill first." ;;
 esac
 if [ "$KIND" = ship ]; then
   case "$STATE" in

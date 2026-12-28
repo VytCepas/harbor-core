@@ -825,10 +825,11 @@ func (g *guard) gateMergeHint() string {
 
 func (g *guard) gateCanonHint(cfg string) string {
 	hg := g.gateHint("gate")
+	const only = "where this only names one, give that part a call of its own; else "
 	if hg != "" {
-		return "run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/" + hg
+		return only + "run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/" + hg
 	}
-	return "run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA"
+	return only + "run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA"
 }
 
 // floor_no_human

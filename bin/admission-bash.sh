@@ -144,6 +144,8 @@ _ks_live() { # <ERE>: 0 iff it still matches the command less its literal messag
   _ksr=0; printf '%s' "$_ksv" | "$FLOOR_GREP" -iEq -- "$1" || _ksr=$?
   [ "$_ksr" != 1 ]   # only a clean no-match (1) clears the rule; an error (2) keeps it
 }
+# harbor#1933, a decision: a search for the switch with its value, and a heredoc that only names one, stay refused. This switch turns every guard off, so beside
+# the message bodies of _ks_live no new form is let through; a search for the bare name passes, the file tool writes the text, and the refusal names both.
 _KS_RE='(^|[^[:alnum:]_])(export[[:space:]]+)?(HARBOR_ADMISSION_DISABLE|HARBOR_ADMISSION_SHADOW)[[:space:]]*='
 rawhit "$_KS_RE" && _ks_live "$_KS_RE" \
   && floor_block bash "assigning a floor switch (HARBOR_ADMISSION_DISABLE or HARBOR_ADMISSION_SHADOW) — both are set by the operator on the command line, never by a session" killswitch-assign.flat
@@ -1008,6 +1010,7 @@ gate_merge_hint() {
 # gate_canon_hint — the canonical spelling of a refused gate-tool command, or words when argv lacks a field.
 gate_canon_hint() { # <cfg>
   _hg="$(printf '%s\n' "$TARGETS" | awk -v mode=gate "$GATE_HINT_AWK" 2>/dev/null | head -1)"
+  printf 'where this only names one, give that part a call of its own; else '
   if [ -n "$_hg" ]; then printf 'run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): %s/bin/%s' "$1" "$_hg"
   else printf 'run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): %s/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or %s/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or %s/bin/gate-approve.sh deploy OWNER/REPO SHA' "$1" "$1" "$1"; fi
 }
@@ -1790,6 +1793,8 @@ seg_surface_read_only() { # <surface-ERE> — 0 iff every mention is a reader's 
     }'
 }
 
+# harbor#1933, a decision: `python3 -c` that only READS a surface (settings.json, say) stays refused. What the code does cannot be told from its text, and an
+# exception that could be misused was built and dropped (#1850); jq, or a script run on a copy, does the same read, and the refusal names both.
 if [ "$SINK_RO" = 0 ] && ! seg_surface_read_only "$SURFACE"; then
   hit "(^|[^[:alnum:]_])(python[0-9.]*|node|nodejs|ruby|perl|php|osascript|bun|deno)[[:space:]].*$SURFACE" \
     && floor_block bash "an interpreter is being pointed at a Helm floor control surface" interpreter-at-surface.flat

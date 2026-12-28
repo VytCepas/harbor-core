@@ -56,7 +56,7 @@ t_eq "a record with no clock (the writer leaves ts empty when date fails): silen
 t_eq "...and exit 0, fail-open, never an unset-variable abort" 0 "$_rc"
 
 t_section "through the engine, as the box installs it"
-mkdir -p "$CFG/context-rules/user"; cp "$T_ROOT/context-rules/user/reroute-after-refusal.md" "$T_ROOT/context-rules/user/reroute-after-refusal.sh" "$CFG/context-rules/user/"
+mkdir -p "$CFG/context-rules/user"; cp "$T_ROOT/context-rules/user/reroute-after-refusal.md" "$T_ROOT/context-rules/user/reroute-after-refusal.sh" "$T_ROOT/context-rules/user/route-lib.sh" "$CFG/context-rules/user/"
 REPO="$T_TMP/repo"; mkdir -p "$REPO"; git -C "$REPO" init -q 2>/dev/null
 : > "$LEDGER"; rec 30 Bash block
 _ev() { jq -nc --arg s "$SID" --argjson i "$1" '{session_id: $s, hook_event_name: "PreToolUse", tool_name: "Write", tool_input: $i}'; }

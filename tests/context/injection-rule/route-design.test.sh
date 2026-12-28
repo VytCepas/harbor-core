@@ -74,6 +74,8 @@ t_section "route-check-before-done"
 { tool Edit file_path /private/var/folders/x/T/ws/a.py; tool Bash command 'ls'; } > "$T/tp-tmpws"
 bash_ 'git commit -m x' "$T/tp-unchecked"; t_has "commit after an edit with no check names the check" "$NOTE" '[context:route-check-before-done]'
 t_has "...and audit-claims" "$NOTE" 'audit-claims'
+t_has "...the repo's own test command, where Harbor's runner is not" "$NOTE" "this repo's own test command"
+t_hasnt "  and never Harbor's runner" "$NOTE" 'test-suite-run'
 t_red context.route-check-before-done   # the unchecked edit above fired it
 t_hasnt "...but not the review (a commit is not leaving)" "$NOTE" 'audit-review-fanout'
 bash_ 'git commit -m x' "$T/tp-checked";   t_eq "commit after a check is silent" "" "$NOTE"
@@ -89,4 +91,6 @@ bash_ 'git push --dry-run origin feat' "$T/tp-unchecked"; t_eq "a dry run is sil
 bash_ 'echo "git commit"' "$T/tp-unchecked";     t_eq "a quoted mention is silent" "" "$NOTE"
 bash_ 'git commit -m x' "$T/none";               t_eq "no transcript is silent" "" "$NOTE"
 bash_ 'git status' "$T/tp-unchecked";            t_eq "an unrelated git command is silent" "" "$NOTE"
+mkdir -p "$R/bin" "$R/contracts"; : > "$R/bin/test-suite-run.sh"; : > "$R/contracts/suites.txt"
+bash_ 'git commit -m x' "$T/tp-unchecked";       t_has "a Harbor checkout gets its runner by name" "$NOTE" 'test-suite-run --select'
 t_done

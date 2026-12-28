@@ -17,7 +17,7 @@ until the next deploy overwrites it or leaves it unowned, and the only feedback 
 
 THE KINDS ARE DATA. default-way-route.tsv beside this file holds one row per kind: how a creation is recognised,
 the harbor home, the install route and the reason. A new kind is a row, not a code change. A Bash call is judged
-by what it WRITES (redirect, tee, mkdir, touch, sed -i, the last operand of cp/mv/ln/rsync/install), so a read of
+by what it WRITES (redirect, tee, mkdir, touch, sed -i, a Python write, the last operand of cp/mv/ln/rsync/install), so a read of
 an installed copy draws nothing, and a row's `quiet` pattern stands down for harbor's own route (the launchd
 renderer, the skill installer, deploy-hooks.sh).
 

@@ -124,9 +124,9 @@ if [ "$HL_TOOL" = Bash ]; then
   hl_writes "$W" > "$W/paths" || alarm "bash-writes.awk is missing beside the pack, or failed"
   while IFS="$(printf '\t')" read -r _n F; do
     LANG_="$(lang_of "$F")"
-    [ -n "$LANG_" ] && [ -s "$W/$_n" ] || continue
+    [ -n "$LANG_" ] && [ -s "$HL_WD/$_n" ] || continue
     DISK=''; [ -f "$F" ] && DISK="$F"   # lines the file already holds are not added by this call
-    judge "$LANG_" "$DISK" "$DISK" < "$W/$_n" > "$W/hits" 2>/dev/null || alarm "awk failed judging ${F##*/}"
+    judge "$LANG_" "$DISK" "$DISK" < "$HL_WD/$_n" > "$W/hits" 2>/dev/null || alarm "awk failed judging ${F##*/}"
     [ -s "$W/hits" ] && hl_once library-first "$F" || continue
     speak "$F"; break
   done < "$W/paths"

@@ -170,6 +170,7 @@ the repos or the box tier) is in `contracts/roots.tsv`, listed after the table.
 | `HARBOR_CONTEXT_SID` | handoff | none | Set by the injection engine for a run: script to the payload's session_id as the harness sent it (empty when it has none); read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_TOOL` | handoff | none | Set by the injection engine for a run: script to the payload's tool_name; read only with HARBOR_CONTEXT_FIELDS=1 | context |  | tests only |
 | `HARBOR_CONTEXT_TOUCHED` | handoff | none | Set by the injection-rule hook for context-rule packs: the physical trees touched this turn, one per line | context |  | tests only |
+| `HARBOR_CONTEXT_WRITES` | handoff | none | Set by the injection engine for a run: script to the private folder holding its one reading of the files a Bash call writes (paths, and the text per file); empty means the script reads the command itself (route-lib.sh hl_writes) | context |  | tests only |
 | `HARBOR_DEPLOY_ACTIVE` | handoff | `0` | set to 1 by deploy.sh for its children so installers skip next steps that deploy itself performs | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_OS` | test-only | `computed` | Overrides the detected OS in deploy-confinement for a dry run; refused when running as root | deploy |  | tests only |
 | `HARBOR_DEPLOY_CONFINEMENT_PRIVATE` | path | none | private-layer directory whose confinement-hosts and confinement-paths files extend the confinement lists; refused under root | deploy |  | tests only |
