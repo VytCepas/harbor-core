@@ -15,11 +15,10 @@ import (
 type guardExit struct{ code int }
 
 func newGuard() *guard {
-	g := &guard{env: map[string]string{}, envSet: map[string]bool{}}
+	g := &guard{env: map[string]string{}}
 	for _, kv := range os.Environ() {
 		if k := strings.IndexByte(kv, '='); k > 0 {
 			g.env[kv[:k]] = kv[k+1:]
-			g.envSet[kv[:k]] = true
 		}
 	}
 	g.home = g.env["HOME"]

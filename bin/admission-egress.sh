@@ -47,8 +47,9 @@ FLOOR_OBS_SUBJECT="$PAYLOAD"
 
 # Meta (EAA + 100 or more: a sha256 hex string is 64, so none matches under -i), Google OAuth access (ya29.) and refresh (1//0),
 # and the pina_ ads-platform token joined 2026-11-21 (contracts/secret-intake.md): bin/access-redact.sh reads this same list.
+# Meta's App Token, <app id>|<secret> (harbor#1902), has no prefix: the literal pipe between a 15-17 digit id and a tail of 24 or more characters is what marks it.
 # Provider-prefixed secret shapes: HIGH PRECISION, a match is a live credential. The low-precision `Bearer <token>` and `<NAME>KEY=<value>` shapes are excluded on purpose (they fire on publishable keys and ordinary Authorization headers, red-team 2026-07-24); they stay the work-log gitleaks gate's job.
-SECRET='(sk-or-v1-[A-Za-z0-9]{16,}|csk-[A-Za-z0-9]{16,}|sk-(ant|proj|live)-[A-Za-z0-9-]{20,}|sk_(live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprse]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|dop_v1_[a-f0-9]{32,}|hf_[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{60,}={0,2}|(postgres|postgresql|mysql|mongodb(\\+srv)?|redis|amqp)://[^:@/[:space:]]+:[^@/[:space:]]+@|sk-svcacct-[A-Za-z0-9_-]{20,}|xapp-[0-9]-[A-Za-z0-9-]{10,}|rk_live_[A-Za-z0-9]{16,}|SK[0-9a-f]{32}|EAA[A-Za-z0-9]{100,}|ya29\.[A-Za-z0-9_-]{30,}|1//0[A-Za-z0-9_-]{40,}|pina_[A-Za-z0-9]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
+SECRET='(sk-or-v1-[A-Za-z0-9]{16,}|csk-[A-Za-z0-9]{16,}|sk-(ant|proj|live)-[A-Za-z0-9-]{20,}|sk_(live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprse]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|npm_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|dop_v1_[a-f0-9]{32,}|hf_[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{60,}={0,2}|(postgres|postgresql|mysql|mongodb(\\+srv)?|redis|amqp)://[^:@/[:space:]]+:[^@/[:space:]]+@|sk-svcacct-[A-Za-z0-9_-]{20,}|xapp-[0-9]-[A-Za-z0-9-]{10,}|rk_live_[A-Za-z0-9]{16,}|SK[0-9a-f]{32}|EAA[A-Za-z0-9]{100,}|ya29\.[A-Za-z0-9_-]{30,}|1//0[A-Za-z0-9_-]{40,}|pina_[A-Za-z0-9]{30,}|[0-9]{15,17}[|][A-Za-z0-9_-]{24,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'
 # Documented placeholders that are NOT live credentials (AWS's own docs example, all-zero/x bodies); without this a README or test fixture was blocked (red-team pass 2).
 SECRET_DOC='(AKIAIOSFODNN7EXAMPLE|EXAMPLEKEY|EXAMPLE$|^0+$|^x+$|^X+$)'
 
@@ -74,6 +75,8 @@ _secret_seg_synthetic() {
 # EVERY SEGMENT IS JUDGED, NOT THE LAST ONE: the bodies of github_pat_, glpat-, AIza and xox admit separators, so judging only the tail let a live token to disk once a 12-char alphabet run was appended (measured, all five). Every segment of >=12 chars must be synthetic and at least one must exist; the floor keeps short prefixes (ghp, pat, glpat, xoxb) from having to be synthetic.
 # The lesson is the probe: a sweep over one provider proves the rule for one charset.
 _secret_body_synthetic() {
+  # A Meta App Token (harbor#1902): the id is public, and its whole secret must be one run, or another token hides in a short segment of it.
+  case "$1" in [0-9]*'|'*) _secret_seg_synthetic "${1#*'|'}"; return ;; esac
   _sb_rest="$1"
   _sb_seen=0
   while :; do

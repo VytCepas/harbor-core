@@ -189,7 +189,7 @@ emit() { # <event> <model-text> [user-line] — or nothing at all
 }
 
 # deny <reason> — the ONE blocking output in this file, PreToolUse only (contracts/hooks.md). Exit stays 0: the decision travels on stdout, as in admission-cloud.sh; exit 2 is the floor's channel and this is repo payload.
-# Deny, not ask: an approved `ask` leaves no record that a red PR was merged deliberately, while `gate-merge-check.sh --merge --force` writes that into the merge commit; a deny routes to it and still binds a subagent.
+# Deny, not ask: an approved `ask` leaves no record that a red PR was merged deliberately, while `gate-merge-check.sh --merge --force` writes that into the merge commit; a deny names it, as the operator's own way (harbor#1936), and still binds a subagent.
 # It must survive the installed route: production goes through context-rules/platform/merge-note.sh, which execs `govern-hook.sh --note`, so a deny once degraded to prose and every red PR still merged under a green suite. `--note` therefore prints a sentinel line that hooks/injection-rule/injection-rule.sh turns back into a real permissionDecision on PreToolUse (contracts/injection-rule.md).
 deny() {
   if [ "$NOTE_ONLY" = 1 ]; then printf 'HARBOR-DECISION deny: %s\n' "$1"; return 0; fi
@@ -280,7 +280,7 @@ if [ "$EVENT" = PreToolUse ] && matches gh 'pr merge'; then
     note="A PR merge is about to run. This repo owns bin/gate-merge-check.sh, the backstop for the day branch protection lapses silently — a private repo on a free plan gets 403 from the protection endpoint and every rule stops applying with nothing turning red. It answers both questions: sh bin/gate-merge-check.sh <pr> and sh bin/gate-merge-check.sh --protection."
     case " $(printf '%s' "$CMD" | tr -s '[:space:]' ' ') " in
       *' --admin '*|*' --admin')
-        note="$note GitHub's --admin bypasses required checks and leaves no record of the decision anywhere but the audit log; gate-merge-check.sh --merge --force writes the override into the merge commit instead, which is where the question 'was this merged red, and did someone decide that?' is answerable six weeks later." ;;
+        note="$note GitHub's --admin bypasses required checks and leaves no record of the decision anywhere but the audit log; an override is the operator's, from a terminal: gate-merge-check.sh --merge --force writes it into the merge commit, which is where the question 'was this merged red, and did someone decide that?' is answerable six weeks later." ;;
     esac
 
     # Every invocation, and its own target (PR #262 review): one greedy sed over the whole command kept the first number it found, so `gh pr merge 10 && gh pr merge 20` ran 10 unchecked, a URL fell back to the current branch's PR, and `-R other/repo 7` checked #7 here. Each merge segment is now parsed with its own `-R`, and the loop denies on the first refusal.
@@ -338,6 +338,11 @@ MERGESEGS
 
     # --box names the repo, since the session may be standing anywhere.
     _vwhere=''
+    # One moment, one order (harbor#1936): where the gate is installed, the floor refuses this same call (merge-raw) and names the command that merges.
+    # The installer brings both, so without the gate there is no floor to refuse the script's own merge.
+    if [ -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bin/gate-merge.sh" ]; then
+      _vroute="mend what it names, then merge with <config dir>/bin/gate-merge.sh <owner/repo> <pr>, alone as the whole command, as the floor's refusal of this call spells it"
+    else _vroute="sh bin/gate-merge-check.sh --merge $_vpr, which re-checks and merges in ONE process, so no pipeline can drop the refusal"; fi
     [ "$BOX" = 0 ] || _vwhere=" (in $_vdir)"
     if [ "$_verdict" = refuse ]; then
       _log deny merge-backstop
@@ -345,7 +350,7 @@ MERGESEGS
 
 $_vtext
 
-Route$_vwhere: sh bin/gate-merge-check.sh --merge $_vpr — it re-checks and merges in ONE process, so no pipeline can drop the refusal (harbor#254; on 2026-08-21 one did, and the PR merged over a pending check). If the refusal is the wrong answer, sh bin/gate-merge-check.sh --merge $_vpr --force overrides it and writes the override into the merge commit, which is where 'was this merged red, and did someone decide that?' is answerable six weeks later."
+Route$_vwhere: $_vroute (harbor#254; on 2026-08-21 a pipeline dropped the refusal, and the PR merged over a pending check). If the refusal is the wrong answer, the override is the operator's, from a terminal: sh bin/gate-merge-check.sh --merge $_vpr --force writes it into the merge commit, which is where 'was this merged red, and did someone decide that?' is answerable six weeks later."
       exit 0
     fi
     # --box with no in-scope merge: the repo pack or nothing speaks, never both.

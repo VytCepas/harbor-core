@@ -10,7 +10,10 @@
 set -eu
 CTL=member.connectors
 case "${1:-}" in -h|--help) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
-_h0="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"; . "$_h0/library-log.sh"; log_init member-connectors; LOG_FD=2
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
+_h0="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"; . "$_h0/library-log.sh"; log_init member-connectors
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
+LOG_FD=2
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 case "$HERE" in */bin) ROOT="${HERE%/bin}" ;; *) printf '%s: this file is not in a managed root bin\n' "$CTL" >&2; exit 1 ;; esac
 MARKER=0; [ -f "$HERE/harbor-member-mode" ] && [ ! -L "$HERE/harbor-member-mode" ] && MARKER=1
