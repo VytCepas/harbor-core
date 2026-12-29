@@ -19,6 +19,8 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   finds the tools a key's test starts (`secret` and the packs' own), and only those installed beside it. `harbor access rotate` says why a
   key was not kept: its test names a tool that is not there, did not finish, or failed; all three used to read as a bad key, and
   `harbor access status` called the first one dead.
+- A red CI run shows its failure lines again (harbor#1969): the sandbox list names all 140 storage hosts that GitHub publishes for job
+  logs, not the first 20, and says how to compare. It takes `sudo sh bin/deploy-confinement.sh`.
 - The quality bench reads how a job was done and what it left behind, beside whether it is right (harbor#1941). A task may name its forks
   in `marks.toml`: points where several ways look fine and a page of the project settles which is right. The report opens with what each
   setup adds, each line labelled better, worse, no difference that matters, or cannot see; then the path, whether the settling line was
