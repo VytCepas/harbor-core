@@ -18,7 +18,7 @@
 #   check-routes.sh --accounts [dir]   derive ACCOUNTS.md: which account connects to what
 #   check-routes.sh --ui-hosts [dir]   derive host<TAB>card from the optional `ui-hosts:` fields (harbor#1507)
 #   check-routes.sh --coverage <corpus> [dir]  systems referenced with no route
-#   check-routes.sh --probe <cmd> <expect>  one check, one verdict word (harbor access status|rotate)
+#   check-routes.sh --probe <cmd> <expect> [<file>]  one check, one verdict word, also in <file> (harbor access status|rotate)
 #   check-routes.sh --self-test        prove it goes RED before trusting it GREEN
 #
 # WHICH ACCOUNT, AND WITH WHAT ROLE (2026-09-24). A card used to name its
@@ -218,7 +218,7 @@ usage() {
   printf '       %s --ui-hosts [dir]          derive host and card from the ui-hosts fields\n' "$0" >&2
   printf '       %s --coverage <corpus> [dir] systems referenced with no route\n' "$0" >&2
   printf '       %s --run [dir]               ACTUALLY RUN every check: (opt-in)\n' "$0" >&2
-  printf '       %s --probe <cmd> <expect>    run ONE check: one verdict word, never its output\n' "$0" >&2
+  printf '       %s --probe <cmd> <expect> [<file>]  run ONE check: one verdict word, never its output\n' "$0" >&2
   printf '       %s --classify <cmd> <expect> what kind of check it is, running nothing\n' "$0" >&2
   printf '       %s --self-test               prove it goes RED first\n' "$0" >&2
   exit 2
@@ -945,7 +945,14 @@ MANUAL_VERBS='(^|[;&|[:blank:]])(open|say|osascript|ssh)[[:blank:]]'
 # never grow different ideas of what a read is.
 probe_lits() { printf '%s' "$1" | tr '`' '\n' | awk 'NR % 2 == 0' | /usr/bin/grep -v '^[[:blank:]]*$' || true; }
 
-# What kind of probe a command is, before anything runs: refused | browser | manual | uncheckable | run.
+# Whether a check can start: its first word, when that is a plain name, must be a command here. Anything else (an
+# assignment, a quote, a group) is the shell's to judge. A tool that is not there says nothing of the access (harbor#1969).
+probe_tool() { # <cmd>
+  case "${1%%[[:blank:]]*}" in ''|*[!A-Za-z0-9._/+-]*) return 0 ;; esac
+  command -v "${1%%[[:blank:]]*}" > /dev/null 2>&1
+}
+
+# What kind of probe a command is, before anything runs: refused | browser | manual | uncheckable | missing | run.
 # Sets _plits to the backticked literals of <expect>. The one classifier for run_probe and probe_one
 # (`harbor access status` and `rotate`), so a register entry and a card share one idea of what a read is.
 probe_class() { # <cmd> <expect>
@@ -961,6 +968,7 @@ probe_class() { # <cmd> <expect>
   elif printf '%s' "$1" | /usr/bin/grep -qE "$BROWSER_CHECK"; then echo browser
   elif printf '%s' "$1" | /usr/bin/grep -qE "$MANUAL_VERBS"; then echo manual
   elif [ -z "$_plits" ]; then echo uncheckable
+  elif ! probe_tool "$1"; then echo missing
   else echo run; fi
 }
 
@@ -1049,17 +1057,20 @@ run_probe() { # <label> <cmd> <expect> <card> — sets _pv: pass|fail|instrument
 
 # One probe for `harbor access status|rotate`: prints ONE verdict word and never the probe's output, which a
 # failing CLI can fill with its own credential.
-# Exit 0 pass, 1 fail|timeout|refused, 3 browser|manual|uncheckable (not machine-decidable).
+# Exit 0 pass, 1 fail|timeout|refused, 3 browser|manual|uncheckable|missing (not machine-decidable).
+# PROBE_FILE: where the word goes too, for a caller whose runner discards the output (secret rotate).
+verdict() { printf '%s\n' "$1"; [ -z "$PROBE_FILE" ] || printf '%s\n' "$1" > "$PROBE_FILE"; }
 probe_one() { # <cmd> <expect>
   _ok=$(probe_class "$1" "$2")
   case "$_ok" in
-    refused) echo refused; return 1 ;;
-    browser|manual|uncheckable) echo "$_ok"; return 3 ;;
+    refused) verdict refused; return 1 ;;
+    browser|manual|uncheckable|missing) verdict "$_ok"; return 3 ;;
   esac
   run_watched "$1"
-  if [ "$_pto" -eq 1 ]; then echo timeout; return 1; fi
-  if [ -z "$(probe_missing "$_pout" "$(probe_lits "$2")")" ]; then echo pass; return 0; fi
-  echo fail; return 1
+  if [ "$_pto" -eq 1 ]; then verdict timeout; return 1; fi
+  if [ "$_prc" -eq 126 ] || [ "$_prc" -eq 127 ]; then verdict missing; return 3; fi   # the tool's, as in run_probe
+  if [ -z "$(probe_missing "$_pout" "$(probe_lits "$2")")" ]; then verdict pass; return 0; fi
+  verdict fail; return 1
 }
 
 # Tally one verdict into the six buckets of a summary line: <prefix>_p pass, _f access-FAIL, _i instrument, _b browser,
@@ -1735,7 +1746,7 @@ case "$1" in
   --accounts)  shift; want_dir "${1:-}"; accounts_dir "${1:-$ACCESS_DIR_DEFAULT}" ;;
   --ui-hosts)  shift; want_dir "${1:-}"; ui_hosts_map "${1:-$ACCESS_DIR_DEFAULT}" ;;
   --run)       shift; want_dir "${1:-}"; run_dir "${1:-$ACCESS_DIR_DEFAULT}" ;;
-  --probe)     [ $# -eq 3 ] || usage; probe_one "$2" "$3" && exit 0 || exit $? ;;
+  --probe)     [ $# -eq 3 ] || [ $# -eq 4 ] || usage; PROBE_FILE="${4:-}"; probe_one "$2" "$3" && exit 0 || exit $? ;;
   --classify)  [ $# -eq 3 ] || usage; probe_class "$2" "$3" ;;
   --coverage)  shift; [ $# -ge 1 ] || usage
                want_dir "${2:-}"; coverage_dir "$1" "${2:-$ACCESS_DIR_DEFAULT}" ;;

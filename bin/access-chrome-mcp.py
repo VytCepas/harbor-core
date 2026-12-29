@@ -14,8 +14,8 @@ permission entry; there is no server-wide allow. The tool runs bin/access-browse
 list, never a shell string, so every guardrail of the CLI (the verb allowlist, the host allowlist read from
 contracts/browser-agent-hosts.txt, the private layer's lists and the operator's own yeses, the upload and filename checks) is the
 one that decides. A project's settings `env` reaches this process too, so the CLI runs under /bin/sh with a fixed PATH
-and only the locale, HOME, TMPDIR and session variables passed on: the CLI's own test seams (HARBOR_ACCESS_PLAYWRIGHT_CLI, the private
-host list) cannot be set from a repo.
+(for intake also this file's own folder, last) and only the locale, HOME, TMPDIR and session variables passed on: the CLI's
+own test seams (HARBOR_ACCESS_PLAYWRIGHT_CLI, the private host list) cannot be set from a repo.
 The CLI names its browser session from CLAUDE_CODE_SESSION_ID; without it this process names one per parent session
 (mcp-<ppid>), so two sessions never share a page. `harbor chrome` on the CLI stays for the operator's own terminal.
 
@@ -110,6 +110,9 @@ def call(name, arguments):
     args = arguments.get('args', [])
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args): return 'args must be a list of strings', True
     env = session_env()
+    # A key's test starts one of the tools installed beside this file (secret, a pack's own): last, so no name shadows the
+    # system's, and never ~/.local/bin, whose links lead into a checkout a session can edit (harbor#1969).
+    if verb == 'intake': env['PATH'] = PATH + ':' + HERE
     if verb == 'confirm-click':
         if not ask_rule_present():
             return ('  FAIL: confirm_click refused: settings.json has no permissions.allow or permissions.ask rule for %s, so no decision about it is on record\n'

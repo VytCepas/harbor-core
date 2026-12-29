@@ -36,7 +36,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | fixture | fixtures/ | element | source | living | 515 |
 | template | templates/ | component | source | living | 16 |
 | registry | registries/ | component | source | versioned | 97 |
-| test | tests/ | component | source | living | 810 |
+| test | tests/ | component | source | living | 811 |
 | report | docs/reports/ | element | report | dated | 2 |
 | design | docs/design/ | component | source | living | 11 |
 | context-map | docs/context-map.md | system | generated | generated | 1 |
@@ -75,7 +75,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `standards/` | 33 | 1 | 1 |
 | `systemd/` | 7 | 1 | 1 |
 | `templates/` | 16 | 3 | 1 |
-| `tests/` | 810 | 30 | 1 |
+| `tests/` | 811 | 30 | 1 |
 | `tools/` | 33 | 2 | 1 |
 | `vendor/` | 105 | 1 | 1 |
 | `worklog/` | 1 | 1 | 1 |
@@ -102,7 +102,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | housekeeping | control-plane | 1 | 2 | 0 | 3 | 0 | 0 |
 | hub |  | 14 | 40 | 1 | 7 | 0 | 5 |
 | library | policy-function | 12 | 0 | 0 | 4 | 0 | 0 |
-| lint | control-plane | 26 | 81 | 0 | 21 | 5 | 41 |
+| lint | control-plane | 26 | 82 | 0 | 21 | 5 | 41 |
 | member | control-plane | 22 | 95 | 1 | 14 | 7 | 3 |
 | memory | memory-store | 7 | 12 | 1 | 26 | 0 | 1 |
 | pack | catalog | 1 | 0 | 1 | 1 | 0 | 0 |
