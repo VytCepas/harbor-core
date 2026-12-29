@@ -164,6 +164,8 @@ rm -f "$WD/.shown"; : > "$CALLS"
 t_eq "intake is the shell agent's: the value never passes through this server" "exit 0" "$(mcp intake e28 rotate rtbhouse-api-analytics)"
 t_has "...its args reach the agent as a list" "$(txt)" "$(printf 'arg=intake\narg=e28\narg=rotate\narg=rtbhouse-api-analytics')"
 t_has "...as an agent's call" "$(txt)" "enforce=1"
+_sys=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+t_has "...with the server's own folder last on PATH, where a key's test finds its tool (harbor#1969)" "$(txt)" "path=$_sys:$(CDPATH='' cd -- "$X/bin" && pwd -P) private="
 t_eq "...and the server sent the daemon nothing" 0 "$(grep -c . "$CALLS")"
 sed 's/ \&\& noWindow(wd) \&\& copyClick(lab)) refuse(/ \&\& false) refuse(/' "$SRV" > "$T_TMP/lmut/bin/access-chrome-mcp.ts"
 t_eq "CONTROL: the copy mutant differs from the server" yes "$(cmp -s "$SRV" "$T_TMP/lmut/bin/access-chrome-mcp.ts" || echo yes)"

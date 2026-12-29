@@ -513,6 +513,7 @@ tests/lint/name/issue-taxonomy.test.sh
 tests/lint/name/validators.test.sh
 tests/lint/name/overlay.test.sh
 tests/lint/name/vendored.test.sh
+tests/lint/name/installed.test.sh
 tests/lint/pr/pr.test.sh
 tests/context/injection-rule/name-note-create.test.sh
 tests/lint/renderer/renderer.test.sh
