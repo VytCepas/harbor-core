@@ -54,6 +54,10 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - A confined command can read `.env.example` in every project (`contracts/confinement-paths.txt`, harbor#1935).
   With it closed, `git add` and the lint of a fresh Yard project failed. `.env` and every other `.env.*` stay closed. A box takes the row
   when `sudo sh bin/deploy-confinement.sh` runs. The Read tool still refuses the file: a deny rule there takes no exception.
+- `harbor access get` works inside the sandbox (harbor#1969). It went round the sandbox's proxy, a confined command's only way out, so
+  every read ended in `http=000` even where the address was open. It now takes that proxy, only on this machine, and still no other
+  setting of the caller's; a token exchange that never got through is named as the network, not as a dead token.
+  A variable the caller had exported under a name the reader uses no longer carries a key into its helpers' environment.
 - A project made with Yard, at the pin of `vendor/scaffolder/MANIFEST.tsv`, meets every gate of a session under Harbor's rules in one
   test: its lint, its tests, a commit, both stop gates and the guards over those commands (`tests/standard/fresh-project/gates.test.sh`,
   harbor#1935). It fetches Yard, so without a network it fails and says that nothing was tested.
