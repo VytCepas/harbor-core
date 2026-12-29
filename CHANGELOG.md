@@ -39,6 +39,11 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   `gh` get to the project's GitHub; the owner also answers a question that a message ends with; a Yard project counts as ready only once a
   session has started in it and Yard's check is green after that; a setup without Harbor does not find Harbor's commands where a job has a
   GitHub. An arm whose session could not write to its own folder, or did not reach that GitHub, stops.
+- The bench's owner hears more of what a session asks (harbor#1941, first run of `from-nothing`): a message that says it waits for an answer
+  is answered wherever its questions stand, a question that asks two things gets both answers, and a row may say from which request on it
+  holds (`since`). The table of `from-nothing` knows what the first five real sessions asked.
+- Test strength has no number where a session's tests start the program as a command (harbor#1941): mutmut does not see into one, and gave
+  0.22 to tests that catch 64 of 80 planted faults.
 - A job that starts from nothing (harbor#1941): `from-nothing` is a folder with two months of a till and three lines of README, and seven
   short requests, each a session of its own. No page settles anything there. Its owner says once, in passing, what holds from then on
   (`said` in `marks.toml`), and eight forks show whether that was thought of and kept for the session that needs it. Its quiet twin is
