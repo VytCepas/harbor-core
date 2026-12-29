@@ -177,9 +177,6 @@ suite_count() { # <suite> <label>
   _sc_measured=1; _o=0
   _sc_list="$(suite_files "${1%.sh}")" || _sc_list=""
   [ -n "$_sc_list" ] || _sc_list="$ROOT/bin/$1"
-  # Minutes with no word read as a hang (harbor#1969). The quick form reads docs/generated/status.md, so it is named only where that exists.
-  _sc_quick=''; [ ! -f "$OUTD/docs/generated/status.md" ] || _sc_quick='; `harbor status --json-fast` reads the last counts in seconds'
-  log_note "running $2 to count its assertions, which takes minutes: no count is recorded for the scripts as they are now$_sc_quick"
   while IFS= read -r _sc_f; do
     _sc_rc=0
     HARBOR_TEST_IN_SUITE=1 sh "$_sc_f" > "$_sc_raw" 2>&1 || _sc_rc=$?

@@ -181,9 +181,6 @@ REPO="$T/repo"; make_repo "$REPO" box plain
 _cr="$(printf '%s' '{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"touch ~/x"},"tool_response":{"stdout":"","stderr":"touch: x: Operation not permitted"}}' \
   | CLAUDE_CONFIG_DIR="$T/cfg" CLAUDE_PROJECT_DIR="$REPO" HARBOR_SCOPE_MANAGED_SETTINGS="$T/managed/managed-settings.json" /bin/sh "$ENGINE" --explain 2>&1)"
 t_has "confinement-refused fires on a refused write while the marker is present" "$_cr" "FIRE confinement-refused"
-_cd="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"diff <(a) <(b)"},"tool_response":{"stderr":"diff: /dev/fd/11: Operation not permitted"}}' \
-  | HARBOR_SCOPE_MANAGED_SETTINGS="$T/managed/managed-settings.json" /bin/sh "$T_ROOT/context-rules/user/confinement-refused.sh")"
-t_has "...and it names the way round a refused diff <( )" "$_cd" 'diff =(a) =(b)'
 rm -f "$T/managed/harbor-confinement"
 
 t_section "session-title-missing (harbor#1390): the note names the one tool that can write the title"

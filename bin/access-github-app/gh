@@ -53,7 +53,6 @@ if [ "${CLAUDECODE:-}" = 1 ]; then
   if [ -z "${GH_CONFIG_DIR:-}" ] && ! cat "$HOME/.config/gh/config.yml" >/dev/null 2>&1; then
     GH_CONFIG_DIR="${TMPDIR:-/tmp}/harbor-gh-config"; mkdir -p "$GH_CONFIG_DIR"; export GH_CONFIG_DIR
   fi
-  # Its telemetry host is closed to a confined command, so every call ended in the sandbox's warning (harbor#1969).
-  GH_TOKEN="$_t" GH_TELEMETRY=false exec "$REAL" "$@"
+  GH_TOKEN="$_t" exec "$REAL" "$@"
 fi
 exec "$REAL" "$@"

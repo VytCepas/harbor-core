@@ -54,9 +54,6 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 - A confined command can read `.env.example` in every project (`contracts/confinement-paths.txt`, harbor#1935).
   With it closed, `git add` and the lint of a fresh Yard project failed. `.env` and every other `.env.*` stay closed. A box takes the row
   when `sudo sh bin/deploy-confinement.sh` runs. The Read tool still refuses the file: a deny rule there takes no exception.
-- Three needless irritations in a session are gone (harbor#1969): `gh` no longer tries to send telemetry to a host the sandbox closes, so its
-  calls do not end in a warning; `harbor status` says that it is counting and how to get the last counts in seconds; the note on a sandbox
-  refusal names the way round `diff <( )`. The first arrives with the installer of the GitHub App scripts (`bin/access-github-app-install.sh`).
 - `harbor access get` works inside the sandbox (harbor#1969). It went round the sandbox's proxy, a confined command's only way out, so
   every read ended in `http=000` even where the address was open. It now takes that proxy, only on this machine, and still no other
   setting of the caller's; a token exchange that never got through is named as the network, not as a dead token.
