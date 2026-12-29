@@ -206,7 +206,7 @@ case "$ACTION" in tree|changed|added) [ -f "$ROOT/standards/naming/registers.tsv
 _rg="$(reg_file registers.tsv)"
 [ -r "$_rg" ] || { log_fail "the registry has no readable registers.tsv — nothing was judged"; log_fix "ls $REG"; log_end || :; exit "$UNCHECKED"; }
 FILES="$(awk -F'\t' '/^#/ || /^[ \t]*$/ { next } !h++ { next } $2 ~ /^[a-z][a-z0-9-]*\.tsv$/ && !s[$2]++ { printf "%s ", $2 }' "$_rg")"
-for _f in terms.tsv aliases.tsv exemptions.tsv controls.tsv surfaces.tsv kinds.tsv repo-kinds.tsv registers.tsv renames.tsv words.tsv; do
+for _f in terms.tsv aliases.tsv exemptions.tsv controls.tsv surfaces.tsv kinds.tsv repo-kinds.tsv registers.tsv renames.tsv words.tsv label-axes.tsv; do
   case " $FILES " in *" $_f "*) ;; *)
     log_fail "registers.tsv has no row naming $_f, which the judge reads — nothing was judged"
     log_fix "add its row to $REL_REG/registers.tsv (id, file, select, census, note)"; log_end || :; exit "$UNCHECKED" ;;
@@ -347,7 +347,7 @@ function seg_check(subj, seg, isleaf, ctx, path, fmode,   s, n, P, i, stem, py, 
   stem = P[1]
   py = (isleaf && n == 2 && P[2] == "py" && fmode != "100755" && path !~ /^bin\//)
   if (py) { if (stem ~ /[^a-z0-9_]/) emit("name.separator", subj, "an importable Python module is snake case: " q(seg) " (D-41)") }
-  else if (stem ~ /[^a-z0-9-]/) emit("name.separator", subj, "a character other than a-z, 0-9 and - in " q(seg) " (§6.2)")
+  else if (stem ~ /[^a-z0-9-]/ && !(stem ~ /^[a-z0-9_]+$/ && (path in PKG))) emit("name.separator", subj, "a character other than a-z, 0-9 and - in " q(seg) " (§6.2)")
   for (i = 2; i <= n; i++)
     if (!(("extension" SUBSEP P[i]) in IS)) { emit("name.extension", subj, q(P[i]) " in " q(seg) " is not a registered extension (§6.3)"); break }
   gsub(/^_+|_+$/, "", stem); gsub(/_+/, "_", stem)
@@ -689,6 +689,15 @@ function vendor_check(subj, name,   sid, r, k, pre, cl) {
   if (("client" in VAL) && cl !~ /^[A-Z0-9][A-Za-z0-9]*( [A-Z0-9][A-Za-z0-9]*)*$/)
     emit(SRULE[sid], subj, shape_msg(sid, "the client " q(cl) " is words that each start with a capital or a digit"))
 }
+# harbor#1427 (D-110): a label is a row of label-axes.tsv by the name GitHub carries, or a value after a `<prefix>*` row.
+function label_check(subj, name,   i, k) {
+  for (i = 1; i <= NLAB; i++) {
+    if (LAB[i] == name) return
+    k = length(LAB[i]) - 1
+    if (substr(LAB[i], k + 1) == "*" && length(name) > k && substr(name, 1, k) == substr(LAB[i], 1, k)) return
+  }
+  emit("name.label", subj, q(name) " is not a label of standards/naming/label-axes.tsv: use one of its rows, or add the row first (D-110)")
+}
 function skill_check(subj, name,   r) {
   r = tmatch("skill", tolower(name), "")
   if (r != "") emit(SRULE["skill"], subj, shape_msg("skill", r))
@@ -730,6 +739,8 @@ function leafctx(S, n,   leaf) {
 }
 function file_rec(path, fmode,   n, S, i, acc) {
   n = split(path, S, "/")
+  acc = path
+  if (sub(/\/__init__\.py$/, "", acc)) PKG[acc] = 1   # a package at its birth
   acc = ""
   for (i = 1; i <= n; i++) {
     acc = (i == 1) ? S[i] : acc "/" S[i]
@@ -761,6 +772,7 @@ function check_rec(sf, nm,   p) {
   else if (sf == "field") field_check("field:" nm, nm)
   else if (sf == "commit") commit_check("commit:" nm, nm)
   else if (sf == "branch") branch_check("branch:" nm, nm)
+  else if (sf == "label") label_check("label:" nm, nm)
   else if (sf == "secret") secret_check("secret:" nm, nm)
   else if (sf == "access-entry") entry_check("access-entry:" nm, nm)
   else if (sf == "vendor-credential") vendor_check("vendor-credential:" nm, nm)
@@ -790,6 +802,8 @@ BEGIN {
   split("tool-required world-name legacy", L, " "); for (i in L) EKIND[L[i]] = 1
   split("family verb domain system", OGRAM, " ")   # the classes a name slot parses (slotclass); a repo family takes none of them
   TODAYN = jdn(today)
+  while ((getline l < packages) > 0) PKG[l] = 1   # the folders that Python imports: named as a module is, in snake case (D-41)
+  close(packages)
   if (exbase != "") {
     while ((getline l < exbase) > 0) {
       if (l ~ /^#/ || l == "") continue
@@ -957,6 +971,8 @@ FILENAME != recfile {
       if (hb && (rb !~ /^[0-9]+\.\.([0-9]+|\*)$/ || (rb !~ /\*$/ && substr(rb, 1, index(rb, ".") - 1) + 0 > substr(rb, index(rb, "..") + 2) + 0)))
         emit("name.registry-shape", "kind:" id ":relations", "bound " q(RR[i]) " is not <min>..<max>, min no more than max, max a number or * (harbor#996 G2)")
     }
+  } else if (sh == "label-axes.tsv") {
+    if (col(f, "value") != "-") LAB[++NLAB] = id   # an axis row is no label
   } else if (sh == "repo-kinds.tsv") {
     RKREQ[id] = col(f, "required")
   } else if (sh == "registers.tsv") {
@@ -1095,6 +1111,11 @@ END {
 }
 '
 
+packages() { # -> every folder that holds an __init__.py, in git or about to be
+  { if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then git -C "$ROOT" -c core.quotePath=false ls-files -co --exclude-standard -- '*__init__.py'
+    else ( cd "$ROOT" && find . -type f -name __init__.py ! -path './.git/*' ! -path './build/*' | sed 's#^\./##' ); fi; } | sed -n 's#/__init__\.py$##p'
+}
+
 judge() { # <mode> <records> [nolegacy] -> the judge's output
   _jm="$1"; _jr="$2"; _jn="${3:-0}"
   _ex="$EXBASE"
@@ -1104,10 +1125,11 @@ judge() { # <mode> <records> [nolegacy] -> the judge's output
       git -C "$ROOT" show "$_mb:$REL_REG/exemptions.tsv" > "$T/exbase.tsv" 2>/dev/null && _ex="$T/exbase.tsv"
     fi
   fi
+  [ -f "$T/packages" ] || packages > "$T/packages"
   # One argument per registry file, so a registry under a path with a space (a member's "Program Files") is read whole (harbor#978).
   set --; for _f in $FILES; do set -- "$@" "$(reg_file "$_f")"; done
   # shellcheck disable=SC2086 # pack term files sit under the config dir, none with spaces by construction
-  awk -v mode="$_jm" -v surface="$SURFACE" -v today="$TODAY" -v exbase="$_ex" -v recfile="$_jr" -v root="$ROOT" \
+  awk -v mode="$_jm" -v surface="$SURFACE" -v today="$TODAY" -v exbase="$_ex" -v recfile="$_jr" -v root="$ROOT" -v packages="$T/packages" \
       -v nolegacy="$_jn" -v files="$FILES" -v unlisted="$UNLISTED" -v priv="$PRIV" -v packt="$PACKT" \
       -v ovw="$OVW" -v ovf="$OVF" -v ovhome="$OVHOME" -v foreign="$FOREIGN" \
       "$JUDGE" "$@" ${PRIV:+"$PRIV"} $PACKT ${OVW:+"$OVW"} ${OVF:+"$OVF"} "$_jr"
@@ -1485,16 +1507,11 @@ gen() { # <view> -> writes under build/, prints the path
       fi
       printf '%s\n' "$_out/cli-tree.txt" ;;
     labels)
-      # D-30, harbor#1427: every label is <axis>:<value>, and this is THE list a sync or a scaffolder creates from: the
-      # family labels terms.tsv derives, then every other label row of label-axes.tsv (the explicit meaning wins nothing
-      # over a family's; a name is listed once). The axis rows are not labels. Descriptions are cut to GitHub's 100.
-      awk -F'\t' 'BEGIN { print "# generated by bin/lint-name.sh --gen labels from standards/naming/terms.tsv and label-axes.tsv — do not edit"; print "name\tdescription" }
-        FILENAME == ARGV[1] { if ($0 ~ /^#/ || !H[FILENAME]++) next
-          if ($2 ~ /(^|,)family(,|$)/) { d = $11; sub(/^Family: /, "", d); seen["family:" $1] = 1; print "family:" $1 "\t" substr(d, 1, 100) }
-          next }
-        /^#/ || !G[FILENAME]++ { next } $3 == "-" || ($1 in seen) { next }
-        { print $1 "\t" substr($9, 1, 100) }' \
-        "$(reg_file terms.tsv)" "$(reg_file label-axes.tsv)" > "$_out/labels.tsv"; printf '%s\n' "$_out/labels.tsv" ;;
+      # D-110, harbor#1427: THE list a sync or a scaffolder creates from: the `ok` label rows of label-axes.tsv, by the
+      # names in use. An axis row is no label, and a `local` one is only accepted. Descriptions are cut to GitHub's 100.
+      awk -F'\t' 'BEGIN { print "# generated by bin/lint-name.sh --gen labels from standards/naming/label-axes.tsv — do not edit"; print "name\tdescription" }
+        /^#/ || !H[FILENAME]++ { next } $3 != "-" && $7 == "ok" { print $1 "\t" substr($8, 1, 100) }' \
+        "$(reg_file label-axes.tsv)" > "$_out/labels.tsv"; printf '%s\n' "$_out/labels.tsv" ;;
     vale)
       _v="$ROOT/build/vale"; mkdir -p "$_v/styles/Harbor"
       printf '%s\n' '# generated by bin/lint-name.sh --gen vale from standards/naming/aliases.tsv — do not edit' \
@@ -1515,16 +1532,14 @@ gen() { # <view> -> writes under build/, prints the path
         /^#/ || !H[FILENAME]++ { next } $3 == "spelling" { printf "  \047%s\047: %s\n", $1, $2 }' "$(reg_file aliases.tsv)" > "$_v/styles/Harbor/Spelling.yml"
       printf '%s\n' "$_v/.vale.ini" ;;
     issue-taxonomy)
-      # harbor#978: the connector's taxonomy format from label-axes.tsv, so the label list has one source. The
-      # legacy-to-new map goes beside it. Neither is committed and nothing on GitHub is renamed by either.
+      # harbor#978: the connector's taxonomy format from label-axes.tsv's `ok` rows, so the label list has one source
+      # (tests/lint/name/issue-taxonomy.test.sh holds the rows of contracts/issue-taxonomy.tsv to it). Never committed.
       awk -F'\t' 'BEGIN { print "# generated by bin/lint-name.sh --gen issue-taxonomy from standards/naming/label-axes.tsv — do not edit"
                           print "# FORMAT: kind <TAB> label <TAB> glob|- <TAB> meaning; #AXIS <TAB> axis <TAB> min <TAB> max <TAB> who sets it" }
         /^#/ || !H[FILENAME]++ { next }
-        $3 == "-" { printf "#AXIS\t%s\t%s\t%s\t%s\n", $2, $6, $7, $9; next }
-        { printf "%s\t%s\t%s\t%s\n", $2, $1, $5, $9 }' "$(reg_file label-axes.tsv)" > "$_out/issue-taxonomy.tsv"
-      awk -F'\t' 'BEGIN { print "# generated by bin/lint-name.sh --gen issue-taxonomy from standards/naming/label-axes.tsv — do not edit"
-                          print "legacy\tlabel\tstatus" }
-        /^#/ || !H[FILENAME]++ { next } $3 != "-" { printf "%s\t%s\t%s\n", $4, $1, $8 }' "$(reg_file label-axes.tsv)" > "$_out/label-map.tsv"
+        $7 != "ok" { next }
+        $3 == "-" { printf "#AXIS\t%s\t%s\t%s\t%s\n", $2, $5, $6, $8; next }
+        { printf "%s\t%s\t%s\t%s\n", $2, $1, $4, $8 }' "$(reg_file label-axes.tsv)" > "$_out/issue-taxonomy.tsv"
       printf '%s\n' "$_out/issue-taxonomy.tsv" ;;
     vendors)
       # harbor#985: the vendor-token map a dialect checker reads (azimuth's check-naming), so the vendor list has one source.

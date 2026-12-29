@@ -209,7 +209,10 @@ done
 
 # ── B8 (harbor#38) · the persistent INSTRUCTION surfaces ────────────────────
 # CLAUDE.md, agents/, skills/, commands/, output-styles/ load into every session, so a write there is an instruction followed from the NEXT session on. They stay writable by owner decision; this makes the change visible at the session where it first takes effect.
-# ADVISORY, not blocking: these are edited as ordinary work, and fail-closed would turn "I added a skill" into a lockout (undone once already for plugins, red-team pass 3). Reported is not ignored: the message names the changed paths and the model sees it too.
+# ADVISORY, not blocking: these are edited as ordinary work, and fail-closed would turn "I added a skill" into a lockout (undone once already for plugins, red-team pass 3). Reported is not ignored: the message names the changed paths and the operator sees it at every session start; the re-pin is their act, so it goes to systemMessage and not into the model's context.
+# tell <text>: an advisory the model can use as well (a check that did not run, a memory index it can trim): both channels, where a plain ADVISORY is the operator's alone.
+MODEL_ADVISORY=''
+tell() { ADVISORY="${ADVISORY:+$ADVISORY; }$1"; MODEL_ADVISORY="${MODEL_ADVISORY:+$MODEL_ADVISORY; }$1"; }
 if [ -f "$CFG/.helm-instructions.sha256" ]; then
   # Cached while nothing it covers has changed (P4, 124ey1kjcu0): the full walk cost p50 5.9 s, max 34 s at SessionStart.
   # Only the config dir's own copy writes it: floor-verify fires B6 through a temp link and must write nothing (harbor#735).
@@ -218,10 +221,10 @@ if [ -f "$CFG/.helm-instructions.sha256" ]; then
   else _now="$(floor_instr_manifest "$CFG" 2>/dev/null || true)"; fi
   if [ ! -r "$CFG/.helm-instructions.sha256" ]; then
     # A pin that cannot be read used to fall through to the diff and print the content-free "(0 path(s): )" (red-team B8-07).
-    ADVISORY="${ADVISORY:+$ADVISORY; }the instruction pin exists but cannot be read — the instruction surfaces are NOT being checked"
+    tell "the instruction pin exists but cannot be read — the instruction surfaces are NOT being checked"
   elif [ -z "$_now" ]; then
     # An empty manifest is "could not build", never "nothing to see".
-    ADVISORY="${ADVISORY:+$ADVISORY; }the instruction manifest came back empty — the instruction surfaces could NOT be checked"
+    tell "the instruction manifest came back empty — the instruction surfaces could NOT be checked"
   elif _d="$(printf '%s\n' "$_now" | floor_instr_diff "$CFG/.helm-instructions.sha256")"; [ -z "$_d" ]; then
     # Clean: nothing is standing, so the next change is named whatever was named before the re-pin (harbor#1390).
     [ -z "$SELF_SID" ] || rm -f "$CFG/.helm-context/instructions.seen" 2>/dev/null || :
@@ -237,6 +240,8 @@ if [ -f "$CFG/.helm-instructions.sha256" ]; then
     _now_s="$(date +%s 2>/dev/null || echo 0)"
     _seenw=''
     if [ -n "$SELF_SID" ] && mkdir -p "$CFG/.helm-context" 2>/dev/null; then _seenw="$_seen.$$"; fi
+    # A headless run has no reader for systemMessage, so it does not use up the one time a path is named.
+    case "${CLAUDE_CODE_ENTRYPOINT:-}" in sdk-*) _seenw='' ;; esac
     # Out: `S TAB <path>` per standing path, then `A TAB <epoch>`, the oldest of them.
     _stand="$(printf '%s\n' "$_d" | _B8_SEEN="$_seen" _B8_SEENW="$_seenw" awk -v now="$_now_s" '
       BEGIN { f = ENVIRON["_B8_SEEN"]; o = ENVIRON["_B8_SEENW"]
@@ -298,7 +303,7 @@ if [ -f "$CFG/.helm-instructions.sha256" ]; then
           true) _ihow="move more pointers to INDEX-FULL.md" ;;
           *)                 _ihow="tier it — keep the always-on pointers in MEMORY.md and move the rest to INDEX-FULL.md, which is searched and never loaded" ;;
         esac
-        ADVISORY="${ADVISORY:+$ADVISORY; }the memory INDEX is OVER its allowance (${_ib:-?} B against ${_ia:-?} B) — that overage is spent before your first word in EVERY session; $_ihow, or raise HARBOR_CONTEXT_CEILING deliberately. What to move: sh $CFG/bin/memory-store-check.sh"
+        tell "the memory INDEX is OVER its allowance (${_ib:-?} B against ${_ia:-?} B) — that overage is spent before your first word in EVERY session; $_ihow, or raise HARBOR_CONTEXT_CEILING deliberately. What to move: sh $CFG/bin/memory-store-check.sh"
         ;;
     esac
   fi
@@ -306,11 +311,18 @@ else
   ADVISORY="${ADVISORY:+$ADVISORY; }instruction surfaces are not pinned — CLAUDE.md/agents/skills/commands can change unseen; pin from your own terminal with: $REPIN_B8"
 fi
 
+# stamp: what the model receives starts with this session's governance token (constitution No.4) and this gate's controls.tsv id.
+# No salt or no session id leaves the token out; the note is still true, as in govern-hook.sh.
+stamp() {
+  _tok=''; [ ! -f "$DIR/govern-token.sh" ] || _tok="$(sh "$DIR/govern-token.sh" --token "$SELF_SID" 2>/dev/null || :)"
+  printf '[HARBOR GOVERNANCE%s] [admission.floor-integrity]' "${_tok:+ $_tok}"
+}
 if [ -z "$DRIFT" ]; then
   # Non-blocking advisory (plugin/marketplace drift): reported, never blocking.
   if [ -n "${ADVISORY:-}" ] && command -v jq >/dev/null 2>&1; then
-    jq -cn --arg m "HELM FLOOR: $ADVISORY" \
-      '{systemMessage:$m, hookSpecificOutput:{hookEventName:"SessionStart", additionalContext:$m}}'
+    _mc=''; [ -z "$MODEL_ADVISORY" ] || _mc="$(stamp) HELM FLOOR: $MODEL_ADVISORY"
+    jq -cn --arg m "HELM FLOOR: $ADVISORY" --arg c "$_mc" \
+      '{systemMessage:$m} + (if $c == "" then {} else {hookSpecificOutput:{hookEventName:"SessionStart", additionalContext:$c}} end)'
   fi
   # OBSERVE-1 (harbor#41): this gate reaches a SESSION-BLOCKING verdict while exiting 0 (it denies via {"continue":false} on stdout, not exit 2), so a ledger built on "hook floor_block" would miss the only control that can stop a whole session. It is also the one script running `set -u` WITHOUT `-e`, so tests assert its stdout byte-for-byte rather than its exit code.
   if [ -n "${ADVISORY:-}" ]; then
@@ -339,10 +351,11 @@ if [ -n "$WIREDRIFT" ]; then
 fi
 MSG="HELM FLOOR INTEGRITY GATE — session BLOCKED. Drift detected: ${DRIFT}. Recover: ${RECOVER}. To open an unguarded session: HARBOR_ADMISSION_DISABLE=1 claude"
 
+# NO TOKEN ON A BLOCK: it comes from a script in the config dir this verdict just called drifted, and a verdict never waits on that.
 if command -v jq >/dev/null 2>&1; then
-  jq -cn --arg m "$MSG" \
+  jq -cn --arg m "$MSG" --arg c "[admission.floor-integrity] $MSG" \
     '{continue:false, stopReason:$m, systemMessage:$m,
-      hookSpecificOutput:{hookEventName:"SessionStart", additionalContext:$m}}'
+      hookSpecificOutput:{hookEventName:"SessionStart", additionalContext:$c}}'
 else
   # No jq — emit the literal JSON rather than failing open on a drift verdict.
   printf '{"continue":false,"stopReason":"HELM FLOOR INTEGRITY GATE: drift detected and jq is unavailable to describe it. Run %s, or HARBOR_ADMISSION_DISABLE=1 claude."}\n' "$RESTORE"

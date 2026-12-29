@@ -75,31 +75,82 @@ esac
 
 # stdin is consumed once: read it here and hand it to the guard (harbor#810: an unread payload is a deny).
 _cat=/bin/cat; [ -x "$_cat" ] || _cat=cat
-IN="$("$_cat" 2>/dev/null)" || pass_or_deny "the hook payload could not be read" wrapper-no-input.meta
+# harbor#1249: exec, or bash 3.2 forks a second time for cat, and that fork failing was the wrong deny. 126/127 with nothing
+# read means cat never started and stdin is whole: retry. Any other failure may have eaten part of the payload: deny.
+_try=0
+while :; do
+  IN="$(exec "$_cat" 2>/dev/null)"
+  case "$?:$_try:$IN" in
+    0:*) break ;;
+    126:[01]:|127:[01]:) _try=$((_try + 1)) ;;
+    *) pass_or_deny "the hook payload could not be read" wrapper-no-input.meta ;;
+  esac
+done
 # Pass 14 E-3: a payload jq rejects made every guard read empty and allow; nothing readable is nothing vetted.
 _pj="$_fjq"; [ -n "$_pj" ] || { [ -x /usr/bin/jq ] && _pj=/usr/bin/jq; } || _pj=jq
 printf '%s' "$IN" | "$_pj" -e 'type == "object"' >/dev/null 2>&1 \
   || { set_rule wrapper-bad-json; pass_or_deny "the hook payload is not JSON jq can parse, so no guard could read it" "$RULE"; }
 
 # The guard's stderr goes to a mktemp file (harbor#555: only $TMPDIR is writable in the confinement; /tmp is the fallback).
-# /usr/bin first: a stripped PATH must not deny (B9).
-_ef="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null || mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null \
+# /usr/bin first: a stripped PATH must not deny (B9). The exec saves a fork that can fail, as for cat above.
+_ef="$(exec /usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null)" \
+  || _ef="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null || mktemp "${TMPDIR:-/tmp}/floor-hook.XXXXXX" 2>/dev/null \
   || /usr/bin/mktemp /tmp/floor-hook.XXXXXX 2>/dev/null || mktemp /tmp/floor-hook.XXXXXX 2>/dev/null)" \
   || pass_or_deny "no temp file for the guard's stderr could be made" wrapper-no-tmp.meta
-if [ "$_bin" = 1 ]; then OUT="$(printf '%s' "$IN" | "$GUARD" 2>"$_ef")"
-else OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"; fi
-RC=$?
-ERR="$("$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
-# A builtin printf (bash 3.2 as sh) interrupted by a signal exits 1 with this text and no verdict. The guard is pure, so
-# retry at most twice, only for that text on a code other than 0/2; the retry's verdict is the verdict.
-_try=0
-while [ "$_try" -lt 2 ] && [ "$_bin" = 0 ]; do   # a sh-only failure: a binary writes no builtin printf
-  case "$RC" in 0|2) break ;; esac
-  case "$ERR" in *"Interrupted system call"*) ;; *) break ;; esac
-  _try=$((_try + 1))
-  OUT="$(printf '%s' "$IN" | sh "$GUARD" 2>"$_ef")"
+# harbor#1911: the feeder's status is lost in the pipeline, so it writes a mark into the guard's stdout (fd 3) once the payload is in
+# whole or the guard has closed the pipe itself (off switch, quick allow). No mark: killed or cut short, so a 0 judged nothing.
+# Why not a file, and why SIGPIPE is ignored: docs/explanation/code-cases/bin-admission-hook.md
+_mark="fed.${_ef##*.}."
+feed() {
+  trap '' PIPE
+  # A byte that still goes in means the guard is reading: the payload was cut, no mark. Three tries: a signal can interrupt
+  # the byte as well. The write to fd 2 (/dev/null) takes what bash 3.2 kept from the failed ones and would put before the mark.
+  printf '%s' "$IN" || { { printf ' ' || printf ' ' || printf ' '; } && return 0; printf ' ' >&2; }
+  printf '%s' "$_mark" >&3
+}
+# harbor#1927: a shell that cannot write a heredoc's temp file (full disk; /var/tmp, /tmp and the current folder refuse) leaves an
+# sh guard's lookups empty, and it allows. So the guard's own shell first reads one back, or exits 75; then it becomes the guard.
+# A damaged guard is no verdict either: bash 3.2's `.` stops at a zero byte and answers 0, so a file without its #! line ends 126.
+_sh_guard='IFS= read -r _hd <<HD && [ "$_hd" = whole ] || exit 75
+whole
+HD
+IFS= read -r _hd < "$0"; case "$_hd" in "#!"*) ;; *) exit 126 ;; esac
+unset _hd
+. "$0"'
+case "$GUARD" in */*) _sg="$GUARD" ;; *) _sg="./$GUARD" ;; esac   # `.` searches PATH for a bare name
+run_guard() { # sets OUT, RC, FED and ERR
+  if [ "$_bin" = 1 ]; then OUT="$({ feed 2>/dev/null | "$GUARD" 2>"$_ef" 3>&-; } 3>&1)"
+  else OUT="$({ feed 2>/dev/null | sh -c "$_sh_guard" "$_sg" 2>"$_ef" 3>&-; } 3>&1)"; fi
   RC=$?
-  ERR="$("$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
+  # The mark is in front unless the guard printed before it had read all. Then sed: the shell's own cut takes time^2 and keeps newlines.
+  FED=1
+  case "$OUT" in
+    "$_mark"*) OUT="${OUT#"$_mark"}" ;;
+    *"$_mark"*) _cut="$(printf '%s' "$OUT" | LC_ALL=C sed "s/fed[.]${_ef##*.}[.]//" 2>/dev/null)" || _cut="${OUT%%"$_mark"*}${OUT#*"$_mark"}"
+      OUT="$_cut" ;;
+    *) FED=0 ;;
+  esac
+  ERR="$(exec "$_cat" "$_ef" 2>/dev/null)" || ERR="fork: the guard's stderr could not be read"
+}
+run_guard
+# A blocking guard only judges (its one write is a ledger line) and $IN is whole, so a run that a signal, a fork or a descriptor
+# failure or a cut payload spoiled is run again, at most twice, and the retry's verdict is the verdict. 128 is bash's own fork
+# failure. A 2 is always a verdict: never retried. An advisory hook is not pure: annotate-web prints its label, then marks the
+# context as labelled, and a second run prints nothing. So what a spoiled advisory run printed is delivered, and it is not repeated.
+_try=0
+while :; do
+  case "$RC:$ERR" in
+    2:*) break ;;
+    128:*|*"fork: "*|*"Cannot fork"*|*"Resource temporarily unavailable"*|*"Too many open files"*|*"Cannot allocate memory"*) ;;
+    0:*) [ "$FED" = 0 ] || break ;;
+    75:*) [ "$_bin" = 0 ] || break ;;
+    *"Interrupted system call"*) [ "$_bin" = 0 ] || break ;;   # a sh-only failure: a binary writes no builtin printf
+    *) break ;;
+  esac
+  if [ "$ADVISORY" = 1 ] && [ -n "$OUT" ]; then printf '%s\n' "$OUT"; break; fi   # recorded below, exit 0
+  [ "$_try" -lt 2 ] || break
+  _try=$((_try + 1))
+  run_guard
 done
 rm -f "$_ef"
 
@@ -110,6 +161,16 @@ case "$RC:$ERR" in
     set_rule wrapper-resource-fail
     pass_or_deny "$(basename "$GUARD") allowed after a fork or file-descriptor failure, so the allow is unproven" "$RULE" ;;
 esac
+if [ "$RC:$_bin" = 75:0 ]; then
+  [ -n "$ERR" ] && printf '%s\n' "$ERR" >&2
+  set_rule wrapper-no-heredoc
+  pass_or_deny "${GUARD##*/} did not run: sh cannot write a heredoc's temp file (the disk is full, or /var/tmp, /tmp and the current folder all refuse writes)" "$RULE"
+fi
+if [ "$RC:$FED" = 0:0 ]; then
+  [ -n "$ERR" ] && printf '%s\n' "$ERR" >&2
+  set_rule wrapper-cut-payload
+  pass_or_deny "${GUARD##*/} allowed a payload that was cut on the way to it, so the allow is unproven" "$RULE"
+fi
 case "$RC" in
   0) [ -n "$OUT" ] && printf '%s\n' "$OUT"          # allow (pass any stdout through)
      [ -n "$ERR" ] && printf '%s\n' "$ERR" >&2
