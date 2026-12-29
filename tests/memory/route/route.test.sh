@@ -179,5 +179,43 @@ t_eq "13c: an EMPTY PORT_ROOT routes \$HOME/port" link "$(is_link "$(route_of "$
 mkdir -p "$T/ws"
 HOME="$T" PORT_ROOT="$T/ws/" HARBOR_SCOPE_REPO="$REPOROOT" sh "$T_ROOT/bin/memory-route.sh" --dir "$CFG" --apply >/dev/null 2>&1
 t_eq "13d: an exported PORT_ROOT, trailing slash and all, is the root routed" link "$(is_link "$(route_of "$T/ws")")"
+
+t_section "14 · something appears at the path between the check and the linking (harbor#1950)"
+# Stand-ins, first on PATH, play the other process: `ln` first puts $APPEARS where the tool is about to link, `rmdir` first swaps the empty folder for a link.
+mkdir -p "$T/stub" "$T/elsewhere"; _ln="$(command -v ln)"; _rmdir="$(command -v rmdir)"
+cat > "$T/stub/ln" <<STUB
+#!/bin/sh
+for _l in "\$@"; do :; done; case "\$_l" in */) _l="\${_l}memory" ;; esac
+case "\$APPEARS" in link) "$_ln" -s "$HOME_STORE" "\$_l" ;; elsewhere) "$_ln" -s "$T/elsewhere" "\$_l" ;; folder) mkdir "\$_l" ;; esac
+exec "$_ln" "\$@"
+STUB
+printf '#!/bin/sh\n"%s" "$1" && "%s" -s "%s" "$1"\nexec "%s" "$1"\n' "$_rmdir" "$_ln" "$HOME_STORE" "$_rmdir" > "$T/stub/rmdir"; chmod +x "$T/stub/ln" "$T/stub/rmdir"
+meets() { # <name> <what appears>: --apply over the new repo <name> while that happens, into $_out and $_c
+  mkrepo "$1"; [ "$2" != swap ] || mkdir -p "$(route_of "$T/$1")"
+  _out="$(PATH="$T/stub:$PATH"; APPEARS="$2"; export APPEARS; mr --apply)"; _c=$?
+}
+said() { case "$_out" in *"$1"*) echo "said, exit $_c" ;; *) echo "not said, exit $_c" ;; esac; }
+_held="$(ls "$HOME_STORE")"
+meets linked link
+t_eq "14a: another run's link: the store holds what it held" "$_held" "$(ls "$HOME_STORE")"
+t_eq "14a: the repo counts as routed" "said, exit 0" "$(said 'ROUTED linked')"
+meets swapped swap
+t_eq "14b: an empty folder another run swapped for a link counts as routed" "said, exit 0" "$(said 'ROUTED swapped')"
+meets opened folder
+t_eq "14c: a folder a starting session made is not a route" "said, exit 1" "$(said 'BLIND  opened')"
+t_eq "14c: nothing is put inside it" "" "$(ls -A "$(route_of "$T/opened")")"
+mr --apply >/dev/null
+t_eq "14c: and the next run routes it" link "$(is_link "$(route_of "$T/opened")")"
+meets astray elsewhere
+t_eq "14d: a link that leads elsewhere is not a route" "said, exit 1" "$(said 'BLIND  astray')"
+rm -f "$(route_of "$T/astray")"; mr --apply >/dev/null
+
+t_section "15 · a relative --dir makes links that lead to the store, an empty one is no folder at all (harbor#1950)"
+mkrepo near
+(cd "$T" && HOME="$T" PORT_ROOT="$T/port" HARBOR_SCOPE_REPO="$REPOROOT" sh "$T_ROOT/bin/memory-route.sh" --dir cfg --apply >/dev/null 2>&1); _c=$?
+t_eq "15: the new route leads to the store, exit 0" "$HOME_STORE 0" "$(CDPATH= cd -P -- "$(route_of "$T/near")" 2>/dev/null && pwd -P) $_c"
+from_cfg() { cd "$CFG" && HOME="$T" PORT_ROOT="$T/port" HARBOR_SCOPE_REPO="$REPOROOT" sh "$T_ROOT/bin/memory-route.sh" --dir "" --apply >/dev/null 2>&1; }
+rm -f "$(route_of "$T/near")"; (from_cfg); _c=$?  # from a folder that holds a store: it must not be taken for the target
+t_eq "15: an empty --dir stands down and writes nothing" "3 absent" "$_c $([ -L "$(route_of "$T/near")" ] && echo present || echo absent)"
 t_red check.memory-route   # the falsifier this suite names for them (harbor#1422)
 t_done

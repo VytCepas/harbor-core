@@ -25,6 +25,20 @@ X7E="$TMP/x7empty"; mkdir -p "$X7E/bin"; cp "$LINT" "$X7E/bin/"
 t_has "no readable payload at all is said out loud" "$(sh "$X7E/bin/lint-conventions.sh" --only X7 2>&1)" \
   'drift.payload-closure] could not read the installer payloads'
 
+t_section "X7: the core share joins the payload at install time (harbor#888, #1436)"
+mkdir -p "$X7R/standards/naming"; cp "$ROOT/standards/naming/kit.tsv" "$X7R/standards/naming/"
+t_hasnt "lint-name.sh, a core-share tool of kit.tsv, is shipped" "$(_x7lines)" 'invokes $DIR/lint-name.sh'
+awk -F'\t' '$3 != "bin/lint-name.sh"' "$ROOT/standards/naming/kit.tsv" > "$X7R/standards/naming/kit.tsv"
+t_has "…and with its kit row gone the call is reported again" "$(_x7lines)" 'invokes $DIR/lint-name.sh'
+cp "$ROOT/standards/naming/kit.tsv" "$X7R/standards/naming/"; mkdir "$X7R/keep"
+for _x7i in "$X7R"/bin/*-install.sh; do
+  [ -L "$_x7i" ] && continue
+  cp "$_x7i" "$X7R/keep/"; sed -i.bak -E 's/^(FILES|REFRESH_ONLY|GUARDS|PAYLOAD|GATES)=/export \1=/' "$_x7i"; rm -f "$_x7i.bak"
+done
+t_has "unreadable installer lists still say so: the core share does not stand in for them" "$(_x7lines)" 'verified NOTHING'
+cp "$X7R"/keep/*.sh "$X7R/bin/"; rm -r "$X7R/keep"
+rm -f "$X7R/standards/naming/kit.tsv"
+
 t_section "X7: \$SRC is followed where it means the config dir (harbor#313)"
 t_hasnt "\$SRC/admission-install.sh is silent while deploy-runtime-install.sh ships it" "$_X7_PRISTINE" 'invokes $SRC/admission-install.sh'
 sed -i.bak '/^FILES=/s/ admission-install\.sh//' "$X7R/bin/deploy-runtime-install.sh"
