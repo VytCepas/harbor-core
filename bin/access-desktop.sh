@@ -16,9 +16,11 @@
 # through LaunchServices (so macOS attributes the grants to the app, not the terminal) and relays one JSON line.
 # --confirm is the operator's: the MCP server passes it only from tools behind a permissions.ask rule.
 set -eu
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
+[ ! -d "$here/contracts" ] || root=$here   # the installed copy keeps its lists under bin/
 _app_default="$HOME/.local/lib/harbor/HarborDesktop.app"
 app="${HARBOR_ACCESS_DESKTOP_APP:-$_app_default}"
 dir="${HARBOR_ACCESS_DESKTOP_STATE:-$HOME/.local/state/harbor/desktop}"
@@ -36,18 +38,18 @@ ensure() {
   [ -d "$app" ] || { log_fail "helper not built: $app"; log_fix "sh bin/access-desktop-build.sh"; log_end || :; exit 3; }
   mkdir -p "$dir"; chmod 700 "$dir"
   bundles="$root/contracts/desktop-agent-bundles.txt"
-  hosts="$root/contracts/browser-agent-hosts.txt"
-  [ -n "$priv" ] && bundles="$bundles:$priv/desktop-bundles.txt" && hosts="$hosts:$priv/browser-hosts.txt"
+  hosts="$root/contracts/browser-agent-hosts.txt"; blocked="$root/contracts/browser-blocked-hosts.txt"
+  [ -n "$priv" ] && bundles="$bundles:$priv/desktop-bundles.txt" && hosts="$hosts:$priv/browser-hosts.txt" && blocked="$blocked:$priv/browser-blocked-hosts.txt"
   # -g: never brought forward; -j: launched hidden; LaunchServices makes the app its own responsible process.
   open -g -j -a "$app" --args serve "$sock" "bundles=$bundles" "words=$root/contracts/live-change-words.txt" \
-    "hosts=$hosts" "idle=${HARBOR_ACCESS_DESKTOP_IDLE:-900}" ||
+    "hosts=$hosts" "blocked=$blocked" "idle=${HARBOR_ACCESS_DESKTOP_IDLE:-900}" ||
     { log_fail "LaunchServices could not open $app"; log_fix "sh bin/access-desktop-build.sh"; log_end || :; exit 3; }
   i=0; while [ $i -lt 50 ]; do alive && return 0; i=$((i + 1)); sleep 0.1; done
   log_fail "helper did not answer on $sock within 5 s"; log_nofix "harbor#1440"; log_end || :; exit 3
 }
 
 verb="${1:-}"
-case "$verb" in -h|--help) sed -n 2,19p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; '') sed -n 4,12p "$0" >&2; exit 64 ;; esac
+case "$verb" in -h|--help) sed -n 2,20p "$0" | grep -v '^# shellcheck' | sed 's/^# \{0,1\}//'; exit 0 ;; '') sed -n 4,12p "$0" >&2; exit 64 ;; esac
 shift
 args='{}'; confirm=false
 for a in "$@"; do case "$a" in --confirm) confirm=true ;; *) args="$a" ;; esac; done

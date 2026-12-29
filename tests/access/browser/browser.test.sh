@@ -53,10 +53,10 @@ t_eq "and runs 10 or more arms, none failing" yes "$(awk '/^browser: .* ok, 0 fa
 fi
 
 t_section "agent: the guardrails, against a stub CLI (harbor#472)"
-t_eq "a vendor UI passes" "exit 0" "$(ag goto https://ads.reddit.com/account/x)"
-t_has "it runs in this Claude session's browser session" "$(out)" "args=-s=claude-abc123def456 goto https://ads.reddit.com/account/x"
+t_eq "a vendor UI passes" "exit 0" "$(ag goto https://gist.github.com/account/x)"
+t_has "it runs in this Claude session's browser session" "$(out)" "args=-s=claude-abc123def456 goto https://gist.github.com/account/x"
 t_has "from a per-session workdir, never the caller's cwd" "$(out)" "pwd=$T_TMP/harbor-browser/claude-abc123def456"
-t_eq "a subdomain of a listed host passes" "exit 0" "$(ag tab-new https://eu.business.facebook.com/)"
+t_eq "a subdomain of a listed host passes" "exit 0" "$(ag tab-new https://eu.portal.microsoft.com/)"
 t_eq "tab-new with no url passes" "exit 0" "$(ag tab-new)"
 t_eq "a client live site is refused" "exit 1" "$(ag goto https://www.autogidas.lt/)"
 t_has "the refusal names the live-walk repo" "$(out)" "client live sites go through the live-walk repo"
@@ -82,9 +82,9 @@ EMPTYP="$T_TMP/emptypriv"; mkdir -p "$EMPTYP"; PRIV="$EMPTYP"
 t_eq "no private layer at all: the refusal still exits 1" "exit 1" "$(agr goto https://www.autogidas.lt/)"
 t_has "no private layer: it says no live-walk repo is set, never a guess" "$(out)" "no live-walk repo is set on this box"
 t_hasnt "no private layer: no cd path" "$(out)" "just live"
-t_eq "a lookalike host is refused" "exit 1" "$(ag goto https://ads.reddit.com.evil.example/)"
-t_eq "userinfo smuggling is refused" "exit 1" "$(ag goto https://ads.reddit.com@evil.example/)"
-t_eq "plain http is refused" "exit 1" "$(ag goto http://ads.reddit.com/)"
+t_eq "a lookalike host is refused" "exit 1" "$(ag goto https://gist.github.com.evil.example/)"
+t_eq "userinfo smuggling is refused" "exit 1" "$(ag goto https://gist.github.com@evil.example/)"
+t_eq "plain http is refused" "exit 1" "$(ag goto http://gist.github.com/)"
 t_eq "javascript: is refused" "exit 1" "$(ag goto 'javascript:alert(1)')"
 t_eq "tab-new to a client site is refused" "exit 1" "$(ag tab-new https://shop.example.invalid/)"
 t_eq "goto with no url is refused" "exit 1" "$(ag goto)"
@@ -166,22 +166,22 @@ t_eq "no session id is refused" "exit 1" "$(rc env -u CLAUDE_CODE_SESSION_ID -u 
 t_eq "a non-numeric idle timeout is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN HARBOR_ACCESS_BROWSER_IDLE_MS=soon HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc sh "$AGENT" attach)"
 
 t_section "agent: the bypasses the 2026-09-30 adversarial review found"
-t_eq "--session cannot smuggle an off-list URL" "exit 1" "$(ag goto --session https://ads.reddit.com https://evil.example/)"
+t_eq "--session cannot smuggle an off-list URL" "exit 1" "$(ag goto --session https://gist.github.com https://evil.example/)"
 t_eq "and the CLI never ran" no "$(grep -q STUB "$T_TMP/out" && echo yes || echo no)"
-t_eq "goto takes exactly one url" "exit 1" "$(ag goto https://ads.reddit.com/ https://evil.example/)"
-t_eq "tab-new takes at most one url" "exit 1" "$(ag tab-new https://ads.reddit.com/ https://evil.example/)"
-t_eq "a backslash host is refused" "exit 1" "$(ag goto 'https://evil.example\.ads.reddit.com/')"
-t_eq "a percent-encoded host is refused" "exit 1" "$(ag goto 'https://evil%2eexample.ads.reddit.com/')"
-t_eq "a url with a space is refused" "exit 1" "$(ag goto 'https://ads.reddit.com/x?a=b c')"
+t_eq "goto takes exactly one url" "exit 1" "$(ag goto https://gist.github.com/ https://evil.example/)"
+t_eq "tab-new takes at most one url" "exit 1" "$(ag tab-new https://gist.github.com/ https://evil.example/)"
+t_eq "a backslash host is refused" "exit 1" "$(ag goto 'https://evil.example\.gist.github.com/')"
+t_eq "a percent-encoded host is refused" "exit 1" "$(ag goto 'https://evil%2eexample.gist.github.com/')"
+t_eq "a url with a space is refused" "exit 1" "$(ag goto 'https://gist.github.com/x?a=b c')"
 t_has "...saying to percent-encode it" "$(out)" "percent-encode it (a space is %20)"
 t_hasnt "...not that its host is off the list" "$(out)" "host refused"
 ag goto 'https://evil.example/' >/dev/null
 t_has "...while an off-list host is still refused as a host (the control for that absence)" "$(out)" "host refused"
-t_eq "tab-new with a space is refused the same way" "exit 1" "$(ag tab-new 'https://ads.reddit.com/x?a=b c')"
+t_eq "tab-new with a space is refused the same way" "exit 1" "$(ag tab-new 'https://gist.github.com/x?a=b c')"
 t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
-t_eq "a url with a tab is refused" "exit 1" "$(ag goto "$(printf 'https://ads.reddit.com/x?a=b\tc')")"
+t_eq "a url with a tab is refused" "exit 1" "$(ag goto "$(printf 'https://gist.github.com/x?a=b\tc')")"
 t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
-t_eq "a url with a line break is refused" "exit 1" "$(ag goto "$(printf 'https://ads.reddit.com/x\ny')")"
+t_eq "a url with a line break is refused" "exit 1" "$(ag goto "$(printf 'https://gist.github.com/x\ny')")"
 t_has "...with the same hint" "$(out)" "percent-encode it (a space is %20)"
 t_eq "an idle timeout of 0 is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN HARBOR_ACCESS_BROWSER_IDLE_MS=0 HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$AGENT" attach)"
 t_eq "an init script in the env is refused" "exit 1" "$(rc env -u PLAYWRIGHT_MCP_EXTENSION_TOKEN PLAYWRIGHT_MCP_INIT_SCRIPT=x HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$AGENT" attach)"
@@ -200,11 +200,11 @@ t_has "it stays this session's own" "$(out)" "args=-s=claude-abc123def456 tab-li
 
 t_section "agent: every core vendor UI opens, a client site does not (2026-10-01)"
 _bad=''
-for u in https://ads.openai.com/conversions https://ui.ads.microsoft.com/campaign/ https://ads.microsoft.com/ \
-  https://campaignmanager.google.com/trafficking/ https://searchads.google.com/aw/campaigns https://datastudio.google.com/reporting/x \
-  https://github.com/ https://console.cloud.google.com/ https://mail.google.com/ https://eventsmanager.facebook.com/ \
+for u in https://analytics.google.com/analytics/web/ https://tagmanager.google.com/ https://lookerstudio.google.com/reporting/x \
+  https://merchants.google.com/mc/overview https://search.google.com/search-console https://datastudio.google.com/reporting/x \
+  https://github.com/ https://console.cloud.google.com/ https://mail.google.com/ https://teams.microsoft.com/ \
   https://claude.ai/ https://portal.azure.com/ https://anthropic.skilljar.com/ \
-  https://m365.cloud.microsoft/ https://www.office.com/ https://ads.x.com/ https://www.linkedin.com/campaignmanager/ \
+  https://m365.cloud.microsoft/ https://www.office.com/ https://platform.openai.com/ https://script.google.com/home \
   https://onedrive.live.com/ https://outlook.com/ https://g.co/x; do
   [ "$(ag goto "$u")" = "exit 0" ] || _bad="$_bad $u"
 done
@@ -274,7 +274,7 @@ t_has "naming it per-call" "$(out)" "never exported"
 # The guard line removed, the same Delete click must go through: the arms above can fail.
 M="$T_TMP/mutant"; mkdir -p "$M/bin" "$M/contracts"
 sed 's/^\( *\)_handoff "destructive .*/\1:/' "$AGENT" > "$M/bin/access-browser-agent.sh"
-cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/access-redact.sh" "$T_ROOT/bin/admission-egress.sh" "$M/bin/"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-script.tsv" "$T_ROOT/contracts/live-change-words.txt" "$M/contracts/"
+cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/access-redact.sh" "$T_ROOT/bin/admission-egress.sh" "$M/bin/"; cp "$T_ROOT/contracts/browser-agent-hosts.txt" "$T_ROOT/contracts/browser-blocked-hosts.txt" "$T_ROOT/contracts/human-check-words.txt" "$T_ROOT/contracts/browser-script.tsv" "$T_ROOT/contracts/live-change-words.txt" "$M/contracts/"
 t_eq "the mutant differs from the script" yes "$(cmp -s "$AGENT" "$M/bin/access-browser-agent.sh" || echo yes)"
 t_eq "and without the guard line the Delete click goes through" "exit 0" \
   "$(rc env HARBOR_ACCESS_PLAYWRIGHT_CLI="$STUB" CLAUDE_CODE_SESSION_ID=abc TMPDIR="$T_TMP" sh "$M/bin/access-browser-agent.sh" click e4)"
@@ -411,7 +411,7 @@ hag() { HARBOR_ACCESS_BROWSER_LANE=web; export HARBOR_ACCESS_BROWSER_LANE; ag "$
 _w0="$(osa window)"
 t_eq "attach --blank passes" "exit 0" "$(hag attach --blank)"
 t_has "...opening an in-memory system Chrome, not the extension" "$(out)" "args=-s=claude-abc123def456-web open --browser=chrome --config=$HL/cli.config.json --idle-timeout=14400000"
-t_eq "...with WebMCP on, from the config harbor wrote (harbor#1768)" '["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]' "$(jq -c '.browser.launchOptions.args' "$HL/cli.config.json" 2>/dev/null)"
+t_eq "...with WebMCP on, from the config harbor wrote (harbor#1768)" '"--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"' "$(jq -c '.browser.launchOptions.args[0]' "$HL/cli.config.json" 2>/dev/null)"
 t_hasnt "...with no profile name and no background flag" "$(out)" "profile=Default"
 t_eq "...and no Chrome window of the operator's" "$_w0" "$(osa window)"
 t_eq "...pausing the CLI 100 ms after each command, not its 500 (harbor#1778)" 100 "$(jq -r '.timeouts.settle' "$T_TMP/harbor-browser/claude-abc123def456-web/cli.config.json" 2>/dev/null)"

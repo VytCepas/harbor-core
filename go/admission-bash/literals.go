@@ -7,7 +7,6 @@ import "regexp"
 
 var (
 	reIsredir      = regexp.MustCompile(`^(&?[0-9]*>>?[|!]?&?[0-9]?|<|<<)$`)
-	reIsredirop    = regexp.MustCompile(`^(&?[0-9]*>>?[&|!]?[0-9]*|<|<<|<<<|[0-9]*>&[0-9]*)$`)
 	reIswrapper    = regexp.MustCompile(`^([a-zA-Z0-9_.~/-]*/)?(sudo|doas|g?env|command|builtin|exec|g?nohup|g?stdbuf|g?nice|ionice|setsid|caffeinate|time|g?timeout|g?xargs|parallel|arch|script|gcx|busybox|toybox)$`)
 	reIsassign     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	reEnvS         = regexp.MustCompile(`^-[a-zA-Z]*S$`)

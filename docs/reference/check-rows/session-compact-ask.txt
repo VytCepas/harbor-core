@@ -1,0 +1,4 @@
+watches: **a finished turn at a high context share, asked once per 10-point step** (SPEC item 13): the Stop hook `hooks/session-state/session-state.sh` returns ONE continuation asking whether the whole task is finished and saved, to be answered with the line `[compact-ok]`. It goes out only where a person can answer: never when the floor's `floor_no_human` holds (autonomous permission mode, a subagent) or the entrypoint is headless (`sdk-*`)
+schedule: **not scheduled.** It runs where its host runs; falsifier: `sh tests/session/state/stop.test.sh`
+notifies: the session itself: one Stop `additionalContext` stamped `[HARBOR GOVERNANCE <token>] [check:session.compact-ask] [route]`
+red: a long unattended run is asked a question nobody can answer, or an attended one is not. Disable: `touch ~/.local/state/harbor/compact-auto.off`; remove the file to re-enable

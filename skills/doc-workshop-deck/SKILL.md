@@ -4,15 +4,15 @@ description: "Prepare a live workshop or teaching session: a backward-designed p
 argument-hint: [topic, audience, minutes, and the deliverable folder]
 architecture: analysis decision-check
 disable-model-invocation: true
-owns-content: "\blint_deck\.py\b"
+owns-content: '\blint_deck\.py\b'
 ---
 
 # doc-workshop-deck — a session people leave able to do something
 
 ## Ideal state
 
-The facilitator walks in with one folder in `~/Deliverables/<date>-<slug>/` and the session
-works on the first run:
+The facilitator walks in with one deliverable folder (the one the task names, else the dated one
+of `CLAUDE.md`'s deliverable rule) and the session works on the first run:
 
 - **`plan.json` exists before any slide does.** It names the audience and what they already
   know, 2–4 outcomes written as observable verbs, the duration, ONE running example
@@ -93,7 +93,8 @@ second round runs only when the first round changed a slide's message.
 
 - `lint_deck.py` exits 0 on the delivered deck, and `test_lint_deck.py` exits 0.
 - You viewed every rendered slide image yourself, after the last fix.
-- `<deck>.context.md` sits beside the deck (the `office-context` skill): plan summary, each
+- `<deck>.context.md` sits beside the deck, in the `office-context` skill's format (invoked-only: read its SKILL.md at the
+  path `skill-catalog` lists): plan summary, each
   review finding marked fixed or answered, and the facts with their sources and dates.
 - The folder is handed over as `file://` links. Publish it only when asked.
 

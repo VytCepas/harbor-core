@@ -96,10 +96,6 @@ def norm(w):
     return w
 
 
-def match_key(w):
-    return norm(w)
-
-
 def shfmt_words(shfmt, cmd):
     p = subprocess.run([shfmt, "-ln", "bash", "--to-json"], input=cmd.encode(), capture_output=True)
     if p.returncode != 0:

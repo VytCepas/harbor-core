@@ -1,0 +1,4 @@
+watches: whether a PR body names at least one Touches path that is in the diff, each word judged by its prefix up to the first wildcard (harbor#1847), by `bin/lint-pr.sh --files`
+schedule: not scheduled: run on a PR by hand or by gate-push on a branch with an open PR; the mode is the rule's row in `standards/naming/controls.tsv` (warn prints, never fails). Falsifier: `sh tests/lint/pr/pr.test.sh`
+notifies: the tool's WARN line naming `[lint.pr-touches-diff]`
+red: a PR body describes another change than its diff, or none of its Touches paths is in it. Disable: delete the `lint.pr-touches-diff` rows in `standards/naming/controls.tsv`, `bin/lint-pr.sh`, `tests/lint/pr/pr.test.sh` and their lines in `contracts/suites.txt` and `contracts/suite-paths.txt`

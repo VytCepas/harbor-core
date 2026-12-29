@@ -1,7 +1,7 @@
 # registries/context-ratchet.tsv: the deploy gate for the CORE always-on surface (bin/context-budget.sh --ratchet).
 # Format: <bytes><TAB><date><TAB><why>, one row, the LAST row counts. It may only go down.
 # Raise it deliberately by editing the row and saying why in the commit; lower it when --ratchet reports a saving.
-# Covers policy/constitution.md + tracked ambient skill descriptions only; not the memory index, plugins, commands or injection.
+# Covers policy/constitution.md, tracked ambient skill and command descriptions, this repo's CLAUDE.md with its @imports and the repo-not-adopted note on a fixture; not the memory index, plugins or the live injection.
 18823	2026-11-01	lowered 12455 B from 31278: the constitution's rationale moved to docs/explanation/ in harbor#1392
 18826	2026-11-02	raised 3 B: the constitution names the renamed skill-catalog (was skill-book) in harbor#966
 19624	2026-11-05	raised 798 B: constitution №2.13 (a second reader for answers that decide something) and the ambient audit-claims description, operator ask on harbor#1478
@@ -12,3 +12,10 @@
 20516	2026-11-29	raised 899 B: constitution scope-offer and investigation-depth clauses (ctx.5, ctx.6), operator ask on harbor#1648
 20577	2026-12-02	raised 61 B: the constitution's language-by-layer rule admits Go built on the box and held byte-equal to its sh twin (D6), operator approved on harbor#1677 (shortened from +128 B)
 20645	2026-12-09	raised 68 B: the constitution exempts what a ship manifest lets land from the ask-before-push rule (harbor/D-99, operator ask on harbor#1747; shortened from +205 B)
+20916	2026-12-16	raised 271 B: the constitution points every choice of tool, script, helper model or method at the skill-catalog (ctx.7), and its description triggers on delegation (operator decision on harbor#1792, redo of #1793)
+12990	2026-12-20	lowered 7926 B: the constitution keeps only what no guard, hook or skill enforces at the moment of use, and the Harbor-development rules load from Harbor AGENTS.md (harbor/D-101, operator decision on harbor#1833)
+21625	2026-12-22	scope widened to commands/ descriptions, this repo's CLAUDE.md + @AGENTS.md and the repo-not-adopted SessionStart note on a two-repo fixture, so their cuts cannot regrow: 24254 B at main's text on the new scope, cut 2629 B (AGENTS.md -2208, CLAUDE.md -133, repo-not-adopted note -205 on the fixture, grilling and doc-atlas descriptions -83); old scope 12990 -> 12958 (context diet, plan package 9)
+21673	2026-12-22	raised 48 B: AGENTS.md names bin/test-suite-fast.sh, the fast local loop, in harbor#1870
+21720	2026-12-22	raised 47 B: constitution №5 says the test that proves a change is part of it (n5.1), operator ask on harbor#1848
+21343	2026-12-23	lowered 377 B: the constitution says each thing once (repeats and pointers cut, no rule dropped), operator yes on harbor#1706
+19682	2026-12-24	lowered 1661 B from 21343: skill descriptions and AGENTS.md repeats cut, notes shortened or silenced; joint branch of harbor#1706, #1862, #1685
