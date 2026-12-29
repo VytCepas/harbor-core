@@ -27,6 +27,7 @@ cat <<'NOTE'
 The OS sandbox refused part of that call (not a guard, not transient). By kind:
 - Host off the list: name it to the operator (private confinement-hosts.txt, then re-install).
 - Write outside $PORT_ROOT, ~/Deliverables, $TMPDIR: mktemp "${TMPDIR:-/tmp}/x.XXXXXX"; ~/.claude takes the Write tool.
+- diff <(a) <(b) on macOS: use two files, or in zsh diff =(a) =(b).
 - Refused event bus write: the install predates it; tell the operator, do not retry.
 - Credential file: denied by design; call gh, git or gcx, which get the token.
 - A retry outside the sandbox counts toward the #555 stop rule: say why you need it.
