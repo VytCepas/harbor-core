@@ -41,7 +41,7 @@
 #   title      what the control checks
 id	mode	type	engine	surfaces	moment	function	stability	successor	owner	red_proof	emitted	title
 name.case	warn	lint	bin/lint-name.sh	path,directory,bin,test,skill,case	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	a path segment is lowercase unless exemptions.tsv names the tool that requires it (D-1)
-name.separator	warn	lint	bin/lint-name.sh	path,directory,bin,test,skill	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	words join with -; _ only in an importable Python module; no other character (§6.2)
+name.separator	warn	lint	bin/lint-name.sh	path,directory,bin,test,skill	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	words join with -; _ only in an importable Python module and in the folder of a package; no other character (§6.2)
 name.word	warn	lint	bin/lint-name.sh	path,directory,bin,test,skill,env	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	every word starts with a letter and none is empty; a leading date or decision-record number is the exception (§6.3)
 name.date	warn	lint	bin/lint-name.sh	path,directory,bin,test	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	a date is a YYYY-MM-DD- prefix and appears nowhere else in a name (§6.3)
 name.extension	warn	lint	bin/lint-name.sh	path,directory,bin,test	ci	detective	stable	-	standard	tests/lint/name/name.test.sh	-	every element of the extension chain is a registered extension (§6.3)

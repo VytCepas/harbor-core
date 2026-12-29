@@ -107,7 +107,7 @@ skill and a test may be the bare family (`bin/worktree.sh`), the family's defaul
 | `/` | containment: dir/leaf, system/register, tier/id, type/branch | inside a leaf |
 | `.` | **in an id:** a level. **In a filename:** a leading dot hides it; the first interior dot starts the extension chain | as a word separator in a filename |
 | `-` | joins words and terms | where the surface forbids it |
-| `_` | only where `-` is illegal (sh, Python, env, JSON); leading `_` = private | in paths or ids |
+| `_` | only where `-` is illegal (sh, Python, env, JSON); leading `_` = private | in ids, or in paths but for what Python imports, a module or the folder of a package (D-41) |
 | `:` | crosses into a register (`check:`, `lint:`, `plugin:skill`) | inside an id or a filename |
 | `@` | version (`yard@1.2.0`) | in filenames (use `-v2`) |
 | `#` | issue (`harbor#949`) | in filenames |
