@@ -5,33 +5,9 @@
 #   sh deploy-install-stamp.sh --write <config-dir> <installer> [--live]
 #   sh deploy-install-stamp.sh --show  <config-dir>
 #
-# WHAT HAPPENED. On 2026-08-04 a deploy was run from a `main` checkout before the
-# PR had merged. `git pull` said "Already up to date" — correctly — and both
-# installers then wrote OLDER guards over newer ones, silently removing four
-# security fixes that were already live. `floor-verify` still reported FLOOR IS
-# ON, because every check it makes was still true: the guards were present,
-# wired, and blocking. They were simply the previous versions.
-#
-# Nothing compared the SOURCE against what was already installed. The dry run
-# printed `~ library-admission.sh (replace)` in both directions, so the one moment an
-# operator could have caught it told them nothing.
-#
-# THE QUESTION IS NOT "IS THE SOURCE OLDER", IT IS "WOULD THIS REMOVE WORK".
-# Those differ, and only the second one is safe to gate on. A strict
-# ancestor check catches the 2026-08-04 shape (main strictly behind the branch)
-# and MISSES the commoner one: installing from a feature branch that never
-# received a fix `main` has. Both are the same loss. So the test is
-#
-#   git rev-list --count <current>..<stamped>
-#
-# — commits reachable from what is INSTALLED but not from what is about to be
-# installed. Non-zero means this deploy removes them, whatever the topology, and
-# the refusal names them.
-#
-# WHY A STAMP AND NOT A CONTENT COMPARE. #115 lists three candidate fixes and
-# calls this one "the only one that answers reliably". A content compare cannot
-# tell an intentional edit from a regression, and mtimes on a `cp -R` are whatever
-# the copy left behind. What was deployed is a fact, so it is recorded as one.
+# Refuses on commits reachable from the installed stamp and not from the source: an older or a diverged checkout would
+# silently remove live fixes while floor-verify stays green. A stamp, since contents and mtimes cannot tell (harbor#115).
+# Removed notes: docs/explanation/code-cases/bin-deploy-install-stamp.md
 set -eu
 
 SRC="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
@@ -57,7 +33,6 @@ done
 [ -n "$MODE" ] || { usage; exit 0; }
 [ -n "$DIR" ]  || { echo "install-stamp: needs a config dir" >&2; exit 2; }
 
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 STAMP="$DIR/$STAMP_NAME"
 _short() { printf '%s' "$1" | cut -c1-8; }
 _q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }         # always quoted
@@ -65,7 +40,7 @@ _qn() { case "$1" in *[!A-Za-z0-9_./:=@%+,-]*|'') _q "$1" ;; *) printf '%s' "$1"
 # How the installers spell this dir back (the install standard): --live for $HOME/.claude, else --dir.
 LIVE="$HOME/.claude"
 _target_spelling() {
-  if [ "$(_phys "$DIR")" = "$(_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(_phys "$DIR")")"; fi
+  if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE")" ]; then printf '%s' --live; else printf '%s %s' --dir "$(_q "$(path_phys "$DIR")")"; fi
 }
 
 # ── the recorded state ──────────────────────────────────────────────────────
@@ -114,13 +89,8 @@ case "$MODE" in
         return 0
       fi
       _lost="$(_git rev-list --count "$_cur..$_jo" || printf '')"
-      # AN UNREADABLE COUNT IS NOT ZERO. Found reviewing this file: the first cut
-      # folded an empty or non-numeric answer into 0 and proceeded, which is the
-      # permissive direction on an unknown — the exact shape this repo keeps
-      # finding. Both commits are known to exist by the cat-file check above, so
-      # this should be unreachable; if it is ever reached, saying so beats
-      # inventing a verdict. It discloses rather than refuses because a git hiccup
-      # must not block a legitimate deploy (§2.11).
+      # An unreadable count is not zero: say the deploy went unchecked, and proceed, as a git hiccup must not block it.
+      # harbor#115
       case "$_lost" in
         ''|*[!0-9]*)
           log_warn "$WHO: could not count commits between $(_short "$_cur") and $(_short "$_jo")$_jw — proceeding, but this deploy was NOT checked for regression"
@@ -132,25 +102,8 @@ case "$MODE" in
         [ -n "$_jw" ] || log_ok "$WHO: moves forward $_ahead commit(s) — nothing installed is lost"
         return 0
       fi
-      # A COUNT OF UNREACHABLE COMMITS IS NOT A COUNT OF LOST WORK (harbor#213).
-      # `$_cur..$_old` counts commits reachable from the installed stamp and not from
-      # the source, which for a squash-merging repo is every commit of whatever branch
-      # the last install ran from — merged or not. Measured live 2026-08-13, this
-      # refused `admission-install.sh --live --apply` with "would REMOVE 25 commit(s)"
-      # while `git diff --stat origin/main <installed> -- bin/ hooks/` showed 24
-      # insertions against 2653 deletions: main was the SUPERSET, and all 24 "unique"
-      # lines were superseded earlier forms. The consequence was not cosmetic —
-      # guard-cloud and guard-destroy gated nothing on the box for days, because the
-      # only tool that installs them refused to run.
-      #
-      # And the remedy it printed was `--allow-regression`, a flag whose name asserts
-      # a rollback that is not happening. That is the flag a reader learns to pass
-      # reflexively, after which the check protects nothing (§2.11).
-      #
-      # So ask by CONTENT before refusing. gate-merged-check.sh is the shared predicate
-      # (four sufficient tests, cheapest first, failing toward "absent"); the same
-      # question is asked by worktree.sh and govern-hook.sh, and three copies of it
-      # is harbor#213 one level up.
+      # Unreachable commits are not lost work: after a squash merge every branch commit is unreachable. So ask by content,
+      # through the shared gate-merged-check.sh, before refusing (harbor#213).
       _mc="$SRC/gate-merged-check.sh"
       if [ -f "$_mc" ] \
          && [ "$(sh "$_mc" --repo "$REPO" "$_cur" "$_jo" 2>/dev/null | awk '{print $1; exit}')" = "merged" ]; then
@@ -194,7 +147,7 @@ EOF
     # this script has none, so it will never fire here — but this writes into a
     # config dir, which is precisely what D2 exists to gate. Resolved paths, and
     # a flag set by the arg loop rather than $1 (harbor#52).
-    if [ "$(_phys "$DIR")" = "$(_phys "$LIVE_DIR")" ] && [ "$LIVE_OK" -eq 0 ]; then
+    if [ "$(path_phys "$DIR")" = "$(path_phys "$LIVE_DIR")" ] && [ "$LIVE_OK" -eq 0 ]; then
       log_fail "refusing to write the live config dir $DIR without an explicit --live"
       log_fix "sh $(_qn "$SRC/deploy-install-stamp.sh") --write $(_q "$DIR") $WHO --live"
       log_end; exit 1

@@ -191,11 +191,12 @@ t_section "a cut that fails inside a background job is never the answer (harbor#
 reset_install; mkdir -p "$CFG/bin/standards/naming"; cp "$R/standards/naming/exemptions.tsv" "$CFG/bin/standards/naming/exemptions.tsv"
 t_has "control: the uncut register installed whole reads modified" "$(drift)" "  FAIL: modified standards/naming/exemptions.tsv"
 mv "$R/bin/standard-kit.sh" "$R/bin/standard-kit.real.sh"
-printf '#!/bin/sh\ncase "$*" in *.w[0-9]*) exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
+# A job's own scratch is <tmp>.w<n>.reg. A looser `.w[0-9]` also met a tmp name that starts with w and a digit, and hit the main run.
+printf '#!/bin/sh\ncase "$*" in *.w[0-9].reg*|*.w[0-9][0-9].reg*) exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
 t_has "a cut that fails only in the background job still reads modified" "$(drift)" "  FAIL: modified standards/naming/exemptions.tsv"
 t_eq "...and the run still exits 1" 1 "$(rc)"
 # A job killed outright leaves no result either, and the shell's own report of the kill is not this check's output.
-printf '#!/bin/sh\ncase "$*" in *.w[0-9]*) kill -9 $PPID; exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
+printf '#!/bin/sh\ncase "$*" in *.w[0-9].reg*|*.w[0-9][0-9].reg*) kill -9 $PPID; exit 1 ;; esac\nexec sh "$(dirname "$0")/standard-kit.real.sh" "$@"\n' > "$R/bin/standard-kit.sh"
 out="$(drift)"
 t_has "a job killed outright still reads modified" "$out" "  FAIL: modified standards/naming/exemptions.tsv"
 t_hasnt "...and the shell's job-kill report stays out of the output" "$out" "Killed"

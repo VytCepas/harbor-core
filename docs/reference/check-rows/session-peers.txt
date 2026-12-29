@@ -1,0 +1,4 @@
+watches: **another live session in this session's own working tree** (harbor#75, SPEC item 13): `bin/context-resolve.sh` at SessionStart asks `bin/context-peers.sh --peers --repo <this tree>` and puts only the peers that share the tree in front of the model, once a session and again when that set of peers changes (harbor#1706). Sessions in other trees reach nobody: the operator reads `sh bin/context-peers.sh`
+schedule: **not scheduled.** It runs where its host runs; falsifier: `sh tests/context/peers/peers.test.sh`
+notifies: the session itself: one SessionStart `additionalContext` stamped `[HARBOR GOVERNANCE <token>] [check:session.peers] [finding]`, naming each peer's session id, tree and branch
+red: two sessions write one tree and neither is told, or a session is told of peers elsewhere. Disable: `touch ~/.local/state/harbor/session-peers.off`; remove the file to re-enable

@@ -8,7 +8,7 @@ ms_world() { # [harbor] — a bare repo; `harbor` adds harbor's own files, other
   MS_DEF="${MS_DEF:-main}"; export MS_DEF; MS_FLAVOR="${1:-plain}"
   MS_FIX="$T_TMP/fix"; MS_BARE="$T_TMP/remote.git"; H="$T_TMP/checkout"; W="$T_TMP/work"
   rm -rf "$MS_FIX" "$MS_BARE" "$H" "$W" "$T_TMP/inst" "$HOME/port/.worktrees" "$HOME/.gitconfig" "$HOME/.cache" "$T_TMP/scratch"
-  mkdir -p "$MS_FIX/pr" "$MS_FIX/runs" "$MS_FIX/watch" "$MS_FIX/view" "$MS_FIX/prs" "$MS_FIX/stale"
+  mkdir -p "$MS_FIX/pr" "$MS_FIX/runs" "$MS_FIX/watch" "$MS_FIX/view" "$MS_FIX/prs" "$MS_FIX/stale" "$MS_FIX/statuses"
   export MS_FIX MS_BARE MS_R; PORT_ROOT="$HOME/port"; export PORT_ROOT  # sync parks its worktree under it
   git config --global user.name tester; git config --global user.email tester@example.invalid
   git config --global init.defaultBranch "$MS_DEF"; echo "$MS_DEF" > "$T_TMP/default-branch"
@@ -36,6 +36,8 @@ n="$MS_PR"; b="$(cat "$MS_FIX/pr/$n.branch")"
 while [ $# -gt 0 ]; do [ "$1" != --match-head-commit ] || want="$2"; shift; done
 if [ -n "${want:-}" ] && [ "$(git --git-dir="$MS_BARE" rev-parse "refs/heads/$b")" != "$want" ]; then echo "head branch was modified" >&2; exit 1; fi
 m="$MS_FIX/merger"; [ -d "$m" ] || git clone -q "$MS_BARE" "$m" 2>/dev/null
+# like GitHub under strict required checks: a head that lacks the default branch's commits is refused
+git --git-dir="$MS_BARE" merge-base --is-ancestor "refs/heads/$MS_DEF" "refs/heads/$b" || [ -z "${MS_STRICT:-}" ] || { echo "X Pull request #$n is not mergeable: the head branch is not up to date with the base branch." >&2; exit 1; }
 git -C "$m" fetch -q origin; git -C "$m" checkout -q -B "$MS_DEF" "origin/$MS_DEF"
 git -C "$m" merge -q --squash "origin/$b" >/dev/null 2>&1 || { git -C "$m" reset -q --hard; exit 1; }
 git -C "$m" commit -q -m "$(cat "$MS_FIX/pr/$n.title") (#$n)" && git -C "$m" push -q origin "$MS_DEF"
@@ -89,8 +91,13 @@ case "$1 $2" in
       fi
       [ ! -f "$F/empty-head" ] || oid='' ;; esac
     mg=UNKNOWN; case "$*" in *mergeable*) [ "$state" != OPEN ] || mg="$(probe "$br")" ;; esac
-    jq -n --arg s "$state" --arg t "$(cat "$F/pr/$n.title")" --arg b "$br" --arg o "$oid" --arg m "$mg" \
-      '{state:$s,title:$t,headRefName:$b,headRefOid:$o,mergeable:$m}' | emit
+    ms=CLEAN   # mergeStateStatus: BEHIND when the default branch has commits the head lacks (strict required checks)
+    case "$*" in *mergeStateStatus*) [ "$state" = OPEN ] || ms=UNKNOWN
+      if [ -f "$F/unknown-n" ] && [ "$(cat "$F/unknown-n")" -gt 0 ]; then echo $(( $(cat "$F/unknown-n") - 1 )) > "$F/unknown-n"; ms=UNKNOWN
+      elif [ "$state" = OPEN ] && [ "$(probe "$br")" = CONFLICTING ]; then ms=DIRTY
+      elif [ "$state" = OPEN ] && ! git --git-dir="$MS_BARE" merge-base --is-ancestor "refs/heads/$MS_DEF" "refs/heads/$br"; then ms=BEHIND; fi ;; esac
+    jq -n --arg s "$state" --arg t "$(cat "$F/pr/$n.title")" --arg b "$br" --arg o "$oid" --arg m "$mg" --arg ms "$ms" \
+      '{state:$s,title:$t,headRefName:$b,headRefOid:$o,mergeable:$m,mergeStateStatus:$ms}' | emit
     # a push that lands right after the Nth read of a PR head (a race between two reads)
     if [ -n "$hook" ] && [ -f "$F/after-read" ] && [ "$(cat "$F/after-read-n")" = "$rd" ]; then sh "$F/after-read" >/dev/null 2>&1; rm -f "$F/after-read"; fi ;;
   "run list")
@@ -111,6 +118,18 @@ case "$1 $2" in
     case " $* " in *" --required "*) [ "$(cat "$F/protection.rc" 2>/dev/null || echo 1)" = 0 ] || { echo "no required checks reported" >&2; exit 1; } ;; esac
     if [ -f "$F/checks.tsv" ]; then cat "$F/checks.tsv"; exit 0; fi; echo "no required checks reported" >&2; exit 1 ;;
   "api repos/"*"/protection") cat "$F/protection.out" 2>/dev/null; exit "$(cat "$F/protection.rc" 2>/dev/null || echo 1)" ;;
+  "pr update-branch")   # GitHub's: merge the default branch INTO the head (a merge commit, first parent the old head)
+    br="$(cat "$F/pr/$3.branch")"; echo "$*" >> "$F/update.log"
+    [ ! -f "$F/update-refuse" ] || { cat "$F/update-refuse" >&2; exit 1; }
+    [ ! -f "$F/update-nomove" ] || exit 0   # 202 and nothing happens
+    u="$F/updater"; [ -d "$u" ] || git clone -q "$MS_BARE" "$u" 2>/dev/null
+    git -C "$u" fetch -q origin; git -C "$u" checkout -q --detach "origin/$br"
+    git -C "$u" merge -q --no-edit "origin/$MS_DEF" >/dev/null 2>&1 || { git -C "$u" merge --abort 2>/dev/null; echo "merge conflict between base and head" >&2; exit 1; }
+    git -C "$u" push -q origin "HEAD:refs/heads/$br"
+    # the new head's CI: $F/update-runs when a test wants it red; else the default (green)
+    [ ! -f "$F/update-runs" ] || cp "$F/update-runs" "$F/runs/$(git -C "$u" rev-parse HEAD).1" ;;
+  "api -X") echo "$*" >> "$F/status-post.log" ;;
+  "api repos/"*"/commits/"*"/statuses"*) f="$F/statuses/$(echo "$2" | sed 's#.*/commits/\([0-9a-f]*\)/statuses.*#\1#')"; [ ! -f "$f.fail" ] || exit 1; if [ -f "$f" ]; then cat "$f"; else echo '[]'; fi ;;
   "pr diff") exit 0 ;;   # no changed file, so no constitutional clause is amended (harbor#1026)
   "pr merge") echo "$*" >> "$F/gh-merge.log"; MS_PR="$3" exec sh "$F/../merge-into.sh" "$@" ;;
   *) echo "stub gh: unhandled: $*" >&2; exit 1 ;;

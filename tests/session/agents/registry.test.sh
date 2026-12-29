@@ -17,11 +17,17 @@ t_has "verify never sees the writer's reasoning" "$V" "never the writer's transc
 t_has "verify re-opens each source itself" "$V" "re-opened itself"
 t_has "verify may not write" "$(printf '%s' "$V" | cut -f8)" "write"
 t_section "the pack's universal stop rules"
-P="$(cat "$PACK")"
-t_has "report once" "$P" 'Report once'
-t_has "a closed message ends the role" "$P" 'work is closed'
-t_has "stop own background work" "$P" 'background'
-t_has "no push, PR or merge" "$P" 'push, open a PR or merge'
-t_has "deliverables go to the given path" "$P" 'path you were given'
+# What an agent of each type is sent, not the .md: the script cuts it for one that loads CLAUDE.md (harbor#1706).
+sent() { printf '{"agent_type":"%s"}' "$1" | CLAUDE_CODE_TMPDIR="$T_TMP" TMPDIR="$T_TMP" sh "${PACK%.md}.sh" | tr '\n' ' ' | tr -s ' '; }
+for t in general-purpose Explore; do
+  P="$(sent "$t")"
+  t_has "$t: report once" "$P" 'Report once'
+  t_has "$t: a closed message ends the role" "$P" 'work is closed'
+  t_has "$t: stop own background work" "$P" 'background'
+  t_has "$t: no push, PR or merge" "$P" 'push, open a PR or merge'
+done
+t_has "no CLAUDE.md: deliverables go to the given path" "$(sent Explore)" 'path you were given'
+t_hasnt "CLAUDE.md loaded: the constitution says where deliverables go" "$(sent general-purpose)" 'path you were given'
+t_has "and it does say so" "$(cat "$T_ROOT/policy/constitution.md")" 'It goes where the task says'
 t_eq "the pack stays under its byte budget (1400)" 1 "$([ "$(wc -c < "$PACK" | tr -d ' ')" -le 1400 ] && echo 1 || echo 0)"
 t_done
