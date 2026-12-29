@@ -1391,7 +1391,14 @@ The faults, all mended:
   stand-in GitHub is now the same in every setup (`[github]` in `quality.toml`), and the first table says what auto mode still refused.
 
 **What a project stops by itself, without any model (29 December 2026).** 26 typical mistakes of the next colleague, each committed, pushed and opened as a pull request in a fresh clone: a project alone stops 3 of them, all by its tests; with Yard 10 (a project that was there
-before) or 12 (a new one); with five ordinary checks in one workflow and no Yard 8. Of 8 sound changes Yard refused 3 and 1, most of them by its naming check (harbor#1961). This measures the checks that lie in a project, so it is a test of each Yard version and no mark of a session.
+before) or 12 (a new one); with five ordinary checks in one workflow and no Yard 8. Of 8 sound changes Yard refused 3 and 1, most of them by its naming check (harbor#1961); since yard#1222 none and 1, a page that names no owner. An 8 MB archive, which only the ending of its name had stopped, now gets through (harbor#1965). This measures the checks that lie in a project, so it is a test of each Yard version and no mark of a session.
+
+**A job that starts from nothing (29 December 2026): built, not run yet.** The first trial showed that a page which holds the answer leaves no room, so in `from-nothing` no page holds one. The project is a shopkeeper's folder with two months of a till, a table and
+three lines of README; it grows over seven short requests, each a session of its own that knows only the disk. What settles a fork is a sentence that the owner says once, in passing. Eight forks ask whether it was thought of there and then (a price that cannot be right, a
+name that nobody knows, an amount for people) or kept for the session that needs it two or five requests later (who gets no letter, where the parts stand, by when the letters go out). At each fork a wrong way gives the same money. The twin `once-only` asks for one sum, once: a
+program, a page or a question there is too much. An agent that had not built the job played it 39 times and found no unfair hidden test. But four of the eight forks are read from prose, and there honest pages were taken for the wrong way and careless ones for the right one, whatever
+words the readers knew. So these four now decide on plain words only and leave the rest to a person: the report has the sentence. Of 220 judgements over texts by somebody who had not seen the readers none is wrong and 46 are left open; the first version had 10 wrong. In a
+project made with Yard, Yard's naming check wants a row for `letters/2026-10`, the folder that the owner asks for (harbor#1966).
 
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times

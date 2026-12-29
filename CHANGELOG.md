@@ -33,6 +33,13 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   `gh` get to the project's GitHub; the owner also answers a question that a message ends with; a Yard project counts as ready only once a
   session has started in it and Yard's check is green after that; a setup without Harbor does not find Harbor's commands where a job has a
   GitHub. An arm whose session could not write to its own folder, or did not reach that GitHub, stops.
+- A job that starts from nothing (harbor#1941): `from-nothing` is a folder with two months of a till and three lines of README, and seven
+  short requests, each a session of its own. No page settles anything there. Its owner says once, in passing, what holds from then on
+  (`said` in `marks.toml`), and eight forks show whether that was thought of and kept for the session that needs it. Its quiet twin is
+  `once-only`. A reader of prose that cannot tell the way says so (`Unsure`), and the report asks a person to read those words. What a
+  session writes into a page that its setup had laid, such as `AGENTS.md`, now counts in every setup: only the lines that were laid are
+  taken out before the judging. An answer in the owner's words that came when the session had just ended no longer makes the next request
+  count as the same one, which lost the forks of the last request.
 - An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
   path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
   path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop
