@@ -93,4 +93,14 @@ t_has "the dispatcher prints the usage" "$(sh "$T_ROOT/bin/harbor" ship --help 2
 t_exit "a usage error is exit 2 through the verb" 2 sh "$T_ROOT/bin/harbor" ship deploy acme/api
 t_exit "--approved belongs to deploy" 2 sh "$T_ROOT/bin/deploy-fleet.sh" night --approved
 t_exit "a sha that is not hex" 2 sh "$T_ROOT/bin/deploy-fleet.sh" deploy acme/api --sha 'abc;rm'
+
+t_section "harbor#1425: an old project list is never acted on"
+fx_world; fx_pr web 21 page.html hi
+touch -t 202601010000 "$T_TMP/snap.json"
+t_eq "old list and no Fleet: exit 1" 1 "$(HARBOR_SCOPE_FLEET_CONTROLLER_BIN=/nonexistent ship night)"
+t_eq "...nothing merged" "" "$(fx_merged)"
+t_has "...and the age is said" "$(cat "$T_TMP/out")" "days old"
+printf '#!/bin/sh\ncat "%s"\n' "$T_TMP/snap.json" > "$T_TMP/fleet-cli"; chmod +x "$T_TMP/fleet-cli"
+t_eq "old list, Fleet answers: exit 0" 0 "$(HARBOR_SCOPE_FLEET_CONTROLLER_BIN="$T_TMP/fleet-cli" ship night)"
+t_eq "...and its list is acted on" "merge web #21 " "$(fx_merged)"
 t_done

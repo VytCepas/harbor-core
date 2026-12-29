@@ -204,6 +204,9 @@ jobs:
         with:
           fetch-depth: 0          # suite-select diffs against the base; lint C2 needs main..HEAD
           persist-credentials: false
+      # uv: tests/eval/quality/scoring.test.sh (the quality bench scorers) runs only where uv is on PATH.
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install dependencies (hosted runners only)
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: |
@@ -237,7 +240,7 @@ jobs:
       - name: Every binary the suites depend on must exist
         run: |
           miss=""
-          for t in jq gitleaks git awk sed perl mkfifo; do
+          for t in jq gitleaks git awk sed perl mkfifo uv; do
             command -v "$t" >/dev/null 2>&1 || miss="$miss $t"
           done
           if [ -n "$miss" ]; then
