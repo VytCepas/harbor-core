@@ -28,7 +28,7 @@ for v in attach detach status goto tab_new tab_list tab_select tab_close snapsho
   t_has "holds $v" "$TOOLS" "mcp__harbor_chrome__$v"
 done
 # A verb the guards cannot make safe in a haiku's hands, and every non-browser tool: never listed.
-for v in confirm_click upload dialog_accept dialog_dismiss pdf drag console state doctor hosts resize \
+for v in confirm_click confirm_consent upload dialog_accept dialog_dismiss pdf drag console state doctor hosts resize \
          mousemove mousedown mouseup mousewheel keydown keyup tabs go_forward steps; do
   t_hasnt "never holds $v" "$TOOLS" "mcp__harbor_chrome__$v"
 done

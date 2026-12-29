@@ -1,8 +1,8 @@
 ---
 name: test-strength
-description: Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it guards, watch it go red, restore — then check it stays green on a valid-but-unusual input, because red on a mutant proves discrimination, not correctness. USE WHEN a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence. NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass (`bin/test-suite-run.sh`).
+description: Prove a load-bearing test can actually fail, and that it fails for the right reason. Break the thing it guards, watch it go red, restore — then check it stays green on a valid-but-unusual input, because red on a mutant proves discrimination, not correctness. USE WHEN fixing a bug or adding behaviour (write the failing test first), a suite is written or changed, a guard is trusted, a gate reports zero, or a green result is about to be cited as evidence. NOT FOR reviewing a diff for defects (audit-review-fanout), or running a suite to see it pass (`bin/test-suite-run.sh`).
 disable-model-invocation: true
-owns-content: "\b(prove|test-suite-run)\.sh\b"
+owns-content: '\b(prove|test-suite-run)\.sh\b'
 ---
 
 # test-strength — make green mean something
@@ -14,15 +14,32 @@ owns-content: "\b(prove|test-suite-run)\.sh\b"
 > `~/.claude/skills/test-strength/` (harbor#462) — this skill's own pointer to
 > the prove-targets contract handed the reader nothing.
 
-policy/constitution.md §№2 rule 10 says a test that cannot fail is worse than no test.
+Verification rule 10 (docs/explanation/verification-expanded.md; this skill carries it since harbor/D-101) says a test that cannot fail is worse than no test.
 This is the procedure that discharges it, and the reason it exists as a file is
 that the rule had no mechanism: measured 2026-08-27, **2 of 44 `bin/*-test.sh`
 suites plant a violation at all**, and nothing distinguishes a suite that has
 been checked from one that has not.
 
-**Invoked-only, deliberately.** The always-on surface is over its ceiling; a
-resident description would be paid in every session to be useful in a few. Reach
-for it by name, or from `skills/README.md`.
+**Invoked-only, deliberately.** A resident description would be paid in every
+session to be useful in a few. Reach for it by name, or from `skills/README.md`.
+
+## Test first: a fix or new behaviour starts red
+
+Open this when the work starts, before the first source edit (harbor#1811). The test is part of the change even when
+the request names only the source file. Done looks like:
+
+1. **Red.** A test written before the code, run, and failing for the reported reason, not a setup error. Quote it.
+2. **Green.** The smallest change that turns it green. Quote the same test.
+3. **Still green.** The suites of the files you touched (`test-suite-run <suite>...`); refactor only here. A refactor
+   with no test pins the old behaviour first, at every branch and boundary.
+
+**No test edited to get there.** Deleting, skipping or loosening one to reach green is what check `gate.test-edits`
+warns about at the push; if a test must change, the PR says why. Where no test can come first (a live system, a vendor
+sandbox you cannot reach), say which and how the fix was proven instead (CONSTITUTION №2 rule 7).
+
+Nothing enforces the order: a push shows only the end state. The moment index names this skill at the start of a fix,
+but none of the six benchmark fix and refactor sessions that wrote no test had opened the index (harbor#1811), so that
+row alone is not expected to change what a session does. The three checks below then prove the new test discriminates.
 
 ## The three checks, and only the first is the famous one
 
@@ -39,7 +56,7 @@ case: the 48-character label against a 48-character cap, the quoted string, the
 diacritic, the empty-but-lawful list. This is the check a mutant sweep can never
 generate, because mutants are derived from the thing under test — so an
 over-broad rule that refuses everything passes check 1 perfectly and fails here.
-policy/constitution.md §№2 rule 11 is the consequence: a rule that blocks ordinary work
+policy/constitution.md §№2 rule 8 is the consequence: a rule that blocks ordinary work
 gets switched off, and a switched-off guard protects nothing.
 
 **3 · A gate that reports ZERO gets an *eligible* planted violation.** A zero is
@@ -57,6 +74,14 @@ guards, runs the gate, and reports every mutant the gate did not notice.
     sh skills/test-strength/bin/prove.sh --list        what is declared
     sh skills/test-strength/bin/prove.sh <target>      measure one gate
     sh skills/test-strength/bin/prove.sh --self-test   prove the engine goes red
+
+On the code a change touches, not a declared gate:
+
+    sh skills/test-strength/bin/prove-changed.sh [--base <ref>] [--budget <s>] [bin/<file>...]
+
+Done looks like: every changed function of every changed `bin/` shell or Python file mutated, each mutant KILLED by
+the suites that select and name the file, none SURVIVED or COULD-NOT-LOOK. A survivor is quoted with its diff and the
+suite tightened, or said to be equivalent and why. Check `test.changed-mutants`, born warn.
 
 It discharges check 1 by construction (a survivor is a mutant that lived),
 check 2 by refusing to score a target that declares no valid-but-unusual

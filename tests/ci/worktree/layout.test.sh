@@ -40,4 +40,36 @@ wtf "$REPO" retire feat-third >/dev/null
 t_eq "a directory holding anything else is not removed" yes "$(yn [ -e "$P/port/.worktrees/repo/stray-file" ])"
 wtf "$REPO" gc --apply >/dev/null
 t_eq "gc --apply collected the legacy sibling" no "$(yn [ -d "$P/port/repo-wt-host" ])"
+
+t_section "harbor/D-100: the deployed copy acts on the working directory's repo and starts only from what origin serves"
+# The config-dir copy is what confinement_strict runs outside the sandbox. A confined command can rewrite a local ref,
+# so the copy reads the base from the remote and never from refs/remotes/origin/main.
+REM="$P/remote.git"; git init -q --bare "$REM"; git -C "$REPO" remote add origin "$REM" 2>/dev/null || git -C "$REPO" remote set-url origin "$REM"
+g "$REPO" push -q origin "$SEED:refs/heads/main" >/dev/null 2>&1
+: > "$REPO/planted"; g "$REPO" add planted; g "$REPO" commit -qm planted; PLANT="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" update-ref refs/remotes/origin/main "$PLANT"   # the forged base a confined command could write
+CD="$P/cfgdir"; mkdir -p "$CD/bin"; : > "$CD/.harbor-manifest"
+for _f in worktree.sh library-log.sh scope-roots.sh context-peers.sh memory-route.sh library-fs.sh; do cp "$T_ROOT/bin/$_f" "$CD/bin/"; done
+cp "$T_ROOT/contracts/roots.tsv" "$CD/bin/roots.tsv"   # installed beside scope-roots.sh, as the deploy ships it
+wti() { (cd "$REPO" && HOME="$P" PORT_ROOT="$P/port" HARBOR_CI_BASE=origin/main CLAUDE_CONFIG_DIR="$P/cfg" \
+  HARBOR_SESSION_REGISTRY_DIR="$P/sessions" HARBOR_CONTEXT_PEERS_DIR="$P/peers" sh "$CD/bin/worktree.sh" "$@" 2>&1); }
+mkdir -p "$P/hooks"; printf '#!/bin/sh\n: > "%s/hook-ran"\n' "$P" > "$P/hooks/post-checkout"; chmod +x "$P/hooks/post-checkout"
+git -C "$REPO" config core.hooksPath "$P/hooks"   # stands in for a global post-checkout that points into the write zone
+wtf "$REPO" new feat/unrouted >/dev/null
+t_eq "CONTROL: the checkout's own copy runs the post-checkout hook" yes "$(yn [ -f "$P/hook-ran" ])"; rm -f "$P/hook-ran"
+t_eq "CONTROL: the checkout's own copy starts from the local ref, which a confined command can rewrite" "$PLANT" "$(git -C "$P/port/.worktrees/repo/feat-unrouted" rev-parse HEAD 2>/dev/null)"
+wti new feat/routed >/dev/null
+t_eq "the deployed copy made the tree in the working directory's repo" yes "$(yn [ -d "$P/port/.worktrees/repo/feat-routed" ])"
+t_eq "...at the commit origin serves, not the rewritten local ref" "$SEED" "$(git -C "$P/port/.worktrees/repo/feat-routed" rev-parse HEAD 2>/dev/null)"
+t_eq "...with no upstream written into the repo's config" "" "$(git -C "$REPO" config --get branch.feat/routed.merge || :)"
+t_eq "...its files checked out" yes "$(yn [ -f "$P/port/.worktrees/repo/feat-routed/seed" ])"
+t_eq "...and no git hook ran: this run is outside the sandbox" no "$(yn [ -f "$P/hook-ran" ])"
+git -C "$REPO" config --unset core.hooksPath
+git -C "$REPO" remote set-url origin "$P/no-such-remote.git"
+t_has "an origin it cannot read is a refusal, never the local ref" "$(wti new feat/blind)" "origin serves no main"
+t_eq "...and no tree is made" no "$(yn [ -d "$P/port/.worktrees/repo/feat-blind" ])"
+git -C "$REPO" remote remove origin; git -C "$REPO" update-ref refs/remotes/origin/main "$SEED"
+t_has "a repo with no origin is refused: every local ref is writable from inside the sandbox" "$(wti new feat/local)" "has no origin, so there is no base to verify"
+t_eq "...and no tree is made" no "$(yn [ -d "$P/port/.worktrees/repo/feat-local" ])"
+t_has "a second name is refused, never silently taken" "$(wti new feat/a feat/b; echo "rc=$?")" "rc=2"
 t_done

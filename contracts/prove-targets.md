@@ -55,7 +55,7 @@ resolves to itself; anything else resolves against the directory holding the
 | directive | value |
 |---|---|
 | `target` | the name; **must equal the file's basename minus `.target`** |
-| `subject-kind` | `posix-shell` or `markdown-contract` |
+| `subject-kind` | `posix-shell`, `python` or `markdown-contract` |
 | `lane` | `fast` or `deep` — a cost class, never a tier |
 | `cost` | integer, worst-case **seconds per checker run** |
 | `sites` | optional; default site cap per mutator class. Default 8, ceiling 64 |
@@ -170,6 +170,14 @@ asserts that `varies:` and `why:` **exist**, never that they are **true** — th
 are there so a reviewer can see the weakness instead of it being invisible. Do
 not read a green C6 as evidence that a control is a good one.
 
+## Changed lines, and a verdict per mutant
+
+`PROVE_LINES=a-b[,c-d]` makes only seed lines in those ranges mutation sites (posix-shell and python). It is derived by
+the run, never stored in a declaration: `prove-changed.sh` sets it to the changed functions of a changed file and
+writes a throwaway target per file. `--per-mutant` prints a KILLED, SURVIVED or COULD-NOT-LOOK line per mutant; a mutant
+that hangs, crashes, is inert or is left unrun by `--bounded` is COULD-NOT-LOOK on its own line and the sweep goes on,
+and the target still exits 4 when any mutant could not be looked at. The python canary is `raise SystemExit(7)`.
+
 ## The canary
 
 One generated mutant per run, applied before any declared one, whose kill is
@@ -211,7 +219,8 @@ never a pass, never a survivor:
 | a `control` file that cannot be placed | the control was never exercised; the baseline ran twice |
 | zero mutants applied, or the run counter not matching | the report describes runs that did not happen |
 | `--require-scanners` with a declared scanner absent | no coverage was obtained |
-| the target is over `PROVE_BUDGET` | it was not run; raise the budget or name it on the command line |
+| the target is over `PROVE_BUDGET` (`--all`, `--lane`) | it was not run; raise the budget or name it on the command line |
+| `--bounded` reached `PROVE_BUDGET` seconds | the run in flight was cut; `STOPPED` names the mutants left unproved, and the survivors found so far are listed with no fraction |
 | neither `shasum` nor `cksum` runs | the read-only claim cannot be built |
 
 **The empty-mutant rule is decided by emptiness, not by the recipe's exit
@@ -257,7 +266,7 @@ the engine itself.
 
 ## Vocabulary, and two live collisions avoided
 
-`bin/admission-mutation-tier.sh` already owns *mutation tier* and means something else
-entirely; *operator* means the human everywhere else in Harbor. So nothing in
-this format, the engine, or its output says **tier**, **mutation tier**,
-**mutant score**, or **operator** for a code artefact.
+`bin/admission-write-tier.sh` owns *tier* (which config paths let an agent reach
+the floor); *operator* means the human everywhere else in Harbor. So nothing in
+this format, the engine, or its output says **tier**, **mutant score**, or
+**operator** for a code artefact.
