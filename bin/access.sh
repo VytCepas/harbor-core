@@ -633,7 +633,6 @@ cmd_status() {
           fail) __alive=false; __st=FAIL; __why="the check ran and its output lacks the expected literal" ;;
           timeout) __st=TIMEOUT; __why="the check did not finish in ${PROBE_TIMEOUT:-30}s" ;;
           refused) __st=REFUSED; __why="the check is not a read, so it was not run" ;;
-          missing) [ -n "$__st" ] || { __st=undecided; __why="its check's tool is not on PATH here, so nothing was learned"; } ;;
           browser|manual|uncheckable) [ -n "$__st" ] || { __st=undecided; __why="the check is $__pv: not machine-decidable"; } ;;
           *) __st=FAIL; __why="the probe runner gave no verdict" ;;
         esac
@@ -726,32 +725,21 @@ cmd_rotate() {
   [ -f "$PROBE_RUNNER" ] || fail "no probe runner at $PROBE_RUNNER, so a rotation cannot be proved" "restore skills/access-ledger" 2
   [ ! -L "$REG" ] || fail "$REG is a symlink; refusing to write through it" "replace it with a plain file" 1
   __cls="$(sh "$PROBE_RUNNER" --classify "$__chk" "$__exp" 2>/dev/null)" || __cls=''
-  # A test that cannot start would read as a bad key (2026-12-29, harbor#1969): said here, before the value is touched.
-  [ "$__cls" != missing ] || fail "'$__id' was NOT rotated: its check starts with '${__chk%% *}', which this run cannot find; the stored value is untouched" "run it where '${__chk%% *}' is on PATH, or name the installed copy in check:" 1
   [ "$__cls" = run ] || fail "'$__id' has a ${__cls:-unclassifiable} check, so a rotation cannot be proved here" "make its check a read that prints a backticked literal, or secret put $__ref and check it by hand" 1
   [ "$__vs" = 1 ] || [ -t 0 ] || fail "no value: stdin is not a terminal and --value-stdin was not given" "pipe the value in: <clipboard or file> | harbor access rotate $__id --value-stdin" 2
-  __rc=0; __val=''
-  if [ "$__vs" = 1 ] && [ "$__shape" != verbatim ]; then __val="$(value_clean "$__id")" || exit 2; fi
-  # secret rotate discards the check's output, which can hold a credential, so the verdict word comes back in a file.
-  __vf="$(mktemp "${TMPDIR:-/tmp}/access.XXXXXX")" || exit 2
-  trap 'rm -f "$__vf"; exit 130' INT TERM HUP
+  __rc=0
   if [ "$__vs" = 1 ] && [ "$__shape" != verbatim ]; then
+    __val="$(value_clean "$__id")" || exit 2
     # shellcheck disable=SC2086 # $__lock is empty or one word
-    printf '%s' "$__val" | sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" "$__vf" || __rc=$?
+    printf '%s' "$__val" | sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" || __rc=$?
     __val=''
   else
     # shellcheck disable=SC2086 # $__lock is empty or one word
-    sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" "$__vf" || __rc=$?
+    sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" || __rc=$?
   fi
-  __pv="$(cat "$__vf")" || __pv=''; rm -f "$__vf"; trap - INT TERM HUP
-  case "$__pv" in
-    missing) __why="its check names a tool this run cannot find, so the new value was not judged"; __fix="put that tool on PATH, or name the installed copy in check:, then rotate again" ;;
-    timeout) __why="its check did not finish in ${PROBE_TIMEOUT:-30}s, so the new value was not judged"; __fix="run the check by hand to see where it hangs, then rotate again" ;;
-    *) __why="its check failed against the new value"; __fix="check the new value at its source, then rotate again" ;;
-  esac
   case "$__rc" in
     0) ;;
-    1) fail "'$__id' was NOT rotated: $__why, and the old one is back" "$__fix" 1 ;;
+    1) fail "'$__id' was NOT rotated: its check failed against the new value, and the old one is back" "check the new value at its source, then rotate again" 1 ;;
     5) fail "'$__id' was NOT rotated: the new value could not be stored, and the old one is back" "read bin/secret's lines above (docs/how-to/harden-the-host.md)" 1 ;;
     *) fail "'$__id': bin/secret rotate exited $__rc; read its lines above before anything else" "docs/how-to/harden-the-host.md" "$__rc" ;;
   esac

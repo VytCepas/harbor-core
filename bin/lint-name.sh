@@ -32,8 +32,7 @@
 #
 #   --format findings   also print one `<A|V> TAB <rule> TAB <subject>` record per finding on stdout
 #   --root <dir>        the tree to judge (default: this checkout; a vendored copy judges the repo that carries it)
-#   --registry <dir>    the registry (default: <root>/standards/naming; when the root has none, a vendored copy's own registry/
-#                       and an installed copy's bin/standards/naming).
+#   --registry <dir>    the registry (default: <root>/standards/naming; a vendored copy's own registry/ when the root has none).
 #                       A root with no standards/naming/ is a workload: the rules that judge the registry itself stay silent (harbor#1415)
 #   --base <ref>        the base for --changed, --added and name.exemption-grow (default: $HARBOR_CI_BASE or origin/main)
 #   --today YYYY-MM-DD  the date alias and exemption expiry is judged against (default: $HARBOR_LINT_TODAY, else today in UTC, D-51)
@@ -124,8 +123,6 @@ ROOT="$(CDPATH='' cd -- "$ROOT" 2>/dev/null && pwd)" || { log_fail "no such root
 if [ -z "$REG" ] && [ "$VENDORED" = 1 ] && [ ! -f "$ROOT/standards/naming/registers.tsv" ]; then REG="$HERE/registry"; fi
 # A member laptop's managed bin is flat (contracts/member-files.txt): the registry sits beside this file (harbor#978).
 if [ -z "$REG" ] && [ -f "$HERE/harbor-member-mode" ] && [ -f "$HERE/registers.tsv" ] && [ ! -f "$ROOT/standards/naming/registers.tsv" ]; then REG="$HERE"; fi
-# The installed copy keeps the registry under bin/ (deploy-runtime-install.sh); a checkout keeps it beside bin/ (harbor#1969).
-if [ -z "$REG" ] && [ -f "$HERE/standards/naming/registers.tsv" ] && [ ! -f "$ROOT/standards/naming/registers.tsv" ]; then REG="$HERE/standards/naming"; fi
 REG="${REG:-$ROOT/standards/naming}"
 TODAY="${TODAY:-${HARBOR_LINT_TODAY:-$(date -u +%Y-%m-%d)}}"   # D-51: UTC for every date; the env pins it for a caller that cannot pass --today
 case "$TODAY" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *)

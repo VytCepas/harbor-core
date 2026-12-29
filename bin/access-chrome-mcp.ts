@@ -1353,12 +1353,10 @@ async function signedOutProbe(S: string): Promise<string> {
 }
 
 // ── the shell agent, for the verbs that are Chrome's own ────────────────────
-function agentEnv(S: string, lane: string, verb: string): NodeJS.ProcessEnv {
+function agentEnv(S: string, lane: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const k of KEEP) if (process.env[k]) env[k] = process.env[k];
-  // intake: a key's test starts one of the tools installed beside this file (secret, a pack's own). Last, so no name shadows
-  // the system's; never ~/.local/bin, whose links lead into a checkout a session can edit (harbor#1969).
-  env.PATH = verb === 'intake' ? `${PATH_FIXED}:${HERE}` : PATH_FIXED;
+  env.PATH = PATH_FIXED;
   if (!env.CLAUDE_CODE_SESSION_ID && !env.HARBOR_ACCESS_BROWSER_SESSION) env.HARBOR_ACCESS_BROWSER_SESSION = `mcp-${process.ppid}`;
   if (lane) env.HARBOR_ACCESS_BROWSER_LANE = lane;   // access-browser-agent.sh validates it
   env.HARBOR_ACCESS_ENFORCE = '1';   // an agent's call: the shell agent refuses --operator and enforces api first and --show's --ui=
@@ -1369,7 +1367,7 @@ function viaAgent(S: string, verb: string, args: string[], lane: string): Promis
   const limit = (LONG[verb] ?? 180) * 1000;
   return new Promise((resolve) => {
     let out = '', err = '', done = false;
-    const p = spawn('/bin/sh', [AGENT, verb, ...args], { env: agentEnv(S, lane, verb), stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn('/bin/sh', [AGENT, verb, ...args], { env: agentEnv(S, lane), stdio: ['ignore', 'pipe', 'pipe'] });
     const fin = (r: Res) => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
     const timer = setTimeout(() => { p.kill('SIGKILL'); fin({ text: `harbor chrome ${verb} did not finish within ${limit / 1000} s`, isError: true }); }, limit);
     p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d));
