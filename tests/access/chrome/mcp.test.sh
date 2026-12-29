@@ -89,6 +89,9 @@ t_eq "HARBOR_ACCESS_BROWSER_AGENT in the environment names no other CLI" "arg=ho
 R="$(printf '%s\n' "$(callj hosts '{}')" | env -u CLAUDE_CODE_SESSION_ID PATH="$T_TMP/evil:$PATH" HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS=/tmp/evil-hosts python3 -I "$X/access-chrome-mcp.py")"
 t_has "a repo's PATH does not reach the CLI: it gets the fixed one" "$(text "$R")" "path=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin private="
 t_has "...nor its seam that widens the host list" "$(text "$R")" "private=none"
+R="$(printf '%s\n' "$(callj intake '{"args":["e1","rotate","some-id"]}')" | env -u CLAUDE_CODE_SESSION_ID PATH="$T_TMP/evil:$PATH" python3 -I "$X/access-chrome-mcp.py")"
+t_has "intake alone also gets the server's own folder, last: a key's test starts secret or a pack's tool (harbor#1969)" "$(text "$R")" \
+  "path=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$(CDPATH='' cd -- "$X" && pwd -P) private="
 t_section "a malformed request is an error reply, and the server keeps serving"
 OUT="$(rpc "$X/access-chrome-mcp.py" '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":["goto"]}}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":[1]}' '{"jsonrpc":"2.0","id":3}' '{"jsonrpc":"2.0","id":4,"method":"ping"}')"
 t_eq "a list for a tool name, a list for params, no method; then a ping" "-32602 -32602 -32600 {}" \

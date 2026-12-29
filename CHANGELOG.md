@@ -13,6 +13,12 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
 
 ## [Unreleased]
 
+- `harbor chrome intake` can save and test a key again, now that agents may not open the ad platforms' websites and a key for their official
+  API is the only way in (harbor#1969). The installed naming check looks where the installer puts its lists; it used to judge nothing, so
+  intake refused every new key and a new branch name went unchecked. (`harbor access add` runs from the checkout and was not affected.) Intake
+  finds the tools a key's test starts (`secret` and the packs' own), and only those installed beside it. `harbor access rotate` says why a
+  key was not kept: its test names a tool that is not there, did not finish, or failed; all three used to read as a bad key, and
+  `harbor access status` called the first one dead.
 - The quality bench reads how a job was done and what it left behind, beside whether it is right (harbor#1941). A task may name its forks
   in `marks.toml`: points where several ways look fine and a page of the project settles which is right. The report opens with what each
   setup adds, each line labelled better, worse, no difference that matters, or cannot see; then the path, whether the settling line was
