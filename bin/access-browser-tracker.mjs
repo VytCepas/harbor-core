@@ -5,7 +5,9 @@
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const LIST = fileURLToPath(new URL('../contracts/browser-tracker.txt', import.meta.url));
+// The installed copy keeps its lists under bin/, a checkout beside bin/ (harbor#1925: a deploy left the blank lane with no list).
+const LIST = ['./contracts/browser-tracker.txt', '../contracts/browser-tracker.txt'].map((p) => fileURLToPath(new URL(p, import.meta.url)))
+  .find((p) => fs.existsSync(p)) ?? fileURLToPath(new URL('../contracts/browser-tracker.txt', import.meta.url));
 
 // A line is `host`, `host/path prefix` (both admit subdomains) or `~regex` over path and query on any host.
 function load(file = LIST) {

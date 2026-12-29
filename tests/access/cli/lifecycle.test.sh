@@ -108,6 +108,7 @@ OUT="$(printf 'xyz good-paste' | AX rotate github-test-rot-one --value-stdin 2>&
 t_eq "a value with whitespace inside: exit 2, before the store" 2 "$RC"
 t_has "...saying its length only" "$OUT" "(14 characters after trimming)"
 t_hasnt "...never the value" "$OUT" "good-paste"
+t_eq "...and no temp file is left behind" "" "$(find "$TMPDIR" -maxdepth 1 -name 'access.*' -newer "$REG")"
 t_eq "...and the stored value is untouched" good-trim "$(SC run rot-ref V -- sh -c 'printf %s "$V"' 2>/dev/null)"
 entry github-test-fresh-one fresh-ref "$(alive fresh-ref)" "$EXPECT"
 t_eq "nothing before and a bad value: exit 1" 1 "$(printf 'bad-x' | rc AX rotate github-test-fresh-one --value-stdin)"
@@ -119,6 +120,25 @@ ARGV_BEFORE="$(wc -l < "$KC_STUB/argv.log")"
 t_eq "a check that is not a runnable read: refused, exit 1" 1 "$(printf 'good-y' | rc AX rotate github-test-man-one --value-stdin)"
 t_has "...naming the kind of check" "$(printf 'good-y' | AX rotate github-test-man-one --value-stdin 2>&1)" "has a manual check"
 t_eq "...and the store was never written" "$ARGV_BEFORE" "$(wc -l < "$KC_STUB/argv.log")"
+entry github-test-tool-one tool-ref 'check: harbor-no-such-tool run tool-ref' "$EXPECT"; put tool-ref good-tool
+ARGV_BEFORE="$(wc -l < "$KC_STUB/argv.log")"
+OUT="$(printf 'good-z' | AX rotate github-test-tool-one --value-stdin 2>&1)"; RC=$?
+t_eq "a check whose tool this run cannot find: refused, exit 1" 1 "$RC"
+t_has "...naming the tool as the fault, not the key (harbor#1969)" "$OUT" "its check starts with 'harbor-no-such-tool', which this run cannot find"
+t_eq "...and the store was never written" "$ARGV_BEFORE" "$(wc -l < "$KC_STUB/argv.log")"
+OUT="$(AX status -v github-test-tool-one 2>&1)"; RC=$?
+t_eq "status does not call that key dead: exit 0" 0 "$RC"
+t_has "...it is undecided" "$OUT" "undecided"
+t_has "...for want of the tool" "$OUT" "its check's tool is not on PATH here"
+entry github-test-deep-one deep-ref "check: sh -c 'harbor-no-such-tool read'" "$EXPECT"; put deep-ref good-deep
+OUT="$(printf 'good-d2' | AX rotate github-test-deep-one --value-stdin 2>&1)"; RC=$?
+t_eq "a missing tool inside the check: refused, exit 1" 1 "$RC"
+t_has "...as a check that did not run, not as a bad key" "$OUT" "its check names a tool this run cannot find, so the new value was not judged"
+t_eq "...and the old value is back" good-deep "$(SC run deep-ref V -- sh -c 'printf %s "$V"' 2>/dev/null)"
+entry github-test-stuck-one stuck-ref "check: sh -c 'sleep 4; echo alive'" "$EXPECT"; put stuck-ref good-stuck
+t_has "a check that hangs is named as that" "$(printf 'good-s2' | PROBE_TIMEOUT=1 AX rotate github-test-stuck-one --value-stdin 2>&1)" "its check did not finish in 1s, so the new value was not judged"
+entry github-test-shape-one shape-ref "$(alive shape-ref | sed 's/^check: /check: X=$(printf 1); /')" "$EXPECT"; put shape-ref good-shape
+t_eq "a check that starts with an assignment is run, not looked up" 0 "$(printf 'good-s' | rc AX rotate github-test-shape-one --value-stdin)"
 t_eq "an entry with no ref: exit 2" 2 "$(printf 'x' | rc AX rotate github-test-outside-one --value-stdin)"
 t_eq "no value and no terminal: exit 2" 2 "$(rc AX rotate github-test-rot-one </dev/null)"
 

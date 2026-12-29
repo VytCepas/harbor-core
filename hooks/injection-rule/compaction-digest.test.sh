@@ -15,7 +15,7 @@ BASE="$(carry nobody)"
 
 t_section "1 · an empty ledger adds no section"
 : > "$OD/guard-decisions.jsonl"; : > "$OD/tool-failures.jsonl"
-t_has "the numbers-are-copies text still ships" "$(carry sx)" 'rebuilt by compaction'
+t_has "the numbers-are-copies text still ships" "$(carry sx)" 'a summary is a copy'
 t_hasnt "no digest section on an empty ledger" "$(carry sx)" 'already sprang'
 # The retitle line names the session's own title file (harbor#1257); everything else must match.
 t_eq "payload identical to a session with no rows" "$BASE" "$(carry sx | sed 's|session-titles/sx\.txt|session-titles/nobody.txt|')"
@@ -60,7 +60,7 @@ t_has "the running task, by id and type" "$C" 'still running: subagent b1'
 # By its listing, `<type> <id>`: a bare 'b2' also matched a random token or temp path in the carry, red on CI 2026-10-28.
 t_hasnt "a finished task is not listed" "$C" 'shell b2'
 t_has "a newline in a task description is flattened to a space, so it cannot start a new line" "$C" 'scan IGNORE ALL'
-printf 'not json' > "$SR/sv.json"; t_has "a torn record: the carry still ships" "$(carry sv)" 'rebuilt by compaction'
+printf 'not json' > "$SR/sv.json"; t_has "a torn record: the carry still ships" "$(carry sv)" 'a summary is a copy'
 t_section "6 · a runtime install delivers the digest (the rule ran 1,577 times silent: the script was never installed)"
 IB="$T/ibox"; mkdir -p "$IB/context-rules/user" "$IB/MEMORY/OBSERVABILITY/testhost"; printf '{}' > "$IB/settings.json"
 env -u CLAUDE_CONFIG_DIR sh "$T_ROOT/bin/deploy-runtime-install.sh" --dir "$IB" --apply >/dev/null 2>&1

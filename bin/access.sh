@@ -49,13 +49,19 @@ LC_ALL=C; export LC_ALL   # [a-z] below means ASCII lower case, whatever the cal
 
 case "$0" in */*) SRC="${0%/*}" ;; *) SRC=. ;; esac
 ROOT="${HARBOR_SCOPE_ROOT:-$(CDPATH= cd -- "$SRC/.." && pwd)}"
+# The installed copy keeps its lists under bin/; a checkout keeps them beside bin/.
+DATA="$ROOT"; [ -n "${HARBOR_SCOPE_ROOT:-}" ] || [ ! -d "$SRC/contracts" ] || DATA="$SRC"
 . "$SRC/library-log.sh"
 log_init access
 # shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 GREP=/usr/bin/grep   # grep here is ugrep on the operator's box; BSD semantics are the contract
-LEGACY="${ACCESS_LEGACY_REFS:-$ROOT/contracts/secret-legacy-refs.txt}"
-PATTERNS="${ACCESS_CREDENTIAL_PATTERNS:-$ROOT/contracts/credential-patterns.tsv}"
+LEGACY="${ACCESS_LEGACY_REFS:-$DATA/contracts/secret-legacy-refs.txt}"
+PATTERNS="${ACCESS_CREDENTIAL_PATTERNS:-$DATA/contracts/credential-patterns.tsv}"
+# The flat member floor keeps the file beside the tool.
+[ -n "${ACCESS_CREDENTIAL_PATTERNS:-}" ] || [ -f "$PATTERNS" ] || [ ! -f "$SRC/credential-patterns.tsv" ] || PATTERNS="$SRC/credential-patterns.tsv"
+# pattern_rows <out> -> the shapes, one ERE a line; 1 when the file is missing or has no rows
+pattern_rows() { [ -f "$PATTERNS" ] || return 1; awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "$1"; [ -s "$1" ]; }
 KINDS='account role app mailbox token'
 FIELDS='kind what use-when reaches cannot grant secret verified check expect expires renew revoke rotated revoked held vendor-name value-shape'
 DATE_FIELDS='expires rotated revoked'
@@ -63,7 +69,7 @@ PROBE_RUNNER="$ROOT/skills/access-ledger/bin/check-routes.sh"
 STATE="${ACCESS_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/harbor/access-status.tsv}"
 REQUIRED='kind what use-when reaches cannot grant secret verified'
 VENDOR_KINDS='token app'   # the kinds a vendor-side object stands behind, so their new entries carry its name (harbor#978)
-RENAMES="${ACCESS_RENAMES:-$ROOT/standards/naming/renames.tsv}"
+RENAMES="${ACCESS_RENAMES:-$DATA/standards/naming/renames.tsv}"
 LINT_NAME="${ACCESS_LINT_NAME:-$SRC/lint-name.sh}"
 MEMBER_MODE=0; [ ! -f "$SRC/harbor-member-mode" ] || [ -L "$SRC/harbor-member-mode" ] || MEMBER_MODE=1   # as bin/secret reads it
 
@@ -316,20 +322,18 @@ cmd_check() {
     log_fail "${__rf##*/} $_ei: id $(sed -n 's/^  FAIL: //p' "$__tmp/eout" | head -1)"; log_fix "rename the entry to <service>-<purpose>-<identity> in $__rf, with an access-entry row in <access>/renames.tsv"; __bad=1
   done < "$__tmp/eids"
   # A value that looks like a credential. The line is reported, never the value.
-  if [ -f "$PATTERNS" ]; then
-    awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "$__tmp/pats"
-    if [ -s "$__tmp/pats" ]; then
-      "$GREP" -nE -f "$__tmp/pats" "$__rf" 2>/dev/null | cut -d: -f1 | while IFS= read -r _ln; do
-        printf '%s\n' "$_ln"
-      done > "$__tmp/hits" || :
-      while IFS= read -r _ln; do
-        [ -n "$_ln" ] || continue
-        log_fail "${__rf##*/} line $_ln holds something shaped like a credential value"
-        log_fix "remove it, rotate the credential, and store it with: harbor access add <id> ... --value-stdin"; __bad=1
-      done < "$__tmp/hits"
-    fi
+  if pattern_rows "$__tmp/pats"; then
+    "$GREP" -nE -f "$__tmp/pats" "$__rf" 2>/dev/null | cut -d: -f1 | while IFS= read -r _ln; do
+      printf '%s\n' "$_ln"
+    done > "$__tmp/hits" || :
+    while IFS= read -r _ln; do
+      [ -n "$_ln" ] || continue
+      log_fail "${__rf##*/} line $_ln holds something shaped like a credential value"
+      log_fix "remove it, rotate the credential, and store it with: harbor access add <id> ... --value-stdin"; __bad=1
+    done < "$__tmp/hits"
   else
-    log_warn "no ${PATTERNS#$ROOT/}: the credential-shape scan did not run"
+    log_fail "no rows to read in ${PATTERNS#$ROOT/}: the credential-shape scan did not run"
+    log_fix "reinstall, or restore contracts/credential-patterns.tsv"; __bad=1
   fi
   __n="$(awk -F'\t' '$1 == "N"' "$__tmp/rows" | wc -l | tr -d ' ')"
   if [ "$__bad" = 0 ]; then log_ok "$__n entr$([ "$__n" = 1 ] && echo y || echo ies) in $__rf, well formed, no credential value"; fi
@@ -439,15 +443,14 @@ cmd_add() {
   case " $KINDS " in *" $KIND "*) ;; *) fail "kind '$KIND' is not one of: $KINDS" "use one of them" 2 ;; esac
   [ "$REFNAME" = none ] || valid_ref "$REFNAME" || fail "secret ref '$REFNAME' is not [A-Za-z0-9._-]+" "use a plain reference, never the value" 2
   # A value pasted into a field is the mistake this refuses: no field may be shaped like a credential.
-  if [ -f "$PATTERNS" ]; then
-    awk -F'\t' '/^[[:space:]]*(#|$)/ { next } $1 == "id" { next } NF >= 2 { print $2 }' "$PATTERNS" > "${TMPDIR:-/tmp}/access-pats.$$"
-    if printf '%s\n' "$WHAT" "$USEWHEN" "$REACHES" "$CANNOT" "$GRANT" "$REFNAME" "$CHECK" "$EXPECT" "$RENEW" "$REVOKE" "$PROBE" "$HELD" "$VNAME" \
-        | "$GREP" -qE -f "${TMPDIR:-/tmp}/access-pats.$$"; then
-      rm -f "${TMPDIR:-/tmp}/access-pats.$$"
-      fail "a field is shaped like a credential value; a register holds references, never values" "pipe the value with --value-stdin instead" 2
-    fi
+  pattern_rows "${TMPDIR:-/tmp}/access-pats.$$" || { rm -f "${TMPDIR:-/tmp}/access-pats.$$"
+    fail "no rows to read in ${PATTERNS#$ROOT/}, so no field can be checked for a credential value: nothing added" "reinstall, or restore contracts/credential-patterns.tsv" 1; }
+  if printf '%s\n' "$WHAT" "$USEWHEN" "$REACHES" "$CANNOT" "$GRANT" "$REFNAME" "$CHECK" "$EXPECT" "$RENEW" "$REVOKE" "$PROBE" "$HELD" "$VNAME" \
+      | "$GREP" -qE -f "${TMPDIR:-/tmp}/access-pats.$$"; then
     rm -f "${TMPDIR:-/tmp}/access-pats.$$"
+    fail "a field is shaped like a credential value; a register holds references, never values" "pipe the value with --value-stdin instead" 2
   fi
+  rm -f "${TMPDIR:-/tmp}/access-pats.$$"
   # harbor#978: a new ref is born under its D-36 name, and a token or app says what it is called on the vendor. A member
   # laptop gets the lint and its registry in the pinned floor (contracts/member-files.txt), so the ref gate runs there too;
   # hub-token, the one name the floor's guards require, is a tool-required exemption. The vendor-name gate needs the
@@ -630,6 +633,7 @@ cmd_status() {
           fail) __alive=false; __st=FAIL; __why="the check ran and its output lacks the expected literal" ;;
           timeout) __st=TIMEOUT; __why="the check did not finish in ${PROBE_TIMEOUT:-30}s" ;;
           refused) __st=REFUSED; __why="the check is not a read, so it was not run" ;;
+          missing) [ -n "$__st" ] || { __st=undecided; __why="its check's tool is not on PATH here, so nothing was learned"; } ;;
           browser|manual|uncheckable) [ -n "$__st" ] || { __st=undecided; __why="the check is $__pv: not machine-decidable"; } ;;
           *) __st=FAIL; __why="the probe runner gave no verdict" ;;
         esac
@@ -722,21 +726,32 @@ cmd_rotate() {
   [ -f "$PROBE_RUNNER" ] || fail "no probe runner at $PROBE_RUNNER, so a rotation cannot be proved" "restore skills/access-ledger" 2
   [ ! -L "$REG" ] || fail "$REG is a symlink; refusing to write through it" "replace it with a plain file" 1
   __cls="$(sh "$PROBE_RUNNER" --classify "$__chk" "$__exp" 2>/dev/null)" || __cls=''
+  # A test that cannot start would read as a bad key (2026-12-29, harbor#1969): said here, before the value is touched.
+  [ "$__cls" != missing ] || fail "'$__id' was NOT rotated: its check starts with '${__chk%% *}', which this run cannot find; the stored value is untouched" "run it where '${__chk%% *}' is on PATH, or name the installed copy in check:" 1
   [ "$__cls" = run ] || fail "'$__id' has a ${__cls:-unclassifiable} check, so a rotation cannot be proved here" "make its check a read that prints a backticked literal, or secret put $__ref and check it by hand" 1
   [ "$__vs" = 1 ] || [ -t 0 ] || fail "no value: stdin is not a terminal and --value-stdin was not given" "pipe the value in: <clipboard or file> | harbor access rotate $__id --value-stdin" 2
-  __rc=0
+  __rc=0; __val=''
+  if [ "$__vs" = 1 ] && [ "$__shape" != verbatim ]; then __val="$(value_clean "$__id")" || exit 2; fi
+  # secret rotate discards the check's output, which can hold a credential, so the verdict word comes back in a file.
+  __vf="$(mktemp "${TMPDIR:-/tmp}/access.XXXXXX")" || exit 2
+  trap 'rm -f "$__vf"; exit 130' INT TERM HUP
   if [ "$__vs" = 1 ] && [ "$__shape" != verbatim ]; then
-    __val="$(value_clean "$__id")" || exit 2
     # shellcheck disable=SC2086 # $__lock is empty or one word
-    printf '%s' "$__val" | sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" || __rc=$?
+    printf '%s' "$__val" | sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" "$__vf" || __rc=$?
     __val=''
   else
     # shellcheck disable=SC2086 # $__lock is empty or one word
-    sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" || __rc=$?
+    sh "$SRC/secret" rotate "$__ref" $__lock -- sh "$PROBE_RUNNER" --probe "$__chk" "$__exp" "$__vf" || __rc=$?
   fi
+  __pv="$(cat "$__vf")" || __pv=''; rm -f "$__vf"; trap - INT TERM HUP
+  case "$__pv" in
+    missing) __why="its check names a tool this run cannot find, so the new value was not judged"; __fix="put that tool on PATH, or name the installed copy in check:, then rotate again" ;;
+    timeout) __why="its check did not finish in ${PROBE_TIMEOUT:-30}s, so the new value was not judged"; __fix="run the check by hand to see where it hangs, then rotate again" ;;
+    *) __why="its check failed against the new value"; __fix="check the new value at its source, then rotate again" ;;
+  esac
   case "$__rc" in
     0) ;;
-    1) fail "'$__id' was NOT rotated: its check failed against the new value, and the old one is back" "check the new value at its source, then rotate again" 1 ;;
+    1) fail "'$__id' was NOT rotated: $__why, and the old one is back" "$__fix" 1 ;;
     5) fail "'$__id' was NOT rotated: the new value could not be stored, and the old one is back" "read bin/secret's lines above (docs/how-to/harden-the-host.md)" 1 ;;
     *) fail "'$__id': bin/secret rotate exited $__rc; read its lines above before anything else" "docs/how-to/harden-the-host.md" "$__rc" ;;
   esac
