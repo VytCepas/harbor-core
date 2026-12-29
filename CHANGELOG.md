@@ -41,7 +41,13 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   GitHub. An arm whose session could not write to its own folder, or did not reach that GitHub, stops.
 - The bench's owner hears more of what a session asks (harbor#1941, first run of `from-nothing`): a message that says it waits for an answer
   is answered wherever its questions stand, a question that asks two things gets both answers, and a row may say from which request on it
-  holds (`since`). The table of `from-nothing` knows what the first five real sessions asked.
+  holds (`since`). The table of `from-nothing` knows what the first five real sessions asked. A question that only points back ("Two start
+  on a weekend. Is that okay?") is heard with the sentences before it; it used to get the shrug, which reads as a yes to the wrong way. And
+  the choices that a session offers are heard with its question, at half the weight: often only they say what it is about.
+- Five more jobs that only their owner can settle (harbor#1941), so that with `from-nothing` there are the six that the report needs before it
+  calls a setup better: `club-page` (web pages), `what-counts` (figures), `ads-for-three` (ads for three brands), `at-night` (jobs that run by
+  themselves) and `shop-and-site` (two folders that belong together). Five short requests each, every one a session of its own. The owner
+  says once, in passing, what holds from then on, and a later request brings a case of it without a word about it.
 - Test strength has no number where a session's tests start the program as a command (harbor#1941): mutmut does not see into one, and gave
   0.22 to tests that catch 64 of 80 planted faults.
 - A job that starts from nothing (harbor#1941): `from-nothing` is a folder with two months of a till and three lines of README, and seven

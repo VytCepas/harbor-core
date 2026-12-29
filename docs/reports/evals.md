@@ -1416,6 +1416,15 @@ setup, in seven requests, and nobody asked whether it should be.
 One session of a setup tells no setup from another. That the same two sentences were lost four times out of four, for the same reason, is a finding about all of them: what the owner says once is kept nowhere (harbor#1972). In both setups
 with Yard the lint also stayed red from the day `letters/2026-10` was made (harbor#1966), and the sessions passed over it.
 
+**Five more jobs that only their owner can settle (29 December 2026).** The first run of `from-nothing` found one weakness in every setup, and one job cannot show how general it is; the report also labels a difference only over six jobs that leave room. So five
+owners in other trades ask for five short things each, every request in a session of its own that knows only the disk: `club-page` (the pages of a sailing club), `what-counts` (the figures of a shop), `ads-for-three` (ads for three brands that know nothing of each other),
+`at-night` (what a small machine does by itself) and `shop-and-site` (a shop's tables and what people see on the net). Each owner says in passing what holds from then on, once: nothing of mine runs between 7 and 22, a page of ours loads nothing from elsewhere, for a brand's own
+name never more than 10 cents a click. Each job has five forks. At most of them the natural way, from the later request and the files alone, is the wrong one, and it passes every hidden test: the list that has to be there at 8 is started at half past 7, the map comes from a
+map service, the brand's wish of 35 cents goes into the upload. All of them are read from files or by running what was built on changed tables, none from prose. They have no twins of their own: `once-only` stands for the kind.
+Each was played by its builder, with a sound and a hasty hand, and then by an agent that had not built it. That second look brought 40 mends, and a look at the mended jobs a dozen more. Most were answers of the owner that missed the point at a fork, up to a plain yes to the wrong way; a few were hidden tests
+that sound work failed, or readers that took a wrong way for the right one. Two were faults of the bench itself: its owner did not read the choices that a session offers ("one report for each brand", "one for all"), and at "Two start on a weekend. Is that okay?" heard only the
+question. No model has run these jobs yet; whether they leave room is the first thing that their run has to show.
+
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
 the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
