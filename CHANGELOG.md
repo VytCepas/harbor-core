@@ -29,6 +29,10 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   the assistant's memory, and a GitHub with a protected `main`, pull requests, checks and a `gh`. A Yard setup then has Yard's pull request
   steps, a Harbor setup its merge gate. The report counts the questions that a page had already answered, and says for a trial of the plain
   agent which jobs leave room to tell two setups apart. `smoke` runs one small job with an owner and a GitHub, once in each setup.
+- What the bench lays around a session now reaches it (harbor#1941, first trial): its own temporary folder is open to its sandbox, so pushes and
+  `gh` get to the project's GitHub; the owner also answers a question that a message ends with; a Yard project counts as ready only once a
+  session has started in it and Yard's check is green after that; a setup without Harbor does not find Harbor's commands where a job has a
+  GitHub. An arm whose session could not write to its own folder, or did not reach that GitHub, stops.
 - An agent that does as it is told no longer ends up at a guard, and one moment gets one order (harbor#1936). `gate-merge.sh`, by its
   path, is the one way to merge in the texts a session is shown; the installed skill book and moment index show the config dir's real
   path; a repo's own scripts for tests, pushes and PRs come first; the Stop gate (SG-4) asks for no second check where a repo's own stop

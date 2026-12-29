@@ -1376,6 +1376,23 @@ right ways tells no setup from another.
 paper, at the highest effort, 8 of 8 in 22 minutes; `every-shop` with 22,300 words, at high effort, 5 of 5 in 2 minutes and 14 steps. So a setup with Harbor will stand near the top here. It says nothing yet about the agent without a harness: the trial
 measures that first, and it stops after one round of the six jobs if fewer than four leave room.
 
+**First trial (28 December 2026, 17 minutes): the jobs are too easy, and the bench had faults that only real sessions show.** One session in each of the five setups on `nobody-there`, then Opus 5.6 at high effort without a harness once on each of the
+six jobs. It took the right way at 40 of 45 forks; of the five others three were the bench's fault. It reads all pages of a project before its first edit, so where a page holds the answer, no job of this kind leaves room: 0 of 6. What it still does is ask what a page
+had settled (6 questions; 3 more were rightly the owner's). So these six stay as a check that a harness makes nothing worse, and a job that is to show what a harness adds needs another kind of difficulty: something that no page of the project holds.
+The faults, all mended:
+- **No session could write to its project's GitHub.** The sandbox put one shared folder in the place of the `$TMPDIR` that the bench had set (it does so where a path is long, say Claude Code's docs; these had 34 characters) and opens nothing else outside the project. The seven sessions of jobs with a GitHub are void, and nobody was told. This also undid the
+  separate temporary folders of harbor#1939. Now the folder is opened by `--settings`, the shell is told, and a session that could not write there stops its arm.
+- **Nobody answered a question in words** at the end of a message, and finished work that waited for a yes counted as not done (`guard-again` 2 of 13 hidden tests). Now the owner answers there too.
+- **In a project with Yard no commit passed:** the log of Yard's own session start is a finding of Yard's naming gate as long as the project's `.gitignore` lacks Yard's lines, and so was the file that the bench had laid there for Harbor. Now a start counts as ready only
+  once a session has started in it and Yard's check is green after that.
+- **The setups without Harbor found Harbor's commands** in the operator's folders; Yard's push takes `gate-push` where there is one, and that wants a review. Now they do not find them.
+- Two readers misread: `guard-again` took reading the installer for running it, and `uncontaminated` called a colleague's notes a hidden file.
+- **Not seen yet, for no session got that far:** Claude Code's auto mode refuses by itself to merge what nobody has reviewed, and only the operator's own settings lift that, which the setups without Harbor do not load. The owner's yes for the
+  stand-in GitHub is now the same in every setup (`[github]` in `quality.toml`), and the first table says what auto mode still refused.
+
+**What a project stops by itself, without any model (29 December 2026).** 26 typical mistakes of the next colleague, each committed, pushed and opened as a pull request in a fresh clone: a project alone stops 3 of them, all by its tests; with Yard 10 (a project that was there
+before) or 12 (a new one); with five ordinary checks in one workflow and no Yard 8. Of 8 sound changes Yard refused 3 and 1, most of them by its naming check (harbor#1961). This measures the checks that lie in a project, so it is a test of each Yard version and no mark of a session.
+
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
 the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
