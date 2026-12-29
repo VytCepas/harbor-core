@@ -42,6 +42,13 @@ t_eq "6 started, 1 stopped: passes" none "$(decision)"
 t_eq "another session's agents do not count" none "$(decision)"
 : > "$F"; starts 5; ev start old S 7300; call
 t_eq "a start older than 2 hours (a lost stop) does not count" none "$(decision)"
+began() { jq -nc --arg s "$1" --arg ts "$(iso $((NOW - $2)))" '{ts:$ts, src:"hook.session-start", kind:"session", subject:$s, data:{}}' >> "$F"; }
+: > "$F"; starts 6; began S 30; call
+t_eq "a restart after 6 starts: they died with the old process, so the call passes" none "$(decision)"
+: > "$F"; began S 90; starts 6; call
+t_eq "6 started after the restart: deny" deny "$(decision)"
+: > "$F"; starts 6; began S-OTHER 30; call
+t_eq "another session's restart changes nothing: deny" deny "$(decision)"
 : > "$F"; call
 t_eq "no events: passes" none "$(decision)"
 rm -f "$F"; call

@@ -716,7 +716,7 @@ func gateHintSeg(mode, s string) string {
 			continue
 		}
 		if len(a) >= 3 && strings.HasPrefix(a, "-R") {
-			repo = a[2:]
+			repo = strings.TrimPrefix(a[2:], "=")
 			continue
 		}
 		if reHintSkip.MatchString(a) {
@@ -785,9 +785,9 @@ func (g *guard) gateGhMergeArgs() string {
 	return hrp
 }
 
-// gs_env remote get-url origin, in the hook's own working directory, then the sed.
-func (g *guard) gitOriginURL() string {
-	args := []string{"-c", "core.attributesFile=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "core.untrackedCache=false", "-c", "core.sshCommand=false", "-c", "credential.helper=", "-c", "protocol.ext.allow=never", "-c", "core.fileMode=true", "remote", "get-url", "origin"}
+// gs_env <git arguments>: its stdout, or "" where git failed and said nothing
+func (g *guard) gsEnv(gitArgs ...string) string {
+	args := append([]string{"-c", "core.attributesFile=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "core.untrackedCache=false", "-c", "core.sshCommand=false", "-c", "credential.helper=", "-c", "protocol.ext.allow=never", "-c", "core.fileMode=true"}, gitArgs...)
 	cmd := exec.Command("git", args...)
 	var env []string
 	for k, v := range g.env {
@@ -802,9 +802,15 @@ func (g *guard) gitOriginURL() string {
 	if err != nil && len(out) == 0 {
 		return ""
 	}
+	return string(out)
+}
+
+// gs_env remote get-url origin, in the hook's own working directory, then the sed.
+func (g *guard) gitOriginURL() string {
+	out := g.gsEnv("remote", "get-url", "origin")
 	// sed -E 's#^.*github\.com[:/]##; s#/+$##; s#\.git$##' runs per line; the caller keeps the whole text
 	var b strings.Builder
-	for _, l := range lines(string(out)) {
+	for _, l := range lines(out) {
 		l = reOrigin.ReplaceAllString(l, "")
 		l = strings.TrimRight(l, "/")
 		l = strings.TrimSuffix(l, ".git")
@@ -813,21 +819,43 @@ func (g *guard) gitOriginURL() string {
 	return cs(b.String())
 }
 
+// gate_own_script
+func (g *guard) gateOwnScript() bool {
+	h := g.gateHint("gh")
+	if h == "" {
+		if strings.Contains(g.cmd, " -R") || strings.Contains(g.cmd, " --repo") {
+			return false
+		}
+	} else if !strings.HasPrefix(h, "- ") {
+		return false
+	}
+	d := g.field(".cwd")
+	if d == "" {
+		d = g.pwd
+	}
+	return cs(g.gsEnv("-C", d, "ls-files", "--full-name", "--", ":/.agents/scripts/watch-pr.sh", ":/.agents/ship.config")) == ".agents/scripts/watch-pr.sh"
+}
+
 func (g *guard) gateMergeHint() string {
+	if g.gateOwnScript() {
+		return "this repo has no .agents/ship.config, so the approval gate does not take it; the script it ships for this is .agents/scripts/watch-pr.sh PR_NUMBER --merge"
+	}
 	hcfg := g.gateCfgPhys()
 	hargs := g.gateGhMergeArgs()
 	if hargs != "" {
-		return "run exactly: " + hcfg + "/bin/gate-merge.sh " + hargs
+		k := strings.LastIndexByte(hargs, ' ') // owner/repo pr, one space
+		return "to ask \"may it merge?\" without merging, HARBOR_SCOPE_REPO=" + hargs[:k] + " sh " + hcfg + "/bin/gate-merge-check.sh " + hargs[k+1:] + "; to merge, run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off: " + hcfg + "/bin/gate-merge.sh " + hargs
 	}
-	return "run " + hcfg + "/bin/gate-merge.sh with the repo as OWNER/REPO and the PR number as two arguments"
+	return "to ask \"may it merge?\" without merging, HARBOR_SCOPE_REPO=OWNER/REPO sh " + hcfg + "/bin/gate-merge-check.sh PR_NUMBER; to merge, run " + hcfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER as the whole command, alone (no pipe, redirect, sh prefix or chain), with the sandbox off"
 }
 
 func (g *guard) gateCanonHint(cfg string) string {
 	hg := g.gateHint("gate")
+	const only = "where this only names one, give that part a call of its own; else "
 	if hg != "" {
-		return "run exactly, alone: " + cfg + "/bin/" + hg
+		return only + "run exactly this as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/" + hg
 	}
-	return "run " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA, alone"
+	return only + "run one of these as the whole command, alone (no pipe, redirect, sh prefix or chain): " + cfg + "/bin/gate-merge.sh OWNER/REPO PR_NUMBER, or " + cfg + "/bin/gate-approve.sh merge OWNER/REPO PR_NUMBER SHA, or " + cfg + "/bin/gate-approve.sh deploy OWNER/REPO SHA"
 }
 
 // floor_no_human
@@ -849,6 +877,9 @@ func (g *guard) gate() {
 		return
 	}
 	gv := g.gateRoute()
+	if gv != "" && g.mentionOnly(g.cmd) { // named, not run
+		gv = ""
+	}
 	if strings.Contains(gv, "EXEC") || strings.Contains(gv, "COPY") {
 		gcfg := physDir(g.resolve(g.configDir()))
 		if gcfg == "" {
@@ -866,7 +897,7 @@ func (g *guard) gate() {
 		}
 		if strings.HasPrefix(g.cmd, gcfg+"/bin/gate-approve.sh ") {
 			if g.noHuman() {
-				g.block("gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: hand the approve command to the operator", "gate-nohuman.argv")
+				g.block("gate-approve.sh needs a person to click its permission prompt, and nobody can answer one in a subagent, a workflow or an autonomous mode: queue it for the operator with <cfg>/bin/gate-queue.sh add merge <owner/repo> <sha> <pr> --reason <text> (or add deploy <owner/repo> <sha> --reason <text>), and say so in your report", "gate-nohuman.argv")
 			}
 		}
 	}

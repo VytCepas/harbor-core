@@ -1,6 +1,7 @@
 ---
 order: 80
 description: A large tool result is read in slices, never whole
+class: finding
 event: PostToolUse
 tool: Read|Bash|Grep|Glob|WebFetch|WebSearch|mcp__.*
 when: always
