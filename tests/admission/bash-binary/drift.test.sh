@@ -19,6 +19,8 @@ t_eq "a firing rule was learned ($RULE)" yes "$([ -n "$RULE" ] && echo yes || ec
 M="$T_TMP/mutant"; mkdir -p "$M/bin" "$M/standards"; cp "$R"/bin/* "$M/bin/"; cp -R "$R/standards/naming" "$M/standards/"
 # The message that fired most for that rule picks the site: a rule's first site may be a variant no payload reaches.
 MSG="$(cat "$D"/*.sh.err 2>/dev/null | sed -n "s/^HELM FLOOR \[bash:$RULE\]: BLOCKED — //p" | sort | uniq -c | sort -rn | awk 'NR == 1 { sub(/^ *[0-9]+ /, ""); print }')"
+_rt="$(DIR="$R/bin"; . "$R/bin/library-admission.sh"; floor_route bash "$RULE")" || _rt=""   # the clause floor_block appends is not in the call site
+MSG="${MSG%": $_rt"}"
 awk -v r="$RULE" -v m="floor_block bash \"$MSG\"" '!done && index($0, m) && index($0, " " r ".") { sub(/floor_block bash "/, "floor_block bash \"MUTANT "); done = 1 } { print }' \
   "$R/bin/admission-bash.sh" > "$M/bin/admission-bash.sh"
 t_eq "the mutant differs from the guard in one line" 1 "$(diff "$R/bin/admission-bash.sh" "$M/bin/admission-bash.sh" | grep -c '^>' || :)"

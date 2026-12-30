@@ -133,23 +133,40 @@ Added 2026-09-24 for harbor#581. Decision (A): the repo wins on workflow, conven
 
 | site | stands down via | tier | what stops | ticket |
 |---|---|---|---|---|
-| `bin/admission-bash.sh` | `floor_repo_wires` | project | the protected-branch force-push rules, only where the repo wires `github_command_guard` (a PreToolUse hook, or the `project-init-lifecycle` plugin enabled and installed), which then owns them; a marker alone keeps them armed | harbor#954 |
+| `bin/admission-bash.sh` | `floor_repo_wires` | project | the protected-branch force-push rules, only where the repo wires `github_command_guard` (a PreToolUse hook, or the `project-init-lifecycle` plugin enabled and installed for this repo), which then owns them; a marker alone keeps them armed | harbor#954, harbor#1919 |
+| `bin/admission-stop.sh` | `floor_repo_wires` | constitutional | SG-4 asks for no second check where the repo's own stop gate (`stop-gate`, a Stop hook, or the `project-init-workflow` plugin enabled and installed for this repo, its file on disk) runs the fast tests at this same Stop, which sends a red turn back: an uncommitted tree, and a `test-quick` recipe or a command of its own. It is read from the wiring and not from the run, so a gate that dies or is cut off is not seen. Otherwise SG-4 judges | harbor#1936 |
 | `hooks/worklog-push/worklog-push.sh` | `floor_engine_stand_down` | engine | appending this session to the machine-wide work log, only where the repo's `.agents/config.yaml` says `worklog: off` | harbor#954 |
 | `hooks/memory-harvest/memory-harvest.sh` | `floor_engine_stand_down` | engine | reconciling the work log into memory, only on `worklog: off` | harbor#954 |
 | `bin/context-resolve.sh` | `floor_in_repo` | report | nothing: it records the session's verdict | — |
 | `bin/context-peers.sh` | `floor_in_repo` | report | nothing: it prints each session's verdict | — |
+| `bin/lint-pr.sh` | `floor_in_repo` | project | Harbor's own PR title and branch form, only for a name that fits the form the repo's own CI enforces; the body rules stay | harbor#1706 |
+| `bin/scope-repo-sources.sh` | `floor_in_repo` | report | nothing: it reads whether each repo carries the marker, for the repo audit | harbor#1809 |
+
+**Installed for this repo** (harbor#1919), the test the `floor_repo_wires` row uses. The plugin is enabled in the repo's
+own settings, the session was started at the repo's root, and a record in the box's `plugins/installed_plugins.json` counts:
+
+| record's `scope` | counts |
+|---|---|
+| `user`, `managed` | in every repo |
+| `project`, `local` | only where its `projectPath` is the repo's root, compared physically (symlinks and `/private/tmp` resolved) |
+| none, or any other | never |
+
+- No file, bad JSON or another shape: the floor stays armed.
+- **A session started below the root reads no project settings, so neither a hook nor a plugin counts** (measured on Claude Code 2.1.358 with a throwaway config directory), so the floor stays armed there.
+- **A worktree with no record of its own stays armed.** Claude Code's changelog says the main checkout's plugins load in a worktree; the probe
+  could not show it, because with a local marketplace a repo with no record loaded the plugin as well. Both guards may then run, which is the safe side.
 
 **The tiers.**
 - `project`: a workflow, convention or tooling rule, which (A) lets the repo own.
 - `engine`: Harbor acting on the operator's behalf across repos. Standing down means not acting; no rule is withdrawn.
 - `report`: reads the verdict and stands nothing down.
-- `constitutional`: enforces one of the five. Under (A) it may not stand down at all, so a row with this tier is a declared exception, and M2 fails it unless it names the ticket that owns the decision. **No row carries it today.** The one exception, the Stop gate (`bin/admission-stop.sh`, SG-1 and SG-2 of №2), was armed everywhere by harbor#676.
+- `constitutional`: enforces one of the five. Under (A) it may not stand down at all, so a row with this tier is a declared exception, and M2 fails it unless it names the ticket that owns the decision. One row carries it: SG-4 of the Stop gate, which hands nothing off but counts another gate's test run as evidence (harbor#1936). SG-1 and SG-2 of №2 are armed everywhere (harbor#676).
 
 **What M2 cannot check.**
 - Whether a tier is *true* is judgment: a №3 guard declared `project` passes. The table makes the claim explicit and reviewable, not correct.
 - A stand-down that bypasses all three functions (`floor_in_repo`, `floor_repo_wires`, `floor_engine_stand_down`) is invisible to M2. M1 is what keeps marker-based stand-downs on `floor_in_repo`.
 - Whether `floor_repo_wires` reads the right wiring is not M2's question; the guard suite fires the force-push rows against wired and unwired fixture repos.
-- `bin/prod-guard-ambient.sh` defers on a different predicate: whether the repo wires its own `prod_guard`. It hands the rule to an equivalent guard rather than withdrawing it, so it is not listed.
+- `bin/prod-guard-ambient.sh` defers on a different predicate: whether the repo wires its own `prod_guard`. It hands the rule to an equivalent guard rather than withdrawing it, so it is not listed. A plugin that carries `prod_guard` is no reason to defer (harbor#1919): its hook has no `onFailure: block`, so a timeout there lets the call through.
 
 ## `.agents/` stays canonical; `.claude/` stays a generated mirror
 

@@ -10,6 +10,7 @@
 #   sh ci-governor.sh status                 the signals, the budget, the runners and the local slots
 #   sh ci-governor.sh run [--out F] -- <cmd> run <cmd> once a local CPU slot is free, waiting with a message and
 #                                            a deadline; --out sends <cmd>'s output to F, the waits stay on stderr
+#                                            (--cost <CPU-seconds>: a small one waits 20 s at most; --first: a push)
 #   sh ci-governor.sh admit <name> -- <cmd>  a background job: run <cmd> now, or skip it while the box is loaded
 #   sh ci-governor.sh vm [resize]            the Colima VM against its held size; resize restarts it, only while idle
 #   sh ci-governor.sh prune [--dry-run]      docker build cache over 7 days, dangling images, the uv cache
@@ -52,6 +53,9 @@
 # died (or was reused) is reclaimed. With no state dir (a CI container, a box that never ran `tick`), under
 # GitHub Actions, or nested inside another slot, `run` just runs the command. At the deadline it runs anyway
 # and says so: this is a throttle, not a gate.
+# THE QUEUE (harbor#1877). `run --cost` under small_cost (30; 0 = off) CPU-seconds waits small_wait (20) s at most, then runs uncounted. A waiting `run --first`
+# (a push: its login expires) keeps a marker first.<pid> fresh, and any other command leaves it a free slot for first_yield (60) s of
+# its own wait at most; a marker of a dead pid, or 30 s old, holds nobody. The wait is said in full once, then every say_every (300) s.
 #
 # EVENT-DRIVEN: AN IDLE BOX IS NEVER SAMPLED. `listen` blocks on two streams and wakes only when one speaks (the one timer
 # is the idle sleeper, IDLE RUNNERS below: while every runner sits idle it reads one file every 300 s, and it exits when they work or go off):
@@ -60,7 +64,8 @@
 #     com.apple.system.memorystatus and kern.memorystatus_level. A user cannot post those three (measured: the
 #     post returns 0 and nothing arrives), and which of them fires on a real pressure change is UNMEASURED here
 #     (simulating pressure needs root); each wake reads the sysctl and pmset, which are measured, not the key.
-#   - `tail -f` on trigger_file (~/runners/harbor-linux/events/trigger): every runner container mounts that
+#   - `tail -f` on trigger_file (~/runners/harbor-linux/events/trigger, the host's own wake line and any container
+#     made before harbor#1895) and on events.d/<container>/trigger beside it, one folder a container, which mounts
 #     events dir at /gov-events, and its job hook appends a line through the bind mount. tail -f waits on
 #     kqueue; a container write reached it in under 100 ms (2026-10-04). Content is ignored: a line only means
 #     "decide again".
@@ -125,8 +130,13 @@ if [ -n "${HARBOR_CI_GOVERNOR_DIR:-}${HARBOR_SCOPE_CACHE_DIR:-}" ]; then SLOT_BA
 if [ "${1:-}" = run ] && { [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${HARBOR_CI_GOVERNOR_SLOT:-}" ] \
      || [ ! -d "$GOV_DIR" ]; }; then
   shift; _o=""
-  [ "${1:-}" != --out ] || { _o="${2:-}"; shift 2; }
-  [ "${1:-}" != -- ] || shift
+  while [ $# -gt 0 ]; do case "$1" in
+    --out) _o="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
+    --cost) shift; [ $# -eq 0 ] || shift ;;
+    --first) shift ;;
+    --) shift; break ;;
+    *) break ;;
+  esac; done
   if [ $# -gt 0 ]; then if [ -n "$_o" ]; then exec "$@" > "$_o" 2>&1; else exec "$@"; fi; fi
   set -- run
 fi
@@ -234,6 +244,10 @@ NORMAL_MIN="$(int "$(cfg normal_min 2)")"
 LIFT_AFTER="$(int "$(cfg lift_after 900)")"   # a low job older than this keeps lift_cpus; 900 is half of harbor's 30-minute job timeout, 0 = off
 LIFT_CPUS="$(int "$(cfg lift_cpus 2)")"
 RUN_DEADLINE="$(int "$(cfg run_deadline 1800)")"
+SMALL_COST="$(int "$(cfg small_cost 30)")"     # run --cost under this waits small_wait at most (harbor#1877); 0 = off
+SMALL_WAIT="$(int "$(cfg small_wait 20)")"
+FIRST_YIELD="$(int "$(cfg first_yield 60)")"   # how long a free slot is left to a waiting push, in one command's wait
+SAY_EVERY="$(int "$(cfg say_every 300)")"
 STALE_AFTER="$(int "$(cfg stale_after 180)")"
 MAC_RUNNERS="$(cfgs mac_runners '' | tr ',' ' ')"
 LINUX_LIST="$(cfgs linux_runners '' | tr ',' ' ')"
@@ -819,6 +833,8 @@ cmd_tick() {
   case "${1:-}" in --dry-run) DRY=1 ;; '') ;; *) log_fail "unknown option $1"; log_fix "sh $0 --help"; log_end || :; exit 2 ;; esac
   if [ "$DRY" = 0 ]; then mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"; tick_lock || return 0; fi
   CHANGES=""; FAILS=""; NOW="$(now)"
+  # Here too, not only in `run`: a sandboxed waiter cannot tell a reused pid from the slot's holder; this process can.
+  [ "$DRY" = 1 ] || reclaim
   signals; emergency_state; decide; probe; allocate; ladder
   # Cores are held while any CI job runs here or a local slot is taken: the only time the sampler runs.
   HELD=0; [ "$CI_CORES" -eq 0 ] || HELD=1
@@ -901,7 +917,7 @@ cmd_status() {
     [ -f "$_af" ] || continue
     printf 'admit     %s skipped %s time(s) over %ss (%s)\n' "${_af##*/}" "$(kv "$_af" skips)" "$(( NOW - $(num_or "$(kv "$_af" since)" "$NOW") ))" "$(kv "$_af" why)"
   done
-  _used=0; [ -d "$SLOT_BASE/slots" ] && _used="$(find "$SLOT_BASE/slots" -type f | wc -l | tr -d ' ')"
+  _used="$(slots_used)"
   _sl="$(st slots)"; _sc="$(st ci_cores)"
   printf 'slots     %s in use of %s (CI holds %s cores at the last tick)\n' "$_used" "${_sl:-none yet}" "${_sc:-?}"
   [ -d "$SLOT_BASE/slots" ] && find "$SLOT_BASE/slots" -type f -exec sh -c 'for f; do printf "          pid %s  %s\n" "${f##*/}" "$(sed -n 3p "$f")"; done' _ {} +
@@ -1066,6 +1082,15 @@ slot_file() {
   case "${1##*/}" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(sed -n 1p "$1" 2>/dev/null)" = "${1##*/}" ]
 }
+# slots_used — the slots that count: a small command running over budget is on record only (its fourth line)
+slots_used() {
+  _un=0
+  for _uf in "$SLOT_BASE"/slots/*; do
+    [ -f "$_uf" ] || continue
+    [ "$(sed -n 4p "$_uf" 2>/dev/null)" = over ] || _un=$(( _un + 1 ))
+  done
+  printf '%s' "$_un"
+}
 reclaim() {
   slots_real || return 0
   for _f in "$SLOT_BASE"/slots/*; do
@@ -1073,9 +1098,44 @@ reclaim() {
     _p="${_f##*/}"
     gone "$_p" && { rm -f "$_f"; continue; }
     # ps reads no start time inside the confinement (measured 2026-12-09): only two known, different ones free a slot.
-    _fl="$(sed -n 2p "$_f")"; _pl="$(lstart "$_p")"
+    _fl="$(sed -n 2p "$_f" 2>/dev/null)" || continue   # its owner gave it back since the listing
+    _pl="$(lstart "$_p")"
     if [ -n "$_fl" ] && [ -n "$_pl" ] && [ "$_fl" != "$_pl" ]; then rm -f "$_f"; fi
+    # A slot taken in the confinement has no start time: a pid that started after the slot was written is not its holder.
+    if [ -z "$_fl" ] && [ -n "$_pl" ] && younger "$_p" "$_f"; then rm -f "$_f"; fi
   done
+}
+file_age() { _fm="$(date -r "$1" +%s 2>/dev/null)" || return 1; printf '%s' "$(( $(date +%s) - _fm ))"; }   # <file> → seconds since it was written
+# younger <pid> <file> — the process started over 60s after the file was written (60: rounding and a small clock step)
+younger() {
+  _ya="$(LC_ALL=C ps -o etime= -p "$1" 2>/dev/null | awk '{ d = 0; if (split($1, a, "-") == 2) { d = a[1]; $1 = a[2] }
+    n = split($1, t, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + t[i]; print d * 86400 + s }')"
+  _yf="$(file_age "$2")" || return 1
+  [ -n "$_ya" ] && [ $(( _ya + 60 )) -lt "$_yf" ]
+}
+# firsts → FIRSTS: the pushes waiting now. As with a slot, nothing in the dir is trusted: a regular file naming its own pid.
+firsts() {
+  FIRSTS=0
+  for _f in "$SLOT_BASE"/first.*; do
+    [ -f "$_f" ] && [ ! -L "$_f" ] || continue
+    _p="${_f##*/first.}"; case "$_p" in ''|*[!0-9]*) continue ;; esac
+    [ "$(sed -n 1p "$_f" 2>/dev/null)" = "$_p" ] || continue
+    _ag="$(file_age "$_f")" || continue
+    if gone "$_p" || [ "$_ag" -gt 30 ]; then rm -f "$_f"; else FIRSTS=$(( FIRSTS + 1 )); fi
+  done
+}
+# holders — who has the slots and for how long, three at most, one line. The text is a file the confinement can write, and
+# an agent reads it: printable ASCII only, cut short.
+holders() {
+  _hn=0
+  for _f in "$SLOT_BASE"/slots/*; do
+    slot_file "$_f" || continue
+    _hn=$(( _hn + 1 )); [ "$_hn" -le 3 ] || continue
+    _ag="$(file_age "$_f")" || _ag=0
+    if [ "$_ag" -ge 60 ]; then _ag="$(( _ag / 60 ))m"; else _ag="${_ag}s"; fi
+    printf '%spid %s for %s: %s' "$([ "$_hn" = 1 ] || echo '; ')" "${_f##*/}" "$_ag" "$(sed -n 3p "$_f" 2>/dev/null | LC_ALL=C tr -cd ' -~' | cut -c1-80)"
+  done
+  [ "$_hn" -le 3 ] || printf '; and %s more' "$(( _hn - 3 ))"
 }
 lock() {
   if ( set -C; echo $$ > "$SLOT_BASE/slots.lock" ) 2>/dev/null; then return 0; fi
@@ -1100,9 +1160,11 @@ limit() {
 }
 
 cmd_run() {
-  _out=""
+  _out=""; _cost=""; _first=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --cost) [ $# -ge 2 ] || { log_fail "--cost needs CPU-seconds"; log_fix "sh $0 --help"; log_end || :; exit 2; }; _cost="$2"; shift 2 ;;
+      --first) _first=1; shift ;;
       --out) [ $# -ge 2 ] || { log_fail "--out needs a file"; log_fix "sh $0 --help"; log_end || :; exit 2; }; _out="$2"; shift 2 ;;
       --) shift; break ;;
       *) break ;;
@@ -1125,30 +1187,59 @@ cmd_run() {
     logline "WARN run: $SLOT_BASE/slots is not a plain directory (planted?), so runs take no slot until it is removed"
     if [ -n "$_out" ]; then exec "$@" > "$_out" 2>&1; else exec "$@"; fi
   fi
-  _t0="$(date +%s)"; _said=""
-  take() { printf '%s\n%s\n%s\n' "$$" "$(lstart $$)" "$*" > "$SLOT_BASE/slots/$$" 2>/dev/null || :; unlock; }
+  _t0="$(date +%s)"; _said=""; _y0=""; _small=""; _dl="$RUN_DEADLINE"
+  _cost="$(num_or "${_cost%%.*}" "")"
+  if [ -n "$_cost" ] && [ "$_cost" -lt "$SMALL_COST" ] && [ "$SMALL_WAIT" -lt "$_dl" ]; then _dl="$SMALL_WAIT"; _small=1; fi
+  _mk="$SLOT_BASE/first.$$"
+  if [ -n "$_first" ]; then trap 'rm -f "$_mk"' EXIT; trap 'rm -f "$_mk"; exit 130' INT TERM HUP; fi
+  _over=""
+  take() { printf '%s\n%s\n%s\n%s\n' "$$" "$(lstart $$)" "$(printf '%s' "$*" | tr '\n' ' ')" "$_over" > "$SLOT_BASE/slots/$$" 2>/dev/null || :; }
+  # A small command over budget is on record, so the emergency stop and the sampler find it, and not counted: a few of them
+  # kept a push waiting longer than no queue at all did.
+  take_over() { [ -z "$_small" ] || _over=over; take "$@"; }
   while :; do
+    # Refreshed in place, so no look finds it missing; the confinement can plant a link or a directory at this name, so
+    # touch follows no link (-h) and creates nothing (-c), and anything but a plain file is removed and made anew.
+    if [ -z "$_first" ]; then :
+    elif [ -f "$_mk" ] && [ ! -L "$_mk" ]; then touch -c -h "$_mk" 2>/dev/null || :
+    else rm -f "$_mk" 2>/dev/null || :; ( set -C; echo $$ > "$_mk" ) 2>/dev/null || :; fi
     if lock; then
-      reclaim; limit
-      _used="$(find "$SLOT_BASE/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
-      if [ "$_used" -lt "$LIMIT" ]; then take "$@"; break; fi
-      _el=$(( $(date +%s) - _t0 ))
-      # Any wait is said, even one the deadline ends at once; then every 60s.
-      if [ -z "$_said" ] || [ $(( _el - _said )) -ge 60 ]; then
+      reclaim; limit; firsts
+      _used="$(slots_used)"
+      _now="$(date +%s)"; _el=$(( _now - _t0 ))
+      if [ "$_used" -lt "$LIMIT" ]; then
+        if [ -n "$_first" ] || [ $(( LIMIT - _used )) -gt "$FIRSTS" ]; then take "$@"; unlock; break; fi
+        [ -n "$_y0" ] || _y0="$_now"
+        if [ $(( _now - _y0 )) -ge "$FIRST_YIELD" ]; then take "$@"; unlock; break; fi
+        LIMIT_WHY="a push goes first"
+      fi
+      # Any wait is said, even one the deadline ends at once: in full once, then a short line every say_every.
+      if [ -z "$_said" ]; then
         # An --out caller prints its own status line without a newline (pre-push's `run X … ok`): break it first.
-        [ -n "$_said" ] || [ -z "$_out" ] || printf '\n' >&2
-        printf 'ci-governor: waiting for a CPU slot: %s of %s in use (%s); runs anyway in %ss\n' \
-          "$_used" "$LIMIT" "$LIMIT_WHY" "$(( RUN_DEADLINE - _el ))" >&2
+        [ -z "$_out" ] || printf '\n' >&2
+        _who="$(holders)"
+        printf 'ci-governor: waiting for a CPU slot: %s of %s in use (%s)\n' "$_used" "$LIMIT" "$LIMIT_WHY" >&2
+        [ -z "$_who" ] || printf '  held by %s\n' "$_who" >&2
+        printf '  this command starts by itself when a slot is free, in %ss at the latest: go on with other work, do not poll or start it again\n' \
+          "$(( _dl > _el ? _dl - _el : 0 ))" >&2
+        _said=$_el
+      elif [ $(( _el - _said )) -ge "$SAY_EVERY" ]; then
+        printf 'ci-governor: still waiting: %s of %s in use, runs in %ss at the latest\n' "$_used" "$LIMIT" "$(( _dl > _el ? _dl - _el : 0 ))" >&2
         _said=$_el
       fi
-      if [ "$_el" -ge "$RUN_DEADLINE" ]; then
+      if [ "$_el" -ge "$_dl" ]; then
         printf 'ci-governor: waited %ss, the deadline; running over budget (%s of %s slots in use)\n' "$_el" "$_used" "$LIMIT" >&2
-        take "$@"; break
+        take_over "$@"; unlock; break
       fi
       unlock
+    elif [ $(( $(date +%s) - _t0 )) -ge "$_dl" ]; then
+      # The lock is another process's: the deadline holds without it, and the lock is left alone.
+      printf 'ci-governor: waited %ss, the deadline; the slots lock is held, so running over budget\n' "$(( $(date +%s) - _t0 ))" >&2
+      take_over "$@"; break
     fi
     sleep "${HARBOR_CI_GOVERNOR_POLL:-3}"
   done
+  [ -z "$_first" ] || rm -f "$_mk"
   post   # a slot is held: the governor decides, and samples while it is
   trap 'rm -f "$SLOT_BASE/slots/$$"; post' EXIT
   trap 'rm -f "$SLOT_BASE/slots/$$"; post; exit 130' INT TERM HUP
@@ -1201,6 +1292,7 @@ cmd_sampler() {
 # detached so the bus never delays a decision. An old three-field line, or one with an odd field, publishes nothing.
 publish_job() { # <trigger line>
   [ -f "$HERE/event-bus.sh" ] || return 0
+  [ "${#1}" -le 512 ] || return 0   # a job writes this line; the hook's own is under 400
   # The group's stdin is the line: a `</dev/null` on it would replace the pipe, and read would see nothing.
   printf '%s\n' "$1" | {
     read -r _ts _run _job _ph _repo _rest || exit 0
@@ -1212,26 +1304,50 @@ publish_job() { # <trigger line>
   } >/dev/null 2>&1 &
 }
 
-# What launchd keeps alive. Two blocking streams into one FIFO; the read below is the only wait.
+# follow_triggers [first line] — one tail a trigger file, started at listen (from its end, `0`) and again on every wake, so a
+# runner made later is heard, from its first line.
+# The folders are a job's to write (harbor#1895): a link or a pipe is never opened, and a file a job replaced is
+# followed anew. $STATE_DIR/tails holds `pid<TAB>inode<TAB>file`.
+follow_triggers() {
+  for _f in "$TRIGGER" "${TRIGGER%/*}".d/*/trigger; do
+    [ -f "$_f" ] && [ ! -L "$_f" ] || continue
+    _ino="$(ls -i "$_f" 2>/dev/null | awk '{ print $1; exit }')"
+    [ -n "$_ino" ] || continue   # unread: the tail there is left, a new one would replay the file
+    _was="$(awk -F'\t' -v f="$_f" '$3 == f { print $1 " " $2 }' "$_tails")"
+    _from="${1:-+1}"
+    if [ "${_was#* }" = "$_ino" ]; then
+      ! kill -0 "${_was%% *}" 2>/dev/null || continue
+      _from=0   # the tail died: from the end, a replay would report every old job again; a line written since is missed
+    elif [ -n "$_was" ]; then kill "${_was%% *}" 2>/dev/null || :; fi
+    tail -n "$_from" -f "$_f" > "$_fifo" 2>/dev/null &
+    { awk -F'\t' -v f="$_f" '$3 != f' "$_tails"; printf '%s\t%s\t%s\n' "$!" "$_ino" "$_f"; } > "$_tails.n" && mv "$_tails.n" "$_tails"
+  done
+}
+stop_triggers() { while read -r _p _rest; do kill "$_p" 2>/dev/null || :; done < "$_tails"; rm -f "$_tails"; }
+
+# What launchd keeps alive. Blocking streams into one FIFO; the read below is the only wait.
 cmd_listen() {
   mkdir -p "$SLOT_BASE/slots" "$CACHE_DIR"
   alive "$LISTENER" && { log_fail "a listener already runs"; log_fix "sh $0 status"; log_end || :; exit 2; }
   pidfile "$LISTENER"
+  # anything but a plain file there is a job's doing: a pipe would block the open below for ever
+  { [ -f "$TRIGGER" ] && [ ! -L "$TRIGGER" ]; } || rm -rf "$TRIGGER"
   [ -f "$TRIGGER" ] || { mkdir -p "$(dirname "$TRIGGER")" && : > "$TRIGGER"; } 2>/dev/null || :
   _fifo="$STATE_DIR/events.fifo"; rm -f "$_fifo"; mkfifo "$_fifo"
-  _np=""; _tp=""
+  _np=""; _tails="$STATE_DIR/tails"; : > "$_tails"
   # shellcheck disable=SC2046,SC2086  # the key list, split on purpose
   notifyutil -w "$EVENT_KEY" $(for _k in $OS_KEYS; do printf ' -w %s' "$_k"; done) > "$_fifo" 2>/dev/null & _np=$!
-  if [ -f "$TRIGGER" ]; then tail -n0 -f "$TRIGGER" > "$_fifo" 2>/dev/null & _tp=$!; fi
-  trap 'kill $_np $_tp 2>/dev/null; _sp="$(kv_pid "$SAMPLER")"; [ -z "$_sp" ] || kill "$_sp" 2>/dev/null; DRY=0; CHANGES=""; resume_all "the governor stopped"; [ -z "$CHANGES" ] || logline "$CHANGES"; rm -f "$LISTENER" "$_fifo"; exit 0' TERM INT HUP
+  follow_triggers 0   # each tail opens the FIFO in its own process, so none waits here for the reader below
+  trap 'kill $_np 2>/dev/null; stop_triggers; _sp="$(kv_pid "$SAMPLER")"; [ -z "$_sp" ] || kill "$_sp" 2>/dev/null; DRY=0; CHANGES=""; resume_all "the governor stopped"; [ -z "$CHANGES" ] || logline "$CHANGES"; rm -f "$LISTENER" "$_fifo"; exit 0' TERM INT HUP
   sh "$0" event start || :
   exec 3< "$_fifo"
   while read -r _line <&3; do
     case " $_line " in *" $EVENT_KEY "*|*" com.apple.system."*|*" kern.memorystatus"*) _what="notify" ;; *) _what="trigger" ;; esac
     [ "$_what" != trigger ] || publish_job "$_line"
+    follow_triggers
     sh "$0" event "$_what" || :
   done
-  kill $_np $_tp 2>/dev/null || :
+  kill $_np 2>/dev/null || :; stop_triggers
 }
 
 case "${1:-}" in

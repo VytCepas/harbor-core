@@ -8,13 +8,18 @@ replaces the hand-copied per-vendor read wrapper: a new vendor is a table row, n
 
 - **No method, header, body or URL argument.** After `<vendor> <path>` only `--query k=v` is accepted; anything else
   (`-X`, `--header`, `--data`, a second path, a URL) is refused before any request. curl runs under `env -i` with
-  `-q` (no curlrc, `CURL_HOME`, proxy, CA bundle or key-log file from the caller), `--noproxy '*'`, the system CA
+  `-q` (no curlrc, `CURL_HOME`, CA bundle or key-log file from the caller), `--noproxy '*'` or the one proxy below, the system CA
   store, no `-X`, no data, `--proto =https`, `--max-redirs 0` and `--path-as-is`. The token-endpoint leg is the same.
-- **No environment variable moves it.** The search path is `/usr/bin:/bin`, the home is the account's passwd home (not
+- **No environment variable moves it**, but for the one proxy below. The search path is `/usr/bin:/bin`, the home is the account's passwd home (not
   `$HOME`), and `ACCESS_DIR`, `HARBOR_SCOPE_ROOT`, `HARBOR_SCOPE_PRIVATE`, `PORT_ROOT`, `HARBOR_ACCESS_REDACT_EGRESS`,
   the `XDG_*` homes, `PS4`, `ENV`, `BASH_ENV` and every curl, proxy and CA variable are dropped first. `harbor access
   get` starts it as `/bin/sh` by absolute path with that PATH, and every child shell starts without `SHELLOPTS`, `PS4`,
   `ENV` or `BASH_ENV`. Tests drive a copy with the two seam lines rewritten.
+- **One proxy is taken, the sandbox's own** (harbor#1969). A confined command has no other way out, so `HTTPS_PROXY` is read,
+  and used only as `http://[user:password@]127.0.0.1:<port>` or `localhost`. It reaches curl on stdin. A listener on this
+  machine is told the vendor's host name and carries TLS that curl checks against the system CA store; the credential, its
+  header, the path and the answer stay inside. The sandbox's list still decides which hosts answer. Any other value is
+  ignored, which a request that did not complete says, and the intake's own exchange takes no proxy.
 - **No trace prints a credential.** `set +xv` is the first command of `access.sh`, `access-get.sh` and
   `access-oauth.sh`, so `sh -x` and `SHELLOPTS=xtrace` trace nothing past it.
 - **The base URL comes only from the table.** The path is appended to the row's base URL.
@@ -78,7 +83,8 @@ A refresh-token row reads two refs, the token's and the client secret's, both na
 caller can name neither.
 
 **Not a boundary against `secret run` itself, nor for the register.** A process that can run `secret run <ref> VAR --
-<anything>` holds the value without this tool; what stops that reaching a foreign host is the egress guard and the
+<anything>` holds the value without this tool, and so does one that plants an exported shell function, which macOS's `/bin/sh` (bash 3.2)
+runs in this script; what stops that reaching a foreign host is the egress guard and the
 sandbox's network list. The register `bin/secret` checks (`harbor-private/access/register.md`) is in the agent-writable
 private checkout, and protecting it is `secret run`'s own pre-existing boundary, not this tool's. This tool's job is
 that its own path never launders a credential to a host the deployed table does not name.
