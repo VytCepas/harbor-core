@@ -22,6 +22,12 @@ case "$*" in
     n="$(skey "$4")"; [ "$n" != OFF-SCRIPT ] || off "$@"
     echo "$n" >> "$FX/token.asked"
     echo '{"token":"TOKEN-SECRET-4242"}' ;;
+  "api repos/"*" --jq .visibility")   # vis.<repo>: public, internal, or `fail` for a read GitHub will not answer; private by default
+    case "$2" in repos/*/*/*) off "$@" ;; esac; n="$(skey "$2")"; [ "$n" != OFF-SCRIPT ] || off "$@"
+    v="$(cat "$FX/vis.$n" 2>/dev/null || echo private)"
+    if [ "$v" = fail-once ]; then echo private > "$FX/vis.$n"; v=fail; fi
+    if [ "$v" = fail ]; then echo '{"message":"Server Error"}'; echo "gh: HTTP 500" >&2; exit 1; fi
+    echo "$v" ;;
   "api repos/"*"/actions/runners"|"api orgs/"*"/actions/runners")
     n="$(skey "$2")"; [ "$n" != OFF-SCRIPT ] || off "$@"
     if [ -f "$FX/runners.fail" ]; then echo "gh: HTTP 500" >&2; exit 1; fi
@@ -42,6 +48,7 @@ case "$*" in
     mkdir -p "$FX/var"; printf '%s\n' "$5" > "$FX/var/$n"; echo "set $n $5" >> "$FX/writes.log" ;;
   "variable delete CI_RUNS_ON -R "*|"variable delete CI_RUNS_ON --org "*)
     n="$(key "$5")"; [ "$n" != OFF-SCRIPT ] && flagok "$4" "$n" || off "$@"
+    [ ! -f "$FX/vardel.fail" ] || exit 1
     rm -f "$FX/var/$n"; echo "delete $n" >> "$FX/writes.log" ;;
   "run list -R "*)
     n="$(key "$4")"; case "$n" in OFF-SCRIPT|org.*) off "$@" ;; esac
@@ -92,6 +99,9 @@ case "$1 $2" in
       '{{.State.Status}}') [ ! -f "$FX/state.fail.$4" ] || exit 1   # state.fail.<c>: its state cannot be read
                            awk -v n="$4" '$1 == n { print $3; exit }' "$C" ;;   # running, exited: the state in the containers file
       '{{.LogPath}}') cat "$FX/logpath.$4" 2>/dev/null; true ;;                  # logpath.<c>: where the VM keeps its json log
+      '{{.HostConfig.RestartPolicy.Name}}') cat "$FX/restart.$4" 2>/dev/null || echo unless-stopped ;;
+      *gov-hook*) [ ! -f "$FX/inspect.fail.$4" ] || exit 1   # box.<c>: what it was made with; default: the current setup, no extra rights dropped
+                  cat "$FX/box.$4" 2>/dev/null || echo 'hook=false [] []' ;;
       *gov-events*) cat "$FX/events.$4" 2>/dev/null; true ;;
       *) cat "$FX/mounts.$4" 2>/dev/null; true ;; esac ;;
   "exec -i") c="$3"; shift 3   # the tidy script, fed on stdin and run for real against $FX/home.<c> with a ps that reads busy.<c> (busyafter.<c> as for top)
@@ -115,22 +125,27 @@ case "$1 $2" in
     esac ;;
   "info --format") [ "$3" = '{{.MemTotal}}' ] || { echo "UNEXPECTED docker call: $*" >> "$FX/unexpected.log"; exit 1; }
                    cat "$FX/vmmem" 2>/dev/null || echo 6442450944 ;;   # vmmem: the VM's memory in bytes (default 6 GiB)
+  "update --restart") [ "$#" = 4 ] || { echo "UNEXPECTED docker call: $*" >> "$FX/unexpected.log"; exit 1; }
+                      echo "$3" > "$FX/restart.$4" ;;
   "update --memory") [ "$4" = --memory-swap ] && [ "$#" = 6 ] || { echo "UNEXPECTED docker call: $*" >> "$FX/unexpected.log"; exit 1; }
                      [ ! -f "$FX/update.fail" ] || { echo "Error response from daemon: cannot update" >&2; exit 1; }
                      echo "$3" > "$FX/memory.$6" ;;
   "start "*) sed "s/^$2 \([^ ]*\) .*/$2 \1 running/" "$C" > "$C.n"; mv "$C.n" "$C" ;;
-  "rm -f") grep -v "^$3 " "$C" > "$C.n"; mv "$C.n" "$C"; rm -f "$FX/mounts.$3" "$FX/cid.$3" "$FX/memory.$3" "$FX/events.$3" ;;
+  "rm -f") grep -v "^$3 " "$C" > "$C.n"; mv "$C.n" "$C"; rm -f "$FX/box.$3" "$FX/mounts.$3" "$FX/cid.$3" "$FX/memory.$3" "$FX/events.$3" ;;
   "run -d")
     [ -f "$FX/docker.runfail" ] && { echo "docker: run failed" >&2; exit 1; }
-    shift; env=""; name=""; img=""; mem=0; : > "$FX/mounts.new"
+    shift; env=""; name=""; img=""; mem=0; hook=""; sec=""; drop=""; : > "$FX/mounts.new"
     while [ $# -gt 0 ]; do
       case "$1" in --env-file) env="$2"; shift ;; --name) name="$2"; shift ;; --memory) mem="$2"; shift ;;
         -v) case "$2" in *:*:ro) rw=false ;; *) rw=true ;; esac
+            case "$2" in *:/gov-hook:ro) hook=false ;; *:/gov-hook) hook=true ;; esac
             echo "$2" | awk -F: -v rw="$rw" '{ print $1, $2, rw }' >> "$FX/mounts.new"; shift ;;
+        --security-opt) sec="$2"; shift ;; --cap-drop) drop="$2"; shift ;;
         -d|--restart|--cpus|--memory|-e) [ "$1" = -d ] || shift ;; *) img="$1" ;; esac
       shift
     done
     mv "$FX/mounts.new" "$FX/mounts.$name"
+    printf '%s [%s] [%s]\n' "${hook:+hook=$hook}" "$sec" "$drop" > "$FX/box.$name"
     printf '%s\n' "$mem" | awk '{ s = tolower($0); u = substr(s, length(s)); m = (u == "k") ? 1024 : (u == "m") ? 1048576 : (u == "g") ? 1073741824 : 1; printf "%.0f\n", (s + 0) * m }' > "$FX/memory.$name"
     m="$(stat -f %Lp "$env" 2>/dev/null || true)"; case "$m" in [0-7][0-7][0-7]) ;; *) m="$(stat -c %a "$env")" ;; esac
     echo "$m" > "$FX/envfile.mode"
@@ -199,16 +214,18 @@ orgrunners() {
 orgconf() { printf 'org SomeOrg\nrepo VytCepas/zarija\n' >> "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"; }
 # stale <name> — the container was made from an older build of the image tag than the one the tag names now
 stale() { echo sha256:old > "$FX/cid.$1"; }
+# old_box <name> — the container was made before the hook got its own read-only mount
+old_box() { echo ' [] []' > "$FX/box.$1"; }
 # container <name> <image> <state> — a container the docker stub knows
 container() { printf '%s %s %s\n' "$1" "$2" "$3" >> "$FX/containers"; }
 reset() {
   rm -rf "$FX/runners" "$FX/var" "$FX/runs" "$FX/jobs" "$FX/ann" "$FX/queue"
-  rm -f "$FX/docker.fail" "$FX/docker.runfail" "$FX/tagid" "$FX"/cid.* "$FX"/mounts.* "$FX"/memory.* "$FX"/events.* "$FX/queue.fail" "$FX"/*.log "$FX"/*.asked "$FX"/colima.* "$FX/containers" "$FX"/busy.* "$FX"/busyafter.* "$FX"/ghflip.* "$FX/runners.fail" "$FX/rerun.fail" "$FX"/envfile.* "$FX/unexpected.log" "$FX"/jobs.fail "$FX"/state.fail.* "$FX"/wedge.* "$FX"/ps.* "$FX"/stubborn.* "$FX"/memcur.* "$FX/vmmem" "$FX/update.fail" \
+  rm -f "$FX"/vardel.fail "$FX"/restart.* "$FX"/vis.* "$FX"/box.* "$FX"/inspect.fail.* "$FX/docker.fail" "$FX/docker.runfail" "$FX/tagid" "$FX"/cid.* "$FX"/mounts.* "$FX"/memory.* "$FX"/events.* "$FX/queue.fail" "$FX"/*.log "$FX"/*.asked "$FX"/colima.* "$FX/containers" "$FX"/busy.* "$FX"/busyafter.* "$FX"/ghflip.* "$FX/runners.fail" "$FX/rerun.fail" "$FX"/envfile.* "$FX/unexpected.log" "$FX"/jobs.fail "$FX"/state.fail.* "$FX"/wedge.* "$FX"/ps.* "$FX"/stubborn.* "$FX"/memcur.* "$FX/vmmem" "$FX/update.fail" \
         "$CACHE"/checks.log "$CACHE"/ci-*.json "$CACHE"/ci-runners-off.stamp "$CACHE"/runner-switch*.json "$CACHE"/ci-reruns.tsv "$CACHE"/ci-lost-*.tsv "$CLAUDE_CONFIG_DIR/.harbor-ci-runners"
   mkdir -p "$FX/var"; printf 'port-linux-runner:local\nport-linux-runner:interim\n' > "$FX/images"
   AT=$NOW
 }
 run() { FX="$FX" HARBOR_CI_MOUNT_ROOT="${MROOT:-}" HARBOR_TEST_GH="$GH" HARBOR_CI_DOCKER="$DOCKER" HARBOR_SCOPE_CACHE_DIR="$CACHE" HARBOR_TEST_NOW="${AT:-$NOW}" \
-          HARBOR_CI_EVENTS_DIR="${EVDIR:-$EVENTS}" HARBOR_SCOPE_FLEET_CONTROLLER_BIN=/nonexistent-orch sh "$T_ROOT/bin/ci-runners.sh" "$@" 2>&1; }
+          HARBOR_CI_EVENTS_DIR="${EVDIR:-$EVENTS}" HARBOR_SCOPE_FLEET_CONTROLLER_BIN="${ORCH_BIN:-/nonexistent-orch}" sh "$T_ROOT/bin/ci-runners.sh" "$@" 2>&1; }
 nlines() { if [ -f "$1" ]; then wc -l < "$1" | tr -d ' '; else echo 0; fi; }
 nlog() { if [ -f "$CACHE/checks.log" ]; then grep -c 'check:ci.runners' "$CACHE/checks.log"; else echo 0; fi; }

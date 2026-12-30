@@ -29,7 +29,6 @@ set -u
 LOG_FD=2; . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-log.sh"; log_init memory-route
 . "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)/library-fs.sh"   # fs_session_key, the harness's key (harbor#966)
 
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 # A path with a newline or a tab cannot be a target: the target list is one tab-separated line per tree, so it would split into phantom targets (and --apply would make store directories for them). Skipped, and said on stderr.
 _NL="
 "; _TAB="$(printf '\t')"
@@ -37,7 +36,7 @@ _odd_path() { # <path>: 0 when it holds a newline or a tab
   case "$1" in *"$_NL"*|*"$_TAB"*) log_warn "skipped a tree whose path holds a newline or a tab (not routed)"; return 0 ;; esac
   return 1
 }
-# `_phys` without the subshell fork, for the loops that resolve hundreds of paths: sets _PV to what `_phys` prints. `cd -P` leaves $PWD physical; the shell goes back to where it was.
+# `path_phys` without the subshell fork, for the loops that resolve hundreds of paths: sets _PV to what `path_phys` prints. `cd -P` leaves $PWD physical; the shell goes back to where it was.
 _physv() { # <dir>
   _pvo=$PWD
   if CDPATH= cd -P -- "$1" 2>/dev/null; then _PV=$PWD; cd -- "$_pvo" 2>/dev/null || :; else _PV=$1; fi
@@ -74,6 +73,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A relative config dir would be written into each link as its target, and lead nowhere from there. An empty one stays empty: no store, no write.
+case "$CFG" in /*|'') ;; *) CFG="$PWD/$CFG" ;; esac
 
 # --status prints the reconcile records and nothing else on stdout.
 [ "$STATUS" = 0 ] || QUIET=1
@@ -95,7 +96,7 @@ receipt() { _oifs=$IFS; IFS='
   set +f; IFS=$_oifs; }
 
 # The write needs an explicit --live for the live dir (lint D2): reading defaults to the live config dir, writing must not inherit that. Resolved paths, not strings: `--dir ~/.claude/` or a symlinked route is the live dir by another spelling (D2's header records a pass that stripped every hook that way).
-if [ "$APPLY" = 1 ] && [ "$(_phys "$CFG")" = "$(_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
+if [ "$APPLY" = 1 ] && [ "$(path_phys "$CFG")" = "$(path_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
   log_fail "refusing to write $LIVE_DIR without an explicit --live"; log_fix "sh $0 --live --apply"; log_end || :
   exit 2
 fi
@@ -124,7 +125,7 @@ fi
 STORE_ROOT="$CFG/projects"
 # Physical on both sides: Claude Code keys off the resolved path (scratchpad silos are `-private-tmp-...` because /tmp is a symlink), so taking $HOME raw works only while no path above it is a link.
 [ "$STATUS" = 0 ] || status_init memory.route "$CFG" || exit 3
-HOME_KEY="$(key_for "$(_phys "$HOME")")"
+HOME_KEY="$(key_for "$(path_phys "$HOME")")"
 HOME_STORE="$STORE_ROOT/$HOME_KEY/memory"
 
 # ── stand down loudly, never quietly green ──────────────────────────────────
@@ -168,6 +169,11 @@ say "  store: $HOME_STORE ($HOME_N notes)"
 
 BAD=0; OK=0; MADE=0; EXAMINED=0
 
+# Another run or a starting session can put something at <folder>/memory at any moment (harbor#1950). So the folder is named, never the link:
+# `ln` then fails on what is there instead of putting a link inside it, and what counts is where the path leads, not who linked it.
+_physv "$HOME_STORE"; STORE_PHYS=$_PV
+link_store() { ln -s "$HOME_STORE" "$1/" 2>/dev/null; _physv "$1/memory"; [ "$_PV" = "$STORE_PHYS" ]; }  # <project folder>
+
 # ── every place a session can actually START ────────────────────────────────
 # A registry row is a TREE, not a directory: the first version routed the registry paths and eight more directories a session can open were still blind. Two shapes: worktrees (`worktree.sh` makes one per branch, each with its own cwd key) and sub-repos (a pipeline ROOT holds separate checkouts one level down; a session runs in those, never the root). Discovered, never listed: a hardcoded set is stale the next time anyone branches.
 route_targets() { # <repo-or-root path> -> one absolute path per line
@@ -209,7 +215,7 @@ done < "$REGISTRY" | sort -u -t"$(printf '\t')" -k2,2 > "$TARGETS"
 # The workspace root is a door too (harbor#619): sessions launch from ${PORT_ROOT:-$HOME/port}, which is not a repo, so no registry row names it; its store was an empty directory the harness made, every session there loaded no memory, and this check was green. Empty PORT_ROOT is unset (contracts/port-root.md); a missing root is skipped.
 _pr="${PORT_ROOT:-$HOME/port}"
 if [ -d "$_pr" ]; then
-  _pr="$(_phys "$_pr")"
+  _pr="$(path_phys "$_pr")"
   # The WHOLE field, never a prefix: every repo lives under this root.
   awk -F'\t' -v p="$_pr" '$2 == p { f = 1 } END { exit !f }' "$TARGETS" ||
     printf 'port-root\t%s\n' "$_pr" >> "$TARGETS"
@@ -266,7 +272,7 @@ while IFS="$(printf '\t')" read -r name target; do
       continue
     fi
     # An empty one is a directory, not a store, and leaving it is a permanent red the operator cannot fix: the harness creates it on the first session there. `rmdir`, never rm -rf: rmdir refuses a non-empty directory, so the guard is the syscall, not this comment.
-    if [ "$APPLY" = 1 ] && rmdir "$link" 2>/dev/null && ln -s "$HOME_STORE" "$link" 2>/dev/null; then
+    if [ "$APPLY" = 1 ] && { rmdir "$link" 2>/dev/null; link_store "$STORE_ROOT/$k"; }; then
       say "  ROUTED $name — replaced an empty directory with a route"
       MADE=$((MADE + 1)); OK=$((OK + 1))
     else
@@ -278,7 +284,7 @@ while IFS="$(printf '\t')" read -r name target; do
 
   if [ "$APPLY" = 1 ]; then
     mkdir -p "$STORE_ROOT/$k" 2>/dev/null || true
-    if ln -s "$HOME_STORE" "$link" 2>/dev/null; then
+    if link_store "$STORE_ROOT/$k"; then
       say "  ROUTED $name"
       MADE=$((MADE + 1)); OK=$((OK + 1))
     else

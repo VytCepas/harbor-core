@@ -6,7 +6,7 @@ T_TMP="$(cd "$T_TMP" && pwd -P)"
 C="$T_ROOT/bin/deploy-confinement.sh"
 X="$T_TMP/x"; mkdir -p "$X/bin" "$X/contracts"
 cp "$T_ROOT/bin/library-log.sh" "$T_ROOT/bin/scope-roots.sh" "$X/bin/"
-cp "$T_ROOT/contracts/confinement-hosts.txt" "$T_ROOT/contracts/confinement-paths.txt" "$T_ROOT/contracts/roots.tsv" "$X/contracts/"
+cp "$T_ROOT/contracts/confinement-hosts.txt" "$T_ROOT/contracts/confinement-paths.txt" "$T_ROOT/contracts/member-guards.tsv" "$T_ROOT/contracts/roots.tsv" "$X/contracts/"
 sed -e 's|^PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH$|:|' \
     -e "s|/Library/Application Support/ClaudeCode/managed-settings.json|$T_TMP/none/managed-settings.json|" \
     -e "s|/etc/claude-code/managed-settings.json|$T_TMP/none/managed-settings.json|" "$C" > "$X/bin/deploy-confinement.sh"

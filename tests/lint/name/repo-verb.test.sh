@@ -35,6 +35,6 @@ VX="$TMP/vexempt"; rm -rf "$VX"; mkdir -p "$VX"; cp -R "$REG" "$VX/naming"
 printf 'tool-9001\tname.repo-verb\trepo-verb:test\ttool-required\tnever\ta fixture exemption\n' >> "$VX/naming/exemptions.tsv"
 t_hasnt "a repo's exemption row (rule name.repo-verb, subject repo-verb:<id>) silences that verb" "$(sh "$LN" --registry "$VX/naming" --check repo-kind "$RKD/vno" 2>&1)" "repo-verb:test"
 t_has "…and only that verb" "$(sh "$LN" --registry "$VX/naming" --check repo-kind "$(mkjf vno2 workload $(printf '%s\n' $ALLW | grep -vx 'test' | grep -vx 'ci'))" 2>&1)" "repo-verb:ci"
-t_eq "the label list is generated from label-axes.tsv and terms.tsv: type:bug is in it" "type:bug" "$(sh "$LN" --gen labels --root "$TMP/vexempt" --registry "$REG" > /dev/null 2>&1; cut -f1 "$TMP/vexempt/build/naming/labels.tsv" | grep -x 'type:bug')"
-t_eq "…and an axis row (epic) is not a label" "" "$(cut -f1 "$TMP/vexempt/build/naming/labels.tsv" | grep -x 'epic')"
+t_eq "the label list is generated from label-axes.tsv: bug is in it" "bug" "$(sh "$LN" --gen labels --root "$TMP/vexempt" --registry "$REG" > /dev/null 2>&1; cut -f1 "$TMP/vexempt/build/naming/labels.tsv" | grep -x 'bug')"
+t_eq "…and an axis row is not a label, nor is a prefix or a label only some repos carry" "" "$(cut -f1 "$TMP/vexempt/build/naming/labels.tsv" | grep -e '^axis:' -e '[*]' -e '^P1-high$')"
 t_done

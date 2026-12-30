@@ -60,6 +60,21 @@ t_has "a bad path is a record" "$_ff" "$(printf 'A\tname.case\tdocs/Notes.md')"
 t_has "an env name read from code is a record" "$_ff" "$(printf 'A\tname.env\tenv:XOLDPFX_PROBE_FIXTURE')"
 t_has "…and its legacy prefix is an alias finding" "$_ff" "$(printf 'A\tname.alias\tenv:XOLDPFX_PROBE_FIXTURE')"
 
+t_section "a folder that Python imports is named as a module is, in snake case (D-41, harbor#1961)"
+P="$TMP/package"; mini "$P"; mkdir -p "$P/src/packing_lists/inner_part" "$P/src/packing_lists/raw_files" "$P/src/plain_folder" "$P/src/a+b" "$P/docs/my_notes"
+for _p in src/packing_lists/__init__.py src/packing_lists/inner_part/__init__.py src/packing_lists/raw_files/a.tab src/a+b/__init__.py src/plain_folder/a.py docs/my_notes/a.md; do : > "$P/$_p"; done
+_pf="$(sh "$P/bin/lint-name.sh" --root "$P" --format findings 2>/dev/null)"
+t_eq "a package with _ is no finding, nor is the one inside it; a folder of files in there is" "$(printf 'A\tname.separator\tsrc/packing_lists/raw_files')" "$(printf '%s\n' "$_pf" | grep 'name.separator	src/packing_lists')"
+t_has "another sign is one in a package too" "$_pf" "$(printf 'A\tname.separator\tsrc/a+b')"
+t_has "a folder of files that nothing imports by its name is one" "$_pf" "$(printf 'A\tname.separator\tsrc/plain_folder')"
+t_has "…and so is a folder of pages" "$_pf" "$(printf 'A\tname.separator\tdocs/my_notes')"
+mkdir -p "$P/src/odd_one/__init__.py"; : > "$P/src/odd_one/__init__.py/a.md"
+t_has "a folder with that name makes no package, and stops no run" "$(sh "$P/bin/lint-name.sh" --root "$P" --format findings 2>/dev/null)" "$(printf 'A\tname.separator\tsrc/odd_one')"
+_pc() { sh "$P/bin/lint-name.sh" --root "$P" --check path "$1" 2>&1; }
+t_hasnt "--check takes the folder that is there" "$(_pc src/packing_lists)" "name.separator"
+t_hasnt "…and one that is born with this name" "$(_pc src/price_lists/__init__.py)" "name.separator"
+t_has "…and refuses a folder that nothing says is a package" "$(_pc src/price_lists)" "[name.separator] src/price_lists"
+
 t_section "an env rename's dual-read window exempts the old name until remove_by (harbor#961 W5)"
 # The names are built from pieces, so this suite's own source holds no env token for the tree lint to judge.
 H=HARBOR; WO="${H}_WINDOWPROBE_X"; WN="${H}_TEST_WINDOW_PROBE"; WP="${H}_WINDOWPROBE_Y"
@@ -90,13 +105,14 @@ printf '#!/usr/bin/env sh\nx="${%s:-}"\n' "$WN" > "$W/bin/window-probe.sh"
 t_hasnt "collapsed (the tree no longer reads the old name): no warning" "$(_rw 2026-11-01)" "name.rename-closing"
 
 t_section "--changed judges only what a branch adds"
-G="$TMP/git"; mini "$G"; : > "$G/Legacy_Old.md"
+G="$TMP/git"; mini "$G"; : > "$G/Legacy_Old.md"; mkdir -p "$G/src/packing_lists"; : > "$G/src/packing_lists/__init__.py"
 git -C "$G" init -q -b main && git -C "$G" add -A \
   && git -C "$G" -c user.email=t@example.invalid -c user.name=t commit -q -m base
-: > "$G/New_Bad.md"
+: > "$G/New_Bad.md"; : > "$G/src/packing_lists/fees.py"
 _ch="$(sh "$G/bin/lint-name.sh" --root "$G" --base main --changed 2>&1)"
 t_has "a new bad name is judged" "$_ch" "[name.case] New_Bad.md"
 t_hasnt "…and the legacy one beside it is not" "$_ch" "Legacy_Old.md"
+t_hasnt "…nor is the package that a new module lies in, which the branch did not touch" "$_ch" "[name.separator] src/packing_lists"
 t_has "the whole-tree run does see the legacy one" "$(sh "$G/bin/lint-name.sh" --root "$G" 2>&1)" "[name.case] Legacy_Old.md"
 t_exit "--changed with no base to diff against is unchecked, not clean" 3 sh "$G/bin/lint-name.sh" --root "$G" --base no-such-ref --changed
 
