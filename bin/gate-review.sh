@@ -41,6 +41,9 @@
 # TIERS (harbor#1833, D-107). A change whose every path is a docs row of .agents/review-tiers.tsv (read from the default branch, so a head
 # cannot lower its own tier) needs no record: `check` passes and `post` sets the status with that reason. Off: touch
 # ~/.local/state/harbor/review-tier.off (every change then needs its record, as before). No operator step is added or implied.
+# MAX LANE (harbor#1980, D-111). While the operator's switch file exists, a session at max effort needs no record: `check` passes and `post` sets
+# a status that says nobody reviewed the head. A review of that head that left something confirmed unfixed still stops it. On: touch
+# ~/.local/state/harbor/max-lane.on (the operator: a sandboxed session cannot write there). Off: rm it.
 # Exit 0 ok, 1 not covered or refused, 2 usage.
 set -u
 # HERE is the real bin/: the ~/.local/bin/gate-review shim is a symlink, and library-log.sh sits beside the target.
@@ -56,7 +59,7 @@ LOG_FD=2   # stdout carries only check's answer
 log_init gate-review
 . "$HERE/library-gate.sh"
 DELTA=200
-usage() { sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 # refuse <what> <fix> [exit]
 refuse() { log_fail "$1"; log_fix "$2"; log_end || :; exit "${3:-1}"; }
 EVMODE="${HARBOR_GATE_REVIEW_EVIDENCE:-block}"
@@ -130,6 +133,14 @@ tier() {
   [ -s "$GATE_TMP/changed" ] || { rm -rf "$GATE_TMP"; return 0; }
   gate_review_tier "$_tr" "$_tb" <"$GATE_TMP/changed" 2>/dev/null
   _trc=$?; rm -rf "$GATE_TMP"; return "$_trc"
+}
+# max_lane <sha>: 0 when <sha> may pass with no review (header, MAX LANE). HARBOR_STATUS_DIR does not move this switch: a session could point it at a
+# folder it may write. A record of <sha> itself stops it unless its count reads 0: an empty or unreadable one says nothing about the findings.
+MAX_SWITCH="$HOME/.local/state/harbor/max-lane.on"
+MAX_SAYS="NOT REVIEWED: the operator's max lane (D-111)"
+max_lane() {
+  [ "${CLAUDE_EFFORT:-}" = max ] && [ -e "$MAX_SWITCH" ] || return 1
+  _mr="$(store)/$1"; [ ! -e "$_mr" ] || [ "$(cut -f3 "$_mr" 2>/dev/null)" = 0 ]
 }
 # rev <rev> → its commit sha; the caller exits 2 when there is none (an exit here would end only the substitution)
 rev() { git rev-parse -q --verify "${1:-HEAD}^{commit}" 2>/dev/null; }
@@ -253,7 +264,8 @@ case "$cmd" in
   check)
     _s="$(rev "${1:-HEAD}")" || refuse "no commit '${1:-HEAD}'" "gate-review check <rev>" 2
     case "$(tier "$_s")" in *"docs$(printf '\t')0"*) printf 'docs only: no review needed\n'; log_ok "[check:gate.push-review] $(s12 "$_s") changes docs only, so no review covers it or needs to (off: touch ~/.local/state/harbor/review-tier.off)"; log_end; exit 0 ;; esac
-    _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s")" "$FIX"
+    _c="$(cover "$_s")" || { max_lane "$_s" || refuse "no review covers $(s12 "$_s")" "$FIX"
+      printf '%s\n' "$MAX_SAYS"; log_warn "[check:gate.push-review] $(s12 "$_s"): $MAX_SAYS"; log_end; exit 0; }
     set -f; set -- $_c; set +f
     printf 'reviewed at %s, %s line(s) changed since\n' "$(s12 "$1")" "$2"
     _pc="$(cut -f7 "$(store)/$1" 2>/dev/null)"
@@ -270,9 +282,10 @@ case "$cmd" in
     _rm="${2:-origin}"
     case "$(tier "$_s")" in
       *"docs$(printf '\t')0"*) _d="docs only: no review needed (tier docs, risk low)" ;;
-      *) _c="$(cover "$_s")" || refuse "no review covers $(s12 "$_s"): nothing posted" "$FIX"
-         set -f; set -- $_c; set +f
-         _d="$(printf 'reviewed at %s, +%s line(s) since, 0 unfixed' "$(s12 "$1")" "$2")" ;;
+      *) if _c="$(cover "$_s")"; then set -f; set -- $_c; set +f
+           _d="$(printf 'reviewed at %s, +%s line(s) since, 0 unfixed' "$(s12 "$1")" "$2")"
+         elif max_lane "$_s"; then _d="$MAX_SAYS"
+         else refuse "no review covers $(s12 "$_s"): nothing posted" "$FIX"; fi ;;
     esac
     _slug="$(slug_of_url "$(git config --get "remote.$_rm.url" 2>/dev/null)")"
     slug_valid "$_slug" || refuse "remote '$_rm' is not a GitHub repo: nothing posted" "git remote -v"

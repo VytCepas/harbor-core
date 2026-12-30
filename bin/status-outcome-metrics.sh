@@ -11,8 +11,8 @@
 #               (blame is by the path at the tip), so a rename-heavy window reads low, never high.
 #   revert      of the PRs merged in the window, the share a later commit on the base reverted. Derive: git log --format=%B for
 #               `This reverts commit <merge>` and `Revert "Merge pull request #N`.
-#   unreviewed  of the PRs merged in the window, the share with no `agent-review` success status on the PR head and no
-#               non-bot review. Derive: gh api repos/<slug>/commits/<head>/statuses and repos/<slug>/pulls/<N>/reviews.
+#   unreviewed  of the PRs merged in the window, the share with no `agent-review` success status on the PR head (one that
+#               says NOT REVIEWED, the max lane of D-111, is none) and no non-bot review. Derive: gh api repos/<slug>/commits/<head>/statuses and repos/<slug>/pulls/<N>/reviews.
 #   notes       injected notes per session: guard-decisions records with g=inject and d not shadow, per distinct session key.
 #               Derive: jq over <config>/MEMORY/OBSERVABILITY/*/guard-decisions.jsonl*.
 # "Agent-written" is every merged PR: Harbor's commits carry no AI trailer (lint C2), so authorship cannot be read from them;
@@ -109,6 +109,8 @@ if [ -z "${HARBOR_STATUS_OUTCOME_REVIEW_FEED:-}" ]; then
   SLUG="${SLUG%.git}"
 fi
 GATE_EPOCH="${HARBOR_STATUS_GATE_EPOCH:-1796774400}"   # 2026-12-09 00:00 UTC: D-99, the review before every push
+# a merge in the operator's max lane carries the status, and its description says that nobody reviewed it (D-111)
+REVIEWED_JQ='[.[]|select(.context=="agent-review" and .state=="success" and ((.description // "")|startswith("NOT REVIEWED")|not))]|length'
 REVIEW_SKIPPED=0
 while IFS="$(printf '\t')" read -r _m _t _p1 _p2 _n; do
   [ -n "$_m" ] || continue
@@ -119,8 +121,9 @@ while IFS="$(printf '\t')" read -r _m _t _p1 _p2 _n; do
     _row="$(awk -F'\t' -v n="$_n" '$1 == n { print $2 "\t" $3; exit }' "$HARBOR_STATUS_OUTCOME_REVIEW_FEED")"
     [ -n "$_row" ] && { _ag="${_row%%	*}"; _hu="${_row##*	}"; }
   elif [ -n "$SLUG" ] && [ "$_n" != 0 ] && command -v gh >/dev/null 2>&1; then
-    [ "$(gh api "repos/$SLUG/commits/$_p2/statuses" --jq '[.[]|select(.context=="agent-review" and .state=="success")]|length' 2>/dev/null || echo x)" != x ] \
-      && { [ "$(gh api "repos/$SLUG/commits/$_p2/statuses" --jq '[.[]|select(.context=="agent-review" and .state=="success")]|length' 2>/dev/null)" -gt 0 ] && _ag=yes || _ag=no; }
+    _ar="$(gh api "repos/$SLUG/commits/$_p2/statuses" --jq "$REVIEWED_JQ" 2>/dev/null)" || _ar=""
+    [ -n "$_ar" ] \
+      && { [ "$_ar" -gt 0 ] && _ag=yes || _ag=no; }
     [ -z "$_ag" ] || { [ "$(gh api "repos/$SLUG/pulls/$_n/reviews" --jq '[.[]|select(.user.type!="Bot" and (.state=="APPROVED" or .state=="COMMENTED"))]|length' 2>/dev/null || echo 0)" -gt 0 ] && _hu=yes || _hu=no; }
   fi
   if [ -z "$_ag" ] || [ -z "$_hu" ]; then REVIEW_SKIPPED=$((REVIEW_SKIPPED + 1)); continue; fi
@@ -159,7 +162,7 @@ else
   printf 'outcome metrics (window %s days, survival age %s days; base %s)\n' "$DAYS" "$AGE" "$BASE"
   printf '  survival    %s%%  %s of %s added lines still blamed to %s PR(s) merged %s..%s   (baseline: agent ~75%%, human ~85%%)\n' "$SV_PCT" "$SV_KEEP" "$SV_ADD" "$SV_PRS" "$FROM_D" "$TO_D"
   printf '  revert      %s%%  %s of %s PR(s) merged in the window were reverted\n' "$REV_PCT" "$REV" "$WIN_PRS"
-  printf '  unreviewed  %s%%  %s of %s PR(s) since the review gate had no agent-review status and no human review%s\n' "$UN_PCT" "$UNREV" "$UNREV_N" \
+  printf '  unreviewed  %s%%  %s of %s PR(s) since the review gate had no agent review and no human review%s\n' "$UN_PCT" "$UNREV" "$UNREV_N" \
     "$([ "$REVIEW_SKIPPED" -eq 0 ] || printf ' (%s not judged: no GitHub answer)' "$REVIEW_SKIPPED")"
   printf '  notes       %s per session (p50 %s, p95 %s): %s injected note(s) over %s session(s)\n' "$N_MEAN" "${N_P50:-n/a}" "${N_P95:-n/a}" "$NOTES" "$SESS"
 fi

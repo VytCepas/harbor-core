@@ -750,6 +750,12 @@ floor_route() {
     egress:env-*) printf '%s' 'send only the variables the other side needs, by name, with no credential among them' ;;
     egress:secret-to-disk)
       printf '%s' 'a credential goes into the store (harbor access add ID --value-stdin, run by the operator), never into a file; in a test fixture, build the value at run time' ;;
+    destroy:git-reset-hard) printf '%s' 'git stash push -m <why>, which leaves a clean tree, or git reset --keep <commit>, which stops where a change would be lost' ;;
+    destroy:git-worktree-remove-force) printf '%s' 'worktree.sh retire <name>, which stops where work would be lost' ;;
+    destroy:git-clean-force) printf '%s' 'git clean -n to list, then remove by name the paths you made' ;;
+    destroy:git-stash-drop) printf '%s' 'leave the stash, it costs nothing' ;;
+    destroy:git-reflog-expire) printf '%s' 'leave the reflog, it is the recovery net' ;;
+    destroy:device-node-replace) printf '%s' 'write to an ordinary file instead; a disk or device operation belongs to the operator, so hand them the exact command' ;;
     selfedit:switch-in-settings) printf '%s' 'leave the switch out of the file; if a rule is wrong, report its id' ;;
     selfedit:tool-hooks-key) printf '%s' 'leave out the hooks: key; a hook goes through the managed settings of the company' ;;
     *) return 1 ;;

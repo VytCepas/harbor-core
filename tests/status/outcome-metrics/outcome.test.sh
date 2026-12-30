@@ -46,6 +46,16 @@ t_eq "under the thresholds the receipt is green" "green" "$(jq -r .status "$CFG/
 
 t_red check.status.outcome-metrics   # the tripped threshold wrote a red receipt above
 
+t_section "a merge in the max lane carries the review status and still counts as unreviewed (D-111)"
+# gh api <path> --jq <filter>: every commit carries $GH_STATUS, no pull request has a person's review
+mkdir -p "$W/shim"; g remote add origin https://github.com/acme/widgets.git
+printf '%s\n' '#!/bin/sh' 'case "$2" in */statuses) printf "%s" "$GH_STATUS" ;; */reviews) printf "[]" ;; *) exit 1 ;; esac | jq -r "$4"' > "$W/shim/gh"; chmod +x "$W/shim/gh"
+SAYS="$(sed -n 's/^MAX_SAYS="\(.*\)"$/\1/p' "$T_ROOT/bin/gate-review.sh")"   # the gate's own words, so the two cannot drift apart
+live() { GH_STATUS="$(jq -nc --arg d "$1" '[{context: "agent-review", state: "success", description: $d}]')" PATH="$W/shim:$PATH" HARBOR_TEST_NOW=$NOW \
+  HARBOR_STATUS_GATE_EPOCH=0 CLAUDE_CONFIG_DIR="$CFG" sh "$S" --repo "$R" --base main --json 2>/dev/null | jq -r .unreviewed_pct; }
+t_eq "a reviewed head is reviewed" "0.0" "$(live 'reviewed at abc, +0 line(s) since, 0 unfixed')"
+t_eq "a head of the max lane is not" "100.0" "$(live "${SAYS:?gate-review.sh has no MAX_SAYS}")"
+
 t_section "no data is n/a, never a trip"
 E="$W/empty"; mkdir -p "$E"; git -C "$E" init -q -b main; git -C "$E" -c user.name=t -c user.email=t@t.invalid commit -q --allow-empty -m x
 o="$(HARBOR_TEST_NOW=$NOW CLAUDE_CONFIG_DIR="$W/none" sh "$S" --repo "$E" --base main --json 2>/dev/null)"

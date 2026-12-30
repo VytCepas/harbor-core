@@ -46,6 +46,13 @@ ms_mutant "M2 the review is not carried" 's/^  if \[ "\$_rv" = success \]; then$
 behind; reviewed; run "$M/bin/gate-merge-stack.sh" >/dev/null
 t_eq "the mutant leaves the new head without agent-review" "" "$(cat "$MS_FIX/status-post.log" 2>/dev/null)"
 
+t_section "a head nobody reviewed stays called so on the new one (D-111)"
+behind; printf '[{"context":"agent-review","state":"success","description":"NOT REVIEWED: the max lane"}]\n' > "$MS_FIX/statuses/$HEAD1"
+t_eq "exit 0" 0 "$(run)"
+t_has "the carried status says that nobody reviewed it" "$(cat "$MS_FIX/status-post.log")" "-f description=NOT REVIEWED: carried from"
+behind; reviewed; run >/dev/null
+t_has "a reviewed head is carried as before" "$(cat "$MS_FIX/status-post.log")" "-f description=carried from"
+
 t_section "an update GitHub refuses (a conflict) stops with the reason, merging nothing"
 behind; echo "merge conflict between base and head" > "$MS_FIX/update-refuse"
 t_eq "exit 1" 1 "$(run)"

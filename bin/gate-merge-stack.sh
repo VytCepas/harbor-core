@@ -333,7 +333,10 @@ catch_up() { # <pr> <pin> — a PR on its pinned head that is BEHIND is updated,
   _st="$(gh api "repos/$R/commits/$2/statuses?per_page=100")" || die "#$1: cannot read the statuses of $2 to carry agent-review" "gh api repos/$R/commits/$2/statuses, then re-run: harbor merge-stack merge $PLAN"
   _rv="$(printf '%s' "$_st" | jq -r '[.[] | select(.context == "agent-review")] | first | .state // empty')" || die "#$1: the statuses of $2 are not JSON" "gh api repos/$R/commits/$2/statuses"
   if [ "$_rv" = success ]; then
-    gh api -X POST "repos/$R/statuses/$_n" -f state=success -f context=agent-review -f description="carried from $(printf '%.12s' "$2"): the head plus a merge of $DEF" >/dev/null ||
+    _rd="carried from $(printf '%.12s' "$2"): the head plus a merge of $DEF"
+    # a head nobody reviewed (the max lane, D-111) stays called so, or status-outcome-metrics counts the merge as reviewed
+    case "$(printf '%s' "$_st" | jq -r '[.[] | select(.context == "agent-review")] | first | .description // empty')" in "NOT REVIEWED"*) _rd="NOT REVIEWED: $_rd" ;; esac
+    gh api -X POST "repos/$R/statuses/$_n" -f state=success -f context=agent-review -f description="$_rd" >/dev/null ||
       die "#$1: could not carry agent-review to $_n" "the caller needs statuses: write on $R; then re-run: harbor merge-stack merge $PLAN"
     log_note "agent-review carried from $2 to $_n: the PR's own change is untouched by a merge of $DEF"
   fi

@@ -343,10 +343,13 @@ gate_gh_approved() {
     | last | .state == "APPROVED" and .commit_id == $h' >/dev/null 2>&1
 }
 # gate_agent_reviewed <sha>: 0 when the newest `agent-review` commit status on exactly <sha> is success: the review
-# fan-out ran before the push and left nothing confirmed unfixed (bin/gate-review.sh posts it, D-99). Else, or unreadable, no.
+# fan-out ran before the push and left nothing confirmed unfixed (bin/gate-review.sh posts it, D-99), or the operator's max lane let the
+# head pass, and GATE_REVIEW_SAYS then starts with NOT REVIEWED (D-111). Else, or unreadable, no.
+GATE_REVIEW_SAYS=""
 gate_agent_reviewed() {
   _gar="$(gh api "repos/$R/commits/$1/statuses?per_page=100" 2>/dev/null)" || return 1
-  printf '%s' "$_gar" | jq -e '[.[] | select(.context == "agent-review")] | first | .state == "success"' >/dev/null 2>&1
+  printf '%s' "$_gar" | jq -e '[.[] | select(.context == "agent-review")] | first | .state == "success"' >/dev/null 2>&1 || return 1
+  GATE_REVIEW_SAYS="$(printf '%s' "$_gar" | jq -r '[.[] | select(.context == "agent-review")] | first | .description // empty' 2>/dev/null)" || GATE_REVIEW_SAYS=""
 }
 gate_pr_paths() { # <sha> → every path the change at <sha> touches against its merge-base: renames give both
   _gj="$(gh api "repos/$R/compare/$GATE_MAIN...$1" 2>/dev/null)" || die "could not compare $GATE_MAIN...$1" "gh api repos/$R/compare/$GATE_MAIN...$1"

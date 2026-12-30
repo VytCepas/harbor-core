@@ -506,6 +506,7 @@ tests/doc/fresh-verify/fresh-verify.test.sh
 tests/admission/git/verbs.test.sh
 tests/admission/verbs/registers.test.sh
 tests/admission/destroy/snapshot.test.sh
+tests/admission/destroy/auto-mode.test.sh
 tests/ci/suite-cache/cache.test.sh
 tests/alert/lib/chain.test.sh
 tests/lint/comment/added.test.sh
@@ -532,6 +533,7 @@ tests/deploy/install/renamed-wiring-w7.test.sh
 tests/gate/push/push.test.sh
 tests/gate/push/secrets.test.sh
 tests/gate/review/review.test.sh
+tests/gate/review/max-lane.test.sh
 tests/gate/test-edits/test-edits.test.sh
 tests/scope/generate/generate.test.sh
 tests/scope/siblings/siblings.test.sh

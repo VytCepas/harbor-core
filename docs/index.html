@@ -1455,6 +1455,7 @@ red under <code>standard.decision-dangling</code>.</p>
 <tr><td><code>D-107</code></td><td>Outcome metrics, CI cost and a middle review tier</td><td>accepted</td><td>2026-12-20</td><td>-</td></tr>
 <tr><td><code>D-108</code></td><td>A new control names the clause it serves, or says why it serves none</td><td>accepted</td><td>2026-12-22</td><td>-</td></tr>
 <tr><td><code>D-110</code></td><td>Labels keep the names in use</td><td>accepted</td><td>2026-12-25</td><td>-</td></tr>
+<tr><td><code>D-111</code></td><td>At max effort the review record can be set aside, and only by the operator's switch</td><td>accepted</td><td>2026-12-30</td><td>-</td></tr>
 </tbody></table>
 </div>
 </section>
@@ -1942,6 +1943,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/admission/git/verbs.test.sh</code></td><td><code>bin/admission-deny.sh bin/library-log.sh bin/deploy-install-lib.sh bin/gate-verbs.sh bin/admission-bash.sh bin/admission-destroy.sh contracts/verbs/git.md tests/admission/git/verbs.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/admission/verbs/registers.test.sh</code></td><td><code>bin/gate-verbs.sh bin/admission-deny.sh bin/admission-remove.sh bin/library-log.sh bin/deploy-install-lib.sh bin/admission-install.sh bin/deploy-runtime-install.sh contracts/verbs/cu.md contracts/verbs/gh.md contracts/verbs/git.md contracts/verbs/mail.md tests/admission/verbs/registers.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/admission/destroy/snapshot.test.sh</code></td><td><code>bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/snapshot.test.sh tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/admission/destroy/auto-mode.test.sh</code></td><td><code>bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/auto-mode.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/ci/suite-cache/cache.test.sh</code></td><td><code>bin/test-suite-cache.sh bin/test-suite-run.sh bin/test-suite-select.sh bin/library-log.sh bin/ci-governor.sh tests/ci/suite-cache/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/alert/lib/chain.test.sh</code></td><td><code>bin/library-alert.sh bin/event-bus.sh bin/library-log.sh tests/alert/lib/* tests/lib/core.sh tests/lib/linux-sim.sh</code></td></tr>
 <tr><td><code>tests/lint/comment/added.test.sh</code></td><td><code>bin/lint-comment.sh standards/naming/controls.tsv tests/lint/comment/* tests/lib/core.sh</code></td></tr>
@@ -1968,6 +1970,7 @@ are selected by what changed rather than all run every time.</p>
 <tr><td><code>tests/gate/push/push.test.sh</code></td><td><code>bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh bin/library-hub.sh bin/gate-secrets.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/push/secrets.test.sh</code></td><td><code>bin/gate-push.sh bin/gate-secrets.sh bin/library-log.sh bin/library-hub.sh bin/gate-review.sh standards/naming/controls.tsv tests/gate/push/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/review/review.test.sh</code></td><td><code>bin/gate-review.sh bin/status-tasks.sh bin/library-log.sh bin/library-fs.sh tests/gate/review/* tests/lib/core.sh</code></td></tr>
+<tr><td><code>tests/gate/review/max-lane.test.sh</code></td><td><code>bin/gate-review.sh bin/library-gate.sh bin/library-log.sh bin/status-tasks.sh bin/library-fs.sh tests/gate/review/max-lane.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/gate/test-edits/test-edits.test.sh</code></td><td><code>bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/generate/generate.test.sh</code></td><td><code>bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh</code></td></tr>
 <tr><td><code>tests/scope/siblings/siblings.test.sh</code></td><td><code>bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh</code></td></tr>

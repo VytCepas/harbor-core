@@ -503,6 +503,7 @@ tests/doc/fresh-verify/fresh-verify.test.sh bin/* hooks/* contracts/* docs/gener
 tests/admission/git/verbs.test.sh bin/admission-deny.sh bin/library-log.sh bin/deploy-install-lib.sh bin/gate-verbs.sh bin/admission-bash.sh bin/admission-destroy.sh contracts/verbs/git.md tests/admission/git/verbs.test.sh tests/lib/core.sh
 tests/admission/verbs/registers.test.sh bin/gate-verbs.sh bin/admission-deny.sh bin/admission-remove.sh bin/library-log.sh bin/deploy-install-lib.sh bin/admission-install.sh bin/deploy-runtime-install.sh contracts/verbs/cu.md contracts/verbs/gh.md contracts/verbs/git.md contracts/verbs/mail.md tests/admission/verbs/registers.test.sh tests/lib/core.sh
 tests/admission/destroy/snapshot.test.sh bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/snapshot.test.sh tests/lib/core.sh
+tests/admission/destroy/auto-mode.test.sh bin/admission-destroy.sh bin/library-admission.sh bin/admission-normalize.awk tests/admission/destroy/auto-mode.test.sh tests/lib/core.sh
 tests/ci/suite-cache/cache.test.sh bin/test-suite-cache.sh bin/test-suite-run.sh bin/test-suite-select.sh bin/library-log.sh bin/ci-governor.sh tests/ci/suite-cache/* tests/lib/core.sh
 tests/alert/lib/chain.test.sh bin/library-alert.sh bin/event-bus.sh bin/library-log.sh tests/alert/lib/* tests/lib/core.sh tests/lib/linux-sim.sh
 tests/lint/comment/added.test.sh bin/lint-comment.sh standards/naming/controls.tsv tests/lint/comment/* tests/lib/core.sh
@@ -526,6 +527,7 @@ tests/deploy/install/renamed-wiring-w7.test.sh bin/* hooks/* standards/naming/re
 tests/gate/push/push.test.sh bin/gate-push.sh bin/check-test-edits.sh bin/gate-review.sh bin/library-log.sh bin/library-hub.sh bin/gate-secrets.sh hooks/pre-push hooks/lib.sh bin/library-fs.sh tests/gate/push/* tests/lib/core.sh
 tests/gate/push/secrets.test.sh bin/gate-push.sh bin/gate-secrets.sh bin/library-log.sh bin/library-hub.sh bin/gate-review.sh standards/naming/controls.tsv tests/gate/push/* tests/lib/core.sh
 tests/gate/review/review.test.sh bin/gate-review.sh bin/status-tasks.sh bin/library-log.sh bin/library-fs.sh tests/gate/review/* tests/lib/core.sh
+tests/gate/review/max-lane.test.sh bin/gate-review.sh bin/library-gate.sh bin/library-log.sh bin/status-tasks.sh bin/library-fs.sh tests/gate/review/max-lane.test.sh tests/lib/core.sh
 tests/gate/test-edits/test-edits.test.sh bin/check-test-edits.sh bin/library-log.sh tests/gate/test-edits/* tests/lib/core.sh
 tests/scope/generate/generate.test.sh bin/scope-repos-generate.sh bin/scope-roots.sh bin/library-log.sh contracts/roots.tsv contracts/private-layer.md tests/scope/generate/generate.test.sh tests/lib/core.sh
 tests/scope/siblings/siblings.test.sh bin/library-admission.sh bin/admission-bash.sh bin/admission-cloud.sh contracts/marker.md tests/scope/siblings/siblings.test.sh tests/lib/core.sh

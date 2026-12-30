@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 [ "${HARBOR_ADMISSION_DISABLE:-0}" = "1" ] && exit 0
 # guard-destroy (harbor#201) - PreToolUse(Bash) ASK/DENY gate for LOCAL work destruction (git clean -f, git reset --hard, diskutil erase*), the class an unattended agent causes while tidying up.
-# Two tiers: CATASTROPHIC (diskutil wipe) is DENY always, since an ASK would auto-approve unattended; WORK-LOSS (git clean -f*, reset --hard, ...) is ASK, DENY with HARBOR_ADMISSION_DESTROY_POSTURE=deny.
+# Two tiers: CATASTROPHIC (diskutil wipe) is DENY always, since an ASK would auto-approve unattended; WORK-LOSS (git clean -f*, reset --hard, ...) is ASK where a person watches the prompt, DENY in auto mode (until the operator's yes to that exact command) or with HARBOR_ADMISSION_DESTROY_POSTURE=deny.
 # A warning layer, not a boundary (runtime string assembly, a disabled floor). git checkout/restore are not gated (too routine to ask on); each discard snapshots the worktree to refs/snapshots/ first (harbor#1290).
 # Fail-open at the ask tier only: when floor_seg_load yields nothing every argv rule vanishes, and the floor_seg_degraded block below backstops the deny tier (harbor#306).
 # Removed notes: docs/explanation/code-cases/bin-admission-destroy.md
@@ -351,22 +351,38 @@ fi
 if floor_member_mode; then floor_member_stop destroy "$RULE.$SHAPE"; exit 0; fi
 
 # Unattended hardening: an ASK auto-approves where no human can answer it, so escalate to deny when the operator set the posture or floor_no_human detects an autonomous caller. Fail-safe toward "human present".
-_NHNOTE=""
+# AUTO MODE (harbor#1980): a hook's question waits there for a person with no time limit, so it is a refusal that names a way that needs nobody. The operator's
+# AskUserQuestion yes quoting the exact command lets one run through, as in admission-cloud.sh (harbor/D-102).
+_NHNOTE=""; _WAY=""
 if [ "$DECISION" = "ask" ]; then
   if [ "${HARBOR_ADMISSION_DESTROY_POSTURE:-ask}" = "deny" ]; then DECISION="deny"
   elif floor_no_human; then DECISION="deny"; _NHNOTE=" [no-human context — an ask would auto-approve here, so escalated to deny]"
+  elif [ "$(floor_field '.permission_mode')" = auto ]; then
+    if floor_question_yes "$(floor_field '.transcript_path')" "$CMD"; then
+      { floor_log_decision destroy allow "$RULE.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :
+      exit 0
+    fi
+    DECISION="deny"
+    _WAY="$(floor_route destroy "$RULE")" || _WAY="hand the operator the exact command"
+    # floor_question_yes cannot read a command that holds a backtick, so no question is proposed for one
+    case "$CMD" in
+      *'`'*) _YES="hand the operator the exact command" ;;
+      *) _YES="ask the operator with AskUserQuestion, with exactly the whole command between backticks: a plain \"Yes\" lets that call through once, for 30 min" ;;
+    esac
   fi
   # the escalation is asked of the function too, so the stamp the log and the reader see says deny
   [ "$DECISION" != deny ] || floor_decide destroy "$RULE" 1 1 "$_fb" || :
 fi
 
 # The tail is per shape: "diskutil list/info are never gated" is false for the degraded block.
-if [ "$SHAPE" = "flat" ] || [ -n "$_PLAIN" ]; then  # _PLAIN: the push rule is no work-loss ask
+if [ -n "$_WAY" ]; then
+  MSG="$REASON. In auto mode a question would wait for a person with no time limit, so this is refused at once (harbor#1980). Do instead: $_WAY. If it has to be this command, $_YES (rule destroy:$RULE)."
+elif [ "$SHAPE" = "flat" ] || [ -n "$_PLAIN" ]; then  # _PLAIN: the push rule is no work-loss ask
   MSG="$REASON."
 else
   MSG="$REASON. Confirm a HUMAN intends this — an unattended agent should not destroy uncommitted or untracked work. Non-destructive forms (git clean -n, git reset --soft, diskutil list/info) are never gated.$_NHNOTE"
 fi
-[ "$DECISION" != deny ] || MSG="$MSG $(floor_deny_tail "destroy:$RULE")"   # a deny says what to do next
+[ "$DECISION" != deny ] || [ -n "$_WAY" ] || MSG="$MSG $(floor_deny_tail "destroy:$RULE")"   # a deny says what to do next; one with a way of its own has said it
 
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"%s","permissionDecisionReason":%s}}\n' \
   "$DECISION" "$(printf '%s' "$MSG" | jq -Rs .)"

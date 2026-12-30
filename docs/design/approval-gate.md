@@ -31,7 +31,8 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
    GitHub approval (item 5) still lands a protected one without it. `gate-push`
    sets it, after refusing a push no `bin/gate-review.sh` record covers. GitHub must let the App merge: in Harbor the
    operator adds the App as a pull-request bypass actor of the `agent merge wall` ruleset, in the pipeline repos
-   of their organisation's review ruleset. A deploy still takes the click or the "Yes".
+   of their organisation's review ruleset. A deploy still takes the click or the "Yes". In the operator's max lane that status
+   says NOT REVIEWED and lands the change all the same; the ledger then says `merge-max-lane` (D-111).
 
 Harbor's register is `.agents/protected-paths.tsv`. Its `persistent-job` rows (`launchd/**`, `systemd/**`, and any
 `*.plist`, `*.service` or `*.timer`) apply the standing rule that a recurring job needs the operator's explicit yes.
