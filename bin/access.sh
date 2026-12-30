@@ -730,6 +730,12 @@ cmd_rotate() {
   [ "$__cls" != missing ] || fail "'$__id' was NOT rotated: its check starts with '${__chk%% *}', which this run cannot find; the stored value is untouched" "run it where '${__chk%% *}' is on PATH, or name the installed copy in check:" 1
   [ "$__cls" = run ] || fail "'$__id' has a ${__cls:-unclassifiable} check, so a rotation cannot be proved here" "make its check a read that prints a backticked literal, or secret put $__ref and check it by hand" 1
   [ "$__vs" = 1 ] || [ -t 0 ] || fail "no value: stdin is not a terminal and --value-stdin was not given" "pipe the value in: <clipboard or file> | harbor access rotate $__id --value-stdin" 2
+  # A first value has no old one to put back or to retire (harbor#1978). A store that cannot be listed counts as holding one;
+  # an unreachable libsecret lists empty, so no line below says what the store holds.
+  __first=0; __back='the old one is back'
+  if __had="$(sh "$SRC/secret" list 2>/dev/null)" && ! printf '%s\n' "$__had" | awk -v r="secret.$__ref" '$1 == r { f = 1 } END { exit !f }'; then
+    __first=1; __back='the store is as it was before'
+  fi
   __rc=0; __val=''
   if [ "$__vs" = 1 ] && [ "$__shape" != verbatim ]; then __val="$(value_clean "$__id")" || exit 2; fi
   # secret rotate discards the check's output, which can hold a credential, so the verdict word comes back in a file.
@@ -751,8 +757,8 @@ cmd_rotate() {
   esac
   case "$__rc" in
     0) ;;
-    1) fail "'$__id' was NOT rotated: $__why, and the old one is back" "$__fix" 1 ;;
-    5) fail "'$__id' was NOT rotated: the new value could not be stored, and the old one is back" "read bin/secret's lines above (docs/how-to/harden-the-host.md)" 1 ;;
+    1) fail "'$__id' was NOT rotated: $__why, and $__back" "$__fix" 1 ;;
+    5) fail "'$__id' was NOT rotated: the new value could not be stored, and $__back" "read bin/secret's lines above (docs/how-to/harden-the-host.md)" 1 ;;
     *) fail "'$__id': bin/secret rotate exited $__rc; read its lines above before anything else" "docs/how-to/harden-the-host.md" "$__rc" ;;
   esac
   # The value is already kept: a busy or unwritable register costs the dates, never the rotation.
@@ -760,7 +766,8 @@ cmd_rotate() {
   else log_warn "the value is rotated, but $REG could not be dated: set rotated: and verified: to $(today) by hand"; fi
   unlock_register
   log_ok "rotated '$__id' ($__ref); rotated: and verified: are $(today)"
-  if [ -n "$__rv" ]; then log_note "the OLD value still works at its source until you retire it: $__rv"
+  if [ "$__first" = 1 ]; then log_note "nothing was stored here before, so this replaced no old value: retire nothing at its source, unless you know of an older key there"
+  elif [ -n "$__rv" ]; then log_note "the OLD value still works at its source until you retire it: $__rv"
   else log_warn "'$__id' has no revoke: recipe; the OLD value still works at its source until someone retires it"; fi
   log_end || :
 }

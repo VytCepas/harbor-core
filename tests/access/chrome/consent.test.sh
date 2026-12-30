@@ -24,6 +24,10 @@ cat >> "$SNAP" <<'EOF'
   - button "Deny" [ref=e52] [box=400,290,80,20]
   - 'button "Authorize: Acme Reporting" [ref=e53] [box=500,290,80,20]'
   - 'button "Open: Acme''s report" [ref=e54] [box=600,290,80,20]'
+  - button "Approve access request." [ref=e56] [box=8,320,80,20]
+  - button "Approve" [ref=e57] [box=100,320,80,20]
+  - link "How we approve partners" [ref=e58] [box=200,320,80,20]
+  - button "Read more" [ref=e59] [box=100,320,80,20]
 EOF
 ask() { jq -n --arg t "$TOOL" '{permissions: {ask: [$t], allow: ["mcp__harbor_chrome__confirm_click"]}}' > "$SETF"; }
 on() { printf '%s' "$1" > "$CTL/page_url"; : > "$CALLS"; }
@@ -129,6 +133,21 @@ t_eq "...and another such button passes" "exit 0" "$(mcp click e54)"
 held click e47 --force
 t_has "...naming what lies under the press" "$(txt)" "'Authorize Example App' (e42)"
 
+t_section "server: Approve, on a page that calls itself a consent (harbor#1978)"
+held click e56; t_has "...access, on any page" "$(txt)" "'Approve access request.' (e56) on portal.microsoft.com"
+t_eq "a bare Approve on an ordinary page approves something else" "exit 0" "$(mcp click e57)"
+for _u in 'https://consent.vendor.example/request?id=1' 'http://consent.vendor.example/' 'https://apps.vendor.example/consent' 'https://apps.vendor.example//consent' 'https://apps.vendor.example/Consent/42'; do
+  on "$_u"; held click e57; held click e56; held click e59 --force
+  t_eq "...none of them reached it: $_u" 0 "$(acted)"
+  t_eq "...the rest of that page is ordinary" "exit 0 exit 0 exit 0" "$(mcp click e41) $(mcp click e58) $(mcp click e59)"
+done
+on 'https://apps.vendor.example/%63onsent'; held click e57
+on 'https://consent.vendor.example/request?id=1'
+t_eq "with the operator's yes it clicks" "exit 0" "$(mcp confirm_consent e57 Approve 'Example App' consent.vendor.example)"; t_eq "...once" 1 "$(n '^script click e57')"
+for _u in 'https://shop.example/invoices/7' 'https://shop.example/consents-report' 'https://shop.example/?next=/consent' 'https://my-consent.example/'; do
+  on "$_u"; t_eq "Approve passes: $_u" "exit 0" "$(mcp click e57)"
+done
+
 t_section "server: each protection can fail"
 _keep="$T_TMP/srv.keep"; cp "$SRV" "$_keep"; on "$OA"
 mutant() { # <name> <sed script> <tool> <arg>...
@@ -138,6 +157,7 @@ mutant() { # <name> <sed script> <tool> <arg>...
 }
 mutant "the page check" 's/const oauth = CHANGE_VERBS.has(verb) \&\& await consentGuard(.*$/const oauth = true;/' click e40
 mutant "the key check" 's/^  await consentKeys(c, S, wd, verb, args);$//' press Enter
+on 'https://consent.vendor.example/request'; mutant "the word on a consent page" "s/place ? '|approve|patvirtinti' : ''/''/" click e57; on "$OA"
 mutant "the label check" 's/if (!name || !same(consent.label, name)) refuse/if (false) refuse/' confirm_consent e40 Cancel 'Example App' accounts.google.com
 mutant "the host check" 's/if (!host || host !== asciiLower(consent.host)) refuse/if (false) refuse/' confirm_consent e40 Allow 'Example App' www.microsoft.com
 clean
@@ -172,6 +192,13 @@ for _u in 'https://developers.google.com/identity/protocols/oauth2/web-server' '
 done
 for _u in 'https://www.microsoft.com/privacy/consent/gdp/' 'https://x.example/authorise.php' 'https://x.example/api/%61uthorize' 'https://x.example/o/oauth%32/v2' \
   'https://tenant.auth0.com/u/consent?state=x' 'https://login.microsoftonline.com/common/Consent/Set' 'https://developer.example/authentication/v2/authorize' 'https://x.example/oauth/authorize?x=](y'; do STUB_URL="$_u"; aheld click e40; done
+STUB_URL='https://portal.microsoft.com/'; aheld click e56; t_eq "a bare Approve on an ordinary page passes" "exit 0" "$(ag click e57)"
+STUB_URL='https://apps.vendor.example/%63onsent'; aheld click e57
+for _u in 'https://consent.vendor.example/request?id=1' 'http://consent.vendor.example/' 'https://apps.vendor.example//consent' 'https://apps.vendor.example/Consent/42'; do
+  STUB_URL="$_u"; aheld click e57; aheld click e56; aheld click e59 --force
+  t_eq "...the rest of that page is ordinary" "exit 0 exit 0" "$(ag click e58) $(ag click e59)"
+done
+for _u in 'https://shop.example/consents-report' 'https://shop.example/?next=/consent' 'https://my-consent.example/'; do STUB_URL="$_u"; t_eq "Approve passes: $_u" "exit 0" "$(ag click e57)"; done
 t_eq "an address that cannot be read refuses the click" "exit 1" "$(STUB_URL=; STUB_NO_URL=1; export STUB_NO_URL; ag click e3)"; t_has "...saying so" "$(out)" "address could not be read"
 STUB_URL='https://evil.example/oauth/authorize?x=](https://accounts.google.com/'; aheld click e40
 t_has "...a query naming another host does not count" "$(out)" "'Allow' (e40) on evil.example"

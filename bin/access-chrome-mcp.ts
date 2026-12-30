@@ -469,9 +469,12 @@ function consentUrl(url: string): boolean {
 const unquoted = (label: string): string => (label.startsWith("'") ? label.slice(1).replace(/'\s*:?\s*$/, '').replace(/''/g, "'") : label);
 const nameOf = (label: string): string => (/^[a-z]+ "((?:[^"\\]|\\.)*)"/.exec(unquoted(label))?.[1].replace(/\\(.)/g, '$1')
   ?? unquoted(label).replace(/^[a-z]+\b/, '').replace(/(^|\s)- [a-z]+\b/g, ' ').replace(/[:"]/g, ' ')).replace(/\s+/g, ' ').trim();
-const GRANT = '(authori[sz]e|allow access|grant access|autorizuoti|įgalioti|leisti prieigą|suteikti prieigą) ';
+const GRANT = 'authori[sz]e|allow access|grant access|approve access|autorizuoti|įgalioti|leisti prieigą|suteikti prieigą|patvirtinti prieigą';
+// On a page that calls itself a consent, Approve grants too (harbor#1978, the operator's word); elsewhere it approves an invoice or a review.
+const consentPlace = (host: string, at: string) => /^consent\./.test(host) || /:\/\/[^/].*\/consent(\/|$)/.test(at);
 // A button that says it anywhere; anything else (a link, a row) only where it starts with it: "How to authorize your app" is a guide.
-const grants = (label: string) => new RegExp(`${/^button\b/.test(unquoted(label)) ? ' ' : '^ '}${GRANT}`).test(words(nameOf(label)));
+const grants = (label: string, place: boolean) =>
+  new RegExp(`${/^button\b/.test(unquoted(label)) ? ' ' : '^ '}(${GRANT}${place ? '|approve|patvirtinti' : ''}) `).test(words(nameOf(label)));
 const declines = (name: string) => ['cancel', 'deny', 'decline', 'reject', 'back', 'go back', 'no', 'no thanks', 'not now', 'atšaukti', 'atmesti', 'atgal', 'ne'].includes(words(name).trim());
 const consentWay = (ref: string, name: string, host: string) => !/^[a-z0-9.-]+(:[0-9]+)?$/.test(host) ? 'operator: this page has no host to name, so click it yourself in the agent Chrome' : `only for an app the operator named in this turn: ${CONFIRM_CONSENT} ${JSON.stringify({ args: [ref, name, '<the app>', host] })}; ` +
   'in auto mode ask the operator Yes or No with AskUserQuestion first, quoting that whole call. A password or an account choice stays theirs';
@@ -492,15 +495,16 @@ async function consentPage(c: Conn, S: string, wd: string, verb: string): Promis
 }
 async function consentGuard(c: Conn, S: string, wd: string, verb: string, ref: string, label: string, consent?: Consent): Promise<boolean> {
   const { host, path: at, page } = await consentPage(c, S, wd, verb), name = nameOf(label), how = consentWay(ref, name, host);
+  const grant = grants(label, consentPlace(host, at));
   if (!consent) {
-    if (page ? !((verb === 'click' || verb === 'dblclick') && declines(name)) : grants(label))
+    if (page ? !((verb === 'click' || verb === 'dblclick') && declines(name)) : grant)
       handoff(`consent ${verb} refused: '${name}' (${ref}) on ${host || 'a page with no host'} may grant an app access, and that is the operator's yes each time (harbor#1910)`, how);
     return page;
   }
   const same = (a: string, b: string) => asciiLower(a.replace(/\s+/g, ' ').trim()) === asciiLower(b);
   if (!host || host !== asciiLower(consent.host)) refuse(`confirm-consent refused: the page is on ${host || 'no host'}, not ${consent.host.slice(0, 80)}`, how);
   if (!name || !same(consent.label, name)) refuse(`confirm-consent refused: ${ref} is '${name}', not '${consent.label.slice(0, 80)}'`, how);
-  if (!page && !grants(label)) refuse(`confirm-consent refused: '${name}' on ${host} is no consent`, `mcp__harbor_chrome__click with args ["${ref}"]`);
+  if (!page && !grant) refuse(`confirm-consent refused: '${name}' on ${host} is no consent`, `mcp__harbor_chrome__click with args ["${ref}"]`);
   if (name.includes('@') || /accountchooser|(select|choose)[_-]?account/.test(at)) refuse(`confirm-consent refused: '${name}' chooses an account, which is the operator's`, 'operator: choose the account in the agent Chrome: mcp__harbor_chrome__signin');
   return page;
 }
@@ -679,6 +683,7 @@ async function forceClick(c: Conn, S: string, wd: string, ref: string, button: s
   const [bx, by, bw, bh] = t.box.split(',').map(Number);
   if (!(bw > 0 && bh > 0 && bx >= 0 && by >= 0)) refuse(`${ref} has box [${t.box}]: hidden, zero-size or scrolled out of view`, 'harbor chrome mousewheel 0 -400');
   const x = Math.trunc(bx + bw / 2), y = Math.trunc(by + bh / 2);
+  const on = await consentPage(c, S, wd, 'click'), place = consentPlace(on.host, on.path);
   // The press lands on whatever is on top; snapshot order is not z-order, so every top-frame element whose box holds the point is read.
   for (const line of fs.readFileSync(t.file, 'utf8').split('\n')) {
     const a = attrs(line);
@@ -689,7 +694,7 @@ async function forceClick(c: Conn, S: string, wd: string, ref: string, button: s
       const r = a.slice(a.lastIndexOf('[ref=') + 5).replace(/\].*/s, '');
       const l = bare(line).replace(/^ *- /, '').replace(/  +/g, ' ').replace(/ +$/, '');
       const hit = destructive(l);
-      if (grants(l)) handoff(`consent click refused: the press at ${x} ${y} lands on or through '${nameOf(l)}' (${r}), which may grant an app access (harbor#1910)`, `harbor chrome click ${ref}`);
+      if (grants(l, place)) handoff(`consent click refused: the press at ${x} ${y} lands on or through '${nameOf(l)}' (${r}), which may grant an app access (harbor#1910)`, `harbor chrome click ${ref}`);
       if (hit) refuse(`forced click on ${ref} refused: the press at ${x} ${y} lands on or through '${l}' (${r}), which matches '${hit}'`, `HARBOR_ACCESS_BROWSER_CONFIRM=${ref} harbor chrome click ${ref} --force`);
     }
   }
