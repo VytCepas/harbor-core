@@ -51,4 +51,24 @@ t_eq "auto, the recommended yes label picked: through" none "$(cv "$DEL" auto "$
 yes_tp "$T_TMP/cond.jsonl" "Run \`$DEL\`?" "" 'Yes, but not this one'
 t_eq "auto, a yes with a condition: denied" deny "$(cv "$DEL" auto "$T_TMP/cond.jsonl")"
 t_has "the auto-mode deny names the AskUserQuestion route" "$(jq -cn --arg c "$DEL" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto",cwd:"/"}' | sh "$G" 2>/dev/null)" 'AskUserQuestion'
+# harbor#1980: the question before a sign-in held a session in auto mode as well. Red-proof seen: the guard before it, which kept the ask.
+t_section "auto mode: a sign-in or an account switch is refused at once, never asked (harbor#1980)"
+for _si in 'gcloud auth login' 'gcloud auth application-default login' 'gcloud auth revoke a@b.example' 'gcloud config set account a@b.example' 'gcloud config configurations activate other'; do
+  t_eq "interactive, $_si: still the operator's own dialog" ask "$(cv "$_si" default)"
+  t_eq "auto, $_si: refused" deny "$(cv "$_si" auto)"
+done
+SIGNIN='gcloud auth login a@b.example'
+yes_tp "$T_TMP/signin.jsonl" "Run \`$SIGNIN\`?"
+t_eq "auto, a fresh yes quoting the sign-in: through" none "$(cv "$SIGNIN" auto "$T_TMP/signin.jsonl")"
+yes_tp "$T_TMP/other-account.jsonl" "Run \`gcloud auth login c@d.example\`?"
+t_eq "auto, a yes to another account: refused" deny "$(cv "$SIGNIN" auto "$T_TMP/other-account.jsonl")"
+_sm="$(jq -cn --arg c "$SIGNIN" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto",cwd:"/"}' | sh "$G" 2>/dev/null)"
+t_has "the refusal hands the command to the operator" "$_sm" 'hand the operator the exact command'
+t_has "...and names the question that lets it run once" "$_sm" 'AskUserQuestion'
+# No quote can carry a backtick, so a question about such a command never lets it run: the refusal says what to change first.
+said() { jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c},permission_mode:"auto",cwd:"/"}' | sh "$G" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecisionReason // ""'; }
+for _bt in "$SIGNIN" "$DEL"; do
+  t_has "a backtick in the command, $_bt: how to get a yes" "$(said "$_bt \`cat args\`")" 'which no quote can carry: write it with $( ) first'
+  t_hasnt "CONTROL: without one, nothing is said about it" "$(said "$_bt")" 'no quote can carry'
+done
 t_done

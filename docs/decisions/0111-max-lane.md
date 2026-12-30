@@ -34,7 +34,7 @@ owner: harbor#1980
    counts the merge as unreviewed.
 4. **What a review confirmed and nobody fixed still stops that head**, in the lane too; so does a record that cannot be read.
 5. **No permission question holds a session, at any effort.** In auto mode a guard refuses at once and names a way that needs
-   nobody: the production guard, the cloud guard for deletes, and now `admission-destroy.sh`, the guard before local work is
+   nobody: the production guard, the cloud guard, sign-ins included, and `admission-destroy.sh`, the guard before local work is
    thrown away. The operator's yes to the exact command still lets it run once (D-102).
 6. **The guards that refuse at once stay on**: secrets, production deletes, force pushes, the config dir. They cost no time.
 7. **Green CI stays.** GitHub requires it, and one run serves a whole bundle of changes.
