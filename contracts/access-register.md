@@ -171,9 +171,9 @@ hand-edited:
 - **`rotate <id>`** needs the entry's `check`/`expect`. `bin/secret rotate` holds the old value for the length of one
   probe, stores the new one, and runs the check with no stdin and its output discarded. On a pass it keeps the new
   value, dates `rotated:` and `verified:` today, and prints the entry's `revoke` recipe: retiring the OLD value at its
-  source is the operator's last step, and outside this box. A first value replaces none, and it says that instead. On a
-  fail or an interrupt it puts the old value back through `store()`, proven by sha256, and exits 1. A put-back that
-  itself fails is exit 4 and says so. With no readable old value, the new one is removed instead.
+  source is the operator's last step, and outside this box. On a fail or an interrupt it puts the old value back
+  through `store()`, proven by sha256, and exits 1. A put-back that itself fails is exit 4 and says so. With no
+  readable old value, the new one is removed instead.
 - **`revoke <id>`** writes `revoked:` first and removes the stored value second. A failure between the two leaves a
   refused ref, never a live one. `has` returns 4 for a ref any revoked entry names, before the legacy list is read,
   so a grandfathered ref cannot come back through it. `rotate` refuses a revoked entry. A ref is re-issued by deleting

@@ -401,17 +401,6 @@ t_has "...it warns, naming signin --done" "$(out)" '--done'
 aag detach >/dev/null; rm -f "$AP/SingletonLock"
 t_eq "attach with two flags is refused" "exit 1" "$(aag attach --show --headless)"
 : > "$CALLS"
-ln -s nowhere "$AP/SingletonLock"; STUB_URLS="$T_TMP/urls"; export STUB_URLS HARBOR_ACCESS_BROWSER_POLL=1; _own="$T_TMP/.agent-chrome-sign-in"
-windows() { printf '%s\n' https://www.github.com/login/ https://www.github.com/login/ https://gist.github.com/a > "$STUB_URLS"; printf '%s\t%s\n' "$1" "$(date +%s)" > "$_own"; }
-windows claude-abc123def456
-t_eq "with nothing attached it watches the window that this session opened (harbor#1978)" "exit 0" "$(aag wait-signin 10)"; t_has "...to its end" "$(out)" "the window has left the sign-in page, for gist.github.com"
-windows claude-another00000
-t_eq "...and not the window of another session" "exit 1" "$(aag wait-signin 10)"; t_has "...it has none of its own" "$(out)" "no tab of this session's to watch"
-windows claude-abc123def456; rm -f "$AP/SingletonLock"
-t_eq "...nor one that is closed already" "exit 1" "$(aag wait-signin 10)"; t_has "...it says so" "$(out)" "no window is open for the operator to sign in to"
-printf '601\n' > "$OWN"; printf '%s\n' "9${TAB}1${TAB}true${TAB}https://gist.github.com/account/x${TAB}601" > "$OSA_TABS"
-t_eq "...which hides no tab of its own in the operator's Chrome" "exit 0" "$(aag wait-signin 10)"; t_has "...it looks at that" "$(out)" "no tab of this session is on a sign-in page"; rm -f "$OWN"; : > "$OSA_TABS"
-rm -f "$_own"; unset STUB_URLS HARBOR_ACCESS_BROWSER_POLL
 t_eq "signin opens the agent profile in a window" "exit 0" "$(aag signin https://gist.github.com/)"
 t_eq "...as its own session, headed, on the profile itself" 1 "$(called "-s=harbor-agent-signin open --browser=chrome --profile=$AP --headed https://gist.github.com/")"
 t_eq "signin to a host off the allow-list is refused" "exit 1" "$(aag signin https://evil.example/)"

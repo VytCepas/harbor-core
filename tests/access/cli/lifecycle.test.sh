@@ -96,14 +96,6 @@ t_has "...and names the operator's last step, the revoke recipe" "$OUT" "delete 
 t_eq "the store holds the new value" good-new2 "$(SC run rot-ref V -- sh -c 'printf %s "$V"' 2>/dev/null)"
 t_has "rotated: is today" "$(cat "$REG")" "    rotated: $TODAY"
 t_eq "the register is still well formed" 0 "$(rc AX check)"
-entry github-test-first-one first-ref "$(alive first-ref)" "$EXPECT" "renew: mint it at the vendor" "revoke: delete the old key at the vendor"
-OUT="$(printf 'bad-first' | AX rotate github-test-first-one --value-stdin 2>&1)"; RC=$?
-t_eq "a first value that is bad: exit 1" 1 "$RC"; t_hasnt "...no old one is said to be back (harbor#1978)" "$OUT" "the old one is back"; t_has "...but what is there now" "$OUT" "the store is as it was before"
-OUT="$(printf 'good-first' | AX rotate github-test-first-one --value-stdin 2>&1)"; RC=$?
-t_eq "a first value that is good: exit 0" 0 "$RC"; t_hasnt "...with no advice to delete a key, for it would be this one" "$OUT" "delete the old key at the vendor"
-t_has "...it is said to be the first" "$OUT" "nothing was stored here before"
-t_has "the second one has an old one again" "$(printf 'good-second' | AX rotate github-test-first-one --value-stdin 2>&1)" "delete the old key at the vendor"
-t_has "a store that cannot be listed: the advice stays" "$(printf 'good-third' | PATH="$T_TMP/nolist:$PATH" AX rotate github-test-first-one --value-stdin 2>&1)" "delete the old key at the vendor"
 OUT="$(printf 'bad-new' | AX rotate github-test-rot-one --value-stdin 2>&1)"; RC=$?
 t_eq "a bad value: exit 1" 1 "$RC"
 t_has "...says it was not rotated" "$OUT" "was NOT rotated"
