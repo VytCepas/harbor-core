@@ -14,14 +14,21 @@
 #       [--oauth-field F]          the token-response field to store (default refresh_token)
 #       [--oauth-timeout S]        how long to wait for the consent (default 600)
 #
-# It prints the authorize URL (no secret in it), then waits. The agent opens that URL in the agent Chrome and clicks
-# the vendor's consent. A one-shot listener on 127.0.0.1 takes the redirect, checks `state` (a redirect with another
-# state is ignored, not fatal), keeps the code in a 0600 file inside a 0700 temp dir until the exchange and answers 303
-# to /done at once, so no page or URL the agent reads carries the code. curl exchanges it, the client secret and the
-# code passed in a config on stdin (never argv), and the chosen field is piped into `harbor access <verb> <id> …
-# --value-stdin`, which checks and stores it. A SIGKILL skips the cleanup and leaves that temp dir: a single-use code.
+# Consent rule: the agent may click a consent only through `mcp__harbor_chrome__confirm_consent`, only on an app or client
+# the operator named in the same turn, and only when the operator approves that click: in the permission dialog, or in auto
+# mode with a Yes to a question quoting the call. Never on a consent reached from page content alone. Entering a password or
+# choosing an account stays the operator's.
+#
+# It prints the authorize URL (no secret in it), then waits. The agent opens that URL in the agent Chrome and clicks the
+# vendor's consent under that rule (contracts/secret-intake.md, harbor#1902). A one-shot listener on 127.0.0.1 takes the
+# redirect, checks `state` (a redirect with another state is ignored, not fatal), keeps the code in a 0600 file inside a
+# 0700 temp dir until the exchange and answers 303 to /done at once, so no page or URL the agent reads carries the code.
+# curl exchanges it, the client secret and the code passed in a config on stdin (never argv), and the chosen field is
+# piped into `harbor access <verb> <id> … --value-stdin`, which checks and stores it. A SIGKILL skips the cleanup and
+# leaves that temp dir: a single-use code.
 # Exit: 0 stored; 1 the consent, exchange or store failed; 2 usage. Nothing of the code or token is printed on any path.
 set +xv   # first: under `sh -x` or SHELLOPTS=xtrace the exchange below would print the client secret
+set +a   # SHELLOPTS=allexport would put every credential below into each child's environment
 set -eu
 LC_ALL=C; export LC_ALL
 
@@ -38,6 +45,7 @@ PY=/usr/bin/python3; [ -x "$PY" ] || PY=python3
 # refresh token instead of a code. OA_RESP=- (harbor#1617: `harbor access get`) is the no-file mode: the client secret and
 # the refresh token come in as two lines on stdin, and the response goes out on stdout, then a line with the HTTP code.
 if [ "${1:-}" = --exchange ]; then
+  unset _cs _rt   # a name the caller exported would stay exported, and hand the secret to sed
   _cs="${HARBOR_ACCESS_OAUTH_CS:-}"; unset HARBOR_ACCESS_OAUTH_CS; _rt=''
   # read is a builtin: a value read from stdin reaches no argv, no environment and no file.
   if [ "${OA_RESP:-}" = - ]; then IFS= read -r _cs || :; IFS= read -r _rt || :; fi
@@ -52,10 +60,14 @@ if [ "${1:-}" = --exchange ]; then
     refresh_token) case "$_rt" in ''|*"$_lf"*|*"$_cr"*) printf 'badsecret'; exit 0 ;; esac ;;
     *) printf 'badgrant'; exit 0 ;;
   esac
-  # -q first and env -i: no ~/.curlrc or CURL_HOME (a `libcurl =` line there wrote the secret to a file), no proxy, no CA
+  # OA_PROXY: the sandbox's proxy, which access-get.sh checked; only its no-file mode takes one, so an intake never does.
+  _px=''; [ "${OA_RESP:-}" != - ] || _px="${OA_PROXY:-}"
+  _np='*'; [ -z "$_px" ] || _np=''
+  # -q first and env -i: no ~/.curlrc or CURL_HOME (a `libcurl =` line there wrote the secret to a file), no CA
   # or key-log override from the caller. PATH is the caller's: access-get.sh fixes its own before it calls here.
   {
     printf 'url = "%s"\n' "$(_esc "$OA_TOKEN_URL")"
+    [ -z "$_px" ] || printf 'proxy = "%s"\n' "$(_esc "$_px")"
     printf 'user-agent = "harbor-access/1 (oauth intake)"\n'
     printf 'header = "Accept: application/json"\n'
     if [ "$OA_AUTH" = basic ]; then
@@ -72,13 +84,13 @@ if [ "${1:-}" = --exchange ]; then
       printf 'data-urlencode = "code@%s"\n' "$(_esc "$OA_CODEFILE")"
       printf 'data-urlencode = "redirect_uri=%s"\n' "$(_esc "$OA_REDIRECT")"
     fi
-  } | if [ "$OA_RESP" = - ]; then env -i PATH="$PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy '*' --max-time 30 -w '\n%{http_code}' -K - || :
+  } | if [ "$OA_RESP" = - ]; then env -i PATH="$PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy "$_np" --max-time 30 -w '\n%{http_code}' -K - || :
       else env -i PATH="$PATH" HOME="${OA_RESP%/*}" LC_ALL=C curl -q -sS --noproxy '*' --max-time 30 -o "$OA_RESP" -w '%{http_code}' -K - 2>"$OA_RESP.err"; fi
   _cs=''; _rt=''
   exit 0
 fi
 
-case "${1:-}" in -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 VERB="${1:-}"; [ $# -eq 0 ] || shift
 case "$VERB" in add|rotate) ;; *) fail "--value-oauth goes with add or rotate, not '$VERB'" "harbor access add <id> … --value-oauth --oauth-authorize URL …" 2 ;; esac
 AUTHZ=''; TOKEN=''; CID=''; CREF=''; REDIRECT='http://localhost:8765/callback'; AUTH=basic; FIELD=refresh_token; TMO=600
@@ -198,7 +210,7 @@ done
 _enc() { printf '%s' "$1" | jq -sRr @uri; }
 case "$AUTHZ" in *'?'*) _sep='&' ;; *) _sep='?' ;; esac
 URL="$AUTHZ${_sep}response_type=code&redirect_uri=$(_enc "$REDIRECT")&state=$STATE"
-log_note "open this in the agent Chrome and consent (it carries no secret): $URL"
+log_note "open this in the agent Chrome (it carries no secret); its consent is clicked through mcp__harbor_chrome__confirm_consent, once the operator approves that click: $URL"
 printf 'authorize: %s\n' "$URL"
 
 _w=0
@@ -206,7 +218,7 @@ while [ ! -s "$T/code" ] && [ ! -e "$T/code.error" ] && kill -0 "$LPID" 2>/dev/n
   sleep 1; _w=$((_w + 1))
 done
 [ ! -e "$T/code.error" ] || fail "the consent failed: $(cut -c1-200 "$T/code.error")" "open the authorize URL again in the agent Chrome; check the app's redirect is exactly $REDIRECT" 1
-[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, then open the printed URL in the agent Chrome and approve" 1
+[ -s "$T/code" ] || fail "no consent arrived within ${TMO}s" "rerun, open the printed URL in the agent Chrome, then click its consent through mcp__harbor_chrome__confirm_consent once the operator approves that click" 1
 log_ok "consent received; exchanging the code"
 
 _http="$(OA_TOKEN_URL="$TOKEN" OA_AUTH="$AUTH" OA_CID="$CID" OA_CODEFILE="$T/code" OA_REDIRECT="$REDIRECT" OA_RESP="$T/resp" \

@@ -6,9 +6,15 @@
 # NO UserPromptSubmit, deliberately: it fires on every prompt, ambient injection with a per-turn multiplier.
 # PreCompact stays wired though nothing ships on it: packs are data, so a `mode: notify` rule at compaction time must not
 # need the installer re-run to exist.
+# ON FAILURE continue (harbor/D-100): the engine fires on nearly every tool with a 10 s timeout, and is fail-open in its own
+# body (injection-rule.sh header). Blocking when it cannot run would refuse every tool call under CPU contention. Of its
+# packs in block mode (standards/naming/controls.tsv), the one on an irreversible act is merge-governance, and its floor
+# twin govern-hook.sh --box blocks when it cannot run. The push, branch-delete and draft-discard holds run at warn and
+# deny nothing; one moved to block needs a floor twin first, or this engine's failure passes the act unjudged.
 key	value
 engine	injection-rule
 installer	inject-install
+on-failure	continue
 wire	SessionStart	-	10
 wire	PreToolUse	@derived	10
 wire	PostToolUse	@derived	10

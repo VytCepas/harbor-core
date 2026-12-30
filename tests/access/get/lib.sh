@@ -2,6 +2,7 @@
 # Keychain stub, the curl stub, and the run/refused/mutant/red/remut helpers. Sourced after t_init.
 . "$(dirname "$0")/../../cli/keychain-stub.sh"
 BIN="$T_ROOT/bin"; W="$T_TMP/work"; mkdir -p "$W"
+unset HTTPS_PROXY   # a suite run inside the sandbox carries the sandbox's own (harbor#1969)
 # The fixture private layer sits where the default resolution looks: <home>/port/harbor-private/access.
 AD="$HOME/port/harbor-private/access"; mkdir -p "$AD"
 for _r in example-tok-read example-bear-refresh example-bear-client; do printf '\n## %s\n\n    secret: %s\n' "$_r" "$_r" >> "$AD/register.md"; done
@@ -30,11 +31,12 @@ for a in "$@"; do [ "$prev" != -o ] || out="$a"; prev="$a"; done
 # With -o the body goes to that file and -w's code to stdout; without it (curl's default) the body, a newline, the code.
 if grep -q 'grant_type=refresh_token' "$CS/config.$n"; then
   [ ! -e "$CS/slow" ] || sleep 2
-  printf '{"access_token":"%s","token_type":"bearer","expires_in":3600}' "$ACC" > "$CS/resp.$n"; printf 200 > "$CS/rc.$n"
+  if [ -e "$CS/down" ]; then : > "$CS/resp.$n"; printf 000 > "$CS/rc.$n"
+  else printf '{"access_token":"%s","token_type":"bearer","expires_in":3600}' "$ACC" > "$CS/resp.$n"; printf 200 > "$CS/rc.$n"; fi
 else
   cat "$CS/body" > "$CS/resp.$n"; cat "$CS/code" > "$CS/rc.$n"
 fi
-if [ -n "$out" ]; then cat "$CS/resp.$n" > "$out"; cat "$CS/rc.$n"; else cat "$CS/resp.$n"; printf '\n'; cat "$CS/rc.$n"; fi
+if [ -n "$out" ]; then cat "$CS/resp.$n" > "$out"; cat "$CS/rc.$n"; else cat "$CS/resp.$n"; [ -e "$CS/torn" ] || { printf '\n'; cat "$CS/rc.$n"; }; fi
 STUB
 chmod +x "$T_BIN/curl"
 DEFBODY='{"code":0,"message":"OK","data":{"email":"person@example.com","display_name":"Example","access_token":"LEAKED-IN-BODY"}}'

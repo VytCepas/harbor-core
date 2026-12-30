@@ -94,4 +94,30 @@ wrun auth login a@b.c;                    refused 'C2 the login refusal still co
 WCFG="$T_TMP/none";                       wrun version; passed 'C3 a config dir that does not exist yet is not confined' 'REAL [version]'
 WCFG="$WROOT/me";                         wrun config list; passed 'C3 a listable dir passes' 'REAL [config] [list]'
 chmod 700 "$T_TMP/locked"; WCFG=''
+t_section "D confined, a script's application-default call gets the role's own hook-minted token (harbor#1895)"
+DC="$T_TMP/dcache"; mkdir -p "$DC" "$WROOT/adcrole"; export HARBOR_ACCESS_CONFINEMENT_CACHE="$DC"
+fresh() { printf '%s\n' $(($(date +%s) + $1)) > "$DC/adc-adcrole.exp"; }
+printf 'tok-cli\n' > "$DC/gcloud-adcrole"; printf 'tok-adc\n' > "$DC/adc-adcrole"; fresh 600
+WCFG="$WROOT/adcrole"; wrun auth application-default print-access-token
+passed 'D1 unconfined, the real gcloud answers, whatever the cache holds' 'REAL [auth] [application-default] [print-access-token]'
+chmod 000 "$WROOT/adcrole"; wrun auth application-default print-access-token
+t_eq 'D2 confined: the application-default token, never the other login' "exit 0, tok-adc" "exit $STATUS, $OUT"
+wrun auth print-access-token; t_eq 'D3 any other call is refused as before' "exit 69, no REAL" "exit $STATUS, $(real)"
+fresh -1; wrun auth application-default print-access-token
+t_eq 'D4 an expired token refuses' "exit 69" "exit $STATUS"; t_hasnt 'D4 ...and prints none' "$OUT" 'tok-'
+rm -f "$DC/adc-adcrole"; fresh 600; wrun auth application-default print-access-token
+t_eq 'D5 no token refuses, though the other login has one' "exit 69" "exit $STATUS"; t_hasnt 'D5 ...and prints none' "$OUT" 'tok-'
+t_has 'D5 names the way to get one' "$OUT" 'gcx adcrole'
+rm -f "$DC/adc-adcrole.exp"; wrun auth application-default print-access-token
+t_hasnt 'D5 no expiry file prints no shell error' "$OUT" 'adc-adcrole.exp'; fresh 600
+printf 'tok-adc\n' > "$DC/adc-adcrole"; mkdir -p "$T_TMP/scratch"; WCFG="$T_TMP/scratch"
+export CLOUDSDK_AUTH_ACCESS_TOKEN_FILE="$DC/gcloud-adcrole"; wrun auth application-default print-access-token
+t_eq 'D6 under gcx, whose config is a scratch dir, the token file names the role' "exit 0, tok-adc" "exit $STATUS, $OUT"
+mkdir -p "$DC/gcloud-x" "$DC/adc-x" "$WROOT/x"; printf 'tok-path\n' > "$DC/adc-x/y"; printf '%s\n' $(($(date +%s) + 600)) > "$DC/adc-x/y.exp"; mkdir -p "$WROOT/x/y"; chmod 000 "$WROOT/x/y"
+CLOUDSDK_AUTH_ACCESS_TOKEN_FILE="$DC/gcloud-x/y"; wrun auth application-default print-access-token
+t_hasnt 'D8 a role that is a path is no role' "$OUT" 'tok-path'
+chmod 700 "$WROOT/x/y"; CLOUDSDK_AUTH_ACCESS_TOKEN_FILE="$DC/gcloud-adcrole"
+chmod 700 "$WROOT/adcrole"; wrun auth application-default print-access-token
+passed 'D7 unconfined, the token file alone changes nothing' 'REAL [auth] [application-default] [print-access-token]'
+unset CLOUDSDK_AUTH_ACCESS_TOKEN_FILE HARBOR_ACCESS_CONFINEMENT_CACHE; chmod 700 "$WROOT/adcrole"; WCFG=''
 t_done
