@@ -33,7 +33,8 @@ GCX="$HOME/.local/bin/gcx"
 MAIL="$HOME/.config"
 CURL=/usr/bin/curl
 # Seconds the hook spends on credentials the command does not name, a third of the 30 s hook timeout (deploy-runtime-install.sh):
-# a gcloud refresh is cut off at their end, and gh's starts only inside them, so at most one gh mint runs past.
+# a gcloud refresh is cut off at their end, and gh's starts only inside them, so at most one gh mint runs past, and 3 s of
+# a network that does not answer (keep, below).
 BUDGET=10
 # The marker path is deploy-confinement.sh's; tests/admission/baseline/confinement.test.sh holds the copies equal.
 MK='/Library/Application Support/ClaudeCode/harbor-confinement'
@@ -61,10 +62,21 @@ gtok() {
   [ -z "$_b" ] || { while kill -0 "$_p"; do over && kill "$_p"; sleep 1; done; } >/dev/null 2>&1 &
   wait "$_p" && _t="$(cat "$C/gcloud-$_g.$$")" && [ -n "$_t" ]
 }
+# keep <token> -> its refresh-by time in _k: what Google says it has left, 25 minutes at most. gcloud prints a token it has
+# cached while that has 5 minutes, and one kept for 25 was served dead (harbor#1981). Without a number: 10, so it is used for
+# those 5. A network that does not answer is asked once per hook.
+_deaf=
+keep() {
+  _k=; [ -n "$_deaf" ] || _k="$(printf 'access_token=%s' "$1" | env -i "$CURL" -q -s --proto =https --noproxy '*' --max-time 3 \
+    --data @- https://oauth2.googleapis.com/tokeninfo)" || _deaf=1
+  _k="$(printf '%s' "$_k" | jq -r '.expires_in | tonumber | floor')"
+  case "$_k" in ''|0|*[!0-9]*) _k=600 ;; esac
+  [ "$_k" -le 1500 ] || _k=1500
+  _k=$((NOW + _k))
+}
 # gmint <role> [budgeted] -> the role's access token into the cache when it is near its refresh-by time
 gmint() {
   [ -d "$IDS/$1" ] || return 0
-  # Refresh-by is set 25 minutes out (below): gcloud prints a cached token, so its life left is not known here
   stale "$C/gcloud-$1.exp" 300 || return 0
   [ -z "${2:-}" ] || ! over || return 0
   _t=; gtok "$1" "${2:-}" print-access-token || gtok "$1" "${2:-}" application-default print-access-token || _t=
@@ -72,7 +84,7 @@ gmint() {
   # A failed role goes to the back of the queue below, so one that keeps failing cannot spend every call's budget
   case "$_t" in ''|*[!A-Za-z0-9._-]*) touch -c "$C/gcloud-$1.exp"; return 0 ;; esac
   printf '%s\n' "$_t" > "$C/gcloud-$1.$$" && mv "$C/gcloud-$1.$$" "$C/gcloud-$1" || { rm -f "$C/gcloud-$1.$$"; return 0; }
-  printf '%s\n' $((NOW + 1500)) > "$C/gcloud-$1.exp"
+  keep "$_t"; printf '%s\n' "$_k" > "$C/gcloud-$1.exp"
   _cfg=default; read -r _cfg < "$IDS/$1/active_config" 2>/dev/null || _cfg=default
   [ ! -f "$IDS/$1/configurations/config_$_cfg" ] || put "$IDS/$1/configurations/config_$_cfg" "$C/gcloud-$1.properties"
 }
@@ -88,7 +100,7 @@ amint() {
   rm -f "$C/gcloud-$1.$$"
   case "$_t" in
     ''|*[!A-Za-z0-9._-]*) _w=retry; [ -z "${2:-}" ] || ! over || _w=slow; printf '%s\n' $((NOW + 300)) > "$C/adc-$1.$_w" ;;
-    *) printf '%s\n' "$_t" > "$C/adc-$1.$$" && mv "$C/adc-$1.$$" "$C/adc-$1" && printf '%s\n' $((NOW + 1500)) > "$C/adc-$1.exp" || rm -f "$C/adc-$1.$$" ;;
+    *) keep "$_t"; printf '%s\n' "$_t" > "$C/adc-$1.$$" && mv "$C/adc-$1.$$" "$C/adc-$1" && printf '%s\n' "$_k" > "$C/adc-$1.exp" || rm -f "$C/adc-$1.$$" ;;
   esac
 }
 

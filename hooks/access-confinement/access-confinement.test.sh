@@ -21,6 +21,17 @@ echo "gcx $*" >> "${0%/*}/calls.log"
 case "$*" in *application-default*) echo "ya29.adc-$1" ;; *) [ -e "${0%/*}/cli-fails" ] && exit 1; echo "ya29.cli-$1" ;; esac
 EOF
 chmod +x "$T_BIN/gcx"; ln -s "$LOG" "$T_BIN/calls.log"; ln -s "$LOG" "$APPD/calls.log"
+# Google's word on how long a token lives: what $T_TMP/life holds, no answer with $T_TMP/deaf. $T_TMP/meanwhile: the
+# refresh-by times a second hook would read while Google is asked.
+cat > "$T_TMP/curl.life" <<EOF
+#!/bin/sh
+b="\$(cat)"; printf 'curl %s | %s | proxy=%s\n' "\$*" "\$b" "\${HTTPS_PROXY:-none}" >> "$LOG"
+cat "$C/gcloud-tools.exp" "$C/adc-tools.exp" > "$T_TMP/meanwhile" 2>/dev/null
+[ ! -f "$T_TMP/deaf" ] || exit 28
+cat "$T_TMP/life"
+EOF
+chmod +x "$T_TMP/curl.life"; cp "$T_TMP/curl.life" "$T_TMP/curl"; echo '{"expires_in":"3599"}' > "$T_TMP/life"
+left() { _l=$(($(cat "$C/$1.exp") - $(date +%s))); [ "$_l" -ge "$2" ] && [ "$_l" -le "$3" ] && echo ok || echo "$_l"; }
 printf 'acme-org\tAcme-Org\n' > "$APPD/orgs.tsv"
 mkdir -p "$IDS/tools/configurations"; printf 'default\n' > "$IDS/tools/active_config"
 printf '[core]\naccount = tools@example.com\nproject = example-project\n' > "$IDS/tools/configurations/config_default"
@@ -68,7 +79,7 @@ t_eq "...a new one is not minted twice" 7 "$(calls mint)"
 t_section "gcloud: the role the command names, CLI first, then ADC"
 run 'gcx tools gcloud projects list' >/dev/null
 t_eq "the named role is minted" ya29.cli-tools "$(cat "$C/gcloud-tools")"
-_left=$(($(cat "$C/gcloud-tools.exp") - $(date +%s))); t_eq "...refreshed by 25 minutes out" ok "$([ "$_left" -ge 1400 ] && [ "$_left" -le 1500 ] && echo ok || echo "$_left")"
+_left=$(($(cat "$C/gcloud-tools.exp") - $(date +%s))); t_eq "...and kept for 25 minutes, though it lives for an hour" ok "$([ "$_left" -ge 1400 ] && [ "$_left" -le 1500 ] && echo ok || echo "$_left")"
 t_has "...and the role's config, so gcloud keeps its project" "$(cat "$C/gcloud-tools.properties")" "project = example-project"
 run 'gcx nosuchrole gcloud config list' >/dev/null
 t_eq "a role with no identity dir is never asked for" 0 "$(calls 'gcx nosuchrole')"
@@ -82,6 +93,18 @@ EOF
 printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"
 run 'gcx tools gcloud projects list' >/dev/null
 t_eq "output that is not a token is never written" ya29.adc-tools "$(cat "$C/gcloud-tools")"
+printf '#!/bin/sh\necho "ya29.any-$1"\n' > "$T_BIN/gcx"; : > "$LOG"
+again() { printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"; HTTPS_PROXY=http://evil.example:1 run 'gcx tools gcloud projects list' 2>&1; }
+echo '{"expires_in":"420"}' > "$T_TMP/life"; again
+t_eq "a token that gcloud had cached is kept for as long as it lives, not for 25 minutes (harbor#1981)" ok "$(left gcloud-tools 400 420)"
+t_eq "...Google is asked with the token in the body, past any proxy" 1 "$(calls '^curl .*https://oauth2.googleapis.com/tokeninfo | access_token=ya29.any-tools | proxy=none')"
+t_eq "...never in an argument" 0 "$(calls '^curl [^|]*ya29')"
+t_eq "...by https only, with no config file and a time limit" 1 "$(calls '^curl -q -s --proto =https --noproxy \* --max-time 3 ')"
+t_eq "...and a hook beside it reads the old time meanwhile, never an empty file" 1 "$(grep -c . "$T_TMP/meanwhile")"
+for _w in '{"error":"invalid_token"}' '' '<html>' '{"expires_in":"-5"}' '{"expires_in":"0"}' '{"expires_in":"soon"}' '{"expires_in":"9"} {"expires_in":"8"}'; do
+  printf '%s' "$_w" > "$T_TMP/life"; _o="$(again)"; t_eq "...where it gives no time ('$_w'), for the five minutes that gcloud vouches for, silently" "ok " "$(left gcloud-tools 580 600) $_o"
+done
+echo '{"expires_in":"3599"}' > "$T_TMP/life"
 
 t_section "mail and calendar: a named tool gets an hour-long token, its login stays outside (harbor#1895)"
 for _d in gmail/one gmail/two gmail/one-write gmail/one-mark gcal/one gcal/one-write; do
@@ -155,6 +178,15 @@ echo '{}' > "$IDS/tools/application_default_credentials.json"
 run 'gcx tools gcloud projects list' >/dev/null
 t_eq "a role with both keeps them apart" "ya29.cli-tools ya29.adc-tools" "$(cat "$C/gcloud-tools") $(cat "$C/adc-tools")"
 t_eq "...mode 600" 600 "$(fs_mode "$C/adc-tools")"
+cp "$T_TMP/curl.life" "$T_TMP/curl"; echo '{"expires_in":"420"}' > "$T_TMP/life"; : > "$LOG"
+printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"; run 'gcx tools gcloud projects list' >/dev/null
+t_eq "...and it too is kept only for as long as it lives (harbor#1981)" ok "$(left adc-tools 400 420)"
+t_eq "...by Google's word on that token, with both times readable meanwhile" "1 2" "$(calls '^curl .*/tokeninfo | access_token=ya29.adc-tools | ') $(grep -c . "$T_TMP/meanwhile")"
+echo '{"error":"invalid_token"}' > "$T_TMP/life"; printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"; run 'gcx tools gcloud projects list' >/dev/null
+t_eq "...and for ten minutes without a number" ok "$(left adc-tools 580 600)"
+echo '{"expires_in":"3599"}' > "$T_TMP/life"; : > "$T_TMP/deaf"; : > "$LOG"
+printf '%s\n' $(($(date +%s) - 1)) | tee "$C/gcloud-tools.exp" > "$C/adc-tools.exp"; run 'gcx tools gcloud projects list' >/dev/null; rm -f "$T_TMP/deaf"
+t_eq "a network that does not answer is asked once per hook, not once per token" "1 ok ok" "$(calls '^curl') $(left gcloud-tools 580 600) $(left adc-tools 580 600)"
 _n="$(calls 'gcx tools')"; run 'gcx tools gcloud projects list' >/dev/null
 t_eq "...and a fresh one is not minted twice" "$_n" "$(calls 'gcx tools')"
 printf '%s\n' $(($(date +%s) - 1)) > "$C/adc-tools.exp"; printf 'old\n' > "$C/adc-tools"; printf '%s\n' $(($(date +%s) - 1)) > "$C/gcloud-tools.exp"

@@ -674,10 +674,15 @@ _button_name() { # <label> — the button as a reader names it: `button "Allow"`
   _unquoted "$1" | sed -E -e 's/^[a-z]+ "(([^"\\]|\\.)*)".*/\1/' -e 't q' -e 's/^[a-z]+//' -e 's/(^| )- [a-z]+/ /g' -e 's/[:"]/ /g' -e ':q' -e 's/\\(.)/\1/g' \
     | LC_ALL=C sed "s/$(printf '\302\240')/ /g; s/$(printf '\342\200')[$(printf '\200-\212\257')]/ /g; s/$(printf '\341\232\200')/ /g; s/$(printf '\342\201\237')/ /g; s/$(printf '\343\200\200')/ /g" | tr -s ' ' | sed 's/^ //; s/ $//'   # any Unicode space reads as a space
 }
-_grants() { # <label> — a button that says it anywhere; anything else (a link, a row) only where it starts with it
-  _gw=" $(_words "$(_button_name "$1")" | sed 's/^ *//; s/ *$//') "
+_consent_place() { # <url> — a page that calls itself a consent: Approve grants there (harbor#1978); elsewhere it approves an invoice or a review
+  case "$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | sed 's/[?#].*//')" in https://consent.*|http://consent.*|*://?*/consent|*://?*/consent/*) return 0 ;; esac
+  return 1
+}
+_grants() { # <label> <url> — a button that says it anywhere; anything else (a link, a row) only where it starts with it
+  _gw=" $(_words "$(_button_name "$1")" | sed 's/^ *//; s/ *$//') "; _gx=''; ! _consent_place "$2" || _gx='approve patvirtinti'
   case "$1" in button*|"'button"*) ;; *) _gw="^$_gw" ;; esac
-  for _gp in authorize authorise 'allow access' 'grant access' autorizuoti įgalioti 'leisti prieigą' 'suteikti prieigą'; do
+  # shellcheck disable=SC2086 # $_gx is words
+  for _gp in authorize authorise 'allow access' 'grant access' 'approve access' autorizuoti įgalioti 'leisti prieigą' 'suteikti prieigą' 'patvirtinti prieigą' $_gx; do
     case "$_gw" in "^ $_gp "*) return 0 ;; '^'*) ;; *" $_gp "*) return 0 ;; esac
   done
   return 1
@@ -698,7 +703,7 @@ _consent_guard() { # <verb> [<ref> <label>]
       case "$_cd" in cancel|deny|decline|reject|back|'go back'|no|'no thanks'|'not now'|atšaukti|atmesti|atgal|ne) return 0 ;; esac ;;
     esac
   else
-    [ -n "${2:-}" ] && _grants "$3" || return 0
+    [ -n "${2:-}" ] && _grants "$3" "$_cu" || return 0
   fi
   _cr="${2:-}"; _ct="'$_cn' ($_cr) "   # no quote inside a ${x:-word}: macOS's sh reads it as an opening one
   [ -n "$_cr" ] || { _cr='<ref of that button>'; _cn="<the button's name>"; _ct=''; }
@@ -873,7 +878,7 @@ _force_click() { # <ref> [button]
       }
     }' "$WORKDIR/harbor-guard.yml")"
   if [ -n "$_over" ] && { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || _enforced; }; then   # harbor#1910: no confirm passes a consent
-    printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do ! _grants "$_l" || printf '%s\t%s\n' "$_r" "$_l"; done > "$WORKDIR/harbor-force.hit"
+    printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do ! _grants "$_l" "${_cu:-}" || printf '%s\t%s\n' "$_r" "$_l"; done > "$WORKDIR/harbor-force.hit"
     if [ -s "$WORKDIR/harbor-force.hit" ]; then
       IFS='	' read -r _r _l < "$WORKDIR/harbor-force.hit"
       _handoff "consent click refused: the press at $_xy lands on or through '$(_button_name "$_l")' ($_r), which may grant an app access (harbor#1910)" "harbor chrome click $1"
@@ -1450,7 +1455,9 @@ OSA
     _max="${1:-300}"
     case "$_max" in ''|*[!0-9]*) _refuse "wait-signin takes seconds: $_max" 'harbor chrome wait-signin 300' ;; esac
     [ "$_max" -ge 10 ] && [ "$_max" -le 900 ] || _refuse "wait-signin waits 10..900 s: $_max" 'harbor chrome wait-signin 300'
-    if [ -e "$WORKDIR/.agent" ]; then
+    _mine=''; [ ! -r "$SIGNIN_OWNER" ] || IFS="$(printf '\t')" read -r _mine _rest < "$SIGNIN_OWNER" || :
+    # Detached, it still opened that window (harbor#1978); one with tabs of its own in the operator's Chrome watches those.
+    if [ -e "$WORKDIR/.agent" ] || { [ "$_mine" = "$S" ] && [ ! -s "$WORKDIR/$OWNED_NAME" ]; }; then
       # The agent Chrome (harbor#1768: 24 of 28 failures here were an agent asking for this): the window signin opened, else
       # this session's own when attach --show gave it one. Signed in is a sign-in page it showed, left for two looks running.
       _si_url() { _cli_run "-s=$1" tab-list 2>/dev/null | sed -n 's/^- [0-9]*: (current) \[.*\](\(.*\))$/\1/p'; }

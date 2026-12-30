@@ -29,12 +29,14 @@ own-tests	test	the repo's own test command
 ci-governor	test	ci-governor\.sh
 test-suite-run	elsewhere	test-suite-(run|fast)
 EOF
-# What a hook names that sends the session nowhere: a look at something, or a part of a route that is in the table.
+# What a hook names that sends the session nowhere: a look at something, another act than the ten, or a part of a route that is
+# in the table.
 cat > "$T_TMP/no-route" <<'EOF'
 ^git diff --name-only [^|]*\| lint-pr
 ^run --cost <seconds> -- <command>$
 ^review/decision$
 ^drift-reference-check\.sh$
+^git push origin --delete <branch>$
 EOF
 # One moment a row: moment, event, tool, what is sent (a command for Bash, else JSON; @FILE@ is a code file of the project),
 # go or stop, and `-` or a todo: the one conflict that is known, word for word, and who mends it. A todo is printed every run;
