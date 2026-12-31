@@ -253,3 +253,51 @@ a code other than 0/2, and the retry's verdict is the verdict. Any other exit ke
 harbor#810: a fork or descriptor that failed inside a rule reads as "no match", so an allow that
 carries one on stderr judged nothing. It is refused like a guard that never reached a verdict.
 ```
+
+## The mark that says the payload was handed over (harbor#1911)
+
+Written for this change, not moved. `printf '%s' "$IN" | <guard>` loses the status of `printf`. A feeder that was killed,
+or whose write a handled signal interrupted (bash 3.2: `Interrupted system call`), left the guard a cut payload, and
+every guard answers 0 to one.
+
+How the feeder can end, and what the wrapper sees (bash 3.2 as sh and dash gave the same rows):
+
+| the feeder | mark | a guard's 0 |
+|---|---|---|
+| wrote everything | yes | counts |
+| the guard closed the pipe: off switch, quick allow, part read | yes | counts |
+| killed from outside | no | run again, at most twice, then `wrapper-cut-payload` |
+| write interrupted while the guard still reads | no | the same |
+
+- **SIGPIPE is ignored in the feeder only.** At its default it kills the feeder when a guard ends early, and that looks
+  like a kill from outside. Ignored, the write fails instead and the feeder lives to say so. A `trap` with a handler
+  would not do: a shell that was started with SIGPIPE ignored cannot set one. The guard keeps the default.
+- **A failed write is probed with one more byte.** It fails again when the guard has closed the pipe, and goes in when the
+  guard is still reading, which means that the payload was cut. Three tries, because a signal can interrupt the probe too.
+- **The mark goes through the guard's stdout, not to a file.** A marker file needs a name (a leftover, a parallel call, a
+  planted symlink) and a disk that takes a write: on a full one the mark would be missing on every call and the wrapper
+  would refuse them all. The pipe is there anyway, it is private to the call, and it costs no process. The guard does
+  not inherit the descriptor.
+- **The guard's own output is unchanged.** The mark is one short write, so it lands whole, wherever the guard is in its
+  own output, and is cut out again. Its name carries mktemp's random part, so no text from a payload can forge it. In front
+  of the output the shell cuts it. Behind some (a guard that prints before it has read more than a pipe holds) sed does, in
+  one more process: the shell's own cut took seconds for 100 KB and left the newlines that `$(...)` takes off the end.
+- **The bytes bash 3.2 could not write stay in its buffer** and would leave with the next `printf`: a small payload
+  appeared on the hook's stdout. One write to `/dev/null` takes them first.
+
+## The heredoc that is read back before an sh guard (harbor#1927)
+
+Written for this change, not moved. macOS's `/bin/sh` (bash 3.2) puts every heredoc in a temp file, in `/var/tmp`, `/tmp` or
+the current folder, whatever `TMPDIR` says. When it cannot, the command that reads it does not run, and the guard goes on
+with an empty lookup. dash uses a pipe at every length and is not affected.
+
+- **The check runs in the guard's own process.** The wrapper's shell may be another one than the `sh` on PATH: a check in
+  dash passes while the guard's bash 3.2 cannot write.
+- **`sh -c '<check>; . "$0"'`, not a second `sh`.** An `exec sh` after the check costs a whole shell start on every call.
+  Sourced, the guard sees the same `$0`, options and stdin, and ends with the same 0 or 2. Other codes can differ: a
+  syntax error is 1, not 2, under bash 3.2, so it is now refused as no verdict and not taken for the guard's own refusal.
+  Bash 3.2 forks once more for a bare `$(command)` in a sourced file; the wired guards hardly use that shape.
+- **The `#!` line is read first.** `sh file` refused a file of zero bytes; bash 3.2's `.` runs nothing of it and answers 0,
+  so a guard damaged on disk would allow everything. Without its first line it ends 126, which is no verdict.
+- **The status says it, not the error text.** On a full disk the guard's stderr file takes no byte either.
+- **Exit 75 is run again, at most twice,** as every other failure of the machine is.

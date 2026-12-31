@@ -10,7 +10,7 @@ status: unreviewed
 has no trace of it, while this file has sat on `main` since. Last substantive
 touch was before `a7e3992` (2026-08-13), which only renamed the CI worktree
 across the tree. A plan whose branch has been deleted reads exactly like a plan
-in progress, which is the drift §№2.12 names.
+in progress, which is the drift §№2 rule 3 names.
 
 > **Landed 2026-08-28 on `feat/harness-pass-2026-08`, from the Q1–Q7 frontier:**
 > the **HOLD marker** is on all 13 held skills (§"Per-skill disposition" had
