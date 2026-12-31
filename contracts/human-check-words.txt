@@ -41,5 +41,7 @@ title: pardon our interruption
 title: robot check
 title: vercel security checkpoint
 title: human verification
+# claude.ai: the address Cloudflare's check stands on; the goto can answer before the page has its title
+url: ^https://claude[.]ai/api/challenge_redirect
 # Google, when it takes a search for automated
 url: ^https://[a-z0-9.-]*[.]google[.][a-z.]+/sorry/

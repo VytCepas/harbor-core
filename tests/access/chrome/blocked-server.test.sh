@@ -112,6 +112,11 @@ t_eq "...classed as its own kind" human-check "$(class)"
 for r in e3 e4 f3e2 e9; do t_eq "an ordinary control beside the words passes: $r" "exit 0" "$(mcp click "$r")"; done
 wipe; land 'https://www.google.com/sorry/index?continue=x' 'https://www.google.com/search?q=x'
 t_eq "a search refused as automated ends the goto" "exit 1" "$(mcp goto 'https://www.google.com/search?q=x')"
+wipe; land 'https://claude.ai/api/challenge_redirect?to=https%3A%2F%2Fclaude.ai%2Fnew' ''
+t_eq "Cloudflare's check by its address, before the page has a title, ends the goto" "exit 1" "$(mcp goto https://claude.ai/new)"
+t_has "...naming the site" "$(txt)" "human check: claude.ai asks whether a person is here"
+wipe; land 'https://claude.ai/new?from=/api/challenge_redirect' 'Claude'
+t_eq "a page that only carries that address in its own opens" "exit 0" "$(mcp goto https://claude.ai/new)"
 wipe; land https://analytics.google.com/x 'Just a moment...'
 t_eq "a page that is only the question ends the goto" "exit 1" "$(mcp goto https://analytics.google.com/x)"
 t_has "...naming the site" "$(txt)" "human check: analytics.google.com asks whether a person is here"
