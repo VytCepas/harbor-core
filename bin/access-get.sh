@@ -10,6 +10,7 @@
 # A refresh-token row is exchanged first through access-oauth.sh --exchange, the token-endpoint client the intake uses.
 # Exit: 0 a 2xx; 1 the request failed or was not 2xx; 2 refused before any request; 3 the redactor withheld the body.
 set +xv   # first: `sh -x` or SHELLOPTS=xtrace would print every credential below (second review of #1620)
+set +a   # SHELLOPTS=allexport would put every credential below into each child's environment
 set -eu
 LC_ALL=C; export LC_ALL   # the character classes below are ASCII
 
@@ -23,7 +24,8 @@ fi
 
 # NO SEAM IS READ FROM THE ENVIRONMENT (review of #1620: ACCESS_DIR sent a real token to a caller's host). The search path
 # and the home are fixed on the next two lines, tests drive a copy with them rewritten, and every variable that moves the
-# table, the register, the redactor or curl is dropped. An empty GET_HOME is the account's passwd home, never $HOME.
+# table, the register, the redactor or curl is dropped, but for one proxy (below). An empty GET_HOME is the account's
+# passwd home, never $HOME.
 GET_PATH=/usr/bin:/bin
 GET_HOME=''
 if [ -z "$GET_HOME" ]; then
@@ -32,9 +34,21 @@ if [ -z "$GET_HOME" ]; then
 fi
 case "$GET_HOME" in /*) ;; *) printf 'access-get: no passwd home for this account\n' >&2; exit 2 ;; esac
 PATH="$GET_PATH"; HOME="$GET_HOME"; export PATH HOME
+# The proxy (harbor#1969): the sandbox's own is a confined command's only way out. Taken only as http://[user:password@] on this
+# machine: such a listener sees the vendor's host name and TLS, checked against the system CA store, never the credential.
+GET_PROXY="${HTTPS_PROXY:-}"; _pu=''; _pa=''
+case "$GET_PROXY" in http://*) _pa="${GET_PROXY#http://}" ;; esac
+case "$_pa" in *@*) _pu="${_pa%@*}"; _pa="${_pa##*@}" ;; esac
+case "$_pu" in *[!A-Za-z0-9._~%:=+-]*) _pa='' ;; esac
+case "$_pa" in 127.0.0.1:*|localhost:*) _pp="${_pa#*:}" ;; *) _pp='' ;; esac
+# A port curl cannot read would make its error print the whole value, password included.
+case "$_pp" in ''|*[!0-9]*|??????*) GET_PROXY='' ;; *) [ "$_pp" -le 65535 ] || GET_PROXY='' ;; esac
+NP='*'; [ -z "$GET_PROXY" ] || NP=''
+PX_OFF=''; [ -n "$GET_PROXY" ] || [ -z "${HTTPS_PROXY:-}" ] || PX_OFF=' (HTTPS_PROXY is not http://...@127.0.0.1:<port>, so it was not used)'
 unset ACCESS_DIR HARBOR_SCOPE_ROOT HARBOR_SCOPE_PRIVATE HARBOR_SCOPE_ROOTS_TABLE PORT_ROOT HARBOR_ACCESS_REDACT_EGRESS \
   XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME CURL_HOME CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR SSLKEYLOGFILE \
   HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy NO_PROXY no_proxy PS4 ENV BASH_ENV
+unset _cs _rt TOKEN _resp _tb _th _body _out   # a name the caller exported would stay exported, and hand its value to every child
 # Every child shell starts without SHELLOPTS (bash keeps it read-only, so it cannot be unset here), PS4, ENV or BASH_ENV.
 SH='/usr/bin/env -u SHELLOPTS -u PS4 -u ENV -u BASH_ENV /bin/sh'
 NL='
@@ -53,6 +67,7 @@ FLOOR='token|secret|password|passwd|privatekey|apikey|accesskey|secretkey|author
 EXACT='key|pass|pwd|pin|sig|auth|bearer|otp|code'
 
 fail() { log_fail "$1"; log_fix "$2"; log_end || :; exit "${3:-1}"; }
+net_hint() { printf '%s must be on the sandbox'"'"'s list (confinement-hosts.txt) for a confined command; outside it, check the network%s' "$1" "$PX_OFF"; }
 refuse() { fail "refused: $1" "${2:-harbor access get --help}" 2; }
 usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
@@ -204,11 +219,14 @@ if [ "$EXCHANGE" = 1 ]; then
   _cs="$(emit "$CREF")" || fail "secret run could not read $CREF" "harbor access status" 1
   _rt="$(emit "$REF")" || fail "secret run could not read $REF" "harbor access status" 1
   # OA_RESP=-: both secrets in on stdin, the token response out on stdout, then a line with the HTTP code.
-  _resp="$(printf '%s\n%s\n' "$_cs" "$_rt" | OA_GRANT=refresh_token OA_TOKEN_URL="$TOKURL" OA_AUTH=basic OA_CID="$CID" OA_RESP=- \
+  _resp="$(printf '%s\n%s\n' "$_cs" "$_rt" | OA_GRANT=refresh_token OA_TOKEN_URL="$TOKURL" OA_AUTH=basic OA_CID="$CID" OA_RESP=- OA_PROXY="$GET_PROXY" \
     $SH "$SRC/access-oauth.sh" --exchange)" || _resp=''
   _cs=''; _rt=''
   case "$_resp" in badsecret*) _resp=''; fail "the client secret or refresh token of $VENDOR is empty or holds a line break" "harbor access status" 1 ;; esac
   _th="${_resp##*"$NL"}"; _tb=''; [ "$_th" = "$_resp" ] || _tb="${_resp%"$NL"*}"; _resp=''
+  case "$_th" in [0-9][0-9][0-9]) ;; *) _th=000 ;; esac   # never print an answer that was cut off as if it were the status
+  _tu="${TOKURL#https://}"
+  [ "$_th" != 000 ] || fail "the $VENDOR token exchange did not complete (the reason is above)" "$(net_hint "${_tu%%/*}")" 1
   # A rotated refresh_token in the answer is dropped: a read-only tool has no write path (re-intake: harbor access).
   [ "$_th" != 200 ] || TOKEN="$(printf '%s' "$_tb" | jq -r '.access_token // empty | strings' 2>/dev/null)" || TOKEN=''
   _keys="$(printf '%s' "$_tb" | jq -r 'if type == "object" then (keys | join(",")) else type end' 2>/dev/null || printf 'not JSON')"
@@ -220,19 +238,20 @@ fi
 # A quote, backslash or line break would end the curl config line and start another directive.
 case "$TOKEN" in ''|*[![:graph:]]*|*\"*|*\\*) TOKEN=''; fail "the $VENDOR credential is empty or holds a character a header value may not" "harbor access status" 1 ;; esac
 
-# The one GET. env -i and -q: no curlrc, proxy, CA or key-log setting from the caller; --noproxy '*' and the system CA
+# The one GET. env -i and -q: no curlrc, CA or key-log setting from the caller; no proxy but the sandbox's; the system CA
 # store. No -X, no data, no -L; --path-as-is sends the path exactly as it was checked. The body comes back on stdout,
 # then a line with the HTTP code, into a variable: the unredacted answer is never a file. curl's own error is on stderr.
-_resp="$( { printf 'header = "%s: %s%s"\n' "$HNAME" "$HPRE" "$TOKEN"
+_resp="$( { [ -z "$GET_PROXY" ] || printf 'proxy = "%s"\n' "$GET_PROXY"
+            printf 'header = "%s: %s%s"\n' "$HNAME" "$HPRE" "$TOKEN"
             printf 'header = "Accept: application/json"\n'
             printf 'user-agent = "harbor-access/1"\n'; } \
-  | env -i PATH="$GET_PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy '*' --path-as-is --max-time "$TMO" --proto =https --max-redirs 0 -K - -w '\n%{http_code}' --url "$URL")" || :
+  | env -i PATH="$GET_PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy "$NP" --path-as-is --max-time "$TMO" --proto =https --max-redirs 0 -K - -w '\n%{http_code}' --url "$URL")" || :
 TOKEN=''
 _code="${_resp##*"$NL"}"; _body=''; [ "$_code" = "$_resp" ] || _body="${_resp%"$NL"*}"; _resp=''
 case "$_code" in [0-9][0-9][0-9]) ;; *) _code=000 ;; esac
 log_note "GET $VENDOR $RP${QS:+ (+$NQ query)} -> http=$_code"
 
-[ "$_code" != 000 ] || fail "the request did not complete (curl's reason is above)" "check the network to $_host (outside the sandbox, if it is refused)" 1
+[ "$_code" != 000 ] || fail "the request did not complete (curl's reason is above)" "$(net_hint "$_host")" 1
 # The body, JSON only. Withheld: a key the floor or the row's regex names; the value of a pair whose name, key, field,
 # type, label or param names one, as an object or a two-element array; a JWT-shaped string, and a "Bearer "/"Basic " one.
 _row=''; [ "$REDACT" = - ] || _row="$REDACT"

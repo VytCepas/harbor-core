@@ -22,6 +22,10 @@ t_eq "pin matches guard-lib's FLOOR_GREP" "$REAL" "$PIN"
 t_section "an unreadable guard-lib resolves blank, not to a value"
 mkdir -p "$T_TMP/nolib/bin"
 t_eq "resolver on a tree with no library-admission.sh" "" "$(resolve "$T_TMP/nolib")"
+cp "$T_ROOT/bin/deploy-doctor.sh" "$T_ROOT/bin/library-log.sh" "$T_TMP/nolib/bin/"
+NOLIB="$(sh "$T_TMP/nolib/bin/deploy-doctor.sh" 2>&1)"; NRC=$?
+t_has "the report names the library it could not read" "$NOLIB" "FLOOR_GREP pin : <could not resolve — bin/library-admission.sh unreadable>"
+t_eq "...and goes on to its end" 0 "$NRC"
 
 t_section "every fatal dependency is named with a status"
 for t in jq grep awk sed git; do

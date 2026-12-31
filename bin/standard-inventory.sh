@@ -6,7 +6,7 @@
 #                                                 standard.script-registered, the form bin/lint-name.sh judges
 #   sh bin/standard-inventory.sh env [VAR]        a name read in code and the files that read it (derived, never stored)
 #   sh bin/standard-inventory.sh callers [FILE]   a bin/ file and the callers the sweep finds: ci, schedule, hook, rule, verb, just,
-#                                                 script, shim (derived, never stored; the sweep is lint.tool-has-caller's)
+#                                                 script, shim, runner, register, mod (derived, never stored)
 #   sh bin/standard-inventory.sh uncalled         check.script-uncalled: bin/ files nothing calls, as retirement proposals
 #   sh bin/standard-inventory.sh schedule         check.schedule-registered: scheduled jobs with no row in the composed check register
 #   sh bin/standard-inventory.sh coverage         check.standard.coverage: what the standard does not reach on this box (below)
@@ -126,12 +126,14 @@ name_readers() {
 
 # callers: `file TAB class` for every bin/ file, the sweep of lint.tool-has-caller (harbor#466) widened to every form of file:
 # a call is the file's name in COMMAND POSITION (a path, or after sh/bash/exec/python3/bun/node) on a non-comment line of CI, a plist,
-# a hook, a rule pack, the dispatcher or the justfile, plus a BARE mention inside another bin/ script, because an installer's
-# payload list and a `for h in ...` wiring check are wirings. A file naming itself is not a caller; a test calling a tool is not either.
+# a hook, a rule pack, the dispatcher, the justfile, a check register row (`harbor run`) or a mod's hooks, plus a BARE mention inside another bin/ script, because an installer's
+# payload list and a `for h in ...` wiring check are wirings. A TypeScript or .mjs file is a surface too (an import is a call), and a
+# name inside a generated line (`require("%s/x.mjs")` in a printf) is found because quotes and parentheses split a word. A file naming itself is not a caller; a test calling a tool is not either.
 callers_sweep() {
   awk -F'\t' '$1 ~ /^bin\// { print $1 }' "$MAP" | sed 's#^bin/##' | LC_ALL=C sort -u > "$T/cn.names"
   awk -F'\t' '$1 ~ /^(\.github\/workflows|launchd|systemd|context-rules|runners|worklog)\// || ($1 ~ /^hooks\// && $1 !~ /\.md$/) ||
-               $1 ~ /^bin\/[^\/]*\.sh$/ || $1 == "bin/harbor" || $1 == "justfile" || $1 == "contracts/shims.tsv" { print $1 "\t" $2 }' "$MAP" > "$T/cn.surf"
+               $1 ~ /^bin\/[^\/]*\.(sh|ts|mjs)$/ || $1 == "bin/harbor" || $1 == "justfile" || $1 == "contracts/shims.tsv" ||
+               $1 == "contracts/scheduled-checks.tsv" || $1 ~ /^mods\/[^\/]*\/hooks\/[^\/]*\.(ts|tsx)$/ { print $1 "\t" $2 }' "$MAP" > "$T/cn.surf"
   while IFS="$TAB" read -r _p _f; do [ -r "$_f" ] && printf '%s\t%s\n' "$_p" "$_f"; done < "$T/cn.surf" > "$T/cn.list"
   # shellcheck disable=SC2046 # tracked paths hold no blank
   awk -F'\t' -v NAMES="$(tr '\n' ',' < "$T/cn.names")" 'FNR == NR { P[$2] = $1; next }
@@ -142,9 +144,10 @@ callers_sweep() {
       else if (path ~ /^(hooks|worklog)\//) cls = "hook"; else if (path ~ /^context-rules\//) cls = "rule"
       else if (path == "bin/harbor") cls = "verb"; else if (path == "justfile") cls = "just"
       else if (path == "contracts/shims.tsv") cls = "shim"; else if (path ~ /^runners\//) cls = "runner"
+      else if (path == "contracts/scheduled-checks.tsv") cls = "register"; else if (path ~ /^mods\//) cls = "mod"
       inbin = (path ~ /^bin\// && path !~ /^bin\/(access-github-app\/)?$/) }
-    /^[ \t]*#/ { next }
-    { line = $0; gsub(/<[^>]*>/, " ", line); m = split(line, F, /[ \t]+/)
+    /^[ \t]*(#|\/\/)/ { next }
+    { line = $0; gsub(/<[^>]*>/, " ", line); gsub(/[()"'"'"';]/, " ", line); m = split(line, F, /[ \t]+/)
       for (i = 1; i <= m; i++) {
         t = F[i]; gsub(/^[^A-Za-z0-9_.$\/~-]+/, "", t); gsub(/[^A-Za-z0-9_.\/~-]+$/, "", t)
         if (t == "") continue
@@ -269,7 +272,7 @@ cmd_uncalled() {
     _b="${_f#bin/}"
     _k="$( [ -z "$idle" ] || awk -v b="$_b" '!/^[ \t]*(#|$)/ && $1 == b { print $2; exit }' "$idle")"
     if [ "$_k" = VERB ]; then _verb=$((_verb + 1)); continue; fi
-    printf '%s\t%s\n' "$_f" "no caller in CI, a schedule, a hook, a rule, the dispatcher, the justfile or another script (${_k:-undeclared in idle-tools.txt}): a retirement proposal, a person decides" >> "$T/cur"
+    printf '%s\t%s\n' "$_f" "no caller in CI, a schedule, the check register, a hook, a rule, the dispatcher, the justfile, a mod or another script (${_k:-undeclared in idle-tools.txt}): a retirement proposal, a person decides" >> "$T/cur"
   done < "$T/unc"
   delta_report standard.script-uncalled "$CFG/cache/standard-script-uncalled.tsv" "$T/cur"
   [ "$_verb" -eq 0 ] || printf '  (%s more are declared VERB in contracts/idle-tools.txt: typed by a person, not candidates)\n' "$_verb"

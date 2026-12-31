@@ -53,6 +53,8 @@ standards/naming/controls.tsv	dbt	control rows register injected notes whose ids
 standards/naming/frozen.tsv	gtm	freezes the cloud guard rule id cloud-gtm-version, a refusal operators read (harbor#1276)
 vendor/naming/registry/frozen.tsv	gtm	the vendored copy of standards/naming/frozen.tsv, byte for byte (bin/standard-vendor.sh); same reason as that row
 tests/lint/frozen/freeze.test.sh	clickup	asserts the moved-out names never enter the freeze (harbor#1276 done-when 3)
+standards/naming/words.tsv	dbt	the word list judges names in every repo, and eleven file names carry this tool's name; naming data, not workload logic (harbor#984)
+vendor/naming/registry/words.tsv	dbt	the vendored copy of standards/naming/words.tsv, byte for byte (bin/standard-vendor.sh); same reason as that row
 standards/rename-maps/sitting-b.md	dbt	a rename-map record quotes a name it renames; naming data, not workload logic (harbor#961)
 docs/explanation/code-cases/bin-admission-cloud.md	bigquery	moved verbatim from bin/admission-cloud.sh, which is allowed above (harbor#1392)
 docs/explanation/code-cases/bin-admission-cloud.md	bq	moved verbatim from bin/admission-cloud.sh, which is allowed above (harbor#1392)
@@ -135,3 +137,5 @@ tests/admission/verbs/registers.test.sh	meta-ads	suite: proves a retired pack as
 docs/decisions/0097-approvals-cut-to-yes-no.md	gads	decision record: names the exact ask rules the operator retired (harbor/D-97)
 contracts/browser-tracker.txt	*	the blank lane's block list: harbor chrome must know a tracker's host to refuse it, as a guard must know a command (harbor#1768, operator 2026-12-10)
 tests/access/browser/tracker.test.sh	*	the block list's fixtures: each tracker host is the one the block must act on (harbor#1768)
+contracts/taught-commands.tsv	bq	the register quotes each command as the note variable-is-one-argument prints it, and that note is allow-listed above
+contracts/browser-blocked-hosts.txt	google-ads	the carve-out from core's own google.com line: core admits the domain, so core names the sites on it that bar AI agents (harbor#1957)

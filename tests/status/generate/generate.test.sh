@@ -21,10 +21,13 @@ gen >/dev/null
 t_eq "the cold run ran floor-test once" 1 "$(runs floor-test.sh)"
 t_eq "the cold run recorded floor-test" 1 "$(grep -c '^floor-test.sh	' "$TSV")"
 t_has "the recorded count is the printed one" "$(cat "$TSV")" '	1438'
+t_has "it says what the minutes are for (harbor#1969)" "$(cat "$P/out")" 'running floor-test to count its assertions'
+t_hasnt "...and names no quick form while no counts are written down" "$(cat "$P/out")" '--json-fast'
 
 t_section "a warm run serves the cache, byte-identical to cold"
 gen >/dev/null
 t_eq "a warm run does not re-run the suite" 1 "$(runs floor-test.sh)"
+t_hasnt "...and announces no run" "$(cat "$P/out")" 'to count its assertions'
 cp "$R/docs/generated/status.md" "$P/warm.md"; rm -f "$TSV"; gen >/dev/null
 t_exit "cached and uncached docs/generated/status.md are identical" 0 cmp -s "$P/warm.md" "$R/docs/generated/status.md"
 
@@ -32,6 +35,7 @@ t_section "editing ANY bin/ script invalidates the cache"
 # floor-test counts PASSED assertions, so a guard regression moves it without touching the suite.
 BEFORE="$(runs floor-test.sh)"
 printf '# an unrelated edit\n' >> "$R/bin/normalize-test.sh"; gen >/dev/null
+t_has "...and with counts written down it names the quick form" "$(cat "$P/out")" 'harbor status --json-fast'
 t_eq "a bin/ edit re-runs floor-test" yes "$([ "$(runs floor-test.sh)" -gt "$BEFORE" ] && echo yes || echo no)"
 mk_suite floor-test.sh floor-test 1500; gen >/dev/null
 t_has "the changed count reaches docs/generated/status.md" "$(cat "$R/docs/generated/status.md")" '1500'
@@ -125,4 +129,12 @@ t_eq "a wrong supplied floor count fails --check" 1 \
 t_eq "…without running a part" "$_b" "$(mruns a.test)"
 t_eq "a key naming no suite at either path is exit 2" 2 "$(HARBOR_STATUS_SUITE_COUNTS='flor-test=1' mgen --check)"
 t_has "…and says where it looked" "$(cat "$P/mout")" 'no such suite bin/flor-test.sh, nor floor-test, normalize-test or marker-test'
+t_section "--observed names the repos harbor does not govern (harbor#1706: the operator's copy of the retired session note)"
+printf '#!/bin/sh\nprintf "newproj\\t-\\tunregistered\\nlegacy\\tdata\\tungoverned\\n"\n' > "$R/bin/scope-repo-sources.sh"
+obs() { HARBOR_SCOPE_ROOT="$R" sh "$R/bin/status-generate.sh" --observed 2>/dev/null; }
+t_has "each by name and state" "$(obs)" '**newproj (unregistered), legacy (ungoverned)**'
+printf '#!/bin/sh\nexit 0\n' > "$R/bin/scope-repo-sources.sh"
+t_has "an empty list says none" "$(obs)" 'does not govern (`harbor repo adopt`) | **none**'
+printf '#!/bin/sh\nexit 3\n' > "$R/bin/scope-repo-sources.sh"
+t_has "a list that cannot be read says so, never none" "$(obs)" 'does not govern (`harbor repo adopt`) | **not checked**'
 t_done

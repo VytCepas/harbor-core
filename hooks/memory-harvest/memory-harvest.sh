@@ -48,18 +48,18 @@ WROTE=0
 SKIPPED_CAP=0
 set -f   # a project dir name is data; nothing here may be glob-expanded
 
-for f in $(find "$PROJECTS" -maxdepth 2 -type f -name '*.jsonl' -mtime "-$DAYS" 2>/dev/null | LC_ALL=C sort); do
+# One pass drops what is recorded: a fork or two per transcript was most of this hook's time at 600 a week.
+for f in $({ printf '%s\n\n' "$SEEN"; find "$PROJECTS" -maxdepth 2 -type f -name '*.jsonl' -mtime "-$DAYS" 2>/dev/null | LC_ALL=C sort; } \
+  | LC_ALL=C awk '!list { if ($0 == "") list = 1; else seen[$0] = 1; next } { n = $0; sub(/.*\//, "", n); sub(/\.jsonl$/, "", n); if (!(n in seen)) { seen[n] = 1; print } }'); do
   [ -f "$f" ] || continue
-  SID="$(basename "$f" .jsonl)"
+  SID="${f##*/}"; SID="${SID%.jsonl}"
   [ -n "$SID" ] || continue
   [ "$SID" != "$SELF" ] || continue
 
-  printf '%s\n' "$SEEN" | LC_ALL=C "$FLOOR_GREP" -qxF -- "$SID" && continue
-
-  PROJ="$(basename "$(dirname "$f")")"
+  PROJ="${f%/*}"; PROJ="${PROJ##*/}"
   # Harness scratch dirs (test runs, probes under the system temp dir) are not work.
   case "$PROJ" in
-    -private-tmp*|-tmp*|-var-folders*) continue ;;
+    -private-tmp*|-tmp*|-var-folders*|-private-var-folders*) continue ;;
   esac
 
   if [ "$WROTE" -ge "$CAP" ]; then
@@ -75,8 +75,6 @@ for f in $(find "$PROJECTS" -maxdepth 2 -type f -name '*.jsonl' -mtime "-$DAYS" 
   floor_worklog_record "$WORKLOG_DIR" "$HOST" "$SID" "$D_DATE" "$D_TIME" \
     "$(decode_cwd "$PROJ")" "reconciled" || continue
   WROTE=$((WROTE + 1))
-  SEEN="$SEEN
-$SID"
 done
 
 # No silent caps: say so when the backlog exceeds one run; the next session start takes the next batch.

@@ -320,4 +320,12 @@ printf '#!/bin/sh\n. "%s"\nrepo_slug\n' "$LIB" > "$RS/fork/bin/ask.sh"
 t_eq "with no argument it asks about the script that sourced it" "other/fork" "$(sh "$RS/fork/bin/ask.sh")"
 t_eq "...also when the script is run by a bare name" "other/fork" "$(cd "$RS/fork/bin" && sh ask.sh)"
 
+t_section "path_phys and path_phys_dir: the physical path; a missing directory is echoed by the first, refused by the second (harbor#1860)"
+PD="$(CDPATH='' cd -- "$W" && pwd -P)"; mkdir -p "$PD/real"; ln -s "$PD/real" "$PD/link"
+phys() { sh -c '. "$1"; "$2" "$3"; printf " rc=%s" $?' _ "$LIB" "$1" "$2" | tr -d '\n'; }  # <function> <path>
+t_eq "path_phys follows a link" "$PD/real rc=0" "$(phys path_phys "$PD/link/")"
+t_eq "path_phys echoes what is not a directory" "$PD/none rc=0" "$(phys path_phys "$PD/none")"
+t_eq "path_phys_dir follows a link" "$PD/real rc=0" "$(phys path_phys_dir "$PD/link/")"
+t_eq "path_phys_dir prints nothing and fails" " rc=failed" "$(phys path_phys_dir "$PD/none" | sed 's/rc=[1-9][0-9]*$/rc=failed/')"   # dash's cd fails with 2
+
 t_done

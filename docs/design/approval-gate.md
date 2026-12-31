@@ -18,7 +18,11 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
 4. The approval is a **click** in Claude Code's own permission dialog, in the terminal or in Remote Control, or, in
    auto mode, the operator's **"Yes"** to an AskUserQuestion that quotes the exact `gate-approve.sh` call (D-97,
    2026-12-07). It is never a command the operator types, and the agent cannot give it: Claude Code writes the answer
-   from the operator's own pick.
+   from the operator's own pick. The command stands between backticks, exactly; a longer or shorter one is another
+   command. A "Yes" is the bare word, or an offered option picked as it stands from a closed list ("Yes, run it once",
+   "Yes, allow it"). Any other label or typed text is no yes, and a later answer about the same command that is no
+   yes ends the earlier one. `FLOOR_JQ_YES` in `bin/library-admission.sh` is the
+   one reading of this, for every ask rule, the cloud guard and the asked holds.
 
 5. Where ship.config names an `approver`, that person's GitHub approval of the exact head is the approval too, and
    `gate-merge.sh` lands the protected PR on it (D-99, 2026-12-09). A deploy still takes the click or the "Yes".
@@ -27,7 +31,8 @@ calls the CLI below. Suites: `tests/gate/approval/` and `tests/admission/bash/ga
    GitHub approval (item 5) still lands a protected one without it. `gate-push`
    sets it, after refusing a push no `bin/gate-review.sh` record covers. GitHub must let the App merge: in Harbor the
    operator adds the App as a pull-request bypass actor of the `agent merge wall` ruleset, in the pipeline repos
-   of their organisation's review ruleset. A deploy still takes the click or the "Yes".
+   of their organisation's review ruleset. A deploy still takes the click or the "Yes". In the operator's max lane that status
+   says NOT REVIEWED and lands the change all the same; the ledger then says `merge-max-lane` (D-111).
 
 Harbor's register is `.agents/protected-paths.tsv`. Its `persistent-job` rows (`launchd/**`, `systemd/**`, and any
 `*.plist`, `*.service` or `*.timer`) apply the standing rule that a recurring job needs the operator's explicit yes.

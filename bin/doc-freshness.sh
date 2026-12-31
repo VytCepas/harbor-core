@@ -20,6 +20,7 @@ esac
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 NOW="$(date +%s)"
 # stdout is the report (status-dashboard-generate.sh reads its table), so the run log goes to stderr (contracts/logging.md).
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 . "$ROOT/bin/library-log.sh"
 log_init freshness
