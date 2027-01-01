@@ -41,6 +41,31 @@ otrunc
 printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git status ZZBYTESZZ"}}' | (cd "$T_ROOT" && CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/admission-bash.sh") >/dev/null 2>&1
 t_eq "O-34 a confined call carries no class" - "$(jq -r 'select(.g == "bash") | .x' "$OSINK" | tail -1)"
 t_hasnt "O-34 no command byte reaches the ledger" "$(cat "$OSINK")" 'ZZBYTESZZ'
+# O-35 (harbor/D-100): a call an excludedCommands row covers runs outside the sandbox by design. It is counted as its own
+# value of `c`, so it neither inflates the escape rate nor passes as confined. The rows come from the marker, never the call.
+_ocx() { # <guard file> <command> -> `c` of the bash guard's record for it, run without the retry flag
+  otrunc; printf '%s' "$(jq -nc --arg c "$2" '{tool_name:"Bash",tool_input:{command:$c}}')" \
+    | (cd "$T_ROOT" && CLAUDE_CONFIG_DIR="$CFG" $1) >/dev/null 2>&1
+  jq -r 'select(.g == "bash") | .c' "$OSINK" | tail -1
+}
+printf 'confinement installed by deploy-confinement.sh (harbor#1298)\nexclude=/opt/probe/bin/route.sh *\nexclude=/opt/probe/bin/exact.sh\n' > "$TMP/managed/harbor-confinement"
+_g="sh $CFG/bin/admission-bash.sh"
+# The Go twin writes the same record (AGENTS.md: Go held byte-equal to its sh twin); built here when Go is on the box.
+# It finds its config dir from where it sits, so it runs from the fixture's bin and goes again after.
+_gob="$(command -v go 2>/dev/null || :)"; _gg="$CFG/bin/admission-bash"; _ggnew=0
+if [ -n "$_gob" ] && [ ! -e "$_gg" ]; then (cd "$T_ROOT/go/admission-bash" && GOTOOLCHAIN=local CGO_ENABLED=0 GOCACHE="$TMP/gocache" "$_gob" build -trimpath -o "$_gg" . >/dev/null 2>&1) && _ggnew=1; fi
+for _gx in "$_g" "$_gg"; do
+  case "$_gx" in sh\ *) _gn=sh ;; *) [ -x "$_gx" ] || continue; _gn=go ;; esac
+  t_eq "O-35 ($_gn) a call the row covers is excluded" excluded "$(_ocx "$_gx" '/opt/probe/bin/route.sh new feat/x')"
+  t_eq "O-35 ($_gn) the row's command alone is covered by ' *'" excluded "$(_ocx "$_gx" '/opt/probe/bin/route.sh')"
+  t_eq "O-35 ($_gn) a row with no wildcard is exact" excluded "$(_ocx "$_gx" '/opt/probe/bin/exact.sh')"
+  t_eq "O-35 ($_gn) ...and arguments take it out" confined "$(_ocx "$_gx" '/opt/probe/bin/exact.sh more')"
+  t_eq "O-35 ($_gn) a name that only starts the same is not covered" confined "$(_ocx "$_gx" '/opt/probe/bin/route.shx new')"
+  t_eq "O-35 ($_gn) a chain stays confined in Claude Code, so it counts confined" confined "$(_ocx "$_gx" '/opt/probe/bin/route.sh new x && ls')"
+  t_eq "O-35 ($_gn) a substitution likewise" confined "$(_ocx "$_gx" '/opt/probe/bin/route.sh new $(id -u)')"
+  t_eq "O-35 ($_gn) the retry flag still reads unconfined" unconfined "$(otrunc; printf '%s' '{"tool_name":"Bash","tool_input":{"command":"/opt/probe/bin/route.sh new x","dangerouslyDisableSandbox":true}}' | (cd "$T_ROOT" && CLAUDE_CONFIG_DIR="$CFG" $_gx) >/dev/null 2>&1; jq -r 'select(.g == "bash") | .c' "$OSINK" | tail -1)"
+done
+[ "$_ggnew" = 0 ] || rm -f "$_gg"
 rm -f "$TMP/managed/harbor-confinement"; unset HARBOR_SCOPE_MANAGED_SETTINGS
 ff_sealed
 t_done

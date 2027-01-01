@@ -43,6 +43,19 @@ t_eq "rotate takes the next value the same way" "exit 0" "$(ag intake e28 rotate
 t_eq "...into the store" "$VAL-two" "$(readv harbor-github-tools-intake)"
 t_eq "...unseen" 0 "$(seen "$VAL-two")"
 
+t_section "the browser server's PATH: a key's test that calls secret by its bare name (harbor#1969)"
+_sys="$T_BIN:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+cp "$PV/access/register.md" "$T_TMP/reg.was"
+sed 's|check: sh .*/bin/secret run|check: secret run|' "$PV/access/register.md" > "$T_TMP/reg.new" && cat "$T_TMP/reg.new" > "$PV/access/register.md"
+t_eq "CONTROL: the entry's test starts with the bare name" 1 "$(grep -c '^    check: secret run harbor-github-tools-intake ' "$PV/access/register.md")"
+ans "$VAL-three" ''
+t_eq "with the system folders alone it is refused" "exit 1" "$(PATH="$_sys" ag intake e28 rotate github-intake-one)"
+t_has "...for the missing tool, not for the key" "$(out)" "its check starts with 'secret', which this run cannot find"
+t_eq "...the stored value untouched" "$VAL-two" "$(readv harbor-github-tools-intake)"
+t_eq "with the folder last on PATH, the new key is kept" "exit 0" "$(PATH="$_sys:$T_ROOT/bin" ag intake e28 rotate github-intake-one)"
+t_eq "...into the store" "$VAL-three" "$(readv harbor-github-tools-intake)"
+cat "$T_TMP/reg.was" > "$PV/access/register.md"   # the cases below test by path: a runner has no secret on PATH
+
 t_section "no Copy button, or an empty clipboard: the field at the ref"
 ans '' "$VAL-field"; : > "$CALLS"
 t_eq "intake on the key's field passes" "exit 0" "$(ag intake e31 rotate github-intake-one)"

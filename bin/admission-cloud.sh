@@ -75,7 +75,7 @@ _bq_arms_expiry() {
 _ID_HELP=0
 if floor_seg_has '^([^:]*/)?gcloud$' '^--help$|^-h$|^help$'; then _ID_HELP=1; fi
 
-# GTMSTD: a Tag Manager version cut or publish OUTSIDE the standard's version-cut command, which runs the never-worse gate first; a raw `:create_version` skips it, and `:publish` is the operator's, in the GTM UI. Deny-always. The command's exact form lives in the gtm skill (core names no company or sibling repo).
+# GTMSTD: a Tag Manager version cut or publish OUTSIDE the standard's version-cut command, which runs the never-worse gate first; a raw `:create_version` or `:publish` skips it. Deny-always. The command's exact form lives in the gtm skill (core names no company or sibling repo).
 # Argv, never prose: the verb must sit in an HTTP client's or an interpreter's arguments; document heredoc bodies are dropped first with the primitive guard-deliverables uses, for this rule only.
 _TM_HOST='[Tt][Aa][Gg][Mm][Aa][Nn][Aa][Gg][Ee][Rr]\.[Gg][Oo][Oo][Gg][Ll][Ee][Aa][Pp][Ii][Ss]\.[Cc][Oo][Mm]'
 _TM_VERB=':(create_version|publish)([?#]|$)'
@@ -230,7 +230,7 @@ if [ -z "$TIER" ] && floor_seg_degraded; then
   fi
   if [ -n "$_cblind" ]; then
     TIER=CATASTROPHIC; BLIND=1; SHAPE="flat"
-    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Re-run it under the cap, or the operator runs it themselves as a \`!\` command, which is not a tool call"
+    REASON="the argv tokenizer could not parse this call (over the ${FLOOR_MAX_NORM}-byte normalizer cap, nested past what the normalizer expands, or awk/admission-normalize.awk unavailable) and the command names $_cblind, whose dataset/bucket/project deletes and IAM writes are deny-always — so the guard cannot tell a read from an irreversible delete on shared client infrastructure. Split it into calls under the cap"
   fi
 fi
 
@@ -266,11 +266,24 @@ case "$_cdv" in
   *)     { floor_log_decision cloud "$_cdv" "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :   # shadow, warn or off: recorded, allowed
          exit 0 ;;
 esac
+# harbor/D-102: in auto mode an ask reaches the classifier, not the operator, so it is a deny on every try, the identical
+# retry included (DE-44), until the operator's AskUserQuestion yes quoting the exact command (floor_question_yes); that yes
+# lets one run through. Every tier: the question before a sign-in held a session just as long as one before a delete (harbor#1980).
+_YESNOTE=""
+if [ "$DECISION" = ask ] && [ "$(floor_field '.permission_mode')" = auto ]; then
+  if floor_question_yes "$(floor_field '.transcript_path')" "$CMD"; then
+    { floor_log_decision cloud allow "$_crule.$SHAPE" 2>/dev/null || :; } 2>/dev/null || :
+    exit 0
+  fi
+  DECISION=deny
+  case "$CMD" in *'`'*) _BTNOTE=' (this one holds a backtick, which no quote can carry: write it with $( ) first)' ;; *) _BTNOTE='' ;; esac
+  _YESNOTE=" In auto mode an ask reaches the classifier, not the operator, so it is denied: ask the operator with AskUserQuestion, with exactly the whole command between backticks$_BTNOTE; a plain \"Yes\", or the option \"Yes, run it once\", lets that exact call through once, for 30 min (harbor/D-102)."
+fi
 # PER SHAPE: the argv tail ("Reads are never gated") is FALSE for the degraded block, where the tokenizer cannot see the verb.
 if [ "$BLIND" = 1 ]; then
   MSG="$REASON."
 elif [ "$TIER" = GTMSTD ]; then
-  MSG="$REASON. Cut versions only with the GTM standard's own version-cut command (the gtm skill gives its exact form) — it runs the standard's never-worse gate and refuses on a new defect. Publishing is the operator's, in the GTM UI; never offer it."
+  MSG="$REASON. Cut versions only with the GTM standard's own version-cut command (the gtm skill gives its exact form) — it runs the standard's never-worse gate and refuses on a new defect. Publish only with the standard's own publish command, which the gtm skill gives too, after the operator's yes for that version; the GTM UI is the route where the standard has none."
 elif [ "$TIER" = IDENTITY ]; then
   # THE PROMPT MUST NAME THE ACCOUNT BEING LEFT, or it is just another confirm. Read live (a stale name reads as authoritative) from `gcloud config get-value account`: the account lives in gcloud's config dir, which permissions.deny puts off-limits, and the call is local, offline (~0.6s) and runs only after a rule has fired.
   _ACT=""
@@ -290,10 +303,13 @@ elif [ "$TIER" = IDENTITY ]; then
   fi
   # ALLOW-LIST: `gcloud auth login <acct>` is the remedy for exactly one rule; a new identity rule must not silently inherit advice nobody checked.
   case "$REASON" in 'gcloud auth login —'*) : ;; *) _PIN="" ;; esac
-  MSG="$REASON. $_ACTNOTE Confirm a HUMAN intends this. $ID_HINT$_PIN$_NHNOTE"
+  MSG="$REASON. $_ACTNOTE Confirm a HUMAN intends this. $ID_HINT$_PIN$_NHNOTE$_YESNOTE"
 else
-  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE"
+  MSG="$REASON. This is the WARNING layer, not the boundary (harbor#193): confirm a HUMAN intends this on the named resource. Reads (ls/query/show/describe/get-*) are never gated.$_NHNOTE$_YESNOTE"
 fi
+
+# A deny says what to do next; a Tag Manager version already names its own command.
+if [ "$DECISION" = deny ] && { [ "$TIER" != GTMSTD ] || [ "$NOHUMAN" = 1 ]; }; then MSG="$MSG $(floor_deny_tail "cloud:$_crule")"; fi
 
 # PreToolUse JSON contract: exit 0, decision on stdout. "ask" prompts the user;
 # "deny" blocks and feeds the reason back to the model.

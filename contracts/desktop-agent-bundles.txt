@@ -6,6 +6,7 @@
 # Keychain, System Settings, terminals) is refused whatever this file says. A browser listed here is also held to
 # harbor chrome's host list (contracts/browser-agent-hosts.txt): the page it shows must be on it.
 # One bundle id per line; find one with `sh bin/access-desktop.sh apps`.
+# No browser is listed (harbor#1957): the operator's own Chrome is signed in to sites that bar AI agents, and pages are
+# harbor chrome's to open.
 com.apple.TextEdit
 com.apple.calculator
-com.google.Chrome

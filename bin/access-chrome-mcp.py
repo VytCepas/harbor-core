@@ -4,6 +4,9 @@ INTERPRETER EXCEPTION: python3, because an MCP server is a JSON-RPC loop over st
 
   claude mcp add --scope user harbor_chrome -- python3 -I ~/.claude/bin/access-chrome-mcp.py
 
+Register the INSTALLED copy (bin/deploy-runtime-install.sh ships it and what it loads), never a checkout: the server runs
+outside the confinement, so a file a session can edit would run unconfined; drift.wall reports such a registration.
+
 Why a server: a confined Bash command cannot reach the operator's logged-in Chrome (allowLocalBinding stays off), and
 an MCP server runs outside the confinement, so sessions drive Chrome through these tools and never through localhost.
 Each tool is one `harbor chrome` verb (mcp__harbor_chrome__<verb>, hyphens as underscores), so each has its own
@@ -11,8 +14,8 @@ permission entry; there is no server-wide allow. The tool runs bin/access-browse
 list, never a shell string, so every guardrail of the CLI (the verb allowlist, the host allowlist read from
 contracts/browser-agent-hosts.txt, the private layer's lists and the operator's own yeses, the upload and filename checks) is the
 one that decides. A project's settings `env` reaches this process too, so the CLI runs under /bin/sh with a fixed PATH
-and only the locale, HOME, TMPDIR and session variables passed on: the CLI's own test seams (HARBOR_ACCESS_PLAYWRIGHT_CLI, the private
-host list) cannot be set from a repo.
+(for intake also this file's own folder, last) and only the locale, HOME, TMPDIR and session variables passed on: the CLI's
+own test seams (HARBOR_ACCESS_PLAYWRIGHT_CLI, the private host list) cannot be set from a repo.
 The CLI names its browser session from CLAUDE_CODE_SESSION_ID; without it this process names one per parent session
 (mcp-<ppid>), so two sessions never share a page. `harbor chrome` on the CLI stays for the operator's own terminal.
 
@@ -107,6 +110,9 @@ def call(name, arguments):
     args = arguments.get('args', [])
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args): return 'args must be a list of strings', True
     env = session_env()
+    # A key's test starts one of the tools installed beside this file (secret, a pack's own): last, so no name shadows the
+    # system's, and never ~/.local/bin, whose links lead into a checkout a session can edit (harbor#1969).
+    if verb == 'intake': env['PATH'] = PATH + ':' + HERE
     if verb == 'confirm-click':
         if not ask_rule_present():
             return ('  FAIL: confirm_click refused: settings.json has no permissions.allow or permissions.ask rule for %s, so no decision about it is on record\n'
@@ -152,12 +158,23 @@ def handle(msg):
         return {'jsonrpc': '2.0', 'id': mid, 'error': {'code': -32601, 'message': 'method not found: %s' % method}}
     return {'jsonrpc': '2.0', 'id': mid, 'result': result}
 
+def fallback(why):   # one line, on stderr: stdout is the protocol
+    print('harbor_chrome: serving from the python loop: %s' % why, file=sys.stderr, flush=True)
+
 def exec_bun():   # the session server, in place of this process; returns only when it cannot
     ts = os.path.join(HERE, 'access-chrome-mcp.ts')
     bun = shutil.which('bun', path=PATH + ':' + os.path.expanduser('~/.bun/bin'))
-    if bun is None or not os.path.isfile(ts): return
-    try: os.execve(bun, [bun, ts], session_env())
-    except OSError: return
+    if bun is None: return fallback('bun was not found')
+    if not os.path.isfile(ts): return fallback('access-chrome-mcp.ts is missing beside this file')
+    # bun runs a bunfig.toml preload and loads .env from its working directory, which a confined session can write (harbor#1895)
+    was = None
+    try:
+        was = os.getcwd()
+        os.chdir('/')
+        os.execve(bun, [bun, '--config=/dev/null', '--no-env-file', ts], session_env())
+    except OSError as e:
+        if was: os.chdir(was)
+        fallback('bun did not start (%s)' % e.strerror)
 
 def main():
     exec_bun()

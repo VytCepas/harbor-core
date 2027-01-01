@@ -41,7 +41,6 @@
 # make the run report nothing while exiting 0. Same trust domain, same rule.
 set -u
 
-_phys() { CDPATH= cd -P -- "$1" 2>/dev/null && pwd -P || printf '%s' "$1"; }
 
 DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 # stdout is the cache body, which is data, so the log is on stderr (LOG_FD=2, contracts/logging.md, harbor#771).
@@ -74,7 +73,7 @@ done
 # strings — `~/.claude`, `~/.claude/` and `~/x/../.claude` are one directory and
 # no two of them are one string. A write to the real box requires having NAMED it
 # `--live`; passing the path literally is the accident this refuses.
-if [ "$APPLY" = 1 ] && [ "$(_phys "$TGT")" = "$(_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
+if [ "$APPLY" = 1 ] && [ "$(path_phys "$TGT")" = "$(path_phys "$LIVE_DIR")" ] && [ "$EXPLICIT_LIVE" = 0 ]; then
   die "refusing --apply on the live config dir without an explicit --live" "sh $0 --live --apply"
 fi
 
