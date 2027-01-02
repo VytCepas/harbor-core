@@ -166,6 +166,60 @@ t_eq "80% with no new milestone: no continuation" "" "$(cat "$T/out")"
 printf '95\n' > "$ST/ctx/s-fresh"; touch "$REPO/docs/how-to/handover.md"; run s-fresh plain 'Done.'
 t_eq "95% but the handoff is newer than the last milestone: no continuation" "" "$(cat "$T/out")"
 
+
+t_section "save-now: a handoff or memory file this session wrote counts as saved, wherever it is (harbor#1706)"
+touch -t 201901010000 "$REPO/docs/how-to/handover.md"
+wf() { jq -nc --arg p "$1" '{type:"assistant",timestamp:"2020-01-01T00:00:00.000Z",message:{content:[{type:"tool_use",id:"w2",name:"Write",input:{file_path:$p}}]}}'; }
+cm() { tu "$1" "2020-01-01T00:0$2:00.000Z" 'git commit -m x'; }
+i=0  # not `n`: tx assigns it
+for p in /x/Deliverables/2020-01-01-a/HANDOFF.md /x/Deliverables/2020-01-01-a/handoffs/next.md /x/.claude/projects/-x/memory/note.md; do
+  i=$((i + 1)); tx "saved$i" "$(wf "$p")" "$(cm c5 1)"
+  printf '95\n' > "$ST/ctx/s-sv$i"; run "s-sv$i" "saved$i" 'Done.'
+  t_eq "$p written, then a commit: no continuation" "" "$(cat "$T/out")"
+done
+run s-sv1 plain 'Done.'
+t_eq "...and it stays saved once the write has left the transcript window" "" "$(cat "$T/out")"
+tx code "$(wf /x/hooks/reply-handover/handover.sh)" "$(cm c5 1)"
+printf '95\n' > "$ST/ctx/s-code"; run s-code code 'Done.'
+t_has "a script that only has handover in its name is not a handoff" "$(cat "$T/out")" 'session.save-now'
+tx failw "$(wf /x/Deliverables/a/HANDOFF.md)" "$(jq -nc '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"w2",is_error:true,content:"denied"}]}}')" "$(cm c5 1)"
+printf '95\n' > "$ST/ctx/s-failw"; run s-failw failw 'Done.'
+t_has "a handoff write that failed saved nothing" "$(cat "$T/out")" 'session.save-now'
+
+t_section "save-now: once per context cycle, not once per commit (harbor#1706)"
+tx one "$(cm c5 1)"; tx two "$(cm c5 1)" "$(cm c6 2)"
+printf '95\n' > "$ST/ctx/s-re"; run s-re one 'Done.'
+t_has "the first commit at 95% asks" "$(cat "$T/out")" 'session.save-now'
+run s-re two 'Done.'
+t_eq "a second commit does not ask again" "" "$(cat "$T/out")"
+printf '20\n' > "$ST/ctx/s-re"; run s-re two 'Done.'
+printf '95\n' > "$ST/ctx/s-re"; run s-re two 'Done.'
+t_has "after the context fell (a compaction) it asks once more" "$(cat "$T/out")" 'session.save-now'
+
+t_section "save-now: a new context cycle re-arms it, saved or asked (harbor#1706 review)"
+cb() { jq -nc --arg t "2020-01-01T00:0$1:00.000Z" '{type:"system",subtype:"compact_boundary",content:"Conversation compacted",timestamp:$t}'; }
+wa() { wf /x/Deliverables/a/HANDOFF.md | jq -c --arg t "$1" '.timestamp = $t'; }  # <timestamp>: the handoff write, at that time
+at() { printf '%s\n' "$2" > "$ST/ctx/$1"; run "$1" "$3" 'Done.'; }  # <sid> <ctx> <transcript>
+W1="$(wa 2020-01-01T00:00:30.000Z)"; C1="$(cm c5 1)"
+tx cyc "$W1" "$C1"
+at s-cyc 95 cyc; t_eq "a handoff written in this cycle: no ask" "" "$(cat "$T/out")"
+at s-cyc 60 cyc; at s-cyc 95 cyc; t_has "the context fell and filled again: that handoff is the last cycle's, it asks" "$(cat "$T/out")" 'session.save-now'
+at s-cyc 95 cyc; t_eq "...once" "" "$(cat "$T/out")"
+at s-cyc 20 cyc; tx cycw "$W1" "$C1" "$(wa "$(jq -nr 'now + 5 | todate | sub("Z$"; ".000Z")')")"
+at s-cyc 95 cycw; t_eq "a handoff written in the new cycle counts" "" "$(cat "$T/out")"
+at s-low 50 cyc; at s-low 70 cyc; at s-low 95 cyc; t_eq "a handoff written at 50% still counts at 95% of the same cycle" "" "$(cat "$T/out")"
+tx b0 "$C1"; tx b1 "$C1" "$(cb 2)"; tx b2 "$W1" "$C1" "$(cb 2)"; tx b3 "$W1" "$C1" "$(cb 2)" "$(wa 2020-01-01T00:03:00.000Z)"
+at s-in 95 b0; t_has "(control) it asks at 95%" "$(cat "$T/out")" 'session.save-now'
+at s-in 95 b1; t_has "a compaction inside one turn, no Stop under 75%: it asks again" "$(cat "$T/out")" 'session.save-now'
+at s-in 95 b1; t_eq "...once for that compaction" "" "$(cat "$T/out")"
+at s-in2 95 cyc; at s-in2 95 b2; t_has "a handoff from before that compaction does not count" "$(cat "$T/out")" 'session.save-now'
+at s-in3 95 cyc; at s-in3 95 b3; t_eq "one from after it does" "" "$(cat "$T/out")"
+tx quoted "$C1" "$(jq -nc --argjson b "$(cb 2)" '{type:"user",timestamp:$b.timestamp,message:{content:[{type:"tool_result",tool_use_id:"c9",content:($b|tojson)}]},toolUseResult:$b}')"
+at s-quoted 95 b0; at s-quoted 95 quoted; t_eq "a compaction record quoted in a tool result is not a compaction" "" "$(cat "$T/out")"
+at s-st 95 b0; touch -t 201901010000 "$ST/ctx/s-st"; run s-st b1 'Done.'
+t_eq "a context reading from before the compaction says nothing about the new cycle: no ask" "" "$(cat "$T/out")"
+at s-st 95 b1; t_has "...a fresh one does" "$(cat "$T/out")" 'session.save-now'
+
 t_section "compact: a finished turn asks the agent once; the agent's [compact-ok] as the last line types /compact"
 rm -f "$CFG/.helm-dispatch/rules/event.session-save-now.rule"
 printf '#!/bin/sh\ncat > /dev/null; printf "%%s\\n" "$*" >> "%s/osa.calls"; echo sent\n' "$T" > "$T/osa"; chmod +x "$T/osa"
@@ -233,6 +287,22 @@ t_eq "...and no question while one runs" "" "$(cat "$T/out")"
 t_eq "compact-auto.off: no question" "" "$(cat "$T/out")"
 run ac-off plain '[compact-ok]'; sleep 0.5
 t_eq "...and nothing typed" "" "$(cat "$T/osa.calls")"; rm -f "$ST/compact-auto.off"
+
+t_section "the [compact-ok] ask goes out only where a person can answer, and every note is stamped, id'd and classed (SPEC items 13, 15)"
+printf 'fixture-salt\n' > "$CFG/.helm-govern-salt"
+_tok="$(CLAUDE_CONFIG_DIR="$CFG" sh "$T_ROOT/bin/govern-token.sh" --token ac-att)"
+printf '50\n' > "$ST/ctx/ac-att"; run ac-att plain 'All set.'
+t_has "attended: the ask carries this session's token" "$(cat "$T/out")" "[HARBOR GOVERNANCE $_tok] [check:session.compact-ask] [route] Context is at 50%"
+printf '50\n' > "$ST/ctx/ac-sdk"; payload ac-sdk plain 'All set.' | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_ENTRYPOINT=sdk-cli sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "a headless entrypoint: no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-byp"; payload ac-byp plain 'All set.' | jq -c '. + {permission_mode:"bypassPermissions"}' | CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "an autonomous permission mode (floor_no_human): no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-sub"; payload ac-sub plain 'All set.' | jq -c '. + {transcript_path:"/x/subagents/t.jsonl"}' | CLAUDE_CONFIG_DIR="$CFG" sh "$TOOL" > "$T/out" 2>/dev/null
+t_eq "a subagent transcript: no ask" "" "$(cat "$T/out")"
+printf '50\n' > "$ST/ctx/ac-sdk2"; payload ac-sdk2 plain '[compact-ok]' | CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_ENTRYPOINT=sdk-cli sh "$TOOL" > "$T/out" 2>/dev/null
+sleep 0.5; t_eq "...but the agent's own word is still honoured (the floor, not the ask, decides)" 1 "$(grep -c ttys999 "$T/osa.calls" | tr -d ' ')"
+: > "$T/osa.calls"
+rm -f "$CFG/.helm-govern-salt"
 sh "$T_ROOT/bin/session-autocompact.sh" '../x' ttys999
 sh "$T_ROOT/bin/session-autocompact.sh" ac-bad 'ttys1;touch x'
 t_eq "the helper: an unsafe session id or tty runs nothing" "" "$(cat "$T/osa.calls")"
@@ -370,5 +440,5 @@ awk 'BEGIN { s = sprintf("%1000s", "x"); for (i = 0; i < 20000; i++) printf "{\"
 a="$(date +%s)"; run s-big big 'ok'; b="$(date +%s)"
 t_eq "a 20 MB transcript is read through a window: still done within 2 s" yes "$([ $((b - a)) -le 2 ] && [ "$(rec s-big state)" = idle ] && echo yes || echo no)"
 settle  # let the last detached bus append finish before the sandbox is removed
-t_red check.session-state check.event.session-save-now check.session-review   # the falsifier this suite names for them (harbor#1422)
+t_red check.session-state check.event.session-save-now check.session-review check.session-compact-ask check.session-cleanup-ask check.session-save-now   # the falsifier this suite names for them (harbor#1422)
 t_done

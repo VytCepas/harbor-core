@@ -129,6 +129,10 @@ ADD='[
   "Edit(//**/*.jks)",
   "Edit(//**/*.keystore)",
   "Edit(~/.local/share/gcalcli/**)",
+  "Edit(~/.config/gmail/**/token.json)",
+  "Edit(~/.config/gmail/**/client_secret.json)",
+  "Edit(~/.config/gcal/**/token.json)",
+  "Edit(~/.config/gcal/**/client_secret.json)",
   "Edit(~/.claude/settings.json)",
   "Edit(~/.claude/settings.local.json)",
   "Edit(~/.claude/bin/**)",
@@ -245,8 +249,9 @@ NEW="$(jq --argjson ADD "$ADD" --arg wf "$WF_ROUTE" --argjson wd "$WF_DENIES" '
 # harbor#1488, D-97: harbor chrome's confirm_click runs only while a rule names it; since D-97 that rule is an allow (below), so a
 # consequential click (Turn on, Apply, Publish, Delete) runs unattended, and its old ask is retired (IL_RETIRED_ASK).
 # harbor#1768: harbor chrome's confirm_allow_host opens a host goto refused, and runs only while this ask, and no allow, names it.
+# harbor#1910: confirm_consent clicks a vendor's consent on the same terms, the operator's yes to each click.
 # D-95: harbor desktop's confirm tools, script and shortcut_run pass the helper's confirm flag only while their ask rule is present.
-GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)", "mcp__harbor_chrome__confirm_allow_host"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
+GATE_ASK="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-approve.sh *)", "mcp__harbor_chrome__confirm_allow_host", "mcp__harbor_chrome__confirm_consent"] + (["confirm_press","confirm_set_value","confirm_menu","confirm_key","script","shortcut_run"] | map("mcp__harbor_desktop__" + .))')"
 # The ship runner (harbor#1060) is allowed for `night` only: its `deploy` is gate-approve.sh's child, never a rule's.
 GATE_ALLOW="$(jq -n --arg d "$DIR" '["Bash(\($d)/bin/gate-merge.sh *)", "Bash(\($d)/bin/gate-queue.sh *)", "Bash(\($d)/bin/deploy-fleet.sh night*)"]')"
 # harbor#1507: harbor chrome's read-only verbs skip the auto-mode classifier, which held every read ~1-2 s and denied some
@@ -305,7 +310,7 @@ if [ "$REPIN" -eq 1 ]; then
   for _p in .sec0-baseline.sha256 .helm-floor-teeth; do
     [ -f "$DIR/$_p" ] && cp "$DIR/$_p" "$BK/$_p"
   done
-  # SAME recipe as the --apply arm and as deploy-harden.sh:82. If these two ever
+  # SAME recipe as the --apply arm and as deploy-harden.sh's sec0 pin. If these two ever
   # diverge, B6 blocks every session on a hash that was never wrong.
   jq -S '{perms:.permissions, plugins:(.enabledPlugins // {}), marketplaces:(.extraKnownMarketplaces // {}), keys:((keys) - ["hooks"])}' "$S" | il_sha >"$DIR/.sec0-baseline.sha256"
   jq -S '{deny:.permissions.deny, locks:{bypass:.permissions.disableBypassPermissionsMode, auto:.permissions.disableAutoMode}}' "$S" | il_sha >"$DIR/.helm-floor-teeth"
@@ -435,7 +440,7 @@ else
   _bkdir
   cp "$S" "$BK/settings.json"
   write_settings "$NEW" "$S"
-  # Same recipe as deploy-harden.sh:82 — B6 asserts against this pin.
+  # Same recipe as deploy-harden.sh's sec0 pin — B6 asserts against it.
   jq -S '{perms:.permissions, plugins:(.enabledPlugins // {}), marketplaces:(.extraKnownMarketplaces // {}), keys:((keys) - ["hooks"])}' "$S" | il_sha >"$DIR/.sec0-baseline.sha256"
   # The floor's TEETH alone (deny + mode locks): B6 blocks a session only on this; plugin/marketplace drift is reported, never blocking (red-team pass 3).
   jq -S '{deny:.permissions.deny, locks:{bypass:.permissions.disableBypassPermissionsMode, auto:.permissions.disableAutoMode}}' "$S" | il_sha >"$DIR/.helm-floor-teeth"

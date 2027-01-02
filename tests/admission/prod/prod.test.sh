@@ -52,6 +52,17 @@ t_eq "the stand-down applies from a subdirectory (up-walk)" "" "$(run "$T/wired/
 pay "$T/wired" "$DEL" | env -u CLAUDE_CONFIG_DIR TMPDIR="$T" HOME="$T/nohome" sh "$SHIM" "$T/stub_guard.py" >/dev/null 2>&1
 t_eq "a stand-down exits 0, never a deny" 0 "$?"
 
+t_section "no stand-down for a plugin that carries the same guard (harbor#1919)"
+# Its hook has no onFailure block, so a timeout there lets the call through: the ambient guard answers as well.
+PH="$T/plughome"; PD="$PH/.claude/plugins/cache/mk/project-init-workflow/2.0"
+amb "$PH"; mkdir -p "$PD/hooks" "$PH/has/.agents" "$PH/has/.claude"; cp "$T/stub_guard.py" "$PD/hooks/prod_guard.py"
+printf 'context: repo\n' > "$PH/has/.agents/config.yaml"
+printf '{"enabledPlugins":{"project-init-workflow@mk":true}}\n' > "$PH/has/.claude/settings.json"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"${CLAUDE_PLUGIN_ROOT}\\"/hooks/prod_guard.py"}]}]}}\n' > "$PD/hooks/hooks.json"
+printf '{"version":2,"plugins":{"project-init-workflow@mk":[{"scope":"project","projectPath":"%s","installPath":"%s"}]}}\n' "$PH/has" "$PD" > "$PH/.claude/plugins/installed_plugins.json"
+t_has "installed for this repo and byte-identical: the ambient guard still answers" \
+  "$(rune "$PH/has" "$DEL" "$PH/.claude/hooks/prod_guard.py" -u CLAUDE_CONFIG_DIR TMPDIR="$T" HOME="$PH" CLAUDE_PROJECT_DIR="$PH/has")" STUB_ASKED
+
 t_section "the ambient config dir is NOT a project (2026-07-31)"
 AMB="$T/fakehome/.claude"; amb "$T/fakehome"; mkdir -p "$T/fakehome/work/deep"; wire_shim "$T/fakehome"
 t_has "does NOT stand down on the config dir that wires this shim" \
@@ -163,17 +174,22 @@ mkgd "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" 1 SOURCE_COPY
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_has "the installer prefers the source repo over the marketplace mirror" "$out" "upstream source repo"
 t_has "the installer names the mirror as stale when it differs from the source" "$out" "mirror differs from the source repo"
+t_has "...with the command that refreshes it as its fix" "$out" "  fix: claude plugin marketplace update project-init"
 # harbor#925: a CURRENT mirror over a STALE install read green; the installed copy is the one loaded.
 cp "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" "$IT/cfg/plugins/marketplaces/project-init/plugins/project-init-workflow/hooks/prod_guard.py"
 PC="$IT/cfg/plugins/cache/project-init/project-init-workflow"
 mkgd "$PC/0.9.20/hooks/prod_guard.py" 1 OLD_INSTALL
 mkdir -p "$PC/0.9.33/hooks"; cp "$IT/pi/templates/base/dot_agents/hooks/prod_guard.py" "$PC/0.9.33/hooks/prod_guard.py"
-printf '{"version":2,"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"/p/a","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"/p/b","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"user","installPath":"%s/0.9.33","version":"0.9.33"}]}}\n' "$PC" "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+printf '{"version":2,"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"%s/p/a","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"%s/p b","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"project","projectPath":"%s/gone","installPath":"%s/0.9.20","version":"0.9.20"},{"scope":"user","installPath":"%s/0.9.33","version":"0.9.33"}]}}\n' "$IT" "$PC" "$IT" "$PC" "$IT" "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+mkdir -p "$IT/p/a" "$IT/p b"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_hasnt "a current mirror is not called stale" "$out" "mirror differs from the source repo"
 t_has "a stale INSTALL under a current mirror WARNS, naming its projects" "$out" \
-  "WARN: the INSTALLED project-init-workflow 0.9.20 differs from the source repo, and it is the copy Claude Code loads (project:/p/a, project:/p/b)"
-t_has "and names the update" "$out" "claude plugin update project-init-workflow@project-init --scope"
+  "WARN: the INSTALLED project-init-workflow 0.9.20 differs from the source repo, and it is the copy Claude Code loads (project:$IT/p/a, project:$IT/p b)"
+t_has "and its fix is the update, run in each project" "$out" \
+  "fix: (cd '$IT/p b' && claude plugin update project-init-workflow@project-init --scope project); (cd '$IT/p/a' && claude plugin update project-init-workflow@project-init --scope project)"
+t_has "a record whose folder is gone is named as that (harbor#1923)" "$out" "note: an install record of project-init-workflow names a folder that is gone, so no session loads it: $IT/gone (harbor#709)"
+t_hasnt "...and never as a loaded copy" "$out" "project:$IT/gone"
 t_has "positive control: the current install is named as matching" "$out" "installed project-init-workflow 0.9.33 matches the source repo (user:-)"
 rm -f "$PC/0.9.33/hooks/prod_guard.py"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
@@ -186,8 +202,58 @@ mkdir -p "$PC/v	tab/hooks"; cp "$IT/pi/templates/base/dot_agents/hooks/prod_guar
 printf '{"plugins":{"project-init-workflow@project-init":[{"scope":"user","version":""},{"scope":"","installPath":"%s/0.9.20","version":""},{"scope":"user","installPath":"%s/v\\ttab","version":"9"}]}}\n' "$PC" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
 t_has "empty version and scope stay in their columns" "$out" "WARN: the INSTALLED project-init-workflow ? differs from the source repo, and it is the copy Claude Code loads (?:-)"
+t_has "...and its fix is an update" "$out" "fix: claude plugin update"
+t_eq "...with no scope, as the record has none" "  fix: claude plugin update project-init-workflow@project-init" "$(printf '%s\n' "$out" | grep '^  fix: claude plugin update')"
 t_has "a tab inside an install path is read as the path, not escaped" "$out" "installed project-init-workflow 9 matches the source repo (user:-)"
 t_eq "an entry with no installPath compares nothing: one WARN for the one stale path" 1 "$(printf '%s\n' "$out" | grep -c 'WARN: the INSTALLED')"
+# A path's control characters never reach the terminal, gone or loaded (harbor#1923).
+_esc="$(printf '\033')"; mkdir -p "$IT/p/e${_esc}[2J"
+printf '{"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"%s/p/e\\u001b[2J","installPath":"%s/0.9.20","version":"1"},{"scope":"project","projectPath":"%s/gone\\u001b[2J","installPath":"%s/0.9.20","version":"1"}]}}\n' "$IT" "$PC" "$IT" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
+t_has "the control: the record holds the escape character" "$(jq -r '.plugins[][].projectPath' "$IT/cfg/plugins/installed_plugins.json")" "$_esc"
+t_hasnt "no escape character is printed" "$out" "$_esc"
+t_has "...the loaded record is still named" "$out" "(project:$IT/p/e?[2J)"
+t_has "...and the gone one" "$out" "no session loads it: $IT/gone?[2J (harbor#709)"
+t_hasnt "...with no command built from such a path" "$out" "fix: (cd"
+# No command is printed for a record it cannot be aimed at: a project scope with no folder, a scope that is shell text (harbor#1923).
+for _r in '"scope":"project"' '"scope":"project","projectPath":""' '"scope":"user; echo PLANTED"'; do
+  printf '{"plugins":{"project-init-workflow@project-init":[{%s,"installPath":"%s/0.9.20","version":"1"}]}}\n' "$_r" "$PC" > "$IT/cfg/plugins/installed_plugins.json"
+  out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1)"
+  t_has "{$_r}: still a stale install" "$out" "WARN: the INSTALLED project-init-workflow 1 differs"
+  t_hasnt "...with no command printed" "$out" "fix: claude plugin update"
+done
+# Enabled is not installed (harbor#709): a repo that names the plugin with no record for its folder loads nothing.
+PR7="$T/port 7"; for _r in moved kept off plain; do mkdir -p "$PR7/$_r/.claude"; done; mkdir -p "$T/priv7"
+printf 'moved\tmoved\tproject\t-\nkept\tkept\tproject\t-\noff\toff\tproject\t-\nplain\tplain\tproject\t-\n' > "$T/priv7/repos.tsv"
+for _r in moved kept off; do printf '{"enabledPlugins":{"project-init-workflow@project-init":true}}\n' > "$PR7/$_r/.claude/settings.json"; done
+printf '{"enabledPlugins":{"project-init-workflow@project-init":true,"project-init-lifecycle@project-init":true}}\n' > "$PR7/moved/.claude/settings.json"
+printf '{"enabledPlugins":{"project-init-workflow@project-init":false}}\n' > "$PR7/off/.claude/settings.local.json"
+printf '{}\n' > "$PR7/plain/.claude/settings.json"
+rec7() { printf '{"plugins":{"project-init-workflow@project-init":[{"scope":"project","projectPath":"%s/old-name","installPath":"/x"},%s]}}\n' "$PR7" "$1" > "$IT/cfg/plugins/installed_plugins.json"; }
+run7() { HOME="$T/nohome" PORT_ROOT="$PR7" HARBOR_SCOPE_PRIVATE="$T/priv7" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC="$IT/pi" sh "$INST" --dir "$IT/cfg" 2>&1; }
+rec7 "{\"scope\":\"project\",\"projectPath\":\"$PR7/kept\",\"installPath\":\"/x\"}"; out="$(run7)"
+t_has "a repo whose record stayed at its old name WARNS (harbor#709)" "$out" "WARN: moved enables project-init-workflow, but no install record names its folder, so no session there loads it"
+t_has "...with the install, run in that repo" "$out" "fix: (cd '$PR7/moved' && claude plugin install project-init-workflow@project-init --scope project)"
+t_has "...the second plugin too" "$out" "WARN: moved enables project-init-lifecycle, but no install record"
+t_eq "...and only those two: a recorded repo, one that turned it off and one that never named it are quiet" 2 "$(printf '%s\n' "$out" | grep -c 'but no install record names its folder')"
+rec7 '{"scope":"user","installPath":"/x"}'; out="$(run7)"
+t_hasnt "a user-scope record serves every folder" "$out" "enables project-init-workflow, but"
+t_has "...of that plugin alone (positive control)" "$out" "moved enables project-init-lifecycle, but"
+rec7 "{\"scope\":\"project\",\"projectPath\":\"$PR7/kept\",\"installPath\":\"\"}"
+t_has "a record with no install path installs nothing" "$(run7)" "WARN: kept enables project-init-workflow, but"
+rec7 "{\"scope\":\"project\",\"projectPath\":\"$(cd "$PR7/kept" && pwd -P)\",\"installPath\":\"/x\"}"; ln -s "$PR7" "$T/link7"
+out="$(PR7="$T/link7"; run7)"
+t_hasnt "a record of the resolved path serves the repo reached by a link" "$out" "WARN: kept enables"
+t_has "...while the others are still named (positive control)" "$out" "WARN: moved enables project-init-workflow, but"
+printf '{"enabledPlugins":{"project-init-workflow@project-init":true}}\n' > "$PR7/plain/.claude/settings.local.json"; rm -f "$PR7/plain/.claude/settings.json"
+out="$(run7)"; t_has "a repo that enables it in its local settings alone is named" "$out" "WARN: plain enables project-init-workflow, but"
+t_has "...with the install at that scope" "$out" "fix: (cd '$PR7/plain' && claude plugin install project-init-workflow@project-init --scope local)"
+rm -f "$IT/cfg/plugins/installed_plugins.json"
+t_has "with no record file, every repo that enables it is named" "$(run7)" "WARN: kept enables project-init-workflow, but"
+printf 'not json\n' > "$IT/cfg/plugins/installed_plugins.json"
+t_has "an unreadable record file says that no repo was checked" "$(run7)" "installed_plugins.json, so no repo was checked for a plugin it enables"
+: > "$T/priv7/repos.tsv"
+t_has "so does a registry that names no repo" "$(rm -f "$IT/cfg/plugins/installed_plugins.json"; run7)" "WARN: scope-roots.sh --repos named no repo, so no repo was checked"
 rm -rf "$IT/cfg/plugins/cache" "$IT/cfg/plugins/installed_plugins.json"
 mkgd "$IT/cfg/plugins/marketplaces/project-init/plugins/project-init-workflow/hooks/prod_guard.py" 0 MIRROR_COPY
 out="$(HOME="$T/nohome" CLAUDE_CONFIG_DIR="$IT/cfg" PROJECT_INIT_SRC=/nonexistent sh "$INST" --dir "$IT/cfg" 2>&1)"

@@ -170,14 +170,14 @@ printf '%s' "$(bash_j 'echo hi')" | CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/admiss
 t_has "O-18c a dirty guard basename keeps the class name" "$(olast)" '"r":"wrapper-guard-missing"'
 rm -f "$CFG/bin/Dirty_Guard.sh"
 otrunc
-printf 'exit 9\n' > "$CFG/bin/spent-guard.sh"
+printf '#!/bin/sh\nexit 9\n' > "$CFG/bin/spent-guard.sh"
 printf '%s' "$(bash_j 'echo hi')" | CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/admission-hook.sh" "$CFG/bin/spent-guard.sh" >/dev/null 2>&1
 t_has "O-18d the no-verdict record carries its guard and exit code" "$(olast)" '"r":"wrapper-no-verdict-spent-guard-9"'
 rm -f "$CFG/bin/spent-guard.sh"
 # O-18e: a guard whose blocked printf write a signal interrupted (bash 3.2) is re-run, at most twice.
 _eg="$CFG/bin/eintr-guard.sh"; _ec="$TMP/eintr-count"
 eintr_stub() { # <final rc> <stderr> <how many runs fail with exit 1>
-  printf 'n=$(cat "%s" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "%s"\nif [ $n -le %s ]; then echo "%s" >&2; exit 1; fi\nexit %s\n' \
+  printf '#!/bin/sh\nn=$(cat "%s" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "%s"\nif [ $n -le %s ]; then echo "%s" >&2; exit 1; fi\nexit %s\n' \
     "$_ec" "$_ec" "$3" "$2" "$1" > "$_eg"
 }
 eintr_run() { printf '%s' "$(bash_j 'echo hi')" | CLAUDE_CONFIG_DIR="$CFG" sh "$CFG/bin/admission-hook.sh" "$_eg" >/dev/null 2>&1; echo $?; }

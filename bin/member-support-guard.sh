@@ -11,6 +11,7 @@ HERE="$(CDPATH='' cd -- "$HERE" && pwd)"
 . "$HERE/library-log.sh"
 . "$HERE/library-hub.sh"
 log_init member-support-guard
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 LOG_FD=2
 case "${1:-}" in
   --help|-h) sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
