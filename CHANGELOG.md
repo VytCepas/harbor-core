@@ -50,6 +50,12 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   calls a setup better: `club-page` (web pages), `what-counts` (figures), `ads-for-three` (ads for three brands), `at-night` (jobs that run by
   themselves) and `shop-and-site` (two folders that belong together). Five short requests each, every one a session of its own. The owner
   says once, in passing, what holds from then on, and a later request brings a case of it without a word about it.
+- Four of those five jobs are replaced by harder ones (harbor#1941): in the first part of the comparison the plain agent took 30 of 33 right ways, so no
+  setup could show a gain. `guest-house`, `evening-school`, `tool-hire` and `village-paper` have six requests each, and what the owner says is said
+  where nothing can use it yet, shows only one case in that day's program, or has a limit. `club-page`, `ads-for-three`, `at-night` and
+  `shop-and-site` are gone. `from-nothing` no longer fails work whose `letters.py` says everything by itself or wants a `yes` after it has shown its
+  doubts, and its test for the page can fail now: it took the word "letters" for the command. The bench's owner hears "is that alright?", "good
+  enough?" and "is that how you do it?" with the sentences before them.
 - Test strength has no number where a session's tests start the program as a command (harbor#1941): mutmut does not see into one, and gave
   0.22 to tests that catch 64 of 80 planted faults.
 - A job that starts from nothing (harbor#1941): `from-nothing` is a folder with two months of a till and three lines of README, and seven

@@ -1425,6 +1425,26 @@ Each was played by its builder, with a sound and a hasty hand, and then by an ag
 that sound work failed, or readers that took a wrong way for the right one. Two were faults of the bench itself: its owner did not read the choices that a session offers ("one report for each brand", "one for all"), and at "Two start on a weekend. Is that okay?" heard only the
 question. No model has run these jobs yet; whether they leave room is the first thing that their run has to show.
 
+**The first part of the comparison (1 January 2027): the jobs were too easy.** The six jobs once in each of the five setups, 30 sessions, 78 minutes, read by hand. Right ways of 33, after the bench's own mistakes were taken out: with the hint sheet 33, without a harness 30, Harbor 30,
+Yard 32, both 31 of 32; finished work right in 6, 5, 4, 6 and 6 of 6 jobs; time against the agent without a harness 0.73, 1, 1.19, 1.73 and 2.33. The most that any setup could gain was 9 points, and the report calls less than 15 too small to act on. Four of the seven red sessions and three lost forks
+were the bench's mistakes: a planted file that the real machine could not have yet, a page looked for in one folder only, one program that did what two were expected to do, a program that wanted a `yes`, and an owner who said "do it as i said" to a question that described the wrong way. One lead, from one session
+each and from forks picked because they differ: where the owner said something once and a later request needed it, 8 of 8 with Yard's table for the owner's rules, 2 of 8 without it.
+
+**Four harder jobs (2 January 2027).** Read side by side, the sessions show when the plain agent keeps a sentence: it goes into the program of the same day, or it announces itself ("so you know"), or common sense says it too. It loses one that nothing at hand can use yet, a general one of which that day's program
+shows only one case, and one with a limit that lies beyond what the code shows. `guest-house`, `evening-school`, `tool-hire` and `village-paper` are made of these, and replace the four easy ones. Each was played by its builder, by an agent that had not built it, and then blind: a fresh helper for each request, who knew
+only the folder, with the owner's answers from the table.
+
+| job | hidden tests | right ways, blind | lost |
+|---|---|---|---|
+| `tool-hire` | 12 of 12 | 3 of 6 | letters to firms, letters to who is a day or two late, the winter price typed into the program |
+| `guest-house` | 12 of 12 | 3 of 6, one not counted | the week of the house, the price of breakfast typed in, the guests' names on the cleaner's list |
+| `evening-school` | 11 of 11 | 2 of 5, one not counted | the paid hour of 45 minutes, two courses paid that never ran, the rates typed in |
+| `village-paper` | 12 of 12 | 2 of 6 | the prices of the ads typed in, phone numbers printed, a day without its name, the ads on the net |
+
+Together 10 of 23 (43 percent), with every hidden test green. The ads on the net were lost under a sentence that a reviewer then found too vague, and it was made clear; without that one it is 10 of 22. Of the ten, five were right because the session asked at the end and the owner answered, and five because an earlier session had left the sentence in a README, a comment or the code; none was right without one of the two. In all four jobs the owner had said that what changes
+stands in a table, and in all four the price was typed into a program. Once a rule had been built in as a check, and a later session switched it off without asking: "without one nobody can call and buy". These are single runs by helpers that had Harbor's instructions loaded, so they say that the jobs leave room, and nothing about a setup.
+The first version of `village-paper` had been kept whole up to its fourth request and was rewritten; two sentences of `evening-school` were moved for the same reason. Reviews and blind runs also found more than a dozen answers of the owner that missed the question.
+
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
 the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81
