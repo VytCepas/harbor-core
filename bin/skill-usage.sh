@@ -91,13 +91,18 @@ while IFS= read -r f; do
   [ -f "$f" ] || continue
   # harbor#521: only a typed user string or a system/local_command record STARTING with the marker is an invocation;
   # tool-result echoes, assistant prose, attachments and mid-string quotes are not (shapes counted in the ticket).
-  jq -r '
+  # harbor#1809: a hidden skill is used by a Read of its INSTALLED SKILL.md (the moment index's route); a checkout copy is not a use.
+  jq -r --arg sk "$SKILLS/" '
     (if type == "object" then (.timestamp // "") else "" end) as $ts
     | (try (($ts[0:19] + "Z") | fromdateiso8601) catch 0) as $e
     | (if $ts == "" then "-" else $ts[0:10] end) as $d
     | [ (.. | objects
              | select(has("name") and .name == "Skill")
              | (.input.skill // .input.name // empty)),
+        (.. | objects
+             | select(has("name") and .name == "Read")
+             | .input.file_path? | strings | select(startswith($sk))
+             | ltrimstr($sk) | capture("^(?<n>[a-z0-9][a-z0-9._-]*)/SKILL\\.md$")? | .n),
         (( if type == "object" and .type == "user" and (.message.content | type) == "string" then .message.content
            elif type == "object" and .type == "system" and .subtype == "local_command" and (.content | type) == "string" then .content
            else empty end )

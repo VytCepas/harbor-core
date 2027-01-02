@@ -72,12 +72,20 @@ ag_status() { # <sha> <state>… — the head's agent-review statuses, newest fi
 ag_agr() { ag_world; printf 'agent-review required\n' >> "$GF/contents/.agents/ship.config"; }
 ag_agr; ag_refused "an unprotected head with no agent-review status"
 t_has "...the refusal names the review route" "$OUT" "gate-review record 0"
+t_has "...in the full form the block-mode gates accept" "$OUT" "--evidence <file"
 t_eq "...ledger: refused-unreviewed" "merge-auto	$AG_R 7 $SHA_A	refused-unreviewed" "$(ag_ledger)"
 ag_agr; ag_status "$SHA_A" success; ag_run gate-merge.sh "$AG_R" 7
 t_eq "an unprotected head with agent-review success merges" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
 ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success; ag_run gate-merge.sh "$AG_R" 7
 t_eq "a protected head with agent-review success merges, nobody asked" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
 t_has "...ledger: merge-agent-reviewed" "$(ag_ledger)" "merge-agent-reviewed	$AG_R 7 $SHA_A	merged"
+ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" success   # a head of the operator's max lane (D-111)
+jq '(.[] | select(.context == "agent-review")).description = "NOT REVIEWED: the max lane"' "$GF/statuses/$SHA_A.json" > "$T_TMP/nr"; cp "$T_TMP/nr" "$GF/statuses/$SHA_A.json"
+ag_run gate-merge.sh "$AG_R" 7
+t_eq "a protected head in the operator's max lane merges" "0:pr merge 7 --repo $AG_R --squash --match-head-commit $SHA_A" "$RC:$(ag_merged)"
+t_has "...the ledger says merge-max-lane, not reviewed" "$(ag_ledger)" "merge-max-lane	$AG_R 7 $SHA_A	merged"
+t_has "...and so does the log" "$OUT" "nobody reviewed $SHA_A"
+t_hasnt "...which claims no review" "$OUT" "the agent review passed"
 ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_refused "a protected head with no status"
 t_has "...it is queued, and the review route is named" "$OUT" "or spawn audit-review-fanout"
 ag_agr; ag_files "$SHA_A" bin/admission-bash.sh; ag_status "$SHA_A" failure success; ag_refused "the newest agent-review status failed"

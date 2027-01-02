@@ -103,12 +103,16 @@ lock_stale() {
 # lock_break <now> — clear a stale .lock. One breaker at a time, and it rereads against a fresh clock, so a second waiter cannot take the first one's new lock.
 lock_break() {
   lock_stale "$1" || return 0
-  if ! ( set -C; : > .lock.break ) 2>/dev/null; then  # O_EXCL, never mkdir (harbor#1378)
-    if gone .lock.break; then die "cannot write $STATE" 1 "$WRITABLE"; fi
+  _lb=0
+  while ! ( set -C; : > .lock.break ) 2>/dev/null; do  # O_EXCL, never mkdir (harbor#1378)
+    if gone .lock.break; then  # the other breaker finished between the two, or the folder is unwritable: only that fails every time (harbor#1886)
+      _lb=$((_lb + 1)); [ "$_lb" -lt 20 ] || die "cannot write $STATE" 1 "$WRITABLE"
+      continue
+    fi
     if lock_bad .lock.break; then refuse .lock.break; fi
     if lock_age .lock.break "$1" && [ "$LOCK_AGE" -ge "$LOCK_STALE" ]; then rm -rf .lock.break 2>/dev/null; fi
     return 0
-  fi
+  done
   BREAKING=1
   if lock_stale "$(date +%s)"; then
     lock_owner

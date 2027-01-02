@@ -1,10 +1,10 @@
 ---
-description: Check a PR against the merge backstop, report the verdict, and stop for a decision
+description: Check a PR against the merge backstop, and merge it through the gate if it passes
 argument-hint: <pr-number>
 allowed-tools: Bash(sh ~/port/harbor/bin/gate-merge-check.sh:*), Bash(gh pr view:*), Bash(gh pr checks:*)
 ---
 
-Run the merge backstop for PR **$1** and report. Do not merge.
+Run the merge backstop for PR **$1**, then merge it if the verdict allows it.
 
 !`sh ~/port/harbor/bin/gate-merge-check.sh $1 2>&1 | tail -30`
 
@@ -22,37 +22,28 @@ Report in this order:
    misleading cause, and it has cost this repo a morning before.
 3. **Whether protection is still enforcing.** If the answer is no, say so before
    anything else: every other check in this report is then advisory.
-4. **The exact command to merge**, for the operator to run or not.
 
-**Then stop — unless the operator has already said to merge.** This command
-reports, and merging is normally a separate decision and a separate keystroke.
+**A green verdict with protection on is the go-ahead.** The constitution asks no
+operator for a merge. Run this as the whole command, alone, and report the merge
+commit; `<config dir>` is what `cd "$HOME/.claude" && pwd -P` prints:
 
-**An explicit operator go-ahead in this session IS that decision.** If they have
-said to merge — in so many words, or by choosing an option that named merging —
-then a green verdict is the trigger, not a prompt: run
-`sh ~/port/harbor/bin/gate-merge-check.sh --merge $1` and report the merge commit. Do not
-re-ask. Settled 2026-08-25, when this file's "stop there" was read as outranking
-a yes the operator had already given, and the operator's answer was *"if I allow
-merges then it is ok"*.
+    <config dir>/bin/gate-merge.sh <owner/repo> $1
 
-Absent that go-ahead, report and stop. The gate is against merging on the
-model's own judgement, never against the operator's instruction — and a report
-that stops after a person has already decided is friction, which is how a gate
-gets ignored on the occasion it matters.
+It re-checks the exact head, and it queues a PR that only the operator may merge.
+It is the one merge command a session has: the floor refuses `gh pr merge` and
+`gate-merge-check.sh --merge`.
 
-Three things the go-ahead does NOT extend to, because none of them is what was
-approved:
+**Stop at the report in four cases:**
 
-- **A red or cancelled verdict.** Approval was to merge a green PR. Say what
-  would have to change; never reach for `--admin`, which bypasses required
-  checks and leaves no record outside the audit log, where
-  `sh ~/port/harbor/bin/gate-merge-check.sh --merge $1 --force` writes the override into
-  the merge commit itself.
-- **Protection having silently stopped enforcing** (§3 above). Then the verdict
-  is advisory and the operator is approving something other than what they
-  think.
-- **A later PR.** Approval is per-merge and per-session, like every other
-  outward-facing act in this repo.
+- **The request was only the question** ("may it merge?").
+- **A red or cancelled verdict.** Say what would have to change. An override is
+  the operator's, from a terminal, and writes itself into the merge commit, where
+  `--admin` leaves no record outside the audit log:
+  `sh ~/port/harbor/bin/gate-merge-check.sh --merge $1 --force`.
+- **Protection having silently stopped enforcing** (3 above). Then the verdict is
+  advisory.
+- **Another PR than the one named.** This command merges one.
 
-Every path here is absolute on purpose: a slash command runs in whatever cwd the
-session has, and `sh bin/…` resolved to nothing from anywhere but the repo root.
+The checks above are absolute paths on purpose: a slash command runs in whatever
+cwd the session has, and `sh bin/…` resolved to nothing from anywhere but the
+repo root.
