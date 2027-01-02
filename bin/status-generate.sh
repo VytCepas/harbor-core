@@ -63,7 +63,7 @@ n_skills="$(find "$ROOT/vendor/skills" -maxdepth 1 -mindepth 1 -type d 2>/dev/nu
 n_contracts="$(find "$ROOT/contracts" -maxdepth 1 -name '*.md' ! -name 'README.md' 2>/dev/null | wc -l | tr -d ' ')"
 # The guards are the admission family's (harbor#961 W6): not the admission-hook.sh wrapper, the shared tools or a rename shim, and not library-admission.sh (a library that vetoes nothing).
 n_guards="$(find "$ROOT/bin" -maxdepth 1 -type f -name 'admission-*.sh' 2>/dev/null \
-  | grep -cvE '/admission-(hook|deny-hash|mutation-tier|observe-report|deny|equivalence|install|observe|remove|verify)[.]sh$' || :)"
+  | grep -cvE '/admission-(hook|deny-hash|write-tier|observe-report|deny|equivalence|install|observe|remove|verify)[.]sh$' || :)"
 n_cases="$( (jq '.cases | length' "$ROOT/fixtures/marker/cases.json" 2>/dev/null || echo 0) )"
 # harbor#594: properties whose failure is on record and that nothing watches (contracts/unwatched.txt). REVIEW lines are not counted.
 n_unwatched="$(awk '!/^#/ && $2=="UNWATCHED"' "$ROOT/contracts/unwatched.txt" 2>/dev/null | wc -l | tr -d ' ')"
@@ -177,6 +177,9 @@ suite_count() { # <suite> <label>
   _sc_measured=1; _o=0
   _sc_list="$(suite_files "${1%.sh}")" || _sc_list=""
   [ -n "$_sc_list" ] || _sc_list="$ROOT/bin/$1"
+  # Minutes with no word read as a hang (harbor#1969). The quick form reads docs/generated/status.md, so it is named only where that exists.
+  _sc_quick=''; [ ! -f "$OUTD/docs/generated/status.md" ] || _sc_quick='; `harbor status --json-fast` reads the last counts in seconds'
+  log_note "running $2 to count its assertions, which takes minutes: no count is recorded for the scripts as they are now$_sc_quick"
   while IFS= read -r _sc_f; do
     _sc_rc=0
     HARBOR_TEST_IN_SUITE=1 sh "$_sc_f" > "$_sc_raw" 2>&1 || _sc_rc=$?
@@ -322,6 +325,12 @@ EOF
 # The observed half: generated, gitignored, never committed, and carries its own timestamp (an undated observation is indistinguishable from a stale one).
 gen_observed() {
 compute_observed
+# harbor#1706: the operator's copy of the list the session-start note carried. A list that cannot be read is not "none".
+if _na="$(sh "$ROOT/bin/scope-repo-sources.sh" --not-adopted 2>/dev/null)"; then
+  _na="$(printf '%s\n' "$_na" | awk -F'\t' 'NF >= 3 { s = s (s == "" ? "" : ", ") $1 " (" $3 ")" } END { print (s == "" ? "none" : s) }')"
+else
+  _na='not checked'
+fi
 cat <<EOF
 # OBSERVED — this machine, $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 
@@ -345,6 +354,7 @@ down. Each layer gets its own row.
 | B10 ambient \`prod_guard\` wired (cloud/data — not part of the floor) | **$prod_guard_live** |
 | constitution in force (\`~/.claude/CLAUDE.md\`) | **$constitution_live** |
 | live \`bin/\` scripts lagging the repo | **$n_drift** |
+| repos under the workspace root harbor does not govern (\`harbor repo adopt\`) | **$_na** |
 
 Repo-derived counts live in [docs/generated/status.md](../docs/generated/status.md), which IS tracked.
 EOF

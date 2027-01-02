@@ -100,6 +100,38 @@ t_has "the receipt is filed for the findings channel" "$(ls "$R/cfg/cache/checks
 printf 'fixture-x.sh   VERB  typed by a person\n' > "$R/contracts/idle-tools.txt"
 t_hasnt "a declared VERB is not a candidate" "$(sh "$R/bin/standard-inventory.sh" --root "$R" --config-dir "$R/cfg2" uncalled 2>&1; echo end)" 'bin/fixture-x.sh'
 
+t_section "bin: a TypeScript import and a generated require are callers (harbor#1860)"
+mkrepo; mkdir -p "$R/hooks" "$R/cfg"
+printf '#!/usr/bin/env sh\nbun bin/fixture-main.ts\nsh bin/fixture-gen.sh\n' > "$R/hooks/pre"
+printf "import { dep } from './fixture-dep.ts';\nconsole.log(dep);\n" > "$R/bin/fixture-main.ts"
+printf 'export const dep = 1;\n' > "$R/bin/fixture-dep.ts"
+printf '#!/usr/bin/env sh\nprintf '"'"'exports.default = require("%%s/fixture-gen-dep.mjs").init("%%s/.x");\\n'"'"' "$HERE" "$W" > "$W/init.cjs"\n' > "$R/bin/fixture-gen.sh"
+printf 'export const init = () => 1;\n' > "$R/bin/fixture-gen-dep.mjs"
+printf '// fixture-orphan.ts is named in a comment only\nexport const x = 1;\n' > "$R/bin/fixture-comment.ts"
+printf 'export const y = 1;\n' > "$R/bin/fixture-orphan.ts"
+printf "import { spawnSync } from 'node:child_process';\nspawnSync('sh', [join(HERE, 'fixture-by-mjs.sh')]);\n" > "$R/bin/fixture-caller.mjs"
+printf '#!/usr/bin/env sh\ntrue\n' > "$R/bin/fixture-by-mjs.sh"
+out="$(unc)"
+t_hasnt "a file an .mjs file names is called" "$out" 'fixture-by-mjs.sh'
+t_hasnt "a file a TypeScript file imports is called" "$out" 'fixture-dep.ts'
+t_hasnt "a file a script requires through a generated line is called" "$out" 'fixture-gen-dep.mjs'
+t_hasnt "the TypeScript entry a hook runs is called" "$out" 'fixture-main.ts'
+t_has "a file nothing imports is still reported" "$out" 'bin/fixture-orphan.ts'
+t_has "a comment naming a file is no caller" "$out" 'bin/fixture-comment.ts'
+
+t_section "bin: a check register row and a mod's TypeScript are callers (harbor#1860)"
+mkrepo; mkdir -p "$R/hooks" "$R/cfg" "$R/contracts" "$R/mods/fixture-mod/hooks" "$R/mods/fixture-mod/tests"
+printf '#!/usr/bin/env sh\nsh bin/fixture-x.sh\nsh bin/standard-inventory.sh\nsh bin/standard-register.sh\n. bin/library-log.sh\n' > "$R/hooks/pre"
+for s in fixture-by-register fixture-by-mod fixture-by-mod-test fixture-by-comment; do printf '#!/usr/bin/env sh\ntrue\n' > "$R/bin/$s.sh"; done
+printf '# bin/fixture-by-comment.sh in a comment\nfixture.check\ttool\tbin/fixture-by-register.sh --quiet\n' > "$R/contracts/scheduled-checks.tsv"
+printf 'export const argv = (w) => [%s, `${w.bin}/fixture-by-mod.sh`];\n' "'sh'" > "$R/mods/fixture-mod/hooks/sources.ts"
+printf "const ran = 'bin/fixture-by-mod-test.sh';\n" > "$R/mods/fixture-mod/tests/pane.test.ts"
+out="$(unc)"
+t_hasnt "a script a check register row runs is called" "$out" 'fixture-by-register.sh'
+t_hasnt "a script a mod's TypeScript runs is called" "$out" 'fixture-by-mod.sh'
+t_has "a mod's test is no caller" "$out" 'bin/fixture-by-mod-test.sh'
+t_has "a comment in the check register is no caller" "$out" 'bin/fixture-by-comment.sh'
+
 t_section "the sweep agrees with lint.tool-has-caller on the real tree"
 callers="$(sh "$INV" --root "$T_ROOT" callers)"
 undeclared=""

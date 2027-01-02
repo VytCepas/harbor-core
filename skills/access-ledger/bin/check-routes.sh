@@ -18,7 +18,7 @@
 #   check-routes.sh --accounts [dir]   derive ACCOUNTS.md: which account connects to what
 #   check-routes.sh --ui-hosts [dir]   derive host<TAB>card from the optional `ui-hosts:` fields (harbor#1507)
 #   check-routes.sh --coverage <corpus> [dir]  systems referenced with no route
-#   check-routes.sh --probe <cmd> <expect>  one check, one verdict word (harbor access status|rotate)
+#   check-routes.sh --probe <cmd> <expect> [<file>]  one check, one verdict word, also in <file> (harbor access status|rotate)
 #   check-routes.sh --self-test        prove it goes RED before trusting it GREEN
 #
 # WHICH ACCOUNT, AND WITH WHAT ROLE (2026-09-24). A card used to name its
@@ -218,7 +218,7 @@ usage() {
   printf '       %s --ui-hosts [dir]          derive host and card from the ui-hosts fields\n' "$0" >&2
   printf '       %s --coverage <corpus> [dir] systems referenced with no route\n' "$0" >&2
   printf '       %s --run [dir]               ACTUALLY RUN every check: (opt-in)\n' "$0" >&2
-  printf '       %s --probe <cmd> <expect>    run ONE check: one verdict word, never its output\n' "$0" >&2
+  printf '       %s --probe <cmd> <expect> [<file>]  run ONE check: one verdict word, never its output\n' "$0" >&2
   printf '       %s --classify <cmd> <expect> what kind of check it is, running nothing\n' "$0" >&2
   printf '       %s --self-test               prove it goes RED first\n' "$0" >&2
   exit 2
@@ -308,15 +308,37 @@ check_runnable() { # <line> -> 0 | 1
 }
 
 # `session:` — whether a sign-in in the agent Chrome survives into a headless profile copy.
-# persistent: it does. show-only: it does not (a session-only cookie, or a challenge headless cannot pass), so the
-# browser must be `harbor chrome attach --show`.
+# persistent: it does. show-only: it does not (a session-only cookie), so the browser must be `harbor chrome attach --show`.
+# A bot challenge is no reason for it: a site that asks for a person gets one (harbor#1957).
 check_session() { # <value> — appends to _rbad
   printf '%s' "$1" | /usr/bin/grep -qE '^(persistent|show-only)([[:blank:]]+-[[:blank:]]+[^[:blank:]].*)?$' && return 0
   _rbad="${_rbad}${_rbad:+
 }       \`session: $1\` — must be \`persistent\` or \`show-only\`, optionally followed by \` - <why>\`"
 }
 
-check_line() { # <field> <value> — appends to _rbad: a check that cannot run
+# The blocked line a browser check's host sits on (harbor#1957): core's list, then the one beside the register being judged.
+blocked_by() { # <check line> <card> -> prints it, or 1; with a list it cannot read, prints nothing and returns 0
+  case "$1" in harbor[[:blank:]]*://*) ;; *) return 1 ;; esac
+  # the host as a browser reads it: a user name, a port, a last dot and the quote after it aside
+  _bh=$(printf '%s' "${1#*://}" | LC_ALL=C sed 's|[\\/?#[:blank:]].*||; s|.*@||; s|[^A-Za-z0-9.-].*||; s|[.]$||' | LC_ALL=C tr 'A-Z' 'a-z')
+  case "$0" in */*) _bd="${0%/*}" ;; *) _bd=. ;; esac
+  _bl="$_bd/../../../contracts/browser-blocked-hosts.txt"   # run from a checkout; an installed copy asks the checkout
+  [ -f "$_bl" ] || _bl="${HARBOR_SCOPE_REPO:-${PORT_ROOT:-$HOME/port}/harbor}/contracts/browser-blocked-hosts.txt"
+  grep -qE '^[[:space:]]*[^#[:space:]]' "$_bl" 2>/dev/null || return 0
+  case "$2" in */*) _bp="${2%/*}/../browser-blocked-hosts.txt" ;; *) _bp=../browser-blocked-hosts.txt ;; esac
+  [ ! -e "$_bp" ] || [ -r "$_bp" ] || return 0
+  { cat "$_bl"; [ ! -f "$_bp" ] || cat "$_bp"; } 2>/dev/null | awk -v h="$_bh" '
+    /^[ \t]*(#|$)/ { next }
+    { n = length($0); if (h == $0 || (length(h) > n && substr(h, length(h) - n) == "." $0)) { print; f = 1; exit } } END { exit !f }'
+}
+check_line() { # <field> <value> <card> — appends to _rbad: a check that cannot run, or must not
+  if _bb=$(blocked_by "$2" "$3"); then
+    [ -n "$_bb" ] || { _rbad="${_rbad}${_rbad:+
+}       \`$1:\` opens a website, and whether it bars AI agents was NOT CHECKED: no contracts/browser-blocked-hosts.txt that reads in Harbor's checkout, or the one beside the register does not"; return 0; }
+    _rbad="${_rbad}${_rbad:+
+}       \`$1:\` opens a site that bars AI agents (\`$_bb\` in browser-blocked-hosts.txt) — prove access with a read of its API, or write \`none - <why>\`"
+    return 0
+  fi
   case "$2" in
     open|open[[:blank:]]*)
       _rbad="${_rbad}${_rbad:+
@@ -394,8 +416,8 @@ $_csf
   # 12. session is validated when present
   case "$_csnames" in *" session "*) check_session "$_csss" ;; esac
   # 2. a check line that cannot run
-  [ -z "$_cschk" ] || check_line check "$_cschk"
-  [ -z "$_csrc" ] || check_line role-check "$_csrc"
+  [ -z "$_cschk" ] || check_line check "$_cschk" "$1"
+  [ -z "$_csrc" ] || check_line role-check "$_csrc" "$1"
 }
 
 check_accounts() { # <card> — appends to _rbad
@@ -667,8 +689,7 @@ gate_dir() {
 # self-test have none — so the repo's own suite asserts presence separately.
 check_generated() {
   _cgdir=$1
-  # A heredoc, not a pipe: a `| while` loop runs in a subshell and cannot set rc
-  # — the trap lint-conventions.sh records three times for CLI1.
+  # A heredoc, not a pipe: a `| while` loop runs in a subshell and cannot set rc.
   while IFS=: read -r _cgname _cgflag; do
     [ -n "$_cgname" ] || continue
     [ -f "$_cgdir/$_cgname" ] || continue
@@ -924,7 +945,14 @@ MANUAL_VERBS='(^|[;&|[:blank:]])(open|say|osascript|ssh)[[:blank:]]'
 # never grow different ideas of what a read is.
 probe_lits() { printf '%s' "$1" | tr '`' '\n' | awk 'NR % 2 == 0' | /usr/bin/grep -v '^[[:blank:]]*$' || true; }
 
-# What kind of probe a command is, before anything runs: refused | browser | manual | uncheckable | run.
+# Whether a check can start: its first word, when that is a plain name, must be a command here. Anything else (an
+# assignment, a quote, a group) is the shell's to judge. A tool that is not there says nothing of the access (harbor#1969).
+probe_tool() { # <cmd>
+  case "${1%%[[:blank:]]*}" in ''|*[!A-Za-z0-9._/+-]*) return 0 ;; esac
+  command -v "${1%%[[:blank:]]*}" > /dev/null 2>&1
+}
+
+# What kind of probe a command is, before anything runs: refused | browser | manual | uncheckable | missing | run.
 # Sets _plits to the backticked literals of <expect>. The one classifier for run_probe and probe_one
 # (`harbor access status` and `rotate`), so a register entry and a card share one idea of what a read is.
 probe_class() { # <cmd> <expect>
@@ -940,6 +968,7 @@ probe_class() { # <cmd> <expect>
   elif printf '%s' "$1" | /usr/bin/grep -qE "$BROWSER_CHECK"; then echo browser
   elif printf '%s' "$1" | /usr/bin/grep -qE "$MANUAL_VERBS"; then echo manual
   elif [ -z "$_plits" ]; then echo uncheckable
+  elif ! probe_tool "$1"; then echo missing
   else echo run; fi
 }
 
@@ -1028,17 +1057,20 @@ run_probe() { # <label> <cmd> <expect> <card> — sets _pv: pass|fail|instrument
 
 # One probe for `harbor access status|rotate`: prints ONE verdict word and never the probe's output, which a
 # failing CLI can fill with its own credential.
-# Exit 0 pass, 1 fail|timeout|refused, 3 browser|manual|uncheckable (not machine-decidable).
+# Exit 0 pass, 1 fail|timeout|refused, 3 browser|manual|uncheckable|missing (not machine-decidable).
+# PROBE_FILE: where the word goes too, for a caller whose runner discards the output (secret rotate).
+verdict() { printf '%s\n' "$1"; [ -z "$PROBE_FILE" ] || printf '%s\n' "$1" > "$PROBE_FILE"; }
 probe_one() { # <cmd> <expect>
   _ok=$(probe_class "$1" "$2")
   case "$_ok" in
-    refused) echo refused; return 1 ;;
-    browser|manual|uncheckable) echo "$_ok"; return 3 ;;
+    refused) verdict refused; return 1 ;;
+    browser|manual|uncheckable|missing) verdict "$_ok"; return 3 ;;
   esac
   run_watched "$1"
-  if [ "$_pto" -eq 1 ]; then echo timeout; return 1; fi
-  if [ -z "$(probe_missing "$_pout" "$(probe_lits "$2")")" ]; then echo pass; return 0; fi
-  echo fail; return 1
+  if [ "$_pto" -eq 1 ]; then verdict timeout; return 1; fi
+  if [ "$_prc" -eq 126 ] || [ "$_prc" -eq 127 ]; then verdict missing; return 3; fi   # the tool's, as in run_probe
+  if [ -z "$(probe_missing "$_pout" "$(probe_lits "$2")")" ]; then verdict pass; return 0; fi
+  verdict fail; return 1
 }
 
 # Tally one verdict into the six buckets of a summary line: <prefix>_p pass, _f access-FAIL, _i instrument, _b browser,
@@ -1173,6 +1205,7 @@ BROWSER_ONLY_CARD='# shopify — three production stores
 # backticks in `expect:` stay literal instead of being command-substituted — the
 # backtick IS the assertion syntax here, so a double-quoted fixture would run
 # the thing it is meant to be matching.
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_pass_CARD='# a — the literal really is in the output
 
     identity: tools@example.invalid
@@ -1184,6 +1217,7 @@ RUN_pass_CARD='# a — the literal really is in the output
     cannot:   anything real
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_fail_CARD='# a — the check runs and prints the WRONG thing
 
     identity: tools@example.invalid
@@ -1195,6 +1229,7 @@ RUN_fail_CARD='# a — the check runs and prints the WRONG thing
     cannot:   anything real
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_refused_CARD='# a — a check that is not a read
 
     identity: tools@example.invalid
@@ -1210,6 +1245,7 @@ RUN_refused_CARD='# a — a check that is not a read
 # off, and a switched-off guard protects nothing (Helm No.2.11), so the deny-list
 # has to be proved harmless as well as effective. Every honest check discards
 # its own output; this one must PASS, not be REFUSED.
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_hygiene_CARD='# a — a read that redirects, as every honest check does
 
     identity: tools@example.invalid
@@ -1221,6 +1257,7 @@ RUN_hygiene_CARD='# a — a read that redirects, as every honest check does
     cannot:   anything real
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_uncheckable_CARD='# a — prose expect, nothing to match on
 
     identity: tools@example.invalid
@@ -1235,6 +1272,7 @@ RUN_uncheckable_CARD='# a — prose expect, nothing to match on
 # The ROLE half. Both open the door (`check:` passes); only one holds the role
 # its card claims. The Flow miss of 2026-09-23 is exactly the second card: reach
 # green, role changed, and nothing reading the role.
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolepass_CARD='# a — reach and role both as the card says
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1243,6 +1281,7 @@ RUN_rolepass_CARD='# a — reach and role both as the card says
     role-expect: prints `role=admin`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolefail_CARD='# a — the door opens, the role is not the one on the card
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1253,12 +1292,14 @@ RUN_rolefail_CARD='# a — the door opens, the role is not the one on the card
 '
 # A URL to look at is an agent's browser item, reported with its expectation —
 # never MANUAL (a person's), and never a pass. Reach and role both.
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_browser_CARD='# a — a browser-only route
     identity: tools@example.invalid
     check:    harbor chrome goto https://example.invalid/
     expect:   the dashboard, not `a login wall`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_rolebrowser_CARD='# a — the role is read off a settings page
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1269,48 +1310,56 @@ RUN_rolebrowser_CARD='# a — the role is read off a settings page
 '
 
 # The INSTRUMENT verdict (harbor#1617): the tool failed, not the access. None of these may fail the run.
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_open_CARD='# a — `open` is never executed, it launches the operator'"'"'s own Chrome
     identity: tools@example.invalid
     check:    open https://example.invalid/
     expect:   the dashboard, not `a login wall`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_notfound_CARD='# a — the check names a command that is not installed
     identity: tools@example.invalid
     check:    no-such-tool-xyz --me
     expect:   discloses `account=tools@example.invalid`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_exit126_CARD='# a — the check is not executable
     identity: tools@example.invalid
     check:    exit 126
     expect:   discloses `account=tools@example.invalid`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_signature_CARD='# a — the output carries an instrument signature and not the literal
     identity: tools@example.invalid
     check:    printf "curl: (28) Connection timed out\n"
     expect:   prints `http=200`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_sigpass_CARD='# a — the signature is in the output AND the literal is, so it passed
     identity: tools@example.invalid
     check:    printf "curl: (28) retried, then http=200\n"
     expect:   prints `http=200`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_timeout_CARD='# a — a check that hangs
     identity: tools@example.invalid
     check:    sleep 20
     expect:   prints `done`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_leak_CARD='# a — a failing check whose output carries a credential
     identity: tools@example.invalid
     check:    printf "Authorization: Bearer SECRETVALUE123\n"
     expect:   prints `account=nobody`
     verified: @TODAY@
 '
+# shellcheck disable=SC2034 # RUN_*_CARD: read through the built name RUN_${_rcase}_CARD in the --run self-test
 RUN_roleskip_CARD='# a — the reach fails, so the role is skipped and not counted failed
     identity: tools@example.invalid
     check:    printf "account=tools@example.invalid\n"
@@ -1436,6 +1485,25 @@ ui-hosts is empty|s#^ *ui-hosts:.*#    ui-hosts:#'
   _fx red 'check: open <url> launches the operator Chrome' 's|^ *check:.*|    check:    open https://x.example.invalid/|'
   _fx red 'role-check: open <url>' 's|^ *role-check:.*|    role-check: open https://x.example.invalid/|'
   _fx green 'CONTROL check: harbor chrome goto <https url>' 's|^ *check:.*|    check:    harbor chrome goto https://x.example.invalid/|'
+  printf 'self-test: rule 1b, no check opens a site that bars AI agents (harbor#1957)\n'
+  _fx red 'check: a site on the core list' 's|^ *check:.*|    check:    harbor chrome goto https://business.facebook.com/|'
+  _fx red 'role-check: a subdomain, upper case' 's|^ *role-check:.*|    role-check: harbor chrome goto https://EU.Ads.Reddit.com/x|'
+  _fx red 'check: the address in quotes' "s|^ *check:.*|    check:    harbor chrome goto ${_q}https://business.facebook.com${_q}|"
+  _fx red 'check: a user name before the host' 's|^ *check:.*|    check:    harbor chrome goto https://me@business.facebook.com/|'
+  _fx red 'check: a dot after the host' 's|^ *check:.*|    check:    harbor chrome goto https://business.facebook.com./|'
+  cp "$0" "$_st/alone.sh"; printf '%s' "$VALID_CARD" | sed "s/@TODAY@/$_today/;s|^ *check:.*|    check:    harbor chrome goto https://x.example.invalid/|" > "$_st/meta.md"
+  if HARBOR_SCOPE_REPO="$_st/none" sh "$_st/alone.sh" "$_st" 2>&1 | grep -q 'NOT CHECKED: no contracts/browser-blocked-hosts.txt'; then _pass=$((_pass + 1)); printf '  caught: no core list to ask is said, never green\n'; else _fail=$((_fail + 1)); printf '  NOT CAUGHT: a missing core list\n'; fi
+  mkdir -p "$_st/none/contracts"; printf '# only words\n' > "$_st/none/contracts/browser-blocked-hosts.txt"
+  if HARBOR_SCOPE_REPO="$_st/none" sh "$_st/alone.sh" "$_st" 2>&1 | grep -q 'NOT CHECKED: no contracts/browser-blocked-hosts.txt'; then _pass=$((_pass + 1)); printf '  caught: ...and so is one with no line in it\n'; else _fail=$((_fail + 1)); printf '  NOT CAUGHT: an empty core list\n'; fi
+  rm -f "$_st/alone.sh"
+  _fx green 'CONTROL check: a lookalike host' 's|^ *check:.*|    check:    harbor chrome goto https://notfacebook.com/|'
+  _fx green 'CONTROL check: the platform by its API' 's|^ *check:.*|    check:    curl -s https://graph.facebook.com/me|'
+  mkdir -p "$_st/layer/access"; printf '# Its rules bar agents\nadtech.example.invalid\n' > "$_st/layer/browser-blocked-hosts.txt"
+  printf '%s' "$VALID_CARD" | sed "s/@TODAY@/$_today/;s|^ *check:.*|    check:    harbor chrome goto https://eu.adtech.example.invalid/|" > "$_st/layer/access/meta.md"
+  if sh "$0" "$_st/layer/access" >/dev/null 2>&1; then _fail=$((_fail + 1)); printf '  NOT CAUGHT: a site on the list beside the register\n'; else _pass=$((_pass + 1)); printf '  caught: a site on the list beside the register\n'; fi
+  rm -f "$_st/layer/browser-blocked-hosts.txt"
+  if sh "$0" "$_st/layer/access" >/dev/null 2>&1; then _pass=$((_pass + 1)); printf '  caught: CONTROL without that list the same card is green\n'; else _fail=$((_fail + 1)); printf '  FAILED: the CONTROL card was rejected\n'; fi
+  rm -rf "$_st/layer"
   printf 'self-test: rule 2, a check line must start with something that can run\n'
   _fx red 'check: a prose line (GET ... with the cookie jar)' 's|^ *check:.*|    check:    GET http://x.example.invalid/me with the cookie jar|'
   _fx red 'check: first word is not a command' 's|^ *check:.*|    check:    no-such-tool-xyz --me|'
@@ -1678,7 +1746,7 @@ case "$1" in
   --accounts)  shift; want_dir "${1:-}"; accounts_dir "${1:-$ACCESS_DIR_DEFAULT}" ;;
   --ui-hosts)  shift; want_dir "${1:-}"; ui_hosts_map "${1:-$ACCESS_DIR_DEFAULT}" ;;
   --run)       shift; want_dir "${1:-}"; run_dir "${1:-$ACCESS_DIR_DEFAULT}" ;;
-  --probe)     [ $# -eq 3 ] || usage; probe_one "$2" "$3" && exit 0 || exit $? ;;
+  --probe)     [ $# -eq 3 ] || [ $# -eq 4 ] || usage; PROBE_FILE="${4:-}"; probe_one "$2" "$3" && exit 0 || exit $? ;;
   --classify)  [ $# -eq 3 ] || usage; probe_class "$2" "$3" ;;
   --coverage)  shift; [ $# -ge 1 ] || usage
                want_dir "${2:-}"; coverage_dir "$1" "${2:-$ACCESS_DIR_DEFAULT}" ;;
