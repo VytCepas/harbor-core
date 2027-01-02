@@ -41,7 +41,7 @@ t_eq "the shipped access-get.sh under ACCESS_DIR: refused before any request" 2 
 t_hasnt "...and it never read the caller's dir" "$(cat "$W/e")" "$EVIL"
 
 t_section "review 2 and 5: curl reads no curlrc, proxy, CA or key-log setting from the caller, on either leg"
-_cv() ( export CURL_HOME="$W/ch" HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 \
+_cv() ( export CURL_HOME="$W/ch" HTTPS_PROXY=http://proxy.example.org:9 https_proxy=http://proxy.example.org:9 ALL_PROXY=http://127.0.0.1:9 \
   CURL_CA_BUNDLE="$W/ca.pem" SSL_CERT_FILE="$W/ca.pem" SSLKEYLOGFILE="$W/keys"; "$@" )
 mkdir -p "$W/ch"; printf 'libcurl = "%s/leak.c"\n' "$W/ch" > "$W/ch/.curlrc"
 BODY='{"id":"1"}' _cv run "$TB" bear user_account
@@ -52,12 +52,12 @@ for _n in 1 2; do
   t_eq "leg $_n: no proxy, CA, curl-home or key-log variable reaches curl" 0 "$(grep -ciE '^(https?_proxy|all_proxy|curl_home|curl_ca_bundle|ssl_cert_file|sslkeylogfile)=' "$CS/env.$_n")"
   t_hasnt "leg $_n: HOME is not the caller's" "$(grep '^HOME=' "$CS/env.$_n")" "$HOME"
 done
-_om="$(mutant "$EXCH_LINE" "$(printf '%s' "$EXCH_LINE" | sed 's|env -i PATH="$PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy .\*. |curl -sS |')" access-oauth.sh)"
+_om="$(mutant "$EXCH_LINE" "$(printf '%s' "$EXCH_LINE" | sed 's|env -i PATH="$PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy "$_np" |curl -sS |')" access-oauth.sh)"
 t_has "red exchange-env: the mutant applied" "$_om" "/"
 remut "$_om" access-get.sh "$UNSET_LINE" ': \'   # the unset is a second layer; both go, or the mutant proves nothing
 BODY='{"id":"1"}' _cv run "$_om" bear user_account
 t_eq "red exchange-env: the old exchange curl inherits CURL_HOME" 1 "$(grep -c '^CURL_HOME=' "$CS/env.1")"; t_red get.exchange-env
-_gm="$(mutant "$CURL_LINE" "$(printf '%s' "$CURL_LINE" | sed 's|env -i PATH="$GET_PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy .\*. |curl -q -sS |')")"
+_gm="$(mutant "$CURL_LINE" "$(printf '%s' "$CURL_LINE" | sed 's|env -i PATH="$GET_PATH" HOME=/ LC_ALL=C curl -q -sS --noproxy "$NP" |curl -q -sS |')")"
 t_has "red get-env: the mutant applied" "$_gm" "/"
 remut "$_gm" access-get.sh "$UNSET_LINE" ': \'
 _cv run "$_gm" tok user/info/
@@ -75,6 +75,88 @@ _rq="$W/tree-real-noq"; rm -rf "$_rq"; cp -R "$RT2" "$_rq"
 sed 's/ LC_ALL=C curl -q -sS --noproxy/ CURL_HOME="$CURL_HOME_X" LC_ALL=C curl -sS --noproxy/' "$RT2/bin/access-oauth.sh" > "$_rq/bin/access-oauth.sh"
 rm -f "$W/ch/leak.c"; CURL_HOME_X="$W/ch" sh "$_rq/bin/access-get.sh" loop me > "$W/o" 2> "$W/e" || :
 t_eq "red curlrc: without -q, that line writes the client secret to the caller's file" 1 "$(grep -cF "$CSEC" "$W/ch/leak.c" 2>/dev/null | sed 's/^[1-9][0-9]*$/1/')"; t_red get.curlrc
+
+t_section "confined (harbor#1969): the sandbox's proxy on this machine carries both legs, and no other proxy does"
+# A confined command has no other way out: without it every vendor read ended in http=000, whatever address was open.
+_px() { ( export HTTPS_PROXY="$1"; shift; "$@" ) || :; unset BODY CODE; }   # run consumes both only in its own subshell
+_pl='http://srt.dXNlcg%3D%3D:PXPASS-0123@127.0.0.1:62579'
+BODY='{"id":"1"}' _px "$_pl" run "$TB" bear user_account
+t_eq "the refresh row ran both legs" 2 "$(calls)"
+for _n in 1 2; do
+  t_has "leg $_n: curl is told the proxy, on stdin" "$(cat "$CS/config.$_n")" "proxy = \"$_pl\""
+  t_has "leg $_n: and excludes no host from it" "$(sed -n "${_n}p" "$CS/argv.log")" "|--noproxy||"
+  t_eq "leg $_n: no proxy variable reaches curl" 0 "$(grep -ciE '^[a-z]+_proxy=' "$CS/env.$_n")"
+done
+t_hasnt "the proxy's password is in no argument" "$(cat "$CS/argv.log")" "PXPASS"
+t_eq "...and in no output" 0 "$(cat "$W/o" "$W/e" | grep -c PXPASS)"
+_px http://localhost:3128 run "$TB" tok user/info/
+t_has "localhost with no password is taken too" "$(cat "$CS/config.1")" 'proxy = "http://localhost:3128"'
+stub; _px "$_pl" sh "$TB/access.sh" get tok user/info/ > "$W/o" 2> "$W/e" || :
+t_has "the same through harbor access get" "$(cat "$CS/config.1")" "proxy = \"$_pl\""
+# direct <value>: the request ran with no proxy at all, as it does without the variable.
+direct() { grep -c '^proxy' "$CS/config.1" || :; grep -cF '|--noproxy|*|' "$CS/argv.log" || :; }
+_nl='
+'
+for _v in http://proxy.example.org:8080 http://127.0.0.1@proxy.example.org:8080 http://127.0.0.1:80@proxy.example.org http://127.0.0.1.example.org:8080 \
+  http://u:p@127.0.0.1:65536 http://127.0.0.1:000080 http://127.0.0.1:80x http://127.0.0.1: http://127.0.0.1 http://127.0.0.1:80/x https://127.0.0.1:80 socks5h://127.0.0.1:80 127.0.0.1:80 \
+  "http://a\"b@127.0.0.1:80" "http://a\\b@127.0.0.1:80" "http://a b@127.0.0.1:80" "http://a${_nl}insecure@127.0.0.1:80" "http://u@127.0.0.1:80${_nl}insecure"; do
+  _px "$_v" run "$TB" tok user/info/
+  t_eq "not used: $(printf '%s' "$_v" | tr '\n' '~')" "0 1" "$(direct | paste -s -d ' ' -)"
+done
+stub; ( export https_proxy=http://127.0.0.1:80; sh "$TB/access-get.sh" tok user/info/ ) > /dev/null 2>&1 || :
+t_eq "not used: the lower-case name" "0 1" "$(direct | paste -s -d ' ' -)"
+CODE=000 _px http://proxy.example.org:8080 run "$TB" tok user/info/
+t_has "a request that did not complete names the host and the list" "$(cat "$W/e")" "api.example.com must be on the sandbox's list"
+t_has "...and says that the proxy was not used" "$(cat "$W/e")" "so it was not used"
+t_hasnt "...without printing it" "$(cat "$W/e")" "proxy.example.org"
+CODE=000 _px "$_pl" run "$TB" tok user/info/
+t_hasnt "CONTROL: a proxy that was used is not called unused" "$(cat "$W/e")" "so it was not used"
+_lh="$(grep -F '127.0.0.1:*|localhost:*)' "$BIN/access-get.sh")"
+_px http://proxy.example.org:8080 run "$(mutant "$_lh" "$(printf '%s' "$_lh" | sed 's/127.0.0.1:\*|localhost:\*/*:*/')")" tok user/info/
+t_eq "red proxy-host: without the loopback check a foreign proxy carries the request" 1 "$(grep -c '^proxy' "$CS/config.1")"; t_red get.proxy-host
+_uc="$(grep -F 'case "$_pu" in' "$BIN/access-get.sh")"
+_px "http://a${_nl}insecure@127.0.0.1:80" run "$(mutant "$_uc" ':')" tok user/info/
+t_eq "red proxy-chars: without the character check a line of the caller's reaches curl's config" 1 "$(grep -c '^insecure@' "$CS/config.1")"; t_red get.proxy-chars
+# An intake writes its answer to a file and takes no proxy: only access-get.sh, which checked it, hands one over.
+stub; printf 'x' | OA_GRANT=authorization_code OA_TOKEN_URL=https://api.example.com/t OA_AUTH=basic OA_CID=c OA_CODEFILE=/dev/null OA_REDIRECT=http://localhost/ \
+  HARBOR_ACCESS_OAUTH_CS=cs OA_PROXY=http://proxy.example.org:9 OA_RESP="$W/oa.out" sh "$TB/access-oauth.sh" --exchange > /dev/null 2>&1 || :
+t_eq "the intake's exchange ignores OA_PROXY" "0 1" "$(direct | paste -s -d ' ' -)"
+# The real curl against a listener that records what a proxy is told. The macOS sandbox refuses a listener; Linux (CI) must run it.
+PYT=/usr/bin/python3; [ -x "$PYT" ] || PYT=python3
+"$PYT" -I -c '
+import os, socket, sys
+d = sys.argv[1]; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(8); s.settimeout(60)
+open(d + "/px.new", "w").write(str(s.getsockname()[1])); os.rename(d + "/px.new", d + "/px.port")
+while True:
+    c, _ = s.accept(); b = b""
+    while b"\r\n\r\n" not in b:
+        r = c.recv(4096)
+        if not r: break
+        b += r
+    with open(d + "/px.seen", "ab") as f: f.write(b)
+    c.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"); c.close()
+' "$W" > /dev/null 2>&1 &
+_lp=$!; _i=0; while [ ! -e "$W/px.port" ] && [ "$_i" -lt 50 ] && kill -0 "$_lp" 2>/dev/null; do sleep 0.2; _i=$((_i + 1)); done
+if [ -e "$W/px.port" ]; then
+  RT3="$W/tree-real-proxy"; mktree "$RT3" "$REAL:$T_BIN:/usr/bin:/bin"
+  RC=0; HTTPS_PROXY="http://u:PXPASS@127.0.0.1:$(cat "$W/px.port")" sh "$RT3/bin/access-get.sh" tok user/info/ > "$W/o" 2> "$W/e" || RC=$?
+  t_eq "real curl, a proxy that refuses the host: exit 1" 1 "$RC"
+  t_has "...it was asked for the vendor's host only" "$(cat "$W/px.seen")" "CONNECT api.example.com:443 "
+  t_eq "...and told neither the credential nor its header" 0 "$(grep -ciE "access-token|$TOK" "$W/px.seen")"
+  t_has "...the message names the host and the list" "$(cat "$W/e")" "api.example.com must be on the sandbox's list"
+  kill "$_lp" 2>/dev/null || :
+else
+  [ "$(uname -s)" != Linux ] || t_fail "a listener can be started on Linux, so this is never deferred there"
+  printf '  DEFERRED (a listener is refused here; run outside the sandbox): what the real curl tells a proxy\n' >&2
+fi
+stub; touch "$CS/down"; RC=0; sh "$TB/access-get.sh" bear user_account > "$W/o" 2> "$W/e" || RC=$?
+t_eq "a token exchange that never got through: exit 1" 1 "$RC"
+t_has "...is named as the network, not as a dead token" "$(cat "$W/e")" "the bear token exchange did not complete"
+t_has "...with the token server's own host" "$(cat "$W/e")" "auth.example.com must be on the sandbox's list"
+t_hasnt "...so nobody goes looking for a new token" "$(cat "$W/e")" "is the refresh token alive"
+
+stub; touch "$CS/torn"; RC=0; sh "$TB/access-get.sh" bear user_account > "$W/o" 2> "$W/e" || RC=$?
+t_eq "a token answer cut off before its status fails, and is never printed as the status" "1 0" "$RC $(cat "$W/o" "$W/e" | grep -c "$ACC")"
 
 t_section "review 3: a '.' segment is refused, and the path goes on the wire as checked"
 refused "user/./token/rotate (past the user/token* glob)" "a '.' segment" tok user/./token/rotate
@@ -128,6 +210,12 @@ done
 TW="$W/tree-wrap"; mktree "$TW" "$WRAP:$T_BIN:/usr/bin:/bin"
 run "$TW/bin" tok user/info/; t_eq "direct row through wrapped tools: exit 0" 0 "$RC"
 BODY='{"id":"1"}' run "$TW/bin" bear user_account; t_eq "refresh row through wrapped tools: exit 0" 0 "$RC"
+# A name the caller exported stays exported when the script assigns it (review of harbor#1969): both rows again, under such names.
+_s7="gh""p_$(printf 'c%.0s' $(seq 1 30))"
+( export _cs=x _rt=x TOKEN=x _resp=x _tb=x _th=x _body=x _out=x; BODY="{\"note\":\"$_s7\"}" run "$TW/bin" tok user/info/; BODY='{"id":"1"}' run "$TW/bin" bear user_account )
+t_eq "the answer: in no child's environment before its last filter" 0 "$(grep -cF "$_s7" "$ENVLOG")"
+# allexport in the caller's SHELLOPTS marks every variable (bash as /bin/sh; dash knows no SHELLOPTS)
+stub '{"id":"1"}'; env SHELLOPTS=allexport /bin/sh "$TW/bin/access-get.sh" bear user_account > "$W/o" 2> "$W/e" || :
 t_has "CONTROL: the wrappers logged the children's environments" "$(cat "$ENVLOG")" "PATH=$WRAP"
 for _p in "token:$TOK" "refresh token:$RT" "client secret:$CSEC" "access token:$ACC"; do
   t_eq "${_p%%:*}: in no child's environment" 0 "$(grep -cF "${_p#*:}" "$ENVLOG")"

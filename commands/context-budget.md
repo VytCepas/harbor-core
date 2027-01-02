@@ -1,5 +1,5 @@
 ---
-description: What this session costs before the first word, against the ceiling — and what is not counted
+description: Session cost before the first word, against the ceiling
 allowed-tools: Bash(sh ~/port/harbor/bin/context-budget.sh:*), Bash(wc:*), Bash(ls:*)
 ---
 

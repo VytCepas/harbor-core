@@ -58,6 +58,12 @@ sed "s#^REAL=.*#REAL=$T_BIN/realgh#" "$APP/gh" > "$T_TMP/gh"; GH="$T_TMP/gh"; HE
 routes > "$T_TMP/real"
 while read -r _w _g _l; do t_eq "$_l" "$_w" "$_g"; done < "$T_TMP/real"
 
+t_section "a session's gh sends no telemetry: its host is closed there, and every call ended in that warning (harbor#1969)"
+printf '#!/bin/sh\necho "telemetry=${GH_TELEMETRY-unset}"\n' > "$T_BIN/realgh-telemetry"; chmod +x "$T_BIN/realgh-telemetry"
+sed "s#^REAL=.*#REAL=$T_BIN/realgh-telemetry#" "$APP/gh" > "$T_TMP/gh-telemetry"
+t_eq "gh is told so, whatever the environment says" "telemetry=false" "$(GH="$T_TMP/gh-telemetry"; export GH_TELEMETRY=theirs; g "$V" none api user)"
+t_eq "outside a session the operator's own setting stands" "telemetry=theirs" "$(cd "$T_TMP/none" && env -u CLAUDECODE GH_TELEMETRY=theirs sh "$T_TMP/gh-telemetry" api user 2>/dev/null)"
+
 t_section "control: a shim that never routes fails exactly the org cases"
 sed "s#^REAL=.*#REAL=$T_BIN/realgh#; s#orgs.tsv#never.tsv#g" "$APP/gh" > "$T_TMP/gh-mut"
 sed "s#orgs.tsv#never.tsv#g" "$APP/git-credential.sh" > "$T_TMP/helper-mut"

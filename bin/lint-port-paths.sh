@@ -42,6 +42,7 @@ ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 # stdout (contracts/logging.md).
 . "$ROOT/bin/library-log.sh"
 log_init port-paths; LOG_FD=2
+# shellcheck disable=SC2034 # LOG_FD: read by library-log.sh
 [ "$MODE" = inventory ] || LOG_FD=1
 HOME_DIR="${HOME:?}"
 CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"

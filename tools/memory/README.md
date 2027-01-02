@@ -8,7 +8,7 @@ is a retrieval problem, not a shell problem.
 
 ## Why this is TypeScript when the rest of `bin/` is POSIX sh
 
-`policy/constitution.md` § *Operational rules* sets the language by layer: the security
+`AGENTS.md` § *Language by layer* sets the language by layer: the security
 floor is pure POSIX `sh`, and skill-tools are TypeScript on Bun. This is the
 skill-tool layer. Two measured facts make the split load-bearing rather than
 stylistic:

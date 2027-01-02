@@ -168,11 +168,18 @@ printf '%s\n' '#!/usr/bin/env sh' '# Never write the gate as' \
   > "$D2R/bin/quotes-the-bad-shape.sh"
 printf '%s\n' '#!/usr/bin/env sh' '# A suite exercising a mutator'"'"'s --apply) arm needs no --live gate of its own.' \
   'sh ./thing.sh --apply' > "$D2R/bin/thing-test.sh"
+# The shared resolver (library-log.sh path_phys) is a resolved compare too; named in a comment it is not (harbor#1860).
+printf '%s\n' '#!/usr/bin/env sh' '. "$HERE/library-log.sh"' 'case "${1:-}" in --apply) APPLY=1 ;; --live) LIVE_OK=1 ;; esac' \
+  'if [ "$(path_phys "${TARGET:-.}")" = "$(path_phys "$HOME/.claude")" ] && [ -z "${LIVE_OK:-}" ]; then' \
+  '  echo "shared-resolver: refusing the live config dir without an explicit --live" >&2' '  exit 1' 'fi' > "$D2R/bin/shared-resolver.sh"
+{ echo '# compare with "$(path_phys "$x")"'; sed 's/"$(path_phys "\([^"]*\)")"/"\1"/g' "$D2R/bin/shared-resolver.sh"; } > "$D2R/bin/resolver-in-prose.sh"
 OUT_D2="$(viol D2 "$D2R")"
 t_has "a gate that exists only in a COMMENT is reported" "$OUT_D2" 'mutator without a --live gate: bin/comment-only.sh'
 t_hasnt "a real gate in executable code stays silent" "$OUT_D2" 'properly-gated.sh'
 t_hasnt "a *-test.sh exercising an --apply arm is exempt as a class" "$OUT_D2" 'thing-test.sh'
 t_has "a resolved-path idiom only in a COMMENT is reported" "$OUT_D2" 'compares strings, not resolved paths: bin/string-compare.sh'
+t_hasnt "a gate that compares through path_phys stays silent" "$OUT_D2" 'shared-resolver.sh'
+t_has "path_phys named only in a comment is reported" "$OUT_D2" 'compares strings, not resolved paths: bin/resolver-in-prose.sh'
 t_hasnt "quoting the harbor#52 bad shape in prose is not a violation" "$OUT_D2" 'quotes-the-bad-shape.sh'
 
 t_section "D5: a Read deny needs its Edit twin (harbor#88)"

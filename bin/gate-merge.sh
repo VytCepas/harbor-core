@@ -36,15 +36,18 @@ rc=0; gate_classify "$GATE_ROOT" <"$GATE_TMP/paths" >"$GATE_TMP/protected" || rc
 # `agent-review required`: every head needs the review fan-out's status, and a protected one lands on it (D-99).
 AGR="$(gate_conf "$GATE_ROOT" agent-review | head -1)"; AGOK=no
 [ -z "$AGR" ] || ! gate_agent_reviewed "$A" || AGOK=yes
-AGFIX="spawn audit-review-fanout on the branch, fix what it confirms, gate-review record 0 '<summary>', then gate-push (it sets agent-review on the head)"
+AGFIX="spawn audit-review-fanout on the branch, fix what it confirms, $GATE_RECORD_FORM, then gate-push (it sets agent-review on the head)"
 case "$rc" in
   0) log_ok "$R#$N at $A touches no protected path ($(grep -c . "$GATE_TMP/paths") path(s))"
      [ -z "$AGR" ] || [ "$AGOK" = yes ] || { gate_ledger merge-auto "$R $N $A" refused-unreviewed
        die "$R#$N at $A has no agent-review status: $R's ship.config requires the review on every head (D-99)" "$AGFIX"; } ;;
   1) while IFS="$GATE_TAB" read -r _ p c; do log_note "protected: $p ($c)"; done <"$GATE_TMP/protected"
      if [ "$AGOK" = yes ]; then
-       log_ok "$R#$N: the agent review passed at $A, which is the approval in $R (D-99)"
-       gate_merge_pr "$N" "$A" merge-agent-reviewed
+       case "$GATE_REVIEW_SAYS" in
+         "NOT REVIEWED"*) _act=merge-max-lane; log_warn "$R#$N: nobody reviewed $A; the operator's max lane is its approval in $R (D-111)" ;;
+         *) _act=merge-agent-reviewed; log_ok "$R#$N: the agent review passed at $A, which is the approval in $R (D-99)" ;;
+       esac
+       gate_merge_pr "$N" "$A" "$_act"
        gate_queue_close "$(gate_qid merge "$R" "$N" "$A")" merged
        log_end; exit $?
      fi

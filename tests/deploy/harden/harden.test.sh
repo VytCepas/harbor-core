@@ -6,6 +6,8 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 SRC="$T_ROOT/bin"; SEC0="$SRC/deploy-harden.sh"
 sh0() { env -u CLAUDE_CONFIG_DIR sh "$SEC0" "$@"; }  # t_init's CLAUDE_CONFIG_DIR is not these --dir targets
+# No private layer, so no repo registry: the autoMode.environment render stands down and no case here calls GitHub.
+HARBOR_SCOPE_PRIVATE="$T_TMP/no-private-layer"; export HARBOR_SCOPE_PRIVATE
 sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | awk '{print $1}'; }
 KEYS='DISABLE_ERROR_REPORTING DISABLE_FEEDBACK_COMMAND CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL'
 NOT_DECIDED='DISABLE_TELEMETRY DO_NOT_TRACK CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC'
@@ -80,5 +82,26 @@ t_has "the dry run lists a package-naming allow to remove" "$_lo" "allow to remo
 t_hasnt "...never the bare lockfile install" "$_lo" "auto-run): Bash(npm install)"
 sh0 --apply --dir "$L" >/dev/null 2>&1
 t_eq "the lockfile installs are kept, the rest removed" '["Bash(npm install)","Bash(npm i)","Bash(npm ci *)","Bash(uv sync *)"]' "$(jq -c '.permissions.allow' "$L/settings.json")"
+
+t_section "D-100 (harbor#1833): autoMode.environment is rendered from the registry; soft_deny and the rest stay"
+E="$T_TMP/env"; mkdir -p "$E"
+printf '%s\n' '{"autoMode":{"soft_deny":["$defaults"],"environment":["**Trusted repo**: the home directory, which has no remote configured"]}}' > "$E/settings.json"
+_eo="$(sh0 --dir "$E" 2>&1)"
+t_has "no registry: the dry run says the block is kept" "$_eo" "autoMode.environment: kept as it is"
+sh0 --apply --dir "$E" >/dev/null 2>&1
+t_has "...and the apply keeps it byte for byte" "$(jq -r '.autoMode.environment[0]' "$E/settings.json")" "has no remote configured"
+EP="$T_TMP/env-private"; mkdir -p "$EP/context-rules/user" "$T_TMP/ws/fixture-repo"; git -C "$T_TMP/ws/fixture-repo" init -q
+printf 'fixture-repo\t%s\tfixture\n' "$T_TMP/ws/fixture-repo" > "$EP/context-rules/user/projects.tsv"
+printf '**Primary use**: fixture work\n' > "$EP/automode-environment.txt"
+_eo="$(HARBOR_SCOPE_PRIVATE="$EP" PORT_ROOT="$T_TMP/ws" sh0 --dir "$E" 2>&1)"
+t_has "a registry: the dry run says what it would write" "$_eo" "autoMode.environment to write:"
+HARBOR_SCOPE_PRIVATE="$EP" PORT_ROOT="$T_TMP/ws" sh0 --apply --dir "$E" >/dev/null 2>&1
+_el="$(jq -r '.autoMode.environment[]' "$E/settings.json")"
+t_has "the apply writes the registry's repos" "$_el" "fixture-repo (local only, no GitHub origin)"
+t_has "...and the private layer's lines" "$_el" "**Primary use**: fixture work"
+t_hasnt "...and drops the stale home-directory line" "$_el" "has no remote configured"
+t_eq "soft_deny is untouched" '["$defaults"]' "$(jq -c '.autoMode.soft_deny' "$E/settings.json")"
+_eo="$(HARBOR_SCOPE_PRIVATE="$EP" PORT_ROOT="$T_TMP/ws" sh0 --dir "$E" 2>&1)"
+t_has "a second run finds it current" "$_eo" "autoMode.environment matches a fresh render"
 
 t_done

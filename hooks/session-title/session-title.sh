@@ -12,6 +12,8 @@
 # the operator's (/rename): print nothing. Over 50: print nothing and send a systemMessage naming the limit.
 # Empty or missing file, any error: print nothing, exit 0.
 set -u
+# The one definition of the limit: the note that asks for a title (context-rules/user/session-title-missing.sh) reads this line.
+TITLE_MAX=50
 trap 'exit 0' EXIT
 case "${1-}" in -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 command -v jq >/dev/null 2>&1 || exit 0
@@ -37,8 +39,8 @@ T="$(head -n 1 "$F" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')" |
 [ -n "$T" ] || exit 0
 
 N="$(jq -nr --arg t "$T" '$t | length' 2>/dev/null)" || exit 0   # codepoints; wc -m counts bytes under LC_ALL=C
-if [ "${N:-0}" -gt 50 ]; then
-  jq -n --arg m "session-title: title refused, $N characters; the limit is 50. Shorten $F" '{systemMessage: $m}' 2>/dev/null
+if [ "${N:-0}" -gt "$TITLE_MAX" ]; then
+  jq -n --arg m "session-title: title refused, $N characters; the limit is $TITLE_MAX. Shorten $F" '{systemMessage: $m}' 2>/dev/null
   exit 0
 fi
 # The operator's /rename wins: only an empty, identical or self-applied session_title lets us speak.

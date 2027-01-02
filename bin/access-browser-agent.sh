@@ -51,6 +51,8 @@ set -eu
 
 HERE="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 ROOT="${HERE%/bin}"
+# The installed copy keeps its lists under bin/, which no session can edit; a checkout keeps them beside bin/.
+DATA="$ROOT"; [ ! -d "$HERE/contracts" ] || DATA="$HERE"
 # Every byte this agent prints passes bin/access-redact.sh (contracts/secret-intake.md): stdout carries page text and
 # stderr the hand-offs that quote it, and both are what an agent reads. One re-exec, each stream filtered on its own,
 # the inner exit status kept (`|| _rx=$?`: under set -e a failing run would end the subshell before it is recorded).
@@ -70,18 +72,22 @@ LOG_FD=2
 log_init browser-agent
 
 ROUTER='contracts/browser-routing.md, row 4'
-HOSTS_FILE="$ROOT/contracts/browser-agent-hosts.txt"
+HOSTS_FILE="$DATA/contracts/browser-agent-hosts.txt"
 # The private layer's own hosts (internal UIs and client tools; core names none), read after the core list. The
 # env is the test seam; absent is the core list alone (contracts/private-layer.md).
-PRIV_HOSTS="${HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS:-}"
-if [ -z "$PRIV_HOSTS" ]; then
-  _pd="$(sh "$HERE/scope-roots.sh" --private 2>/dev/null || :)"
+PRIV_HOSTS="${HARBOR_ACCESS_BROWSER_PRIVATE_HOSTS:-}"; PRIV_LOST=''
+if [ -z "$PRIV_HOSTS" ]; then   # it answers with a path whether or not a layer is there; a failure leaves the layer's blocked sites unknown
+  _pd="$(sh "$HERE/scope-roots.sh" --private 2>/dev/null)" || { _pd=''; [ ! -f "$HERE/scope-roots.sh" ] || PRIV_LOST=1; }
   [ -z "$_pd" ] || PRIV_HOSTS="$_pd/browser-hosts.txt"
 fi
 # harbor#1768: the hosts the operator said yes to in a dialog (the server's confirm_allow_host writes them; this machine's
 # own state, so a yes never dirties a checkout), and the clients' live sites, which open in a blank lane only.
 ADDED_HOSTS="$HOME/.local/state/harbor/chrome-hosts.txt"
 CLIENT_HOSTS=''; case "$PRIV_HOSTS" in */*) CLIENT_HOSTS="${PRIV_HOSTS%/*}/browser-client-hosts.txt" ;; esac
+# harbor#1957: sites whose own rules bar AI agents, core's list and the private layer's. It outranks every list above.
+BLOCKED_FILE="$DATA/contracts/browser-blocked-hosts.txt"
+PRIV_BLOCKED=''; case "$PRIV_HOSTS" in */*) PRIV_BLOCKED="${PRIV_HOSTS%/*}/browser-blocked-hosts.txt" ;; esac
+HUMAN_FILE="$DATA/contracts/human-check-words.txt"   # what a page says when it asks for a person; an agent never answers
 # The extension token lives only in the Keychain, under this ref in the access register (harbor#1205); attach
 # uses it when registered, so Chrome connects without the Allow click. A token in the caller's env stays refused.
 TOKEN_REF='playwright-extension-token'
@@ -123,7 +129,7 @@ CONFIRM="${HARBOR_ACCESS_BROWSER_CONFIRM:-}"
 # per-call HARBOR_ACCESS_BROWSER_CONFIRM=<ref>: the live-change list (harbor#1541), one per line, which
 # the MCP server reads too. Whole words, so status text (Paused, Removed, Payments) passes; the label
 # comes from a fresh snapshot (_guard). Missing or empty, every guarded verb is refused (_live_check).
-LIVE_WORDS="$ROOT/contracts/live-change-words.txt"
+LIVE_WORDS="$DATA/contracts/live-change-words.txt"
 DESTRUCTIVE="$(sed 's/#.*//' "$LIVE_WORDS" 2>/dev/null | tr -s ' 	' '  ' | sed 's/^ //; s/ $//' | grep -v '^$' || :)"
 
 _usage() { sed -n '/^#   harbor chrome attach/,/^#   harbor chrome <verb>/p' "$0" | sed 's/^# \{0,2\}//'; }
@@ -279,10 +285,13 @@ _loopback_ok() {
 # caller: a config also takes launch args and proxies. Chromium keeps the LAST --enable-features, and Playwright passes
 # its own first, so the list repeats the pinned CLI's two (CDPScreenshotNewSurface, SkipListAccountsWithoutGaiaCookies,
 # read from @playwright/cli@0.1.24's playwright-core and unchanged in 0.1.26's) and adds WebMCP; a new pin re-reads them.
+# --disable-blink-features= is given empty because the CLI adds one of its own when it sees none, and that one hides from the
+# page that the browser is automated (harbor#1957). The sign-in window keeps the CLI's default: a person acts there, no agent.
 # With `blank`, the tracker block of bin/access-browser-tracker.mjs too (harbor#1768): an init page the CLI runs in every tab
 # before it navigates, and no service worker, whose requests would pass it by.
 _cli_config() { # [blank]
   mkdir -p "$WORKDIR"; rm -f "$WORKDIR/.trackers-blocked"; _cx=''
+  _rr="$(_resolver_rules)" || _refuse "the list of blocked sites does not read: $BLOCKED_FILE" 'harbor chrome hosts   # the lists it reads'
   if [ "${1:-}" = blank ]; then
     case "$HERE$WORKDIR" in *[\"\\]*) _refuse "a path with a quote or a backslash cannot be written into the browser's config: $WORKDIR" "export TMPDIR=<a plain path>" ;; esac
     printf 'exports.default = require("%s/access-browser-tracker.mjs").init("%s/.trackers-blocked");\n' "$HERE" "$WORKDIR" > "$WORKDIR/trackers.init.cjs"
@@ -291,7 +300,17 @@ _cli_config() { # [blank]
   # timeouts.settle (harbor#1778): the CLI waits this long after every command, a read included (its default 500 ms was the
   # rpc of text, state, timing, scroll and the scripted click). 100 ms still lets a click's own requests start; a click's
   # reply looks again for what changed when it sees nothing (withChange), and a navigation is waited on to load either way.
-  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP"]}%s},"timeouts":{"settle":%s}}\n' "$_cx" 100 > "$WORKDIR/cli.config.json"
+  printf '{"browser":{"launchOptions":{"args":["--enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies,WebMCP","--disable-blink-features=","--host-resolver-rules=%s"]}%s},"timeouts":{"settle":%s}}\n' "$_rr" "$_cx" 100 > "$WORKDIR/cli.config.json"
+}
+# Chrome's own half of the blocked list (harbor#1957): each name, and every name under it, resolves to nothing, so a click, a
+# redirect, a pop-up or a page's own request never reaches the site. The CLI's network.blockedOrigins cannot do this: Playwright
+# continues a redirected request without asking its route (playwright-core 1.64's crNetworkManager, read 2026-12-28).
+_resolver_rules() { # one rule list; 1 when the lists are empty or hold a line that is no plain host
+  { cat "$BLOCKED_FILE"; [ -z "$PRIV_BLOCKED" ] || [ ! -f "$PRIV_BLOCKED" ] || cat "$PRIV_BLOCKED"; } 2>/dev/null | awk '
+    /^[ \t]*(#|$)/ { next }
+    /[^a-z0-9.-]/ || /^[.-]/ || /[.-]$/ || /[.][.]/ || !/[.]/ { bad = 1; exit }
+    { printf "%sMAP %s ~NOTFOUND,MAP *.%s ~NOTFOUND", (n++ ? "," : ""), $0, $0 }
+    END { exit bad || n == 0 }'
 }
 _headless_lane() {
   [ -e "$WORKDIR/.headless" ] && command -v jq >/dev/null 2>&1 || return 1
@@ -326,8 +345,26 @@ _host_listed() { # <url> <file>...
 # A client's live site (harbor#1768, the operator 2026-12-10): a blank lane only, and only with the trackers blocked, so a
 # visit leaves no session in the client's data. It outranks the other lists: a line in both is still a client's site.
 _client_host() { _host_listed "$1" "$CLIENT_HOSTS"; }
+# A site whose own rules bar AI agents (harbor#1957). Asked before every other list, and no option passes it. http:// and
+# HTTPS:// are asked too, so the refusal names the real reason.
+_blocked_host() {
+  case "$1" in [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) _host_listed "https://${1#*://}" "$BLOCKED_FILE" "$PRIV_BLOCKED" ;; *) return 1 ;; esac
+}
+# The lasting record of what agents opened (harbor#1957; the MCP server writes the same file): time, session, verb, host, what
+# came of it, the --ui= reason. A host, never the address or page text; the session folder's own logs go with the session.
+_site_log() { # <verb> <url> <opened|blocked-site|human-check|signed-out|signin> [reason]
+  _slf="$HOME/.local/state/harbor/chrome-sites.tsv"; _slh="$(_url_host "$2" | sed -e 's/.*@//' -e 's/:[0-9]*$//')"
+  { mkdir -p "${_slf%/*}" && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$S" "$1" "$_slh" "$3" "$(printf '%s' "${4:--}" | tr '\t\r\n' '   ')" >> "$_slf"; } 2>/dev/null || :
+}
+_blocked_refuse() { # <url> — the one answer, naming the route in the platform's own card
+  _site_log "$VERB" "$1" blocked-site "${UI_WHY:-}"
+  _bh="$(_url_host "$1")"; _bc="$(_card_for_host "$_bh")"; _bu=''; [ -z "$_bc" ] || _bu="$(_card_field "$_bc" use)"
+  _refuse "blocked site: $_bh bars AI agents from its website, so no browser here opens it and no reason changes that (contracts/browser-blocked-hosts.txt)" \
+    "${_bu:+take the route in ${_bc##*/}: $_bu; }what no official API or connector covers, a person does in their own browser"
+}
 # A URL harbor chrome opens: a listed host; in a blank lane only, a loopback dev server or a client's live site.
 _host_ok() {
+  ! _blocked_host "$1" || return 1
   if _loopback_ok "$1"; then _headless_lane; return; fi
   if _client_host "$1"; then _headless_lane && [ -e "$WORKDIR/.trackers-blocked" ]; return; fi
   _host_listed "$1" "$HOSTS_FILE" "$PRIV_HOSTS" "$ADDED_HOSTS"
@@ -450,7 +487,7 @@ _signin_url() { # <url>
   case "$_sh" in login.*|signin.*|accounts.*|auth.*|sso.*|id.*|identity.*|passport.*) return 0 ;; esac
   printf '%s' "$_sp" | tr '/' '\n' | /usr/bin/grep -qxE '(login|signin|sign-in|log-in|logon|authorize|accountchooser|servicelogin|uas|checkpoint|oauth2?|sso)(\.(php|html?|aspx?|jsp))?'
 }
-_url_host() { printf '%s' "$1" | sed -E 's#^[a-z]+://([^/?#]*).*#\1#' | LC_ALL=C tr 'A-Z' 'a-z'; }
+_url_host() { printf '%s' "$1" | sed -E 's#^[A-Za-z]+://([^/?#]*).*#\1#' | LC_ALL=C tr 'A-Z' 'a-z'; }
 # The access register's directory ($HARBOR_ACCESS_DIR, else the private layer's access/); nothing when there is none.
 _access_dir() {
   _ad="${HARBOR_ACCESS_DIR:-}"
@@ -580,7 +617,7 @@ _hidden_check() { # <held output>
 # Chromes always draw and are not probed. The note goes to stderr: verify greps a read's stdout for its expect literal.
 _frames_note() {
   [ ! -e "$WORKDIR/.agent" ] && [ ! -e "$WORKDIR/.headless" ] || return 0
-  _fp="$(awk -F '\t' '$1 == "frames" { print substr($0, 8); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+  _fp="$(awk -F '\t' '$1 == "frames" { print substr($0, 8); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
   _fd=''; [ -z "$_fp" ] || _fd="$(_cli_run "-s=$S" --raw eval "$_fp" 2>/dev/null)" || _fd=''
   case "$_fd" in
     *none*) printf '[the page draws no frames: it is hidden. What a site draws on a frame (streamed sections, lazy panels, charts) may be missing from this read: harbor chrome front, then read again]\n' >&2 ;;
@@ -589,11 +626,9 @@ _frames_note() {
   esac
 }
 
+_fold() { LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed 's/Ą/ą/g; s/Č/č/g; s/Ę/ę/g; s/Ė/ė/g; s/Į/į/g; s/Š/š/g; s/Ų/ų/g; s/Ū/ū/g; s/Ž/ž/g'; }   # lower case, Lithuanian too
 # Lower-cased words of $1, space-padded; non-ASCII bytes stay letters (š, ė).
-_words() {
-  printf ' %s ' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed 's/Ą/ą/g; s/Č/č/g; s/Ę/ę/g; s/Ė/ė/g; s/Į/į/g; s/Š/š/g; s/Ų/ų/g; s/Ū/ū/g; s/Ž/ž/g' \
-    | LC_ALL=C tr -c 'a-z0-9\200-\377' ' ' | tr -s ' '
-}
+_words() { printf ' %s ' "$1" | _fold | LC_ALL=C tr -c 'a-z0-9\200-\377' ' ' | tr -s ' '; }
 _destructive() { # <label> — prints the first entry of $DESTRUCTIVE (a word or a phrase) it carries
   _w=" $(_words "$1") "
   _old_ifs="$IFS"; IFS='
@@ -615,45 +650,154 @@ _copy_click() { # <label>
   case " ${_cw#* copy }" in *' key '*|*' token '*|*' secret '*) return 0 ;; esac
   return 1
 }
+# A vendor's consent (harbor#1910, contracts/secret-intake.md): granting an app access is the operator's yes each time, so an
+# agent's call here never commits on an OAuth page; the MCP tool confirm_consent does, once they said it. Same rules as
+# access-chrome-mcp.ts consentUrl, nameOf, grants and declines. The operator's own terminal is not held.
+_consent_url() { # <url>
+  _su="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | sed 's/[?#].*//')"
+  case "$_su" in http://*/*|https://*/*) _sp="${_su#*://}"; _sp="/${_sp#*/}" ;; *) return 1 ;; esac
+  # a letter or digit written as %xx in a path is only ever a disguise
+  printf '%s' "$_sp" | /usr/bin/grep -qE '%(3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])' && return 0
+  case "${_sp%/}/" in */authorize/|*/authorise/) case "${_sp%/}" in */authorize|*/authorise) return 0 ;; esac ;; esac
+  case "$_sp/" in */privacy/consent/*|/u/consent/*) return 0 ;; */oauth/applications/*) return 1 ;; esac
+  case "$_sp" in */doc/*|*/docs/*|*/documentation/*|*/guide/*|*/guides/*|*/help/*|*/support/*|*/learn/*|*/blog/*) return 1 ;; esac
+  case "${_su#*://}" in
+    doc.*|docs.*|developer.*|developers.*|learn.*|help.*|support.*) return 1 ;;
+    login.*|signin.*|accounts.*|auth.*|sso.*|id.*|identity.*|passport.*) case "$_sp/" in */consent/*) return 0 ;; esac ;;
+  esac
+  printf '%s' "$_sp" | tr '/' '\n' | /usr/bin/grep -qxE '(oauth2?|authori[sz]e)(\.(php|html?|aspx?|jsp))?'
+}
+_unquoted() { # <label> — a name with a colon comes in YAML's single quotes: 'button "Authorize: Acme"'
+  case "$1" in "'"*) printf '%s' "$1" | sed -E "s/^'//; s/'[[:space:]]*:?[[:space:]]*\$//; s/''/'/g" ;; *) printf '%s' "$1" ;; esac
+}
+_button_name() { # <label> — the button as a reader names it: `button "Allow"` and a nameless button over `generic: Allow` are Allow
+  _unquoted "$1" | sed -E -e 's/^[a-z]+ "(([^"\\]|\\.)*)".*/\1/' -e 't q' -e 's/^[a-z]+//' -e 's/(^| )- [a-z]+/ /g' -e 's/[:"]/ /g' -e ':q' -e 's/\\(.)/\1/g' \
+    | LC_ALL=C sed "s/$(printf '\302\240')/ /g; s/$(printf '\342\200')[$(printf '\200-\212\257')]/ /g; s/$(printf '\341\232\200')/ /g; s/$(printf '\342\201\237')/ /g; s/$(printf '\343\200\200')/ /g" | tr -s ' ' | sed 's/^ //; s/ $//'   # any Unicode space reads as a space
+}
+_consent_place() { # <url> — a page that calls itself a consent: Approve grants there (harbor#1978); elsewhere it approves an invoice or a review
+  case "$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z' | sed 's/[?#].*//')" in https://consent.*|http://consent.*|*://?*/consent|*://?*/consent/*) return 0 ;; esac
+  return 1
+}
+_grants() { # <label> <url> — a button that says it anywhere; anything else (a link, a row) only where it starts with it
+  _gw=" $(_words "$(_button_name "$1")" | sed 's/^ *//; s/ *$//') "; _gx=''; ! _consent_place "$2" || _gx='approve patvirtinti'
+  case "$1" in button*|"'button"*) ;; *) _gw="^$_gw" ;; esac
+  # shellcheck disable=SC2086 # $_gx is words
+  for _gp in authorize authorise 'allow access' 'grant access' 'approve access' autorizuoti įgalioti 'leisti prieigą' 'suteikti prieigą' 'patvirtinti prieigą' $_gx; do
+    case "$_gw" in "^ $_gp "*) return 0 ;; '^'*) ;; *" $_gp "*) return 0 ;; esac
+  done
+  return 1
+}
+_consent_guard() { # <verb> [<ref> <label>]
+  [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || _enforced || return 0
+  # Asked of the page, not read off the tab list, where the page's title stands beside it.
+  _cq="$(awk -F '\t' '$1 == "page-url" { print substr($0, 10); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
+  [ -n "$_cq" ] || _refuse "no page-url row in contracts/browser-script.tsv, so $1 cannot be checked for a consent" 'git checkout -- contracts/browser-script.tsv'
+  mkdir -p "$WORKDIR"; _co="$WORKDIR/.consent-url"
+  _cli_run "-s=$S" --raw eval "$_cq" >"$_co" 2>/dev/null || { _gone_check "$_co"; : >"$_co"; }
+  _cu="$(jq -r 'strings' "$_co" 2>/dev/null || sed -n 's/^"\(.*\)"$/\1/p' "$_co")"; rm -f "$_co"
+  [ -n "$_cu" ] || _refuse "$1 refused: the page's address could not be read, so a consent page cannot be told from another" 'harbor chrome tab-list'
+  _cn=''; [ -z "${2:-}" ] || _cn="$(_button_name "$3")"
+  _cd="$(_words "$_cn" | sed 's/^ *//; s/ *$//')"
+  if _consent_url "$_cu"; then
+    case "$1:$_cd" in click:*|dblclick:*)
+      case "$_cd" in cancel|deny|decline|reject|back|'go back'|no|'no thanks'|'not now'|atšaukti|atmesti|atgal|ne) return 0 ;; esac ;;
+    esac
+  else
+    [ -n "${2:-}" ] && _grants "$3" "$_cu" || return 0
+  fi
+  _cr="${2:-}"; _ct="'$_cn' ($_cr) "   # no quote inside a ${x:-word}: macOS's sh reads it as an opening one
+  [ -n "$_cr" ] || { _cr='<ref of that button>'; _cn="<the button's name>"; _ct=''; }
+  _handoff "consent $1 refused: ${_ct}on $(_url_host "$_cu") may grant an app access, and that is the operator's yes each time (harbor#1910)" \
+    "only for an app the operator named in this turn: mcp__harbor_chrome__confirm_consent with args [\"$_cr\", \"$_cn\", \"<the app>\", \"$(_url_host "$_cu")\"]"
+}
+# The ways to commit that name no button, or press at a place rather than on the one judged (access-chrome-mcp.ts consentKeys).
+# Typing counts: a typed space or line break activates the focused button. Moving keys pass.
+_consent_keys() { # <arg>... of $VERB
+  _ck=''; _cs=''; _cf=''
+  for _a in "$@"; do case "$_a" in --submit) _cs=1 ;; --real|--force|--modifiers=*) _cf=1 ;; -*) ;; *) [ -n "$_ck" ] || _ck="$_a" ;; esac; done
+  case "$VERB" in
+    press|keydown|keyup)
+      case "${_ck#Shift+}" in Tab|Escape|PageUp|PageDown|Home|End|ArrowUp|ArrowDown|ArrowLeft|ArrowRight) return 0 ;; esac ;;
+    fill) [ -n "$_cs" ] || return 0 ;;
+    click|dblclick|check|uncheck|select) [ -n "$_cf" ] || return 0 ;;
+    mousedown|drag|type) ;;
+    *) return 0 ;;
+  esac
+  _consent_guard "$VERB"
+}
 # The agent Chrome or the headless lane with no window: a page's Copy lands in that Chrome's own clipboard, never the
 # macOS one, so --value-clipboard reads and empties the operator's (2026-11-23). attach --show writes .shown.
 _no_window() { { [ -e "$WORKDIR/.agent" ] || [ -e "$WORKDIR/.headless" ]; } && [ ! -e "$WORKDIR/.shown" ]; }
 _live_check() { # the list itself: without it no label can be judged, so nothing that commits runs
   [ -n "$DESTRUCTIVE" ] || _refuse 'no live-change words: contracts/live-change-words.txt is missing or empty, so no label can be checked' 'git checkout -- contracts/live-change-words.txt'
 }
-# press/keydown Enter or Space, and fill/type --submit, commit what the focus sits on (harbor#1541): the fixed
-# submit-focus/submit-of probe of contracts/browser-script.tsv reads the label of that control and of its form's
-# submit buttons, and a live-change label is refused as a click on it is. A probe that cannot answer refuses too.
+# press/keydown/keyup of Enter or Space, a typed line break or space, and fill/type --submit commit what the focus sits on
+# (harbor#1541, harbor#1913; access-chrome-mcp.ts submitGuard says why): the fixed submit-focus/submit-of/space-focus probe
+# of contracts/browser-script.tsv reads the label of that control and, but for a typed space, of its form's submit buttons,
+# and a live-change label is refused as a click on it is. A probe that cannot answer refuses too.
+_has_break() { case "$1" in *"$(printf '\r')"*|*'
+'*) return 0 ;; esac; return 1; }
+_submit_key() { # <key or chord>: does a part of it press Enter or Space
+  if _has_break "$1"; then return 0; fi
+  case "+$1+" in *+Enter+*|*+NumpadEnter+*|*+Space+*|*'+ +'*) return 0 ;; esac
+  return 1
+}
 _submit_guard() { # <arg>... of $VERB
-  _sk=''; _sr=''; _ss=''
-  for _a in "$@"; do case "$_a" in --submit) _ss=1 ;; -*) ;; *) [ -n "$_sk" ] || _sk="$_a" ;; esac; done
+  _sk=''; _sr=''; _ss=''; _st=''; _sn=submit-focus; _sw='--submit'; _sh=''
+  for _a in "$@"; do case "$_a" in --submit) _ss=1 ;; -*) ;; *) [ -n "$_sk" ] || _sk="$_a"; _st="$_st$_a" ;; esac; done
   case "$VERB" in
-    press|keydown) printf '%s' "$_sk" | grep -Eq '^([A-Za-z]+\+)*(Enter|NumpadEnter|Space| )$' || return 0 ;;
-    type) [ -n "$_ss" ] || return 0; _sk='' ;;
-    fill) [ -n "$_ss" ] || return 0; _sr="$_sk"
+    press|keydown|keyup) _submit_key "$_sk" || return 0
+      _sw="'$_sk'"; if _has_break "$_sk"; then _sw='a line break'; fi ;;
+    type)
+      if [ -z "$_ss" ]; then
+        if _has_break "$_st"; then _sw='a typed line break'
+        else case "$_st" in *' '*) _sw='a typed space'; _sn=space-focus ;; *) return 0 ;; esac; fi
+        _sh='fill <ref> <text> for text meant for a field (it presses no key), or '
+      fi ;;
+    fill) [ -n "$_ss" ] || return 0; _sr="$_sk"; _sn=submit-of
       case "$_sr" in e[0-9]*|f[0-9]*e[0-9]*) case "$_sr" in *[!abcdefghijklmnopqrstuvwxyz0-9]*) _sr='' ;; esac ;; *) _sr='' ;; esac
       [ -n "$_sr" ] || _refuse "fill --submit takes a snapshot ref, not '$_sk': a selector carries no label for the live-change check" 'harbor chrome snapshot' ;;
     *) return 0 ;;
   esac
   _live_check
-  _sn=submit-focus; [ -z "$_sr" ] || _sn=submit-of
-  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+  _fn="$(awk -F '\t' -v k="$_sn" '$1 == k { print substr($0, length(k) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
   [ -n "$_fn" ] || _refuse "no $_sn row in contracts/browser-script.tsv, so $VERB cannot be checked" 'git checkout -- contracts/browser-script.tsv'
   _o="$WORKDIR/.submit-probe"; mkdir -p "$WORKDIR"
   _cli_run "-s=$S" --raw eval "$_fn" ${_sr:+"$_sr"} > "$_o" 2>/dev/null \
     || { _gone_check "$_o"; _refuse "no answer from the submit probe, so $VERB cannot be checked for a live change" 'harbor chrome snapshot'; }
-  _sl="$({ jq -r 'if type == "string" then . else tostring end' "$_o" 2>/dev/null || cat "$_o"; } | tr -s ' \t\n' '   ' | sed 's/^ //; s/ $//' | cut -c1-200)"
-  case "$VERB" in press|keydown)
+  _sl="$({ jq -r 'if type == "string" then . else tostring end' "$_o" 2>/dev/null || cat "$_o"; } | LC_ALL=C tr '[:cntrl:]' ' ' | tr -s ' ' | sed 's/^ //; s/ $//' | cut -c1-200)"   # the page's text, printed below: no control character
+  case "$VERB" in press|keydown|keyup|type)
     if _no_window && _copy_click "$_sl"; then
-      _refuse "copy key refused: '$_sk' on the focused '$_sl' would copy into the headless Chrome's own clipboard, never the macOS one" 'harbor chrome snapshot, then harbor chrome intake <ref of that Copy> rotate <id>'
+      _refuse "copy key refused: $_sw on the focused '$_sl' would copy into the headless Chrome's own clipboard, never the macOS one" 'harbor chrome snapshot, then harbor chrome intake <ref of that Copy> rotate <id>'
     fi ;;
   esac
   if _hit="$(_destructive "$_sl")"; then
-    case "$VERB" in fill|type) _sw='--submit' ;; *) _sw="'$_sk'" ;; esac
-    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — a live change you were asked for takes one deliberate click, not a new question (D-97)" 'harbor chrome snapshot, then HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button'
+    _handoff "destructive $VERB refused: $_sw would commit '$_sl', which matches '$_hit' — a live change you were asked for takes one deliberate click, not a new question (D-97)" "harbor chrome snapshot, then ${_sh}HARBOR_ACCESS_BROWSER_CONFIRM=<ref> harbor chrome click <ref> on that button"
   fi
 }
 
+# Does the page ask whether a person is there (harbor#1957, contracts/human-check-words.txt)? An agent never answers it.
+_human_words() { # <label|frame|title|url> <text>; frame: a control in a frame of its own, where the plain lines count too
+  printf '%s' "$2" | LC_ALL=C tr '\n\t' '  ' | _fold | tr -s ' ' | awk -v f="$HUMAN_FILE" -v m="$1" '
+    { t = t $0 }
+    END { r = 1; sub(/^ +/, "", t); sub(/[. ]+$/, "", t)
+      while ((getline p < f) > 0) {
+        if (p ~ /^[ \t]*(#|$)/) continue
+        k = "label"; if (match(p, /^(frame|title|url): /)) { k = substr(p, 1, RLENGTH - 2); p = substr(p, RLENGTH + 1) }
+        if (k == "title") { if (m == k && t == p) r = 0 } else if (k == "url") { if (m == k && t ~ p) r = 0 }
+        else if ((m == k || m == "frame") && index(t, p)) r = 0
+      }
+      exit r }'
+}
+_human_page() { # <CLI output file> — a page that is only the question, by its address or its title
+  _hu="$(sed -n 's/^- Page URL: //p' "$1" | tail -1)"; _ht="$(sed -n 's/^- Page Title: //p' "$1" | tail -1)"
+  [ -n "$_hu" ] && _human_words url "$_hu" && return 0
+  [ -n "$_ht" ] && _human_words title "$_ht"
+}
+_human_refuse() { # <what asked>
+  _handoff "human check: $1 asks whether a person is here, and an agent never answers that, in this browser or another" \
+    "leave the page: take the site's API or connector, or tell the operator which step they have to do there themselves"
+}
 # click/dblclick: take a fresh full snapshot (a partial one replaces the CLI's ref
 # table and breaks the next click; refs are element-bound, so a full one keeps
 # them), read the target's label and box, and refuse a destructive label unless
@@ -690,6 +834,10 @@ _guard() { # <verb> <ref>
   [ -n "$_rec" ] || _refuse "ref $2 is not in the current snapshot (stale after a page change)" 'harbor chrome snapshot'
   G_ROOT="$(printf '%s' "$_rec" | cut -f1)"; G_FRAME="$(printf '%s' "$_rec" | cut -f2)"
   G_BOX="$(printf '%s' "$_rec" | cut -f3)"; G_LABEL="$(printf '%s' "$_rec" | cut -f4- | tr -s ' 	' ' ' | sed 's/^ *- //; s/ $//')"
+  # The widget is a frame of its own, so there the whole frame speaks; on the page itself only the target's own label does.
+  _hm=label; _hf="$G_LABEL"; [ "$G_FRAME" = "$G_ROOT" ] || [ "$G_FRAME" = - ] || { _hm=frame; _hf="$_hf $(/usr/bin/grep -F "[ref=${G_FRAME#-}e" "$_g" || :)"; }
+  if _human_words "$_hm" "$_hf"; then _human_refuse "'$G_LABEL' ($2)"; fi
+  case "$1" in click|dblclick|check|uncheck|select|intake) _consent_guard "$1" "$2" "$G_LABEL" ;; esac
   if _hit="$(_destructive "$G_LABEL")"; then
     if [ "$CONFIRM" = "$2" ]; then
       log_warn "operator-confirmed destructive $1: '$G_LABEL' ($2, matches '$_hit')"
@@ -729,6 +877,13 @@ _force_click() { # <ref> [button]
         sub(/^ *- /, "", l); gsub(/  +/, " ", l); sub(/ +$/, "", l); print r "\t" l
       }
     }' "$WORKDIR/harbor-guard.yml")"
+  if [ -n "$_over" ] && { [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || _enforced; }; then   # harbor#1910: no confirm passes a consent
+    printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do ! _grants "$_l" "${_cu:-}" || printf '%s\t%s\n' "$_r" "$_l"; done > "$WORKDIR/harbor-force.hit"
+    if [ -s "$WORKDIR/harbor-force.hit" ]; then
+      IFS='	' read -r _r _l < "$WORKDIR/harbor-force.hit"
+      _handoff "consent click refused: the press at $_xy lands on or through '$(_button_name "$_l")' ($_r), which may grant an app access (harbor#1910)" "harbor chrome click $1"
+    fi
+  fi
   if [ -n "$_over" ] && [ "$CONFIRM" != "$1" ]; then
     printf '%s\n' "$_over" | while IFS='	' read -r _r _l; do
       if _hit="$(_destructive "$_l")"; then printf '%s\t%s\t%s\n' "$_r" "$_l" "$_hit"; fi
@@ -761,6 +916,10 @@ case "$VERB" in
     if [ -n "$CLIENT_HOSTS" ] && [ -f "$CLIENT_HOSTS" ]; then
       printf "# %s (clients' live sites: blank lane only, trackers blocked)\n" "$CLIENT_HOSTS"; grep -vE '^[[:space:]]*(#|$)' "$CLIENT_HOSTS" || :
     fi
+    for _hf in "$BLOCKED_FILE" "$PRIV_BLOCKED"; do
+      [ -n "$_hf" ] && [ -f "$_hf" ] || continue
+      printf '# %s (blocked: no browser here opens these, whatever a list above says)\n' "$_hf"; grep -vE '^[[:space:]]*(#|$)' "$_hf" || :
+    done
     printf '# built in (_loopback_ok), blank lane only: http://localhost:<port> and http://127.0.0.1:<port>, port 1024-65535, for local dev servers\n'
     exit 0 ;;
 esac
@@ -774,6 +933,15 @@ _pe="$(_pw_env)"
 [ -z "$_pe" ] || _refuse "PLAYWRIGHT_* set in the environment: $_pe" "unset $_pe"
 [ ! -e "$HOME/.playwright" ] || _refuse "$HOME/.playwright exists; the CLI would read its config" "mv '$HOME/.playwright' '$HOME/.playwright.disabled'"
 [ -f "$HOSTS_FILE" ] || _refuse "missing host allowlist: $HOSTS_FILE" 'git checkout -- contracts/browser-agent-hosts.txt'
+_reads() { grep -qE '^[[:space:]]*[^#[:space:]]' "$1" 2>/dev/null; }   # a list that can be read and holds a line
+_reads "$BLOCKED_FILE" || _refuse "missing list of blocked sites (absent, empty or unreadable): $BLOCKED_FILE" 'git checkout -- contracts/browser-blocked-hosts.txt'
+# A private layer that admits hosts says which it blocks, even if none: without that file its blocked sites would count as open.
+[ -z "$PRIV_LOST" ] || _refuse 'the private layer cannot be found, so the sites it blocks are not known' "sh $HERE/scope-roots.sh --private   # says why"
+{ [ ! -e "$PRIV_HOSTS" ] && [ ! -e "$PRIV_BLOCKED" ]; } || [ -r "$PRIV_BLOCKED" ] || _refuse "missing list of blocked sites in the private layer: $PRIV_BLOCKED (absent or unreadable)" 'git -C <the private layer> pull --ff-only   # a file with no line in it will do'
+_resolver_rules >/dev/null || _refuse "the list of blocked sites does not read: $BLOCKED_FILE${PRIV_BLOCKED:+ or $PRIV_BLOCKED} holds a line that is no plain host (a space or a carriage return after it counts), so the site it means would open" 'one bare lower-case host a line, its comment on the line above'
+_reads "$HUMAN_FILE" || _refuse 'no human-check words: contracts/human-check-words.txt is absent, empty or unreadable, so no page can be checked' 'git checkout -- contracts/human-check-words.txt'
+_hw=0; _human_words url - >/dev/null 2>&1 || _hw=$?   # 1 is no match; more is a pattern awk cannot read, which would pass for one
+[ "$_hw" -le 1 ] || _refuse 'no human-check words: a url: pattern in contracts/human-check-words.txt does not read, so no page can be checked' 'git checkout -- contracts/human-check-words.txt'
 # Per call, never exported: set on any other verb, it is set session-wide.
 case "$VERB" in
   click|dblclick|hover|check|uncheck|select) ;;
@@ -1003,6 +1171,7 @@ OSA
       mkdir -p "$AGENT_PROFILE" && chmod 700 "$AGENT_PROFILE" || _refuse "could not create the agent profile at $AGENT_PROFILE" "ls -ld '${AGENT_PROFILE%/*}'"
       DEBUG='pw:mcp:relay,pw:mcp:error'; export DEBUG
       printf '%s\t%s\n' "$S" "$(date +%s)" > "$SIGNIN_OWNER" 2>/dev/null || :
+      [ -z "${1:-}" ] || _site_log signin "$1" signin 'a window for the operator'
       _si_rc=0; _cli_run "-s=$SIGNIN_SESSION" open --browser=chrome "--profile=$AGENT_PROFILE" --headed ${1:+"$1"} || _si_rc=$?
       [ "$_si_rc" -eq 0 ] || rm -f "$SIGNIN_OWNER"
     }
@@ -1071,6 +1240,7 @@ OSA
           [ -f "$_ad2/$_c.md" ] || { rm -rf "$_sd"; _refuse "signin --cards: no card $_c in the access register" 'harbor chrome signin --cards a,b,c'; }
           _u="$(_card_goto_url "$_ad2/$_c.md" check)"; [ -n "$_u" ] || _u="$(_card_goto_url "$_ad2/$_c.md" role-check)"
           [ -n "$_u" ] || { rm -rf "$_sd"; _refuse "signin --cards: card $_c has no check: or role-check: line of the form harbor chrome goto <https url>" "add that line to $_c.md"; }
+          ! _blocked_host "$_u" || { rm -rf "$_sd"; _blocked_refuse "$_u"; }
           _host_ok "$_u" || { rm -rf "$_sd"; _refuse "signin --cards: $_c's url is not https on an allowed host" 'harbor chrome hosts'; }
           printf '%s\t%s\n' "$_c" "$_u" >> "$_sd/rest"; _n=$((_n + 1))
         done
@@ -1080,7 +1250,8 @@ OSA
         _si_step 1 "$_n" "$_nc" "$_nu"
         exit 0 ;;
       '') rm -rf "$_sd" ;;
-      *) [ $# -eq 1 ] || _refuse 'signin takes [url], [--cards a,b,c], [--next] or [--done]' 'harbor chrome signin https://ads.google.com/'
+      *) [ $# -eq 1 ] || _refuse 'signin takes [url], [--cards a,b,c], [--next] or [--done]' 'harbor chrome signin https://analytics.google.com/'
+         ! _blocked_host "$1" || _blocked_refuse "$1"
          _host_ok "$1" || _refuse "signin refused: '$1' is not https on an allowed host" 'harbor chrome hosts'
          rm -rf "$_sd" ;;
     esac
@@ -1119,7 +1290,7 @@ OSA
   timing|vitals)
     [ $# -eq 0 ] || _refuse "$VERB takes no arguments; its expression is fixed" "harbor chrome $VERB"
     # One fixed, read-only function from contracts/browser-script.tsv, which the MCP route reads too: eval stays refused.
-    _fn="$(awk -F '\t' -v v="$VERB" '$1 == v { print substr($0, length(v) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fn="$(awk -F '\t' -v v="$VERB" '$1 == v { print substr($0, length(v) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fn" ] || _refuse "no $VERB row in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
     mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
     trap 'rm -f "$_o"' EXIT INT TERM HUP
@@ -1144,7 +1315,7 @@ OSA
       '') _fn='() => document.body ? document.body.innerText : ""' ;;
       e[0-9]*|f[0-9]*e[0-9]*)
         case "$1" in *[!abcdefghijklmnopqrstuvwxyz0123456789]*) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;; esac
-        _fn="$(awk -F '\t' '$1 == "text-el" { print substr($0, 9); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+        _fn="$(awk -F '\t' '$1 == "text-el" { print substr($0, 9); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
         [ -n "$_fn" ] || _refuse 'no text-el row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;;
       *) _refuse "text takes a snapshot ref (e12, f3e12), not '$1'" 'harbor chrome snapshot' ;;
     esac
@@ -1284,7 +1455,9 @@ OSA
     _max="${1:-300}"
     case "$_max" in ''|*[!0-9]*) _refuse "wait-signin takes seconds: $_max" 'harbor chrome wait-signin 300' ;; esac
     [ "$_max" -ge 10 ] && [ "$_max" -le 900 ] || _refuse "wait-signin waits 10..900 s: $_max" 'harbor chrome wait-signin 300'
-    if [ -e "$WORKDIR/.agent" ]; then
+    _mine=''; [ ! -r "$SIGNIN_OWNER" ] || IFS="$(printf '\t')" read -r _mine _rest < "$SIGNIN_OWNER" || :
+    # Detached, it still opened that window (harbor#1978); one with tabs of its own in the operator's Chrome watches those.
+    if [ -e "$WORKDIR/.agent" ] || { [ "$_mine" = "$S" ] && [ ! -s "$WORKDIR/$OWNED_NAME" ]; }; then
       # The agent Chrome (harbor#1768: 24 of 28 failures here were an agent asking for this): the window signin opened, else
       # this session's own when attach --show gave it one. Signed in is a sign-in page it showed, left for two looks running.
       _si_url() { _cli_run "-s=$1" tab-list 2>/dev/null | sed -n 's/^- [0-9]*: (current) \[.*\](\(.*\))$/\1/p'; }
@@ -1413,9 +1586,9 @@ EOF
       _refuse "intake refused: session $S runs $_w, where the page's Copy reaches the macOS clipboard" "the page's own Copy, then: harbor access $_iop $_iid --value-clipboard"
     fi
     command -v jq >/dev/null 2>&1 || _refuse 'intake needs jq to read the intake-read answer' "$(pkg_hint jq)"
-    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fn="$(awk -F '\t' '$1 == "intake-read" { print substr($0, 13); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     case "$_fn" in *__ARG__*) ;; *) _refuse 'no intake-read row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv' ;; esac
-    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+    _fc="$(awk -F '\t' '$1 == "intake-clear" { print substr($0, 14); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
     [ -n "$_fc" ] || _refuse 'no intake-clear row in contracts/browser-script.tsv' 'git checkout -- contracts/browser-script.tsv'
     [ -z "$CONFIRM" ] || [ "$CONFIRM" = "$_iref" ] \
       || _refuse "HARBOR_ACCESS_BROWSER_CONFIRM=$CONFIRM does not name this target ($_iref); it confirms one call on one ref"
@@ -1491,11 +1664,12 @@ EOF
         -*) _refuse "option refused: $_a — only --filename=<name>, on fill and type --submit, on click --force and --modifiers=<Alt|Control|ControlOrMeta|Meta|Shift>, on snapshot --depth=<1-99>, on find --regex, and --real on the scripted verbs" ;;
       esac
     done
-    case "$VERB" in press|keydown|type|fill) _submit_guard "$@" ;; esac
+    _consent_keys "$@"
+    case "$VERB" in press|keydown|keyup|type|fill) _submit_guard "$@" ;; esac
     # An image cannot be redacted: a screenshot or pdf of a page that SHOWS a credential is refused, by the shown-secret
     # probe of contracts/browser-script.tsv the MCP route runs too (contracts/secret-intake.md). Fail closed.
     case "$VERB" in screenshot|pdf)
-      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+      _fn="$(awk -F '\t' '$1 == "shown-secret" { print substr($0, 14); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "$VERB refused: no shown-secret row in contracts/browser-script.tsv, so the page cannot be checked" 'git checkout -- contracts/browser-script.tsv'
       mkdir -p "$WORKDIR"; _o="$(mktemp "$WORKDIR/.out.XXXXXX")"
       _rc=0; _cli_run "-s=$S" --raw eval "$_fn" > "$_o" || _rc=$?
@@ -1565,7 +1739,7 @@ EOF
       case "$VERB" in hover|check|uncheck|select|scroll) [ -z "$_sref" ] || _guard "$VERB" "$_sref" ;; esac
     fi
     if [ -n "$_sfn" ]; then
-      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$ROOT/contracts/browser-script.tsv" 2>/dev/null || :)"
+      _fn="$(awk -F '\t' -v k="$_sfn" '$1 == k { print substr($0, length(k) + 2); exit }' "$DATA/contracts/browser-script.tsv" 2>/dev/null || :)"
       [ -n "$_fn" ] || _refuse "no script for $_sfn in contracts/browser-script.tsv" 'git checkout -- contracts/browser-script.tsv'
       case "$_fn" in *__ARG__*) _sfn="${_fn%%__ARG__*}$_sarg${_fn#*__ARG__}" ;; *) _sfn="$_fn" ;; esac
     fi
@@ -1598,12 +1772,13 @@ EOF
         [ "$_links" = 1 ] || _refuse "upload refused: '$_a' has $_links hard links, so where else it lives cannot be checked" "cp '$_a' \"\$TMPDIR/\" and upload the copy"
       done
     fi
-    if [ "$VERB" = goto ] && [ $# -ne 1 ]; then _refuse 'goto takes exactly one url: https on an allowed host, or a dev server in a blank lane' "harbor chrome goto 'https://ads.reddit.com/'"; fi
+    if [ "$VERB" = goto ] && [ $# -ne 1 ]; then _refuse 'goto takes exactly one url: https on an allowed host, or a dev server in a blank lane' "harbor chrome goto 'https://analytics.google.com/'"; fi
     if [ "$VERB" = tab-new ] && [ $# -gt 1 ]; then _refuse 'tab-new takes at most one url: https on an allowed host, or a dev server in a blank lane' 'harbor chrome tab-new'; fi
     if { [ "$VERB" = goto ] || [ "$VERB" = tab-new ]; } && [ $# -eq 1 ]; then
       # Whitespace is refused before the host check, which would blame the host (an alloc=Google Search URL, 2026-12-10).
       _nl="$(printf '\nx')"; _nl="${_nl%x}"; _cr="$(printf '\r')"
       case "$1" in *' '*|*'	'*|*"$_nl"*|*"$_cr"*) _refuse "url refused: '$1' holds a space, a tab or a line break; percent-encode it (a space is %20)" "harbor chrome $VERB '<the same url, percent-encoded>'" ;; esac
+      ! _blocked_host "$1" || _blocked_refuse "$1"
       if _loopback_ok "$1" && ! _headless_lane; then
         _refuse "loopback refused: '$1' is a dev server, opened in a blank lane only (no profile, no cookies); in the operator's logged-in profile an agent-written page could send credentialed cross-site requests" \
           "HARBOR_ACCESS_BROWSER_LANE=dev harbor chrome attach --blank   # then $VERB in that lane"
@@ -1672,7 +1847,10 @@ EOF
         _pu="$(_chrome_tabs 2>/dev/null | awk -F '\t' -v o="$_own" 'NF >= 5 && index(o, " " $5 " ") > 0 { print $4 }' | while IFS= read -r _x; do
           if _signin_url "$_x"; then printf '%s\n' "$_x"; break; fi
         done)"
-        if [ -n "$_pu" ]; then _scrub < "$_o" >&2; rm -f "$_o"; _signed_out "$_pu"; fi ;;
+        if [ -n "$_pu" ]; then
+          case "$VERB" in goto|tab-new) _site_log "$VERB" "${1:-}" signed-out "$UI_WHY" ;; esac
+          _scrub < "$_o" >&2; rm -f "$_o"; _signed_out "$_pu"
+        fi ;;
       esac
     fi
     [ "$_rc" -eq 0 ] || _gone_check "$_o"
@@ -1689,8 +1867,17 @@ EOF
     # Signed out: the app sent the tab to sign-in. Stop and name the account (2026-10-14 field
     # test: ad-platform and shop sign-ins, a LinkedIn account picker).
     if [ "$_rc" -eq 0 ]; then
-      _pu="$(sed -n 's/^- Page URL: //p' "$_o" | tail -1)"
-      if [ -n "$_pu" ] && _signin_url "$_pu"; then _scrub < "$_o"; rm -f "$_o"; _signed_out "$_pu"; fi
+      _pu="$(sed -n 's/^- Page URL: //p' "$_o" | tail -1)"; _was=''
+      case "$VERB" in goto|tab-new) _was="${1:-}" ;; esac
+      if _human_page "$_o"; then
+        _hh="$(_url_host "${_pu:-$_was}")"; [ -z "$_was" ] || _site_log "$VERB" "${_pu:-$_was}" human-check "$UI_WHY"
+        _scrub < "$_o" >&2; rm -f "$_o"; _human_refuse "$_hh"
+      fi
+      if [ -n "$_pu" ] && _signin_url "$_pu"; then
+        [ -z "$_was" ] || _site_log "$VERB" "$_was" signed-out "$UI_WHY"
+        _scrub < "$_o"; rm -f "$_o"; _signed_out "$_pu"
+      fi
+      [ -z "$_was" ] || _site_log "$VERB" "${_pu:-$_was}" opened "$UI_WHY"
     fi
     case "$VERB" in snapshot|find|screenshot|pdf) [ "$_rc" -ne 0 ] || _frames_note ;; esac
     _scrub < "$_o"; exit "$_rc"

@@ -5,6 +5,8 @@
 . "$(dirname "$0")/../../lib/core.sh"; t_init
 TOOL="$T_ROOT/bin/idea"; L="$T_TMP/log"; mkdir -p "$L"
 git -C "$L" init -q; git -C "$L" config user.email t@t; git -C "$L" config user.name t; git -C "$L" config commit.gpgsign false
+# The visibility check (harbor#1849) asks GitHub through curl: this stub answers $FAKE_HTTP (nothing by default) so no run touches the network.
+printf '#!/bin/sh\nprintf %%s "$FAKE_HTTP"\n' > "$T_BIN/curl"; chmod +x "$T_BIN/curl"
 run() { env HARBOR_MEMORY_LOG_DIR="$L" HARBOR_MEMORY_LOG_TOKEN_FILE="$T_TMP/no-token" IDEA_NO_SCAN=1 sh "$TOOL" "$@" >"$T_TMP/out" 2>"$T_TMP/err"; echo "exit $?"; }
 OUT() { cat "$T_TMP/out"; }; ERR() { cat "$T_TMP/err"; }
 after_fail() { awk '/^  FAIL:/ { f = 1; next } f { print; exit }' "$T_TMP/err"; }
@@ -84,4 +86,16 @@ t_eq "exit 0" "exit 0" "$(_lrun 'from a file')"
 t_has "the missing token is a WARN" "$(ERR)" "  WARN: no token — committed locally"
 t_has "...whose fix adopts the file into the store" "$(ERR)" "adopt $T_TMP/legacy worklog-token"
 t_eq "...and no push or pull carried a credential" 0 "$(grep -c Authorization "$GLOG")"
+
+t_section "a work-log repo seen public is committed but not pushed, as the Stop hook does (harbor#1849)"
+_vs="$CLAUDE_CONFIG_DIR/.worklog-visibility"; : > "$GLOG"; _n0="$(git -C "$L" rev-list --count HEAD)"
+t_eq "exit 0" "exit 0" "$(PATH="$SBIN:$PATH" HARBOR_ACCESS_SECRET_BIN="$T_TMP/secret" FAKE_STORE="$T_TMP/store" FAKE_HTTP=200 run 'public log')"
+t_has "the WARN says it is public and not pushed" "$(ERR)" "  WARN: o/log is PUBLIC — committed locally, NOT pushed"
+t_has "...and names the fix" "$(ERR)" "gh repo edit o/log --visibility private"
+t_eq "...the commit is kept" "$((_n0 + 1))" "$(git -C "$L" rev-list --count HEAD)"
+t_eq "...and nothing was pushed" 0 "$(grep -c ' push ' "$GLOG")"
+t_eq "a later 403 still holds once the repo was seen public" 0 "$(touch -t 202001010000 "$_vs"; PATH="$SBIN:$PATH" HARBOR_ACCESS_SECRET_BIN="$T_TMP/secret" FAKE_STORE="$T_TMP/store" FAKE_HTTP=403 run 'still public' >/dev/null; grep -c ' push ' "$GLOG")"
+touch -t 202001010000 "$_vs"
+t_eq "a 404 clears it and pushes" "exit 0" "$(PATH="$SBIN:$PATH" HARBOR_ACCESS_SECRET_BIN="$T_TMP/secret" FAKE_STORE="$T_TMP/store" FAKE_HTTP=404 run 'private again')"
+t_has "...the push goes ahead" "$(ERR)" "  ok: pushed"
 t_done

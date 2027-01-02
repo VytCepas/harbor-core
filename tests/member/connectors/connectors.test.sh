@@ -15,6 +15,7 @@ sh "$T_ROOT/bin/scope.sh" install --private-only >/dev/null 2>&1
 MR="$T_TMP/m/harbor"; mkdir -p "$MR/bin"
 for f in member-mcp-launch.sh member-connectors.sh; do cp "$T_ROOT/bin/$f" "$MR/bin/$f"; done
 for f in secret access.sh library-log.sh scope-roots.sh scope-repo-sources.sh library-fs.sh library-hub.sh; do [ -f "$T_ROOT/bin/$f" ] && ln -s "$T_ROOT/bin/$f" "$MR/bin/$f"; done
+ln -s "$T_ROOT/contracts/credential-patterns.tsv" "$MR/bin/credential-patterns.tsv"   # member-files.txt puts it beside the tool, and access.sh add refuses without it
 ln -s "$T_ROOT/contracts/roots.tsv" "$MR/bin/roots.tsv"
 printf 'hub=o/n\nlogin=alice\nhome=%s\n' "$H" > "$MR/member.conf"
 CO="$T_TMP/co"; SRV="$CO/acme"; mkdir -p "$SRV"; OUTF="$T_TMP/server.out"   # a connector's root-owned folder is <root>/<name>; the launcher takes the root from a seam only here
