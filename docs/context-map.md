@@ -44,7 +44,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | script | bin/ | component | source | living | 333 |
 | agent | agents/ | component | source | living | 1 |
 | how-to | docs/how-to/ | component | source | living | 7 |
-| reference | docs/reference/ | component | generated | generated | 123 |
+| reference | docs/reference/ | component | generated | generated | 122 |
 | explanation | docs/explanation/ | component | source | living | 116 |
 | (no kind) | - | - | - | - | 370 |
 
@@ -60,7 +60,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | `commands/` | 5 | 4 | 1 |
 | `context-rules/` | 121 | 9 | 1 |
 | `contracts/` | 148 | 16 | 2 |
-| `docs/` | 387 | 27 | 9 |
+| `docs/` | 386 | 27 | 9 |
 | `fixtures/` | 515 | 14 | 1 |
 | `go/` | 24 | 2 | 1 |
 | `hooks/` | 49 | 8 | 1 |
@@ -91,7 +91,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | audit | control-plane | 10 | 16 | 0 | 30 | 1 | 2 |
 | bq | observability | 3 | 6 | 0 | 2 | 0 | 0 |
 | check | observability | 5 | 6 | 0 | 1 | 86 | 0 |
-| ci | coordination | 20 | 57 | 2 | 23 | 1 | 7 |
+| ci | coordination | 20 | 57 | 2 | 22 | 1 | 7 |
 | context | control-plane | 6 | 36 | 1 | 4 | 1 | 76 |
 | deploy | control-plane | 16 | 36 | 1 | 4 | 0 | 7 |
 | doc | control-plane | 16 | 13 | 0 | 56 | 0 | 21 |
@@ -111,7 +111,7 @@ System `harbor` sits in domain `platform`. A file's subsystem is read from its f
 | scope | coordination | 14 | 23 | 0 | 1 | 0 | 5 |
 | session | data-plane | 14 | 5 | 0 | 15 | 0 | 0 |
 | skill | catalog | 5 | 19 | 0 | 8 | 1 | 18 |
-| standard | policy-function | 18 | 33 | 144 | 10 | 14 | 66 |
+| standard | policy-function | 18 | 33 | 144 | 10 | 13 | 66 |
 | status | observability | 18 | 49 | 0 | 14 | 0 | 1 |
 | test | control-plane | 5 | 6 | 2 | 16 | 2 | 15 |
 | worktree | coordination | 1 | 2 | 0 | 2 | 0 | 0 |
@@ -301,7 +301,6 @@ Scripts, hooks, docs and other files by path; tests, fixtures and eval data are 
 - `docs/reference/check-rows/ci-runner-tidy.txt`
 - `docs/reference/check-rows/ci-runners.txt`
 - `docs/reference/check-rows/ci-scaffolder-nightly.txt`
-- `docs/reference/check-rows/ci-scaffolder-third-party-updates.txt`
 - `launchd/com.harbor.ci.governor.plist`
 
 ### context

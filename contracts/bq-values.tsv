@@ -675,7 +675,7 @@ rule	665	standard.script-registered	live	standards/naming/controls.tsv
 rule	666	check.script-uncalled	live	standards/naming/controls.tsv
 rule	667	check.schedule-registered	live	standards/naming/controls.tsv
 rule	668	check.ci.scaffolder-nightly	live	standards/naming/controls.tsv
-rule	669	check.ci.scaffolder-third-party-updates	live	standards/naming/controls.tsv
+rule	669	check.ci.scaffolder-third-party-updates	retired	retired: no source names it
 rule	670	check.ci.fleet-scheduled	live	standards/naming/controls.tsv
 rule	671	check.ci.fleet-contract-freshness	live	standards/naming/controls.tsv
 rule	672	check.agent.idle	live	standards/naming/controls.tsv
@@ -1175,7 +1175,7 @@ rule	1165	script-registered	live	standards/naming/controls.tsv, the id less its 
 rule	1166	script-uncalled	live	standards/naming/controls.tsv, the id less its family
 rule	1167	schedule-registered	live	standards/naming/controls.tsv, the id less its family
 rule	1168	ci.scaffolder-nightly	live	standards/naming/controls.tsv, the id less its family
-rule	1169	ci.scaffolder-third-party-updates	live	standards/naming/controls.tsv, the id less its family
+rule	1169	ci.scaffolder-third-party-updates	retired	retired: no source names it
 rule	1170	ci.fleet-scheduled	live	standards/naming/controls.tsv, the id less its family
 rule	1171	ci.fleet-contract-freshness	live	standards/naming/controls.tsv, the id less its family
 rule	1172	agent.idle	live	standards/naming/controls.tsv, the id less its family

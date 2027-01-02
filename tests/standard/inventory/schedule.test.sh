@@ -91,7 +91,7 @@ t_has "the receipt is red for the findings channel" "$(cat "$B/cfg/cache/checks/
 
 t_section "the real register names the scheduled workflows of yard and fleet (harbor#1433 condition 1)"
 reg_real="$(sh "$T_ROOT/bin/check-registry-generate.sh" --core "$T_ROOT/docs/reference/checks.md" --private "$T_TMP/none")"
-for _w in yard/.github/workflows/nightly.yml yard/.github/workflows/third-party-updates.yml fleet/.github/workflows/contract-freshness.yml fleet/.github/workflows/ci.yml; do
+for _w in yard/.github/workflows/nightly.yml fleet/.github/workflows/contract-freshness.yml fleet/.github/workflows/ci.yml; do
   t_has "the composed register cites $_w" "$reg_real" "$_w"
 done
 printf '%s\n' "$reg_real" > "$T_TMP/reg_real"
