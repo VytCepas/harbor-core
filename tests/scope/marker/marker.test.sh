@@ -169,7 +169,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
-from projects_orchestrator.descriptor import load_descriptor, resolve_config
+try:
+    from fleet.descriptor import load_descriptor, resolve_config
+except ModuleNotFoundError as e:
+    if e.name != "fleet":  # a missing dependency is a failure, not an older checkout
+        raise
+    # a checkout from before fleet#387
+    from projects_orchestrator.descriptor import load_descriptor, resolve_config
 
 for line in sys.stdin:
     line = line.rstrip("\n")

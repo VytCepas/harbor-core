@@ -13,7 +13,7 @@
 | `obsidian-graphify` | **2** |
 | `obsidian-graphify-rag` | **3** |
 
-Orchestrator gates `graph_path` at tier ≥ 2 and `rag_endpoint` at tier ≥ 3. doctor **FAILs** a child whose `project_init_contract_version` is absent or below v1, and **WARNs** one newer than its `CONTRACT_VERSION_MAX` (pinned by the orchestrator's `doctor.py`, `descriptor-contract-v2.md` and `test_doctor.py`). A WARN does not change doctor's exit code, so doctor is not the lock-step guard for the v3 rule below (projects-orchestrator#221).
+Only `auto` is written today; the other names are retired (yard ADR-035) and stay readable. Fleet no longer reads `vault_path`, `graph_path`, `rag_endpoint` or `observability.path`. doctor **FAILs** a child whose `project_init_contract_version` is absent or below v1, and **WARNs** one newer than its `CONTRACT_VERSION_MAX` (pinned by the orchestrator's `doctor.py`, `descriptor-contract-v2.md` and `test_doctor.py`). A WARN does not change doctor's exit code, so doctor is not the lock-step guard for the v3 rule below (projects-orchestrator#221).
 
 ## Harbor rules for this seam
 - **EXTEND** this schema + its tests **by path**; never author a parallel copy or a second conformance test (that is the exact drift `contract-freshness.yml` exists to prevent).

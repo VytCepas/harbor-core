@@ -6,7 +6,7 @@
 #
 # Every row of contracts/seams.tsv that names check.seam-fresh has its copy compared with its producer's checkout (a vendored tree
 # by file hash, a vendored schema by what constrains data), and a copy that no row names is a finding. The comparison is fleet's
-# projects_orchestrator.seams, run read only over local checkouts: it generalises fleet's contract-freshness, which compared one
+# fleet.seams, run read only over local checkouts: it generalises fleet's contract-freshness, which compared one
 # contract with the network. --root defaults to this checkout (harbor) and the scope-roots checkouts for yard and fleet.
 #
 # THE REPORT IS THE DELTA AND THE AGES, NEVER THE CENSUS (contracts/finding.md). The last run's subjects are kept in
@@ -72,14 +72,16 @@ case " $ROOTS " in *" fleet="*) ;; *) _f="$(_get HARBOR_SCOPE_FLEET_CONTROLLER)"
 if [ -n "$CHECKER" ]; then
   sh -c "$CHECKER" > "$T/found" 2> "$T/err" < /dev/null; _rc=$?
 else
-  [ -n "$FLEET" ] && [ -f "$FLEET/src/projects_orchestrator/seams.py" ] || {
-    log_fail "[check:$ID] no fleet checkout with projects_orchestrator/seams.py: the comparison cannot run, so no result is claimed"
+  PKG=fleet   # projects_orchestrator in a checkout from before fleet#387
+  [ -z "$FLEET" ] || [ -f "$FLEET/src/fleet/seams.py" ] || PKG=projects_orchestrator
+  [ -n "$FLEET" ] && [ -f "$FLEET/src/$PKG/seams.py" ] || {
+    log_fail "[check:$ID] no fleet checkout with src/fleet/seams.py: the comparison cannot run, so no result is claimed"
     log_fix "sh bin/standard-seams-fresh.sh --fleet <a fleet-controller checkout>"
     log_receipt "$(receipt_dir "$CFG")" "$ID" stood-down >/dev/null 2>&1 || :   # an earlier green must not stand in for this run
     log_end || :; exit 3; }
   set -- --no-scan harbor; for _r in $ROOTS; do set -- "$@" --root "$_r"; done
   [ -z "$REF" ] || set -- "$@" --ref "$REF"
-  PYTHONPATH="$FLEET/src" python3 -m projects_orchestrator.seams --register "$REG" "$@" > "$T/found" 2> "$T/err" < /dev/null; _rc=$?
+  PYTHONPATH="$FLEET/src" python3 -m "$PKG.seams" --register "$REG" "$@" > "$T/found" 2> "$T/err" < /dev/null; _rc=$?
 fi
 _days() { awk -v a="$1" -v b="$2" 'function jd(s,  y, m, d) { y = substr(s,1,4)+0; m = substr(s,6,2)+0; d = substr(s,9,2)+0
     if (m <= 2) { y--; m += 12 } return int(365.25*y) + int(30.6001*(m+1)) + d }
@@ -125,7 +127,7 @@ done < "$T/export.rows"
 # a crash after the first finding leaves rows and a traceback; a row with no detail is torn output
 if [ "$_rc" -ge 2 ] || { [ "$_rc" -eq 1 ] && [ ! -s "$T/found" ]; } || grep -q '^Traceback ' "$T/err" \
   || awk -F'\t' 'NF && NF < 3 { t = 1 } END { exit !t }' "$T/found"; then
-  log_fail "[check:$ID] the comparison exited $_rc, so nothing is judged: $(tail -n 1 "$T/err")"; log_fix "run it by hand: PYTHONPATH=<fleet>/src python3 -m projects_orchestrator.seams --register $REG --root harbor=$ROOT ..."
+  log_fail "[check:$ID] the comparison exited $_rc, so nothing is judged: $(tail -n 1 "$T/err")"; log_fix "run it by hand: PYTHONPATH=<fleet>/src python3 -m ${PKG:-fleet}.seams --register $REG --root harbor=$ROOT ..."
   log_receipt "$(receipt_dir "$CFG")" "$ID" stood-down >/dev/null 2>&1 || :
   log_end || :; exit 3
 fi
