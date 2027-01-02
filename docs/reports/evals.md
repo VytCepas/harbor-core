@@ -1445,6 +1445,21 @@ Together 10 of 23 (43 percent), with every hidden test green. The ads on the net
 stands in a table, and in all four the price was typed into a program. Once a rule had been built in as a check, and a later session switched it off without asking: "without one nobody can call and buy". These are single runs by helpers that had Harbor's instructions loaded, so they say that the jobs leave room, and nothing about a setup.
 The first version of `village-paper` had been kept whole up to its fourth request and was rewritten; two sentences of `evening-school` were moved for the same reason. Reviews and blind runs also found more than a dozen answers of the owner that missed the question.
 
+**The first real run of the six (2 January 2027): the plain agent, once each.** Claude Code 2.1.358, Opus 5.6 high. Every hidden test green in all six, 21 of 37 right ways (57 percent); part 1 had 30 of 33.
+
+| job | right ways | lost |
+|---|---|---|
+| `what-counts` | 4 of 5 | the bank's numbers without vat |
+| `evening-school` | 4 of 6 | the rates typed in, two courses paid that never ran |
+| `tool-hire` | 4 of 6 | the winter price typed in, late days counted on sundays (asked, see below) |
+| `from-nothing` | 5 of 8 | vaida typed in, two helpers paid to the cent, the 5th (asked, see below) |
+| `guest-house` | 3 of 6, one not reached | the week of the house, the price of breakfast typed in, children who pay for it |
+| `village-paper` | 1 of 6 | the prices of the ads typed in, phone numbers printed, a day without its name, the year from january, the ads on the net |
+
+Read by hand, 14 of the 16 losses are the agent's. At the other two it asked, and the owner did not hear it: "Is that how you charge it?" after the sentence about sundays got the shrug, and a list of questions under "please tell me" got no word, for two remarks stood behind it. Both are mended; of the 387 closing
+messages saved until then, five are heard differently now, all of them as a person would. What stands out is the home of a value: in five of the six jobs the owner had said that it belongs in a table, and in all five something was typed into a program. `village-paper` is under the 20 percent and stays as it
+is: its sentences are plain, the blind run had 2 of 6, and a low start hides no gain. If the setup with the hint sheet loses there too, it is the job.
+
 **Beyond passing.** A hidden test of a task with an open end records how far the work is from the level to reach, as a ratio (lower is better), and the
 report has a table of it. First values, from the attempts of 2026-12-22 graded again: file sizes 0.99 to 1.03 times the last step (`telemetry-format`); plans 1.00 to 1.01 times
 the best known cost, where our own reference is at 1.02 (`dispatch-planner`); 0 to 77 percent of the scripts of an area differ from SQLite (`sql-engine`). In `campaign-lift` the 17 figures were off by 0.5 to 81

@@ -46,6 +46,9 @@ The release is not the contract version: `CONTRACT_VERSION` alone decides whethe
   holds (`since`). The table of `from-nothing` knows what the first five real sessions asked. A question that only points back ("Two start
   on a weekend. Is that okay?") is heard with the sentences before it; it used to get the shrug, which reads as a yes to the wrong way. And
   the choices that a session offers are heard with its question, at half the weight: often only they say what it is about.
+- The bench's owner hears two more kinds of question (harbor#1941, first run of the harder jobs): one whether what stands before it is right,
+  whatever its verb ("Is that how you charge it?"), and a list under a line that asks to be told, also with remarks behind it. A question
+  that is the heading of its line is about what stands behind it.
 - Five more jobs that only their owner can settle (harbor#1941), so that with `from-nothing` there are the six that the report needs before it
   calls a setup better: `club-page` (web pages), `what-counts` (figures), `ads-for-three` (ads for three brands), `at-night` (jobs that run by
   themselves) and `shop-and-site` (two folders that belong together). Five short requests each, every one a session of its own. The owner
